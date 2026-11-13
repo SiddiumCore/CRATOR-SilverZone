@@ -256,6 +256,22 @@ def test_a_name_taken_after_the_plan_gets_a_number_too(tmp_path):
     check_one_place(batch)
 
 
+def test_a_destination_folder_removed_while_moving_is_made_again(tmp_path):
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request()
+    removed = []
+
+    def remove(point, path):
+        target = batch.scans / "Processed_files" / "EBDL002"
+        if point == "rename" and not removed and target.is_dir() and not any(target.iterdir()):
+            target.rmdir()  # someone tidies the new folder just then
+            removed.append(True)
+
+    state = batch.move(fault=remove)
+    assert removed and state["state"] == "done" and state["left"] == 0
+    check_one_place(batch)
+
+
 def test_a_scan_changed_since_it_was_read_stays(tmp_path):
     batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
     path = batch.scans / "EBDL002" / "A2.jpg"

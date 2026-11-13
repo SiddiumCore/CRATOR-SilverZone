@@ -216,6 +216,46 @@ def test_a_scan_replaced_after_packing_is_still_left_out(tmp_path):
     assert counts["sheets"] == 1 and counts["skipped"] == 1
 
 
+# ------------------------------------------------------------------ the reverse: nothing opens the old place
+
+
+def test_nothing_opens_a_picture_at_its_old_place_after_the_move(tmp_path, monkeypatch, client):
+    """Every reader of a moved batch, with a spy on cv2.imread: no picture is asked for where it was scanned."""
+    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.fields import zone_columns
+    from src.generic.runstore import load_run
+    from src.scoring.checked_sheets import InkMap, located_sheets
+
+    template, scans, out = _processed(tmp_path)
+    old = {str(Path(row["path"])) for row in hw.read_rows(_record(out))}
+    meta = compile_template(load_template_document(template))["crator"]
+    columns = [column for zone in ai_unsure_zones(meta) for column in zone_columns(zone)]
+    rows = [{"path": row["path"], "rel": row["rel"], "values": {column: "x" for column in columns}, "uncertain": list(columns), "crossed": [], "error": ""}
+            for row in hw.read_rows(_record(out))]
+    (out / ".crator" / hw.FINAL_FILE).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    _move(out, scans)
+    opened = []
+    real = cv2.imread
+
+    def spy(path, *args, **kwargs):
+        opened.append(str(Path(path)))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(cv2, "imread", spy)
+    hw.run_handwriting_extraction(scans, tmp_path / "again", template, info_threads=1, extractor=_FakeAI(), local_processes=0, record_path=_record(out))
+    hw.run_handwriting_extraction(scans, out / ".crator", template, info_threads=1, extractor=_FakeAI(), engine="ai-unsure", record_path=_record(out))
+    document = compile_template(load_template_document(template))
+    ai_batch.prepare_batch(out / ".crator", template, document, 1, None, _record(out), tmp_path / "batch")
+    _summary, sheets = load_run(out)
+    InkMap.from_sheets(located_sheets(out, sheets), [0, 0, 100, 100])
+    run = client.post("/api/runs/open", json={"dir": str(out)}, headers=ORIGIN).json()["dir"]
+    for sheet in sheets:
+        assert client.get("/api/runs/sheet/image", params={"dir": run, "i": sheet["i"], "w": 300}).status_code == 200
+    assert opened, "nothing was opened"
+    assert not [path for path in opened if path in old], "a picture was asked for at its old place"
+    assert all("Processed_files" in path or "template" in path.lower() or path.endswith(("omr_marker.jpg", "reference.jpg")) for path in opened), opened[:5]
+
+
 # ------------------------------------------------------------------ grading's checked sheets
 
 
@@ -661,6 +701,23 @@ def test_files_with_a_count_still_mark_the_batch_as_there(tmp_path):
     assert batch_taken(root, "E2") and batch_taken(root, "E2 (2)") and not batch_taken(root, "E3")
     assert free_batch_name(root, "E2") == "E2 (3)"
     assert [path.name for path in batch_files(root, "E2_M3")] == ["E2_M3_500.csv"]
+
+
+def test_save_readings_carry_the_count_and_export_selected_keeps_its_own(tmp_path):
+    from src.generic.export import export_readings, export_selected
+    from src.generic.runstore import load_run
+    from tests.test_bundle_batches import _shared_record
+
+    root, record = _shared_record(tmp_path, "E2")
+    path = record / ".crator" / "run.json"
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    summary.update(resultName="E2_6", intelligenceColumns=["Q1"], intelligenceOn=True)
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    written = export_readings(record, ["intelligent"], ["csv"])
+    assert [Path(file).name.split(" - ")[:2] for file in written["files"]] == [["E2_6", "Intelligent"]]
+    summary, sheets = load_run(record)
+    selected = export_selected(record, summary, sheets[:2], len(sheets))
+    assert selected["name"].startswith("E2 - 2 selected - ")
 
 
 def test_save_readings_files_carry_the_count_and_older_batches_keep_their_names(tmp_path):

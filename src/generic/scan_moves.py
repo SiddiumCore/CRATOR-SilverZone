@@ -510,6 +510,7 @@ class Mover:
         self.entries: List[Dict[str, Any]] = []
         self.roots: Dict[str, Path] = {}
         self.marked: Set[str] = set()
+        self.made: Set[str] = set()  # destination folders made in this pass
         self.outcome: Dict[Any, str] = {}  # key -> moved | kept
         self.places: Dict[Any, str] = {}  # key -> place after a rename
         self.copied: Dict[Any, str] = {}  # key -> fingerprint of its copy
@@ -815,7 +816,10 @@ class Mover:
         self.attempts += 1
         for _attempt in range(100):
             try:
-                target.parent.mkdir(parents=True, exist_ok=True)
+                folder_key = str(target.parent)
+                if folder_key not in self.made:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    self.made.add(folder_key)
                 self.fault("rename", source)
                 self.rename(source, target)
             except FileExistsError:
@@ -825,6 +829,9 @@ class Mover:
                 if cross_device(error):
                     self._copy(key, source, root, place, fingerprint, sha)
                     return
+                if isinstance(error, FileNotFoundError) and str(target.parent) in self.made and not target.parent.exists():
+                    self.made.discard(str(target.parent))  # the folder was removed meanwhile: made again
+                    continue
                 self._os_error(key, error)
                 return
             self._record(key, "moved")
