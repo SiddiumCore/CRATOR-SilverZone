@@ -3,8 +3,9 @@ import { INFORMATION } from "./saveQueue";
 
 /** CRATOR's own result columns that change from sheet to sheet, by key (src/generic/result_layout.py). */
 export type FileColumnKey = "error" | "correction" | "check" | "notes";
-/** One of them for one sheet, as the result files write it: ``title`` the files' title (renamed ones too). */
-export type FileColumn = { key: FileColumnKey; title: string; value: string };
+/** One of them for one sheet, as the result files write it: ``title`` the files' title (renamed ones too); ``hidden``:
+ * left out of the files (Column order, owner 14 November 2026), still shown here, marked. */
+export type FileColumn = { key: FileColumnKey; title: string; value: string; hidden?: boolean };
 
 const SHOWN: ReadonlySet<string> = new Set<FileColumnKey>(["error", "correction", "check", "notes"]);
 
@@ -25,8 +26,13 @@ export function fileColumns(
 		.filter((column) => column.fixed !== null && SHOWN.has(column.fixed))
 		.map((column) => {
 			const key = column.fixed as FileColumnKey;
-			return { key, title: column.title || column.name, value: fileValue(key, run, sheet) };
+			return { key, title: column.title || column.name, value: fileValue(key, run, sheet), ...(column.hidden ? { hidden: true } : {}) };
 		});
+}
+
+/** Whether a template column is left out of the result files (Column order; Results still shows it, marked). */
+export function leftOutOfFiles(resultColumns: ResultColumn[] | undefined, column: string): boolean {
+	return Boolean(resultColumns?.some((item) => !item.fixed && item.hidden && item.name === column));
 }
 
 function fileValue(key: FileColumnKey, run: { columns: string[]; handwritingColumns?: string[] }, sheet: SheetRow): string {

@@ -39,3 +39,10 @@ test("adding or removing a value is not a rename; nothing to carry leaves the te
 	const swapped = meta([zone("z2", "Contact", ["Email", "Mobile"])], { columns: ["Mobile", "Email"] });
 	assert.deepEqual(withRenamedColumns(swapped, renamedColumns(before, swapped)).columns, ["Email", "Mobile"]);
 });
+
+test("a renamed column left out of the result files stays out under its new name", () => {
+	const before = meta([zone("z1", "Mobile_Number"), zone("z2", "Email")], { resultHidden: { columns: ["Mobile_Number", "Email"], fixed: ["notes"] } });
+	const after = { ...before, zones: [zone("z1", "Mobile_Number_Handwritten"), zone("z2", "Email")] } as unknown as Meta;
+	const next = withRenamedColumns(after, renamedColumns(before, after));
+	assert.deepEqual(next.resultHidden, { columns: ["Mobile_Number_Handwritten", "Email"], fixed: ["notes"] });
+});

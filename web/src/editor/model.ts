@@ -434,7 +434,8 @@ export function renamedColumns(before: TemplateDocument["crator"], after: Templa
 	return renamed;
 }
 
-/** ``meta`` with ``renamed`` columns (``renamedColumns``) carried into its saved column order, layout and titles. */
+/** ``meta`` with ``renamed`` columns (``renamedColumns``) carried into its saved column order, layout, titles and the
+ * columns it leaves out of the result files. */
 export function withRenamedColumns(meta: TemplateDocument["crator"], renamed: Map<string, string>): TemplateDocument["crator"] {
 	if (!renamed.size) return meta;
 	const rename = (name: string) => renamed.get(name) ?? name;
@@ -444,6 +445,8 @@ export function withRenamedColumns(meta: TemplateDocument["crator"], renamed: Ma
 	if (meta.resultTitles?.columns) {
 		next.resultTitles = { ...meta.resultTitles, columns: Object.fromEntries(Object.entries(meta.resultTitles.columns).map(([name, title]) => [rename(name), title])) };
 	}
+	// A column left out of the result files stays out under its new name (owner, 14 November 2026).
+	if (meta.resultHidden?.columns?.length) next.resultHidden = { ...meta.resultHidden, columns: meta.resultHidden.columns.map(rename) };
 	return next;
 }
 

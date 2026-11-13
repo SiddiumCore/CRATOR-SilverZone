@@ -1,4 +1,4 @@
-import type { ResultColumn, ResultLayoutItem } from "../api/platform";
+import type { ResultColumn, ResultHidden, ResultLayoutItem } from "../api/platform";
 
 /**
  * The result files' columns: their order and titles (owner, 10 November 2026: "reorder the file path column or the
@@ -104,12 +104,47 @@ export function titleOf(item: ResultLayoutItem, titles?: ResultTitles | null): s
 	return titles?.columns?.[item as string] || (item as string);
 }
 
-/** The dialog's rows for a template not saved yet (the drawer). */
-export function layoutRows(raw: unknown, columns: string[], check: OptionalColumns, titles?: ResultTitles | null): ResultColumn[] {
+/** The dialog's rows for a template not saved yet (the drawer); ``hidden``: the columns it leaves out of the files. */
+export function layoutRows(raw: unknown, columns: string[], check: OptionalColumns, titles?: ResultTitles | null, hidden?: ResultHidden | null): ResultColumn[] {
+	const left = cleanHidden(hidden);
 	return resolveLayout(raw, columns, check).map((item) => {
 		const fixed = fixedOf(item);
-		return { name: fixed ? FIXED_TITLES[fixed] : (item as string), title: titleOf(item, titles), fixed };
+		const out = fixed ? Boolean(left.fixed?.includes(fixed)) : Boolean(left.columns?.includes(item as string));
+		return { name: fixed ? FIXED_TITLES[fixed] : (item as string), title: titleOf(item, titles), fixed, ...(out ? { hidden: true } : {}) };
 	});
+}
+
+/** ``resultHidden`` as the agent keeps it (result_layout.clean_hidden): names and CRATOR's keys, each once; {} for none. */
+export function cleanHidden(raw: unknown): ResultHidden {
+	const kept: ResultHidden = {};
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return kept;
+	for (const part of ["columns", "fixed"] as const) {
+		const values = (raw as Record<string, unknown>)[part];
+		if (!Array.isArray(values)) continue;
+		const seen: string[] = [];
+		for (const value of values) {
+			if (typeof value !== "string" || !value || seen.includes(value)) continue;
+			if (part === "fixed" && !(value in FIXED_TITLES)) continue;
+			seen.push(value);
+		}
+		if (seen.length) kept[part] = seen;
+	}
+	return kept;
+}
+
+/** The columns the rows leave out of the result files, as stored ({} when none). */
+export function hiddenOf(rows: ResultColumn[]): ResultHidden {
+	const hidden: ResultHidden = {};
+	for (const row of rows) {
+		if (!row.hidden) continue;
+		if (row.fixed) hidden.fixed = [...(hidden.fixed ?? []), row.fixed];
+		else hidden.columns = [...(hidden.columns ?? []), row.name];
+	}
+	return hidden;
+}
+
+export function hasHidden(hidden: ResultHidden | null | undefined): boolean {
+	return Boolean(hidden?.columns?.length || hidden?.fixed?.length);
 }
 
 /** One line, spaces collapsed (as the agent stores a title). */
