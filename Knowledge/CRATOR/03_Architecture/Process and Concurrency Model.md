@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-11-14
 tags: [crator, architecture/concurrency]
 ---
 
@@ -10,6 +10,17 @@ tags: [crator, architecture/concurrency]
 
 - OMR and handwriting (Gemini and/or offline zones) run in separate, equal-priority processes. OMR must never block on Gemini network latency or on offline text recognition.
 - The generic OMR process is itself a spawn pool of processes × threads (ADR-012). The handwriting process aligns each sheet once in threads and sends offline crops to its own spawn pool of PP-OCR reader processes (ADR-013); Stop kills the whole tree (Windows `taskkill /T`, Mac `killpg`).
+- Offline handwriting (ADR-059): the reader pool grows twice: by the bubble workers' share once the bubbles are
+  done, and to every logical processor but two (Balanced) or one (Maximum), at most 16, once the run's JPG copies
+  are done too (`jpg.done` in the handwriting stage). The coordinator runs OpenCV single-threaded, hands its threads a
+  bounded window of sheets and fsyncs the checkpoint once for many rows; a sheet is reported as read only after the
+  fsync that covers its row.
+- With the graphics card (ADR-059, `--hwDevice auto`, onnxruntime with DirectML): one more child of the handwriting
+  process, the **card process**, holds the only DirectML session (two in one process crashed); the reader processes
+  only prepare sheets and re-read near-tie lines on the processor. Coordinator <-> card: one duplex pipe, at most two
+  batches in flight, sheets in flight bounded by the 64 sheet threads. A named lock per card
+  (`Local\CRATOR-handwriting-card-<LUID>`) keeps one reading per card. A dead, hung or 15x slower card process is
+  killed and every sheet in flight is read on the processor; Stop kills it with the tree.
 - Post-run handwriting (`POST /api/runs/handwriting`) is a background job in
   `agent/jobs.py` whose worker is started with the platform process-group
   options (`start_new_session` on macOS). The job registers
@@ -30,7 +41,7 @@ tags: [crator, architecture/concurrency]
 - Stop/Quit cancels workers, merge/Access finalization, and watchers. On Mac, each worker has its own process group so descendants terminate together.
 - Duplicate starts are rejected atomically before outputs are prepared.
 - Gemini request concurrency is independent of OMR workers and remains bounded by its supported range.
-- Runtime CPU budgeting reserves known JPG work and headroom for Gemini crop/alignment, offline handwriting readers (2–8 processes when used) plus the local agent/system, then offers the remaining safe OMR range. This is not CPU affinity and does not “block Windows cores.”
+- Runtime CPU budgeting reserves known JPG work and headroom for Gemini crop/alignment, offline handwriting readers (2–8 processes when used, more once the bubbles and JPG copies are done: ADR-059) plus the local agent/system, then offers the remaining safe OMR range. This is not CPU affinity and does not “block Windows cores.”
 - Threaded OMR collection preserves deterministic input order.
 - macOS diagnostic display levels 2–6 deliberately override OMR processing to
   one worker because OpenCV GUI windows are not thread-safe. Normal levels 0–1
