@@ -41,8 +41,8 @@ def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], 
 
     ``wait`` (a change the record already holds: the Intelligence switch, a column order; review F1): never refused
     for another writer: the job waits for it ("Waiting: the result files of this batch are being written ...") and
-    then writes; a job of this batch already running is answered instead of a new one (the change it may not show
-    stays noted: ``finish.note_files_behind``)."""
+    then writes. None when a job of this batch is already writing them: it may not show the change, which stays
+    noted (``finish.note_files_behind``), and the caller says so."""
     from src.generic.finish import FilesBusy, files_busy
 
     folder = Path(folder)
@@ -51,9 +51,8 @@ def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], 
         raise FilesBusy()
     if wait:
         key = f"files:{folder.resolve()}"
-        running = [job for job in jobs.list("files") if job.get("key") == key and job["state"] in ("queued", "running")]
-        if running:
-            return running[0]
+        if any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("files")):
+            return None
 
     def work(job) -> Dict[str, Any]:
         from src.generic.finish import BUSY_WORDS, read_finish

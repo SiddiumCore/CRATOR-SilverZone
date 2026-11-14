@@ -1355,6 +1355,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
             raise _error(409, BUSY_WORDS) from None
 
+    ANOTHER_FILES_JOB = ("The result files are being written by another job now, which may not show this change. When it "
+                         "ends, Results says what the files do not show; click Save result files then.")
+
     def files_after_change(folder: Path, formats: List[str], job: Any = None) -> Dict[str, Any]:
         """The batch's result files written after a change its record already holds (the Intelligence switch, a column
         order, a handwriting reading; review F1): another writer of the files is waited for (the job says so), and
@@ -1423,7 +1426,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if body.get("background"):
             # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056); it
             # waits for another writer of the files instead of failing a switch that is made (review F1).
-            return {"ok": True, "on": on, "job": start_files_job(folder, present, wait=True)}
+            job = start_files_job(folder, present, wait=True)
+            return {"ok": True, "on": on, "job": job, **({} if job else {"files": None, "filesNotWritten": ANOTHER_FILES_JOB})}
         # Also writes the run list counts as the screen shows them.
         files = await run_in_threadpool(files_after_change, folder, present)
         return {"ok": True, "on": on, **files}
@@ -1544,7 +1548,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056); it waits
             # for another writer of the files instead of failing an order that is saved (review F1).
             job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order", wait=True)
-            return {"ok": True, "columns": ordered, "template": template, "job": job}
+            return {"ok": True, "columns": ordered, "template": template, "job": job,
+                    **({} if job else {"files": None, "filesNotWritten": ANOTHER_FILES_JOB})}
         files = await run_in_threadpool(files_after_change, folder, present)
         return {"ok": True, "columns": ordered, "template": template, **files}
 
