@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import deque
+import contextlib
 import shutil
 import os
 import time
@@ -2159,6 +2160,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return "These scans are being read in another CRATOR window. Start again when that is done."
 		return None
 
+	def batch_run_elsewhere(outputs_dir: Path) -> Optional[str]:
+		"""Another run (this CRATOR, another window or another computer) holds this batch's folder (batch_lock.run_lock,
+		review F9). A look: it never disturbs that run."""
+		from src.generic.batch_lock import RUN_BUSY_WORDS, run_busy
+
+		try:
+			return RUN_BUSY_WORDS if outputs_dir.is_dir() and run_busy(outputs_dir) else None
+		except OSError:
+			return None
+
 	def scans_in_use(inputs_dir: Path, session_id: str) -> Optional[str]:
 		"""Why these scans cannot be read now: another window (session) reads them or makes their JPG copies.
 		Two windows reading one folder made two batches of the same sheets (and moving them, a conflict)."""
@@ -2830,7 +2841,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			folder_was_there = outputs_dir.exists() and dated_base is None
 			if listed is not None:
 				# A batch counted against a demo ticket: its output folder is made ready here too, so a folder that
-				# cannot be one refuses the start and gives the scans back (inspection A2), as before.
+				# cannot be one refuses the start and gives the scans back (inspection A2), as before. Never a batch
+				# another run holds (review F9).
+				held = batch_run_elsewhere(outputs_dir)
+				if held:
+					raise HTTPException(status_code=409, detail=held)
 				try:
 					outputs_dir.mkdir(parents=True, exist_ok=True)
 					cleanup_previous_run_artifacts(outputs_dir)
@@ -2906,7 +2921,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				refund_demo_ticket()
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
 			# Two windows that pressed Start on one scans folder at the same moment: the second is refused here (ADR-057).
-			read_elsewhere = scans_read_elsewhere(inputs_dir, session_id)
+			# Two runs into one batch folder (two windows that chose Replace, two PCs on one output folder): the run that
+			# holds the folder keeps it (batch_lock.run_lock, review F9); the run itself takes it before it writes.
+			read_elsewhere = scans_read_elsewhere(inputs_dir, session_id) or batch_run_elsewhere(outputs_dir)
 			if read_elsewhere:
 				refund_demo_ticket()
 				if dated_base is not None:
@@ -2928,6 +2945,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056). The watcher
 			# knows its own run by this entry (``run_entry``), never by a process that may not have been put in it (a
 			# reader that could not be started; review F12).
+			run_hold = contextlib.ExitStack()  # holds the batch's folder for this run (batch_lock.run_lock), in the watcher
 			run_entry = processes[session_id] = {
 				"state": "preparing",
 				"proc": None,
@@ -3026,8 +3044,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				api_router.ai_batches.supersede(outputs_dir)  # type: ignore[attr-defined]
 			except Exception:
 				logging.getLogger(__name__).exception("A waiting AI batch of this folder could not be cancelled")
+			from src.generic.batch_lock import RunBusy, run_lock
+
 			try:
 				outputs_dir.mkdir(parents=True, exist_ok=True)
+				# The batch's folder is this run's from now until its record is in place or thrown away and its finish
+				# has ended (review F9): a second run into it (another window, another computer) is refused, before
+				# either touches anything; never waited for (batch_lock: RUN, then FILES, then SUMMARY).
+				try:
+					run_hold.enter_context(run_lock(outputs_dir))
+				except RunBusy as busy:
+					return {"state": "error", "omrState": "error", "error": str(busy)}
 				cleanup_previous_run_artifacts(outputs_dir)
 			except Exception as e:
 				return {"state": "error", "omrState": "error", "error": f"Failed to prepare the output folder: {e}"}
@@ -3353,11 +3380,20 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			return state
 
 		def leave_nothing_behind() -> None:
-			"""A run stopped before its record was in place: no staging record, and no batch folder it made itself."""
+			"""A run stopped before its record was in place: no staging record, and no batch folder it made itself. The
+			staging record goes while the run still holds the folder (another run never loses its own); then the folder
+			is let go, and one this run made holds only its lock file, which goes with it."""
 			try:
 				shutil.rmtree(outputs_dir / ".crator.new", ignore_errors=True)
-				if not folder_was_there and outputs_dir.is_dir() and not any(outputs_dir.iterdir()):
-					outputs_dir.rmdir()
+			except OSError:
+				pass
+			run_hold.close()
+			try:
+				if not folder_was_there and outputs_dir.is_dir():
+					if [entry.name for entry in outputs_dir.iterdir()] == [".crator.lock"]:
+						(outputs_dir / ".crator.lock").unlink()
+					if not any(outputs_dir.iterdir()):
+						outputs_dir.rmdir()
 			except OSError:
 				pass
 
@@ -3436,11 +3472,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							final_state["progress"] = read_run_progress(log_file)
 						if final_state.get("state") == "stopped":
 							leave_nothing_behind()
+						run_hold.close()  # the batch's folder is let go before anyone is told the run ended (review F9)
 						try:
 							status_file.write_text(json.dumps(final_state), encoding="utf-8")
 						except Exception:
 							pass
 						processes.pop(session_id, None)
+				run_hold.close()
 				if metrics.recorder:
 					counts = read_run_counts(outputs_dir) if final_state["state"] == "done" else {
 						"counts": {"total": (final_state.get("progress") or {}).get("processed", 0)},

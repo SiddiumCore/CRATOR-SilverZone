@@ -75,6 +75,21 @@ def create_dated_run_folder(base: Path, input_name: str, when: Optional[datetime
     raise FileExistsError(f"Too many results folders named '{name}' in {base}")
 
 
+def swap_record(output_dir: Path, staging: Path, final: Path, previous: Path, *, wait: float = 3600.0,
+                waiting: Optional[Callable[[], None]] = None) -> None:
+    """``swap_in_record`` under the batch's files lock, then its run.json lock (the one order: batch_lock, ADR-056).
+    The files lock: never under a writer of the result files. The run.json lock (review R4-7): a writer of run.json
+    (a name, a column order, the Intelligence switch, a handwriting record) that read the old record writes it over the
+    new record's run.json otherwise (the old runId and counts, no resultName). ``waiting()``: told when either lock
+    is held by someone else."""
+    from src.generic.finish import files_lock
+    from src.generic.runstore import summary_lock
+
+    with files_lock(output_dir, wait=wait, waiting=waiting):
+        with summary_lock(output_dir, wait=wait):
+            swap_in_record(staging, final, previous)
+
+
 def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float = 30.0,
                    sleep: Callable[[float], None] = time.sleep,
                    clock: Callable[[], float] = time.monotonic) -> None:

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finishNotice, shortProgress } from "../src/lib/finishJob";
-import { runPanelTitle } from "../src/components/RunSteps";
+import { runPanelTitle, stopThrowsReadingAway } from "../src/components/RunSteps";
 
 // Large runs (ADR-056): the Process panel says what a run is doing at every moment, and Results says when a batch's
 // result files were not written whole.
@@ -28,4 +28,13 @@ test("Results says when the result files were not written whole, and nothing whe
 	assert.ok(failed?.startsWith("The result files could not be written (writing the result files): The disk is full"));
 	assert.ok(finishNotice({ state: "interrupted", stepWords: "Checking the batch" })?.includes("perhaps because CRATOR was closed"));
 	assert.ok(finishNotice({ state: "running" })?.startsWith("The result files are being written"));
+});
+
+test("Stop asks before it throws away a reading of every sheet, and only then (review F11)", () => {
+	const waiting = { state: "running", omrState: "running", progress: { processed: 9, total: 9, remaining: 0, percent: 100, stage: "waiting_record", message: "Waiting: every sheet is read; ..." } };
+	assert.equal(stopThrowsReadingAway(waiting as never, true), true);
+	assert.equal(stopThrowsReadingAway({ ...waiting, progress: { ...waiting.progress, stage: "processing" } } as never, true), false);
+	assert.equal(stopThrowsReadingAway({ ...waiting, state: "stopping" } as never, true), false);
+	assert.equal(stopThrowsReadingAway(waiting as never, false), false);
+	assert.equal(stopThrowsReadingAway(null, true), false);
 });

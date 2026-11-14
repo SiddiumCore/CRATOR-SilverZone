@@ -4,6 +4,7 @@ that fails."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -293,3 +294,43 @@ def test_looking_whether_the_files_are_being_written_never_refuses_a_writer(tmp_
 
 def test_indian_grouping():
     assert [finish.indian(n) for n in (7, 999, 1000, 109080, 1500000, 12345678)] == ["7", "999", "1,000", "1,09,080", "15,00,000", "1,23,45,678"]
+
+
+def test_a_run_json_writer_never_puts_the_old_record_over_the_new_one_when_a_run_swaps_its_record_in(tmp_path, monkeypatch):
+    """Review R4-7: the runner's record swap held only the files lock; a name given at that moment (set_label read the
+    old run.json) was written over the new record's run.json: the old runId, the old counts, no resultName. The swap
+    now holds run.json's lock too (run_folders.swap_record, what GenericRun._commit_run_dir uses)."""
+    from types import SimpleNamespace
+
+    from src.generic import run_folders
+    from src.generic.runner import GenericRun
+
+    out = make_record(tmp_path, 10, 21, "none")
+    old = runstore.read_summary(out)
+    old["runId"] = "old-run"
+    (out / ".crator" / "run.json").write_text(json.dumps(old), encoding="utf-8")
+    staging = out / ".crator.new"
+    shutil.copytree(out / ".crator", staging)
+    new = dict(old, runId="new-run", counts={"total": 11}, resultName="batch_11")
+    (staging / "run.json").write_text(json.dumps(new), encoding="utf-8")
+    runner = SimpleNamespace(output_dir=out, run_dir=staging, final_dir=out / ".crator", progress=lambda line: None)
+    real = runstore.read_summary
+    swapping = []
+
+    def reading(output_dir):
+        summary = real(output_dir)
+        if not swapping:  # the run's reader puts its record in place while the name is being given
+            thread = threading.Thread(target=GenericRun._commit_run_dir, args=(runner,))
+            swapping.append(thread)
+            thread.start()
+            thread.join(2)
+        return summary
+
+    monkeypatch.setattr(runstore, "read_summary", reading)
+    runstore.set_label(out, "Renamed on Results")
+    monkeypatch.setattr(runstore, "read_summary", real)
+    swapping[0].join(60)
+    now = runstore.read_summary(out)
+    assert (now.get("runId"), now.get("counts"), now.get("resultName")) == ("new-run", {"total": 11}, "batch_11")
+    assert runner.run_dir == out / ".crator" and not staging.exists()
+    assert run_folders.swap_record  # the one swap every record goes through

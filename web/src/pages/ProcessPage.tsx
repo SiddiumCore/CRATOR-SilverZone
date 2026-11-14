@@ -35,7 +35,7 @@ import { TestDialog } from "../components/TestDialog";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
-import { FinishSteps, runPanelTitle, SheetCountText } from "../components/RunSteps";
+import { FinishSteps, runPanelTitle, SheetCountText, stopThrowsReadingAway } from "../components/RunSteps";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
@@ -491,9 +491,17 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		}
 	};
 
+	/** Stop pressed while every sheet is read and the reading waits to be put in place (another writer has the result
+	 * files): asked once, since Stop then throws a whole reading away (review F11). */
+	const [askStopRead, setAskStopRead] = useState(false);
 	/** Stop: the reading and the JPG copies made with it (or the JPG copies alone). */
-	const stop = async () => {
+	const stop = async (confirmed = false) => {
 		if (!sessionId) return;
+		if (!confirmed && stopThrowsReadingAway(status, running)) {
+			setAskStopRead(true);
+			return;
+		}
+		setAskStopRead(false);
 		try {
 			if (running) setStatus(await stopRun(sessionId));
 			if (compressing) setCompress(await stopCompression(sessionId));
@@ -881,7 +889,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								)}
 							</div>
 							{busy ? (
-								<Button size="lg" variant="danger" icon={<Stop size={16} weight="fill" />} onClick={stop} disabled={(!running || status?.state === "stopping") && (!compressing || compress?.state === "stopping")}>
+								<Button size="lg" variant="danger" icon={<Stop size={16} weight="fill" />} onClick={() => void stop()} disabled={(!running || status?.state === "stopping") && (!compressing || compress?.state === "stopping")}>
 									Stop
 								</Button>
 							) : (
@@ -1047,6 +1055,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				/>
 			)}
 			{replaceAsk && <ReplaceResultsDialog ask={replaceAsk} onAnswer={answerReplace} />}
+			{askStopRead && <StopReadDialog onKeep={() => setAskStopRead(false)} onStop={() => void stop(true)} />}
 			<AiKeyDialog
 				open={keyOpen}
 				onClose={() => setKeyOpen(false)}
@@ -1329,6 +1338,32 @@ function ReplaceResultsDialog({ ask, onAnswer }: { ask: { existing: FolderResult
 					Processing into it replaces those results and their files; they are kept as a backup only until the next run.
 					{suggestion ? <> To keep both, save this batch to a new folder beside it, “{suggestion}”.</> : <> To keep both, choose another folder.</>}
 				</p>
+			</div>
+		</Dialog>
+	);
+}
+
+/** Every sheet is read and the reading waits for another writer of the result files: Stop now throws it away. */
+function StopReadDialog({ onKeep, onStop }: { onKeep: () => void; onStop: () => void }) {
+	return (
+		<Dialog
+			open
+			onClose={onKeep}
+			title="Every sheet is read"
+			footer={
+				<>
+					<Button variant="danger" onClick={onStop}>
+						Stop and throw this reading away
+					</Button>
+					<Button variant="primary" onClick={onKeep} data-autofocus>
+						Keep waiting
+					</Button>
+				</>
+			}
+		>
+			<div className="col gap-3">
+				<p>The result files of this batch are being written by Save result files. This reading is put in place as soon as that is done.</p>
+				<p className="secondary-text">Stop now throws this reading away: every sheet would have to be read again.</p>
 			</div>
 		</Dialog>
 	);

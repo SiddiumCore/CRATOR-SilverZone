@@ -753,21 +753,23 @@ class GenericRun:
 
     def _commit_run_dir(self) -> None:
         """Swap the finished record in; the previous one becomes .crator.prev."""
-        from .finish import files_lock
-        from .run_folders import swap_in_record
+        from .run_folders import swap_record
 
         said: List[bool] = []
 
         def waiting() -> None:
             if not said:
                 said.append(True)
-                self.progress("CRATOR_STAGE status=finishing message=Waiting: the result files of this batch are being "
-                              "written by Save result files; the new record is put in place after it")
+                # Every sheet is read: the Process screen says so, and its Stop asks once before throwing it away
+                # (review F11; the stage "waiting_record" is what it looks for).
+                self.progress("CRATOR_STAGE status=waiting_record message=Waiting: every sheet is read; the result files "
+                              "of this batch are being written by Save result files, and this reading is put in place "
+                              "after it. Stop now would throw this reading away")
 
-        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for. A reader
+        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for; and under
+        # run.json's lock (review R4-7: a writer of run.json never puts the old record's over the new one). A reader
         # (review screen, antivirus) may briefly hold a file open: retried (E3).
-        with files_lock(self.output_dir, wait=3600, waiting=waiting):
-            swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
+        swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting)
         self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
