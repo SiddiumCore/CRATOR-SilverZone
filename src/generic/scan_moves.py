@@ -788,21 +788,29 @@ class Mover:
                     self._record(key, "kept", w=NOT_FOUND)
                 return
             # Both are there: a copy made before its file was removed (a crash), a true duplicate, or another file that
-            # took the name since the plan. Size, time and the progress file are not proof: the bytes are compared now.
-            # Only the same bytes let the file go (``_remove_source``); other bytes are somebody else's file, left
-            # alone, and this file gets a free name like any taken one.
+            # took the name since the plan. Size, time and the progress file are not proof: the bytes of both are
+            # compared now. The file leaves its old place only when it still holds the bytes that were read (the run's
+            # sha256) and the new place holds them too (``_remove_source``). A file whose bytes are not those that were
+            # read (rescanned or edited since, even with the same size and time) stays, as the path below leaves a
+            # changed scan, and the file at the new place is left as it is. Other bytes at the new place are somebody
+            # else's file, left alone, and this file gets a free name like any taken one.
             try:
+                seen = scan_fingerprint(source)
                 found = sha256_file(target)
-                expected = sha or sha256_file(source)
+                current = sha256_file(source)
             except OSError as error:
                 self._os_error(key, error)
                 return
-            if found == expected:
+            if (current != sha) if sha else bool(fingerprint) and seen != fingerprint:
+                self._record(key, "kept", w=CHANGED)
+                return
+            if found == current:
                 if key not in self.copied:
                     stamp = scan_fingerprint(target)
                     self._record(key, "copied", now=True, f=stamp)
                     self.copied[key] = stamp
-                self._remove_source(key, source, target, fingerprint, sha, made_here=False)
+                # Removed only while it is still the file hashed just now (its size and time then, checked again).
+                self._remove_source(key, source, target, seen, None, made_here=False)
                 return
             place, target = self._rename_place(key, root, place)
         if not source_there:
@@ -945,35 +953,41 @@ class Mover:
 
     def _remove_source(self, key: Any, source: Path, target: Path, fingerprint: str, sha: Optional[str], made_here: bool) -> None:
         """The bytes at ``target`` were found to be this file's in this pass (the copy checked twice, or the same
-        sha256): remove the file at its old place, unless it changed since it was read or planned (then it stays,
-        as a new file; the target holds what was read). ``made_here``: the target is the copy this very call made;
-        only then is it removed again when the old file cannot be (so that the file is in one place)."""
+        sha256): remove the file at its old place, unless it changed since it was read, planned or hashed (``fingerprint``
+        then differs): then it stays, as any changed scan stays (CHANGED), and a copy made in this very call goes, as if
+        nothing was moved. ``made_here``: the target is the copy this very call made; only then is it removed again
+        when the old file cannot be (so that the file is in one place)."""
         try:
             if fingerprint:
-                if scan_fingerprint(source) not in ("", fingerprint):
-                    self._record(key, "moved")  # replaced since: the copy is what was read; the new file stays
-                    self.successes += 1
-                    return
-            elif sha and sha256_file(source) != sha:
-                self._record(key, "moved")  # an older record without a fingerprint: the bytes decide
-                self.successes += 1
+                changed = scan_fingerprint(source) not in ("", fingerprint)
+            else:
+                changed = bool(sha) and sha256_file(source) != sha  # an older record without a fingerprint: the bytes decide
+            if changed:
+                self._drop_own_copy(target, made_here)
+                self._record(key, "kept", w=CHANGED)
                 return
             self.fault("unlink", source)
             os.unlink(source)
         except FileNotFoundError:
             pass
         except OSError as error:
-            if made_here:
-                try:
-                    os.unlink(target)  # the checked copy made in this call: the file stays at its old place only
-                except OSError:
-                    pass
+            self._drop_own_copy(target, made_here)  # the file stays at its old place only
             # A target this call did not make stays too (it holds the same bytes; nothing is lost either way).
             self._record(key, "kept", w=IN_USE if in_use(error) else NOT_REMOVED)
             return
         self._record(key, "moved")
         self.successes += 1
         self.device_errors = 0
+
+    @staticmethod
+    def _drop_own_copy(target: Path, made_here: bool) -> None:
+        """Remove the checked copy made in this very call (never a file that was at the target before it)."""
+        if not made_here:
+            return
+        try:
+            os.unlink(target)
+        except OSError:
+            pass
 
     def _os_error(self, key: Any, error: OSError) -> None:
         if in_use(error):

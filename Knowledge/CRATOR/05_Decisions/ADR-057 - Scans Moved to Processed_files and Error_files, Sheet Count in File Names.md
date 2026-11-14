@@ -83,7 +83,12 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    or a progress line saying "copied", are never proof for a removal: a file of the same name, size and time at the
    new place (a bundle restored from a backup, an Explorer copy, a drive with 2-second times) is somebody else's file
    when its bytes differ, is left alone, and the scan gets `name (2)`. Those shortcuts only answer when the old file is
-   already gone (nothing is removed then). Nothing is ever replaced (Windows' rename refuses). A temporary copy is
+   already gone (nothing is removed then). When both places hold a file, the old one is hashed too: it goes only when
+   it still holds the bytes that were read and the new place holds them as well (a duplicate); an old file whose bytes
+   are not those that were read (rescanned or edited since, even with the same size and time) stays, "changed since it
+   was read", as any changed scan stays, and the file at the new place is left as it is. A scan that changes between
+   its checked copy and its removal stays the same way, and that copy goes, as if nothing was moved. Nothing is ever
+   replaced (Windows' rename refuses). A temporary copy is
    removed only when this move made it (created exclusively, its path written down at once); when the old file cannot
    be removed, only the copy made and checked in that very call is removed again. Same drive: a rename (atomic, keeps the file time). Another drive: copy to `<name>.crator-part`, hash
    while copying against the run's sha256, flush, hash the copy again, rename, then remove the scan; if the scan cannot

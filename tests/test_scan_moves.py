@@ -341,6 +341,77 @@ def test_an_identical_file_at_the_target_lets_the_scan_go_only_after_the_bytes_a
     assert gone and target in gone[0]  # the target's bytes were read before the scan was removed
 
 
+def test_both_there_and_the_scan_no_longer_holds_the_bytes_read_it_stays(tmp_path, monkeypatch):
+    """The new place holds the run's bytes (a copy whose scan was not removed yet) and the old place a file rescanned
+    since, with the same name, size and time: the old file's bytes are compared too. It is not the scan that was read,
+    so it stays where it is, as a changed scan stays ("changed since it was read"); the file at the new place is left
+    as it is, and nothing is removed."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request()
+    _crash_after_the_plan(batch)
+    row = batch.rows[0]
+    source = Path(row["path"])
+    target = batch.scans / "Processed_files" / "EBDL002" / "A1.jpg"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)  # the run's bytes at the new place
+    rescanned = bytes(reversed(batch.data["EBDL002/A1.jpg"]))
+    stat = source.stat()
+    source.write_bytes(rescanned)
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert scan_fingerprint(source) == row["scan"]  # size and time say "the same file"; the bytes do not
+    removed = []
+    real_unlink = os.unlink
+    monkeypatch.setattr(scan_moves.os, "unlink", lambda path, *a, **k: removed.append(Path(path)) or real_unlink(path, *a, **k))
+    state = batch.move()
+    assert state["state"] == "done" and state["keptReasons"] == {scan_moves.CHANGED: 1}, state
+    assert source.read_bytes() == rescanned and target.read_bytes() == batch.data["EBDL002/A1.jpg"]
+    assert source not in removed and target not in removed
+    assert not list(target.parent.glob("A1 (*"))
+    assert (batch.scans / "EBDL002").is_dir()  # it still holds a scan: not cut
+
+
+def test_both_there_with_the_bytes_read_but_a_new_time_the_scan_goes(tmp_path):
+    """The old file was touched (a new modification time) but still holds the bytes that were read, and the new place
+    holds them too: the bytes decide, the old file goes and one file with the run's bytes is left."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok"})
+    batch.request()
+    _crash_after_the_plan(batch)
+    row = batch.rows[0]
+    source = Path(row["path"])
+    target = batch.scans / "Processed_files" / "EBDL002" / "A1.jpg"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    later = time.time() + 120
+    os.utime(source, (later, later))
+    assert scan_fingerprint(source) != row["scan"]
+    state = batch.move()
+    assert state["state"] == "done" and state["left"] == 0, state
+    assert not source.exists() and target.read_bytes() == batch.data["EBDL002/A1.jpg"]
+    check_one_place(batch)
+
+
+def test_a_scan_changed_after_its_copy_was_made_stays_and_the_copy_goes(tmp_path):
+    """Another drive: the scan is rescanned between its checked copy and its removal. It stays, as a changed scan
+    stays; the copy made in that call goes, as if nothing was moved."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request(processed=str(tmp_path / "Other"))
+    source = Path(batch.rows[0]["path"])
+
+    def other_drive(source_path, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    def rescan(point, path):
+        if point == "copied" and Path(path).name == "A1.jpg":
+            source.write_bytes(b"rescanned while it was copied")
+
+    state = batch.move(rename=other_drive, fault=rescan)
+    assert state["state"] == "done" and state["keptReasons"] == {scan_moves.CHANGED: 1}, state
+    assert source.read_bytes() == b"rescanned while it was copied"
+    assert not (tmp_path / "Other" / "EBDL002" / "A1.jpg").exists()
+    assert (tmp_path / "Other" / "EBDL002" / "A2.jpg").read_bytes() == batch.data["EBDL002/A2.jpg"]
+    assert not list((tmp_path / "Other").rglob("*" + scan_moves.TEMP_SUFFIX))
+
+
 def test_a_copy_that_cannot_remove_its_scan_removes_only_the_copy_it_made(tmp_path):
     """The other drive: the scan cannot be removed (read-only), so the copy made and checked in this very pass goes; a
     file that was already at the target (the scan's twin) is never removed for that reason."""
