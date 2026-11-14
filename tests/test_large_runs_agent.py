@@ -233,7 +233,7 @@ def test_one_writer_of_a_batchs_files_across_the_runs_finish_jobs_and_windows(cl
     assert _start(client, session_id, scans, root).status_code == 200
     assert _wait_done(client, session_id)["state"] == "done"
     batch = root / BATCHES_FOLDER / "E2"
-    csv = root / "CSV" / "E2.csv"
+    csv = root / "CSV" / "E2_2.csv"  # the batch's total of sheets in the name (ADR-057)
     before = csv.read_bytes()
     release = threading.Event()
     held = threading.Event()
