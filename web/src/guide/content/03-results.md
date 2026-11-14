@@ -500,15 +500,15 @@ Ticking sheets lets you act on all of them at once. Opening a sheet (clicking a 
 | Click a row's checkbox | Ticks or unticks that sheet. |
 | [[Ctrl]]+click a row ([[Cmd]] on a Mac) | Ticks or unticks it without opening it. |
 | [[Shift]]+click a checkbox or row | Ticks (or unticks) every sheet between the last one you clicked and this one. |
-| Header checkbox | Ticks every sheet in the list, or clears the ticks. |
+| Header checkbox | Ticks every sheet in the list (also those further down, not drawn yet), or clears the ticks. |
 | [[Ctrl+A]] in the table | Ticks every sheet in the list. |
 | [[X]] | Ticks or unticks the sheet that is open. |
 | [[Esc]] | Clears the ticks. |
 
-### Select all matching {#results-select-all-matching}
-<!-- keywords: select all matching, all sheets, more than 400, whole filter -->
+### Select every sheet of the list {#results-select-all-matching}
+<!-- keywords: select all matching, all sheets, whole filter, every sheet, ctrl+a -->
 
-When every sheet in the list is ticked and the filter has more sheets than the 400 shown, the bulk bar offers **Select all 1,289 matching**. Click it and the bulk action applies to **every sheet that matches the current filter and search**, including the ones further down that are not loaded. The bar then says *All 1,289 selected*.
+The header checkbox and [[Ctrl+A]] tick **every sheet of the list as it is at that moment**, also the ones further down that are not drawn yet: the bar says how many, for example *1,289 selected*. A sheet that leaves the list afterwards (you verified it, or its problem was put right) leaves the selection too.
 
 ### When the ticks are cleared {#results-selection-cleared}
 <!-- keywords: selection cleared, unselected, list changed -->
@@ -715,6 +715,17 @@ With a sheet open and the cursor not in a box (click the scan or the table first
 
 [[Enter]] follows the order of the **Needs review because** list, left to right and top to bottom. A problem you put right drops out of the list; from a problem you put right, [[Enter]] goes to the first problem still left (one you skipped), and from the last problem left to the next sheet. An answer's key acts on bubble answers with one-character options (A to D, 1 to 4, T/F …); on a field that has an answer with the same letter as a shortcut (a class written **V** or **X**), the answer wins. For free text (a name, a barcode) click the value box and type.
 
+## A list of any size {#results-large-lists}
+<!-- keywords: preparing the list, large batch, lakh, slow, placeholder, try again, fetched -->
+
+CRATOR keeps each batch's list on this computer, so a batch of a lakh of sheets opens, filters and searches in about a second.
+
+- **The first time a batch is opened on this computer** (also a batch from an older CRATOR, or a batch processed again), the list is prepared once: *Preparing the list: 34,000 of 1,09,080 sheets*. The buttons above it work meanwhile. Leaving the screen stops it; it starts again the next time the batch is opened. A batch processed on this computer is prepared right after its sheets are read, so it opens at once.
+- **After the Intelligence switch** the list is prepared again in the other reading, and **after a handwriting reading** (or a Google batch's answers) the sheets whose handwriting changed are updated: *Updating the list with the handwriting read*.
+- **Only the rows on the screen are fetched**, a few hundred at a time, as you scroll. A row not fetched yet shows a faint line for a moment; it cannot be opened or ticked. [[J]] and [[K]] wait for the next row rather than skip it. If a part of the list cannot be fetched, its place says *These sheets could not be loaded* with **Try again**.
+- The counts on the filters, the list and *n of m* above the open sheet always come from the same moment: after every save, verify or bulk action the list and its counts are read again together.
+- When this computer's disk is full or cannot be written, the list is kept in memory while CRATOR runs, and a note above it says so.
+
 ## Act on several sheets at once {#results-bulk}
 <!-- keywords: bulk, bulk actions, many sheets, batch edit, select several, mass verify -->
 
@@ -726,7 +737,6 @@ Tick one or more sheets and the top bar becomes the bulk-action bar. The filters
 |---|---|
 | **x** (*Clear selection*) | Clears the ticks. Key [[Esc]]. |
 | *25 selected* | How many sheets the action will cover, and the filter and search they come from (*in Multiple marks, “room-3”*). |
-| **Select all N matching** | Extends the selection to every matching sheet (see [Select all matching](guide:results-select-all-matching)). |
 | **Mark verified** | Verifies every selected sheet. |
 | **Mark not verified** | Removes the verified mark. |
 | **Set value…** | Writes one value into one column on every selected sheet. |
@@ -776,7 +786,7 @@ The full result files are not changed, and an existing file is never overwritten
 ### Copy file names {#results-bulk-copy}
 <!-- keywords: copy file names, list of files, clipboard, paste file names -->
 
-**⋯ > Copy file names** copies the file names of the selected sheets to the clipboard, one per line, ready to paste into an e-mail or a spreadsheet. With **Select all matching** on, it copies the names of every matching sheet, not only the 400 shown.
+**⋯ > Copy file names** copies the file names of the selected sheets to the clipboard, one per line, ready to paste into an e-mail or a spreadsheet. It copies the names of every ticked sheet, also those not drawn yet.
 
 ### Undo {#results-bulk-undo}
 <!-- keywords: undo, undo bulk, mistake, revert bulk action -->
@@ -794,7 +804,7 @@ CRATOR remembers the last 20 bulk actions until it is closed. After the message 
 1. Open the batch and click **Needs attention**.
 2. The first sheet opens, zoomed to its first problem. Read the reason in the Status column or the reasons list.
 3. If the value is wrong, correct it (click the right bubble or type the right value) and press [[Enter]] in the value box. If it is right, press [[V]]. The cursor stays in the value box after [[Enter]], where [[V]] would type a letter: click the scan or the table first. For bubble answers the keyboard is quicker: press the right answer's key, or [[Enter]] to keep it, problem after problem (see [Review with the keyboard](guide:results-keyboard-review)).
-4. The fixed sheet leaves the list and the next one opens. Repeat until the list says *Nothing needs attention*.
+4. As soon as the change is saved, a sheet with nothing left leaves the list, and the counts on the filters change with it. The sheet stays open (its header says *Not in this list*); [[Enter]], [[J]] or [[V]] opens the next one. Repeat until the list says *Nothing needs attention*.
 5. Click **Save result files**.
 
 > [!TIP]
@@ -811,7 +821,7 @@ CRATOR remembers the last 20 bulk actions until it is closed. After the message 
 <!-- keywords: share list, send to colleague, rescan list, problem sheets list -->
 
 1. Click **Errors** (or another filter).
-2. Tick the header checkbox (and **Select all matching** if offered).
+2. Tick the header checkbox: every sheet of the list is ticked.
 3. Choose **⋯ > Copy file names** for a plain list, or **Export selected** for CSV and Excel files with the values and review notes.
 
 ## Links into Results {#results-deep-links}

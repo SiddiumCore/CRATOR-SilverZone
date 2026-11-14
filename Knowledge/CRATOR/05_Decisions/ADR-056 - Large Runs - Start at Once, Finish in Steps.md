@@ -8,7 +8,8 @@ tags: [crator, decision/adr, large-runs, process, results, export, performance]
 
 # ADR-056: Large runs: the run starts at once, the result files are written in steps by their own process
 
-- Status: stage 1 built and tested in source on 14 November 2026 (owner's list of that day, items 1 and 7). Stage 2
+- Status: stage 1 built and tested in source on 14 November 2026 (owner's list of that day, items 1 and 7); stage 2
+  built and tested the same day (Decisions, stage 2). Stage 2
   (a derived per-batch index: Results summary and pages from it, an edit changing one row) is decided but not built.
 - Builds on ADR-012 (processes x threads), ADR-054 (bundle batches, shared folders) and ADR-033 (the run record).
 
@@ -122,18 +123,61 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
     finish exited 0); `wait_for()` is True once the run's JPG copies are done. What answers it is set with
     `set_after_run` (the scans move, ADR-057); without it nothing happens.
 
-## Stage 2 (decided, not built)
+## Decisions (stage 2): Results at any size
 
-A derived per-batch index (rebuildable from the record, never the only copy, safe on a network or USB output folder,
-rebuilt with visible progress for older batches): Results' summary and pages from it, the list fetching only the rows in
-view, an edit changing one row, no parsed record held in the agent. Every Results endpoint must answer what the
-`load_run` path answers (the old path stays in the tests as the oracle), also after random edits, bulk actions and undo.
+14. **Each batch's list is an index on this computer** (`src/generic/results_index.py`): a SQLite file per batch in
+    `<local data>/results-index/<hash>.<stamp>.sqlite` (`%LOCALAPPDATA%\CRATOR\results-index`), named by a hash of the
+    batch's folder (no name or path in it). Not in the batch folder: SQLite's locking is not safe on network shares, a
+    USB drive can go mid-write, two PCs may open one batch, a read-only share must still open, and a batch folder stays
+    as its record left it. It is derived data and never the only copy of anything: built from `sheets.jsonl`,
+    `handwriting.jsonl`, `edits.json`, `run.json` and the template copy, and built again whenever it is missing, damaged,
+    of another schema, the record was processed again, the Intelligence switch or the template changed. About 3 GB of
+    index files are kept, the least recently used going first; a forgotten batch's index goes at once; a batch
+    processed again gets a new one right after its record is in place.
+15. **What it holds.** Each sheet's place in its record (byte offset, length and a hash of its `sheets.jsonl` line and
+    of its `handwriting.jsonl` row: every read checks the hash, and a line that is not the one expected (a batch processed
+    again with Replace, a record restored from `.crator.prev`, a file rewritten between the check and the read) is never
+    shown under another sheet's name: the request answers 409 and the index is folded in or built again); the sheet
+    with its own layers (`overlay.overlay_sheet`) and after the checks across sheets (`overlay.BatchChecks`), the same
+    functions the result files are written with; status, issue codes, values, a search string, unsure boxes,
+    alignment; the duplicate groups and the "same on every sheet" tallies. A correction recomputes the sheet and the
+    sheets of the duplicate groups it leaves and joins; a "same" column whose common value moved recomputes its column.
+    `edits.json` or `handwriting.jsonl` written elsewhere (another tab or PC, a reading from Results, a Google batch part,
+    the run's finish) is folded in for the sheets whose entry or row changed.
+16. **The agent's indexes** (`agent/results_indexes.py`): kept current at each request (5 stats). A build or a big fold-in
+    runs in the background into a new file that becomes the index only when complete; requests answer 202 `preparing`
+    with the numbers meanwhile, a correction waits for it. A build started for a screen stops when the screen is left
+    (it says so, or nobody asks for 45 s); nothing half-built remains. A disk that cannot hold an index (full,
+    read-only) keeps it in memory while the agent runs and Results says so once; a build that failed is not tried
+    again until the record changes. One lock per batch in the agent and SQLite transactions: a process that dies
+    mid-update leaves the index as it was (rolled back) and the next request folds in what changed.
+17. **The endpoints keep their shapes** and answer from the index: summary, sheets, sheet, image, edit, bulk, undo, files,
+    export selected, template columns, open sheet; new: `sheets/ids` (the numbers of a list, or a part), `sheets/match`
+    (which selected sheets are still in it), `sheets/position` ("n of m"), `sheets/names`, `index` (progress) and
+    `index/cancel`. Every answer that shows sheets carries the counts and the list's `version`. Evaluate's checked-sheet
+    and header previews read the index (`IndexSheets`), and a Google batch part's merge streams the sheets' state
+    (`overlay.iter_sheets`): the agent holds no parsed batch.
+18. **The screen fetches only the rows in view** (`ResultsPage`): a slot for every sheet, filled 200 rows at a time as
+    they come near, 400 beyond each edge fetched ahead; rows, total and chip counts from one version, read again together
+    after every action (a sheet put right leaves a filtered list as soon as its save lands; it stays open, "Not in this
+    list"). A row not fetched is a placeholder that cannot be opened, ticked or edited; J/K wait for it; a page that
+    failed says "Try again" in place. Ctrl+A and the header box select the list's sheet numbers at that moment; "Select
+    all N matching" and the "Loading the list" lines are gone. Column widths from the whole batch. aria-rowcount is the
+    list's total, rows carry aria-rowindex. "Preparing the list: n of m sheets" while the list is prepared.
+19. **One writer of `run.json`** (C11): `runstore.summary_lock`, a lock byte of the batch's `.crator.lock`
+    (`batch_lock.SUMMARY_AT`, beside the result files' `FILES_AT`), held across threads and processes by every writer
+    (read, change, write): the name, the column order (both forms), the Intelligence switch, the handwriting record
+    (after a run, a reading from Results, the unsure pass, a Google batch), a demo's counts. The runner writes its new
+    `run.json` in the staging folder, swapped in under the files lock.
+20. **The Intelligence switch** writes the files as the files job with progress (as Save order).
 
 ## Consequences
 
-- At 1 lakh sheets the first sheet is read seconds after the click with words on screen meanwhile; Results is not
-  instant yet (stage 2): at 1,09,080 sheets its summary takes 13-14 s cold (50-51 s before), an edit 1.6-2.6 s (15.5-16
-  s), a bulk action 1.7 s (16 s), and the agent still holds the parsed record while the batch is open (3.3 GB).
+- At 1 lakh sheets the first sheet is read seconds after the click with words on screen meanwhile, and Results answers
+  within a second: at 1,09,080 sheets, cold (a new agent, the index on disk), its summary 0.78 s (50-51 s at launch),
+  the first rows 0.20 s, a filter 0.14-0.47 s, a search 0.33 s, an edit 0.36 s (15.5-16 s), a bulk verify of 2,000
+  sheets 1.21 s and its undo 1.18 s (16 s), the agent 170 MB with the batch open (3.3 GB); the list of a batch opened
+  for the first time on this computer is prepared in about 19 s, with its progress.
 - `POST /session/{id}/run` answers before the sheets are counted: `total` is 0 in its answer (the status has it);
   a folder whose bundles changed between Start and the listing ends the run with the reason instead of a 409, and a
   reader that cannot be started ends it as an error with the reason ("Failed to start process: ...") instead of a 500.
@@ -177,6 +221,26 @@ view, an edit changing one row, no parsed record held in the agent. Every Result
 - Headless, the Process screen: the batch named at once, Start enabled while the sheets are counted, Preparing then
   Processing, Stop leaving nothing in the output folder, the finish shown step by step, then Finished.
 
+Stage 2 (14 November 2026, under HEAVY.lock, the 1,09,080-sheet batch, a private agent):
+
+- Cold (a new agent, the index on disk): summary 0.78 s, first 200 rows 0.20 s, Needs attention 0.20 s, Errors 0.14 s,
+  Edited 0.47 s, a search 0.33 s, the last page 0.31 s, a sheet 8 ms, "n of m" 3 ms, the numbers of the whole list
+  0.29 s, an edit 0.36 s, a bulk verify of 2,000 sheets 1.21 s and its undo 1.18 s; the agent 170 MB (peak 192 MB).
+  The list of the batch opened for the first time: 19.7 s from the page's load to its first rows, with "Preparing the
+  list: n of m sheets" moving.
+- Headless, the screen at 1,09,080: aria-rowcount 1,09,081; far down, placeholders then rows; J held down (a key every
+  33 ms, 400 keys) from rows not yet fetched: every sheet shown in turn, none skipped, key to sheet median 32 ms, p95
+  38 ms, max 176 ms; Ctrl+A "1,09,080 selected"; V in Needs attention: chip, list and "n of m" agree after it.
+- The owner's four batches (records made by launch, i.e. 2.3.3 batches: no runId, no finish.json) through one scripted
+  Results session headless on launch and on this change, each on its own copy (6 sheets: search, open, Enter, an
+  answer key, V; Errors, Ctrl+A, Mark verified; Save result files): edits.json and audit.jsonl equal (but the times),
+  the CSV byte for byte and the Excel workbook cell for cell, on all four.
+- Tests: the index against load_run on every sheet, count, filter, position and the handwriting progress, and after
+  random sequences of corrections, verify, bulk actions, undo and foreign writes (edits.json and audit.jsonl equal to
+  the old path's); handwriting written again; the Intelligence switch; reads by offset against a record replaced,
+  restored with the same size and time, and rewritten; the agent's preparing, cancel, damaged index, full disk, forget,
+  a writer dying mid-update and several writers at once; Evaluate's checked sheets and header preview byte for byte;
+  a Google batch part merged both ways (moved scans before or after packing, a replaced scan).
 ## For the main CRATOR
 
 Port everything except the bundle plan and the after-run seam's use: the one listing (`sheet_list.py`, `skip_dir`
