@@ -6,7 +6,9 @@ told which batches the processor checks.
 setup keys (besides hw_card's "cols"):
   noise (every probability off by up to this fraction, the distribution summing to 1 again: a card's own rounding),
   seed; bad_after / bad_noise (from that batch on, off by up to bad_noise the same way: a card going wrong; with
-  bad_seen_only, only on batch shapes it has answered before: wrong after its shapes were checked);
+  bad_seen_only, only on batch shapes it has answered before: wrong after its shapes were checked); bad_shift (with
+  bad_after: instead of the noise, every frame of every line moves exactly this much probability from its best class
+  to its second: a card off by a known amount, still summing to 1);
   nan_at (that batch, and with nan_every every batch from it, has NaN frames in its first line), inf_at, zeros_at (all
   probabilities and their sums 0), shape_at (one frame short), dtype_at (float64), mass_at (sums of 0.5), id_at (answers
   with another batch's id), garbage_at (an answer that is not a tuple);
@@ -89,8 +91,18 @@ def fake_card(conn, setup):
             shape = (rows, packed.shape[2])
             seen = shape in setup.setdefault("_seen", set())
             setup["_seen"].add(shape)
+            shift = 0.0
             if setup.get("bad_after") is not None and answered >= setup["bad_after"] and (seen or not setup.get("bad_seen_only")):
-                noise = float(setup.get("bad_noise", 0.3))
+                if setup.get("bad_shift"):
+                    shift = float(setup["bad_shift"])
+                else:
+                    noise = float(setup.get("bad_noise", 0.3))
+            if shift:
+                order = np.argsort(out, axis=2)
+                best, second = order[:, :, -1:], order[:, :, -2:-1]
+                moved = np.minimum(np.take_along_axis(out, best, axis=2), np.float32(shift))
+                np.put_along_axis(out, best, np.take_along_axis(out, best, axis=2) - moved, axis=2)
+                np.put_along_axis(out, second, np.take_along_axis(out, second, axis=2) + moved, axis=2)
             if noise:
                 # Still a softmax (as a card's own arithmetic gives): every probability shifted, none below 0, the
                 # whole distribution (the reader's columns and the other classes) summing to 1 again. Only the

@@ -73,7 +73,7 @@ through these parts.
    sizes are 1, 2, 4, ... 32 (DirectML prepares each new shape once). A bucket that has waited 0.5 s goes as it is.
    The card returns only the 96 of 18,710 columns any charset reads.
 11. **The near-tie guard (identity).** A line is taken from the card only when none of its decisions lies within
-   `EPS` = 0.01: the two best groups of every frame (which character, or none) and every character's probability
+   `EPS` = 0.01 (0.016 since window 1, item 32): the two best groups of every frame (which character, or none) and every character's probability
    against the 0.90 "unclear" limit (`handwriting_local.near_decision`). Otherwise the line's own production batch is
    read again on the processor, exactly as production reads it, and that reading is used. A card whose probabilities
    differ from the processor's by less than EPS / 2 therefore decides exactly as the processor everywhere. Measured on
@@ -193,7 +193,8 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    checked before any batch of that shape is used**: DirectML prepares and runs each shape with its own kernels, so a
    card's arithmetic can differ by shape, and later batches of the same shape run the same kernels. Batches of a shape
    whose first check is under way wait for it. Then **one batch in 20 at random** (`AUDIT_RATE` = 0.05), held until its
-   check passes. A difference over EPS / 4 (or not a number) is a wrong answer. The card's own time no longer includes
+   check passes. A difference over `AUDIT_LIMIT` (EPS / 4 = 0.0025 until window 1, 0.005 since: item 32; or not a
+   number) is a wrong answer. The card's own time no longer includes
    any processor work, so a slow processor's checks are not the card's silence (F5); a check not back in 300 s drops
    the card (its sheets are read on the processor).
 29. **A wrong answer revokes what the card read unchecked** (`hw_runloop.Revocation`): the card is dropped; every
@@ -202,6 +203,14 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    fsynced line `{"crator": "revoked", "keys": [...]}`); the continue (`load_checkpoint`), the finish's partial keep
    (`keep_partial_results`) and `write_in_order` drop a revoked row unless a later row for that sheet comes, so the
    processor's row is the one that counts, also after a crash and a continue. Such a sheet is counted as read once.
+   Two windows closed after a test failed once on the merged branch under load (14 November): (a) a sheet whose last
+   value had come from the card, finished at the moment another thread dropped the card, was handed over with the
+   card's values marked as checked (the drop had sent it to the processor whole; the finish did not wait for that):
+   a sheet with re-reads under way now waits for them (`CardReader._finish`); (b) a check under way when the card was
+   dropped for another reason was ignored; it now still counts: if it finds the card wrong, what the card read
+   unchecked is read again, and the reading waits for such checks (up to 300 s from their start) when it closes the
+   card, before it takes the sheets to read again. (The failure itself was not a fault: on a busy machine the shapes'
+   first checks were not back when the card was caught, so it had read nothing unchecked: sheetsRevoked 0, rightly.)
 30. **The floor** (F3): over every 30 s of reading (after the first 60 s) the card must read a batch's columns at least
    1.25 times as fast as all the reader processes would (their seconds a column, measured by the checks); twice in a
    row below and it is dropped as "not faster than the processor". It does not depend on the card's own history, so a
@@ -209,13 +218,50 @@ on some shapes only was never dropped. All reproduced as tests first, then:
 31. **The JPG marker** (F4): when the run's JPG copies cannot be made, the marker that lets the reader take their
    processors is written once the readers' folder is made (it was written before the folder was made anew, and lost:
    the reader waited to the end). Finished and failed copies wrote it already (the job writes it however it ends).
+32. **The guard and the limit move together (window 1, 14 November): `EPS` 0.016 (was 0.01), `AUDIT_LIMIT` 0.005
+   (was EPS / 4 = 0.0025), `WATCH_DRIFT` 0.0025.** The argument:
+   - *Checked against unchecked.* The checks bound the drift of the CHECKED lines only. The unchecked lines are about 20
+     times as many, and the largest of a sample grows with its size: by the fit below, the largest unchecked drift lies
+     about 2.9e-4 x ln 20 = 8.7e-4 ABOVE the largest checked one. That is an additive gap, not a factor.
+   - *The two numbers and what each protects.* A decision (not near) can change only at a drift of EPS / 2: the guard
+     must cover what the limit lets through plus the gap (at EPS 0.01 and a limit of 0.0045 the room above the limit
+     would have been 5e-4, less than the gap). The limit protects the card from a false "wrong": 0.005 is twice the
+     largest checked drift projected for 15 lakh sheets (2.5e-3); at 0.0025 a healthy card would have been dropped
+     about once in fifteen 1-lakh readings (about 6,200 checks a reading against about 93,000 for one expected
+     crossing). EPS protects the decisions: see the card k times worse below.
+   - *The fit and its data* (`drift_study.py` in WP-D's scratch). Each reading's largest drift against its number of
+     checks, 73 readings of 14 November including both 1-lakh soaks (951 checks: 1.03e-3; 1,189: 1.20e-3): random
+     checks only (before step 4, 51 readings) largest ~ -3.3e-4 + 2.1e-4 ln(checks); every shape's first batch checked
+     as well (22 readings) largest ~ -7.6e-4 + 2.9e-4 ln(checks), 2.5e-3 at 93,000 checks. Per line (6,152 lines of
+     448 sheets, phase 1): median 1.4e-6, p99 7.0e-5, p99.9 2.7e-4, largest 7.0e-4; CUDA the same size (5.5e-4); the
+     processor against itself (onnxruntime 1.23.0 and 1.23.2) exactly 0. The comparison is like for like: both sides
+     get the same tensor from `build_batch` (rows, padded width, zeros); the card's columns are a bit-exact Gather of
+     its full output (self-check); the processor's side is the official model. The higher largest drift of window 1
+     (1.48e-3 against 6.2e-4 that morning) came from more and other batches being checked, not from load: the same
+     values recur exactly in readings under different loads (8.11e-4 four times, 6.28e-4 three, 1.48e-3 three, one of
+     them before step 4 at 21 checks): a reading's first batches are composed the same way each time.
+   - *Measured on one card* (NVIDIA GeForce RTX 4060, DirectML 1.15.4 in onnxruntime-directml 1.23.0). For a card whose
+     drift is k times this one's, both the checked maximum and the gap grow k times. Two measured inputs: the largest
+     checked drift seen in a reading, 1.48e-3, and the gap, 8.7e-4. The limit keeps such a card up to k = 5e-3 / 1.48e-3
+     = 3.4; its largest unchecked drift is then 3.4 x (1.48e-3 + 8.7e-4) = 7.9e-3, under EPS / 2 = 8e-3. So every
+     decision stays the processor's for every card the limit keeps. The margin there is thin by construction (EPS was
+     chosen for it): beyond it the limit drops the card. (At EPS 0.013, the first choice, every decision was covered
+     only up to k = 2.8 while the limit kept the card up to 3.4: a band where neither held; closed with 0.016.)
+     Every reading of a card drifting more than this one shows checks over the watch level (from k = 1.7), in run.json
+     (`auditsOverWatch`) and in the log ("Handwriting checks against the processor: N checks, largest difference D
+     (wrong over 0.005), M over the watch level 0.0025"). The test
+     `test_the_guard_covers_what_the_limit_lets_through_plus_the_gap_to_the_unchecked_lines` pins this arithmetic.
+   - *The price.* Lines read again: 12.9% at EPS 0.01, ~18% at 0.016 (the processor's merged values of the 6,152
+     lines); measured in the last window on this PC and on the emulated 6 processors (more than about 5% of the sheets
+     a second anywhere goes back to the coordinator before the soak).
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
-case: the card is wrong by more than 0.005 on a decision (four times the largest difference measured on this card in
-a lakh of sheets) in batches that are never checked, every batch that is checked for the rest of that reading is right,
+case: the card is wrong by more than 0.008 (EPS / 2, item 32; 5.4 times the largest difference measured on this card)
+on a decision in batches that are never checked, every batch that is checked for the rest of that reading is right,
 and every one of its answers is numbers that add up. A wrong answer anywhere in a reading takes back everything the card
-read unchecked, whenever in the reading it came. This cannot be closed further without reading every batch on the
+read unchecked, whenever in the reading it came (also one found by a check that was under way when the card was
+dropped for another reason). This cannot be closed further without reading every batch on the
 processor, which is reading on the processor: whether the card read a batch right can only be known by reading it
 again. What the checks bound: a card wrong on k unchecked batches of a reading (beyond each shape's first) goes
 unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A

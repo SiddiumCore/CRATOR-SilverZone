@@ -1725,9 +1725,11 @@ def run_handwriting_extraction(
         if local_reader is not None:
             local_reader.close()
             if getattr(local_reader, "device", None) is not None:
-                from src.generic.hw_card import write_device_file
+                from src.generic.hw_card import checks_line, write_device_file
 
                 write_device_file(output_dir, local_reader.device)  # with the counts of the whole reading
+                if checks_line(local_reader.device):
+                    emit(checks_line(local_reader.device))  # the log: checks, largest difference, over the watch level
         if staged is not None:
             staged.close()
         if staged is not None or recorded:
