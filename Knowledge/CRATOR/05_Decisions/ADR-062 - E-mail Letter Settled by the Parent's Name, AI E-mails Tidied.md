@@ -59,11 +59,14 @@ Paid tests in all: Rs 66.24 (owner's limit Rs 300).
   anything else is dropped, never refused (`fields.normalize_zone` -> `name_hint.keep_hint_from`). The drawer offers
   it under the value's kind of text: **No letter from another value** / **Settle a doubtful letter from …**; renaming
   the lender keeps the link (`web/src/editor/HintFromField.tsx`).
-- **The offline reader keeps the doubtful letters** of every e-mail line: a letter with look-alikes read below 0.90,
-  and its look-alikes at least 0.05 sure at the frame where it was read best (`name_hint.letter_doubts`, called by
-  `handwriting_local.decode_merged` for the e-mail kind; `CharProbs`, a plain list to everything else). They are kept
-  in the row (`doubts: {column: {raw, at: [[index, letter, others]]}}`) only for values with `hintFrom`: a template
-  without it records nothing new.
+- **The offline reader keeps the doubtful letters** of an e-mail value with `hintFrom`, and of no other value: a
+  letter with look-alikes read below 0.90, and its look-alikes at least 0.05 sure at the frame where it was read best
+  (`name_hint.letter_doubts`; `CharProbs`, a plain list to everything else). The reading gives such a value the
+  reader's text kind `email_hint` (`name_hint.reader_charsets`, `HINTED_CHARSET`): the e-mail table, read and
+  repaired as `email`, whose outputs (`HintedOutputs`) tell `handwriting_local.decode_merged` to keep them. They are
+  kept in the row (`doubts: {column: {raw, at: [[index, letter, others]]}}`). A template without `hintFrom` reads,
+  decodes and guards every line as before and records nothing new (WP-D's review, 14 November 2026: keeping them for
+  every e-mail line had sent lines back from the graphics card for nothing).
 - **The rule** (`name_hint.letter_from`, `settle`, run in `handwriting.merge_ai_answer` for the unsure pass and the
   Google batch): one letter of AI's e-mail is replaced by the name's when AI was sure of both readings; the name is one
   person (no `/`, `&`, `+`, `and`, comma); a word of the name of 5+ letters fits the part before the `@` in exactly one
@@ -77,10 +80,11 @@ Paid tests in all: Rs 66.24 (owner's limit Rs 300).
   "c", as in Parent_Name*: in Review Notes, not a problem (`assemble.INFORMATION`), never in Handwriting To Check
   (a sheet note: no column). `assemble.OWN_COLUMN` (`pr_marked`) is what Review Notes leaves out (its own column says
   it), so INFORMATION no longer means "not in Review Notes" (`export.notes_for`; web `saveQueue.ts`, `fileColumns.ts`).
-- **The graphics card records the processor's doubtful letters**: `near_decision` also counts a line near when one of
-  its doubtful letters' other letters is within the card guard's eps of 0.05, or when two frames of the letter are
-  about as sure (which frame is "best"); the chosen letter against 0.90 was guarded already. Such a line is read again
-  on the processor (ADR-059).
+- **The graphics card records the processor's doubtful letters**: for a line of a value with `hintFrom`,
+  `near_decision` also counts it near when a letter with look-alikes is within the card guard's eps of 0.90 (doubtful
+  or not: a margin of its own, so it holds should 0.90 and the reader's own threshold, equal today and pinned by a
+  test, ever part), when one of a doubtful letter's look-alikes is within eps of 0.05, or when two frames of the
+  letter are about as sure (which frame is "best"). Such a line is read again on the processor (ADR-059).
 
 ### 2. AI's e-mail addresses tidied (`src/generic/value_checks.py`; owner: "Yes remove spaces, you can also clean the data. yes write gmail.com")
 
@@ -117,14 +121,22 @@ once), the unsure pass, a Google batch (and its sheets read now), and the drawer
   `mail.com` domains (spaces before them taken out only), `yahoo!.com`, a comma. With the tidying on, the letter rule
   still makes exactly the same 7 changes.
 - **The graphics card** (RTX 4060, DirectML, 4 readers), with the guard of ADR-059 item 32 (EPS 0.016, checks'
-  limit 0.005; merged from `wp-d` 2ab6390): the same sheets read with `hintFrom` on the card and on the processor:
-  1,204 sheets read on the card (MBDL001 597, EBDL004 607; EBDL002's 278 stay on the processor, the card pays off
-  from 300): every row identical, the doubtful letters too (966 rows hold some). The two new margins follow ADR-059's
-  rule (a decision is at least EPS from its threshold; a value moves by less than EPS / 2): a look-alike against 0.05
-  is one value, the two best frames of a letter are two. Lines the guard sent back to the processor, `wp-d` 2ab6390
-  against the branch on the same sheets: near 825 -> 887 and 975 -> 1,048, read again 1,899 -> 2,032 and 2,236 ->
-  2,379 (about 7% more). Recording every other letter instead of the look-alikes only had cost about 20% (measured at
-  EPS 0.01), so only look-alikes are kept: the rule uses no other.
+  limit 0.005; merged from `wp-d` 2ab6390), every sheet read on the card (none beside it, so two runs read the same
+  lines): MBDL001 597 and EBDL004 607 sheets, 16,757 lines (EBDL002's 278 stay on the processor, the card pays off
+  from 300).
+  - **Without `hintFrom`**: `wp-d` 2ab6390, the branch with 2ab6390's `handwriting_local.py`, and the branch send back
+    exactly the same lines (near 829 and 977, read again 1,906 and 2,240, on all three); the branch's rows are those
+    of the branch with 2ab6390's reader byte for byte, and none holds `doubts`.
+  - **With `hintFrom`**: every row read on the card is the processor's byte for byte, the doubtful letters too (966
+    rows hold some); near 890 and 1,054, read again 2,037 and 2,396: about 7% more lines read again (24.7% of the lines
+    -> 26.5%), paid only by a template that sets it. The rows differ from those read without `hintFrom` only in
+    `doubts`. The new margins follow ADR-059's rule (a decision is at least EPS from its threshold; a value moves by
+    less than EPS / 2): a letter with look-alikes against 0.90 and a look-alike against 0.05 are one value each, the
+    two best frames of a letter are two.
+  - Before WP-D's review the doubtful letters were worked out for every e-mail line, and a template without
+    `hintFrom` paid for them too (WP-D's 448 sheets: lines read again 18.09% -> 18.48%). Recording every other letter
+    instead of the look-alikes only had cost about 20% (measured at EPS 0.01), so only look-alikes are kept: the rule
+    uses no other.
 - **Size**: 90 bytes of `doubts` a row on these e-mail-heavy sheets (1,187 of 1,482 rows hold some, 112 bytes each);
   for 1 lakh sheets of the owner's kind (an e-mail on 31% of sheets, doubts on 80% of those): about 2.8 MB.
 - **Without `hintFrom`** (the three batches whole, 7,138 sheets, the template the launch readings were made with, 4
@@ -132,12 +144,16 @@ once), the unsure pass, a Google batch (and its sheets read now), and the drawer
   the same records (bubble reading plus that handwriting) by launch (`97f0290`), by the base (`4bb6f30`) and by the
   branch: CSV byte for byte, the Excel workbook's parts byte for byte (its document properties hold the time it was
   written), 2,727 + 1,986 + 2,425 rows.
-- **Tests**: `tests/test_name_hint.py` (43: the template rule; every guard on invented names; settle and merge,
+- **Tests**: `tests/test_name_hint.py` (51: the template rule; every guard on invented names; settle and merge,
   twice the same; a generated test of 4,000 random names and addresses: the output differs from the input in at most
   one position before the `@`, by a look-alike pair, case kept; notes in Review Notes, status OK, not in Handwriting To
-  Check, overlay = load_run; the Google batch packs `hints` and its merge settles; the unsure pass end to end with a
-  stand-in for AI, its result files and the sheet's `aiRead`; the reader's doubtful letters, the guard, a trip between
-  processes, two lines; the fake card with and without noise records exactly the processor's), `tests/test_email_tidy.py`
+  Check, overlay = load_run, the Results index = load_run (`aiRead` and the note); the Google batch packs `hints` and
+  its merge settles; the unsure pass end to end with a stand-in for AI, its result files and the sheet's `aiRead`; the
+  reading gives the reader the hinted values only with `hintFrom`; the reader's doubtful letters, the guard (the
+  doubtful decision guarded with LOW_CONFIDENCE moved; 0.90 pinned equal to it), a plain e-mail line decoded and
+  guarded as before, a trip between processes, two lines; the fake card with and without noise, and with every frame
+  of every batch moved by 0.0079 with no batch checked, records exactly the processor's rows, doubts included, while
+  moved by 0.03 it is seen to differ), `tests/test_email_tidy.py`
   (66: spaces, ends, gmail.com and every case that must not change; the providers equal the offline reader's; AI's
   reading kept and dropped; the merge; the record; AI at once and the drawer's Test alike), `web/tests/NameHint.test.ts`.
 - **Headless UI** (private agent, port 5821, AI blocked): the drawer list, save without and with it, the rename; Results:
@@ -150,8 +166,8 @@ once), the unsure pass, a Google batch (and its sheets read now), and the drawer
   correction is in Review Notes. Rows with `doubts` grow by about 110 bytes.
 - AI's e-mail addresses with spaces (about 9% of them) and misspelt gmail domains go to the result files as working
   addresses; the e-mail check then flags fewer of them, and the Results screen still shows what AI gave.
-- On the card, e-mail lines near the new thresholds are read again on the processor: a little less card speed, no
-  reading changed.
+- On the card, lines of an e-mail value with `hintFrom` near the new thresholds are read again on the processor: a
+  little less card speed, no reading changed. Without `hintFrom` the card reads again exactly what it read before.
 - Not done: the WhatsApp username (free text, unchecked) and the mobile number (digits, its own disagreement flag) take
   no hint.
 
@@ -159,7 +175,7 @@ once), the unsure pass, a Google batch (and its sheets read now), and the drawer
 
 `src/generic/name_hint.py`, `value_checks.py` (`tidy_email`, `gmail_domain`, `keep_ai_reading`), `fields.py`
 (`hintFrom`, `email_columns`), `handwriting_local.py` (`decode_merged`, `near_decision`, `assemble_rows`),
-`handwriting.py` (`merge_ai_answer`, the reading's rows, AI at once), `ai_batch.py` (manifest `hints`, `email`),
+`handwriting.py` (`merge_ai_answer`, `LocalZoneReader` `hinted`, the reading's rows, AI at once), `ai_batch.py` (manifest `hints`, `email`),
 `review.py` (the drawer's Test), `runstore.py` / `overlay.py` (the note, `aiRead`), `assemble.py` (`hw_hint`,
 `OWN_COLUMN`), `export.py` (`notes_for`), `agent/api.py` (`/api/runs/sheet`); web `editor/HintFromField.tsx`,
 `editor/Inspector.tsx`, `pages/ResultsPage.tsx`, `lib/saveQueue.ts`, `lib/fileColumns.ts`; Guide: drawer (Kind of text
