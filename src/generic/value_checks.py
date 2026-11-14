@@ -114,8 +114,8 @@ def form_problem(kind: str, value: Optional[str]) -> Optional[str]:
 # ---------------------------------------------------------------- an e-mail address as AI gave it, tidied (ADR-062)
 #
 # Owner, 14 November 2026 ("Yes remove spaces, you can also clean the data. yes write gmail.com"), limited to what was
-# measured on 1,507 real AI answers to make no address wrong: spaces taken out when one address in form remains; a
-# misspelt gmail domain written gmail.com. Not done, measured wrong or undecidable: a
+# measured on 1,507 real AI answers to make no address wrong: spaces taken out when one address in form remains; dots
+# and dashes cut from the ends; a misspelt gmail domain written gmail.com. Not done, measured wrong or undecidable: a
 # comma read as a dot, only the last @ kept, an @ put before a known domain, other domains snapped. The value as AI gave
 # it is kept beside the tidied one (``keep_ai_reading``: the row's ``aiRead``), so no change is silent.
 
@@ -128,6 +128,7 @@ PROVIDERS = (
 )
 # Real providers one or two letters from gmail.com: never taken for it.
 NOT_GMAIL = frozenset({"email.com", "mail.com", "gmx.com"})
+_ENDS = ".-"
 
 
 def _distance(a: str, b: str) -> int:
@@ -154,14 +155,14 @@ def gmail_domain(domain: str) -> bool:
 
 def tidy_email(value: str) -> str:
     """An e-mail address as AI gave it, tidied: spaces taken out only when one address in form with exactly one @
-    remains (otherwise the value is returned exactly as given); a misspelt gmail domain written gmail.com
-    (``gmail_domain``). A blank, a dash or NA is returned as it is."""
+    remains (otherwise the value is returned exactly as given); dots and dashes cut from its ends; a misspelt gmail
+    domain written gmail.com (``gmail_domain``). A blank, a dash or NA is returned as it is."""
     text = str(value or "")
     if not text.strip() or says_none(text):
         return text
-    trimmed = text.strip()
+    trimmed = text.strip().strip(_ENDS).strip()
     if re.search(r"\s", trimmed):
-        joined = re.sub(r"\s+", "", trimmed)
+        joined = re.sub(r"\s+", "", trimmed).strip(_ENDS)
         if joined.count("@") != 1 or not is_email(joined):
             return text  # several addresses, an address and a note, words: as AI gave it (the check lists it)
         trimmed = joined

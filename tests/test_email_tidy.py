@@ -47,6 +47,24 @@ def test_otherwise_the_value_stays_exactly_as_ai_gave_it(value):
     assert tidy_email(value) == value
 
 
+@pytest.mark.parametrize("value", ["", "-", "—", "- -", "NA", "nil", "_velmora@gmail.com"])
+def test_a_blank_a_dash_or_none_and_an_underscore_stay(value):
+    assert tidy_email(value) == value
+
+
+# ---------------------------------------------------------------- the ends
+
+
+@pytest.mark.parametrize("value,expected", [
+    ("velmora@gmail.com.", "velmora@gmail.com"),
+    ("-velmora@gmail.com-", "velmora@gmail.com"),
+    ("velmora@gmail..", "velmora@gmail"),          # still not an address: the check lists it, as before
+    ("..velmora@gmail.com", "velmora@gmail.com"),
+])
+def test_dots_and_dashes_are_cut_from_the_ends(value, expected):
+    assert tidy_email(value) == expected
+
+
 # ---------------------------------------------------------------- gmail.com
 
 
@@ -76,6 +94,11 @@ def test_the_providers_are_the_offline_readers():
     hl = pytest.importorskip("src.generic.handwriting_local")
     assert PROVIDERS == hl.KNOWN_DOMAINS
 
+
+def test_all_three_together():
+    assert tidy_email("Velmora Quist 88 @ gamil.com.") == "VelmoraQuist88@gmail.com"
+    assert tidy_email("velmora@80gmail.com.") == "velmora@80gmail.com"
+    assert is_email(tidy_email("dorsk unvel@g-mail.com"))
 
 
 # ---------------------------------------------------------------- AI's own reading is kept
@@ -127,7 +150,7 @@ def test_the_record_shows_ai_reading_on_the_sheet(tmp_path):
 
 
 class FakeAI:
-    answer = {"Parent_Name": "Velmora Quist", "Mobile_No": "9123450987", "Email": "velmora quist 88 @ gamil.com", "Whatsapp_Username": ""}
+    answer = {"Parent_Name": "Velmora Quist", "Mobile_No": "9123450987", "Email": "velmora quist 88 @ gamil.com.", "Whatsapp_Username": ""}
 
     def extract(self, crops):
         return dict(self.answer), []
