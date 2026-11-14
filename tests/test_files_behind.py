@@ -169,7 +169,8 @@ def test_a_google_batch_whose_files_meet_another_writer_waits_and_ends_with_its_
                 time.sleep(0.05)
             assert not (out / "results.csv").exists()
         batch = gb._until(batch_client, run, ("cancelled",))
-        assert batch["filesWritten"] is True and [row["Parent_Name"] for row in gb._csv(out)] == ["NEHA", "RAVI", "MEENA", "JOHN"]
+        assert batch["filesWritten"] is True
+        assert [row["Parent_Name"] for row in gb._csv(out)] == [reading["Parent_Name"] for reading in gb.READINGS]  # the offline readings
 
 
 def _ai_batch_client(tmp_path, monkeypatch):
