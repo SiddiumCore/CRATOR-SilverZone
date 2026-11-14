@@ -113,6 +113,12 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    move as a job (`jobs`, kind `move`: the updater waits for it, a stop of CRATOR stops it between two files) once the
    run's JPG copies are done; it does not wait for the AI step after the run (packing and the unsure pass read through
    `sheet_files`). Moves not finished go on when the agent starts. Results opens at once.
+   One truth for "is this move over": the batch's own `moves/state.json`. Every answer reads it (a run or JPG copies
+   refused, the plan's busy and left lines, "running" on the screens, what goes on at start); `file_moves.json` only
+   says which batches to look at: a batch is put on it before its state says "waiting" and taken off after its state
+   is final, so it holds every move not over and, for a moment, perhaps one that is (never read as busy; an agent
+   starting then drops it, or keeps it while scans were left behind, and starts no move). Try again waits for a job
+   whose move is over to end (one job per batch).
 7. **One window per scans folder.** A run or JPG copies on a scans folder another session reads or copies, or whose
    last batch's scans are still being moved out of it, is refused (409, the reason, with how far the move is), as are
    folders that cannot hold the moved scans (400): all known without listing a sheet, so refused before Start answers
