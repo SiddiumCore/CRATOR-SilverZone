@@ -330,7 +330,11 @@ _BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/" + PL
 _BASE_CACHE: Dict[str, Tuple[Any, ...]] = {}
 _BASE_LOCK = threading.Lock()
 _BASE_CACHE_SIZE = 3
-_BASE_CACHE_SHEETS = 250_000  # and no more sheets than about two big batches (ADR-056)
+# Only small batches are kept (review R4-8): a batch of more sheets is read again by the next load_run instead of being
+# held (22 KB of parsed rows a sheet: 2.4 GB for 1,09,080). In the agent load_run is left only in Evaluate's grading run
+# and Evaluate's previews of a single sheet given none; Results reads its index (ADR-056 stage 2).
+_BASE_CACHE_ONE = 3_000  # sheets of one batch at most (the owner's bundles are 2,000 to 3,000 sheets)
+_BASE_CACHE_SHEETS = 6_000  # sheets of all the batches kept
 
 
 def _base_signature(folder: Path) -> Tuple[Any, ...]:
@@ -429,8 +433,9 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     handwriting.printed = list(summary["printedColumns"])
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
-        _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
-        while len(_BASE_CACHE) > _BASE_CACHE_SIZE or (len(_BASE_CACHE) > 1 and sum(len(item[2]) for item in _BASE_CACHE.values()) > _BASE_CACHE_SHEETS):
+        if len(rows) <= _BASE_CACHE_ONE:  # a large batch is never kept (review R4-8)
+            _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
+        while len(_BASE_CACHE) > _BASE_CACHE_SIZE or sum(len(item[2]) for item in _BASE_CACHE.values()) > _BASE_CACHE_SHEETS:
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
     return summary, rows, handwriting, identity, same
 
