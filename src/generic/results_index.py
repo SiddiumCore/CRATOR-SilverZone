@@ -212,6 +212,28 @@ def record_signature(output_dir: Path) -> Dict[str, Any]:
     return {name: _stat(folder / name) for name in LAYER_FILES}
 
 
+COARSE_CLOCK_NS = 10_000_000  # a file time that is a whole number of 10 ms: a drive whose clock could hide a rewrite
+
+
+def coarse_clock(stat: Optional[Sequence[int]]) -> bool:
+    """Whether a file's time looks like one from a drive with a coarse clock (FAT32: 2 s, exFAT: 10 ms, some NAS), on
+    which a file rewritten with the same size within that time keeps its time and size. NTFS keeps 100 ns: there a
+    rewrite always shows in the time."""
+    return bool(stat) and stat[0] % COARSE_CLOCK_NS == 0
+
+
+def file_digest(path: Path) -> int:
+    """A digest of a file's bytes (0: no file), the one ``OffsetHandwriting`` takes while it reads the file."""
+    hasher = hashlib.blake2b(digest_size=8)
+    try:
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                hasher.update(block)
+    except FileNotFoundError:
+        return 0
+    return int.from_bytes(hasher.digest(), "little", signed=True)
+
+
 def edits_file_digest(output_dir: Path) -> int:
     """The digest of edits.json's bytes as they are now (0: no file)."""
     from src.generic.runstore import edits_bytes_digest
@@ -231,14 +253,16 @@ def _marks(count: int) -> str:
     return ",".join("?" * count)
 
 
-def _lines_with_offsets(path: Path, errors: str = "strict") -> Iterator[Tuple[int, int, int, Dict[str, Any], bytes]]:
+def _lines_with_offsets(path: Path, errors: str = "strict", hasher: Any = None) -> Iterator[Tuple[int, int, int, Dict[str, Any], bytes]]:
     """``(offset, length, hash, row, raw)`` of every JSON line, as ``runstore._read_jsonl`` reads them (blank and broken
-    lines skipped)."""
+    lines skipped). ``hasher``: given every byte of the file as it is read."""
     if not path.is_file():
         return
     offset = 0
     with path.open("rb") as handle:
         for raw in handle:
+            if hasher is not None:
+                hasher.update(raw)
             start = offset
             offset += len(raw)
             text = raw.decode("utf-8", errors).strip()
@@ -337,8 +361,11 @@ class OffsetHandwriting:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.exact: Dict[str, Tuple[int, int, int, bool]] = {}
-        for offset, length, digest, row, _raw in _lines_with_offsets(path):
+        hasher = hashlib.blake2b(digest_size=8)
+        for offset, length, digest, row, _raw in _lines_with_offsets(path, hasher=hasher):
             self.exact[str(row.get("path", ""))] = (offset, length, digest, bool(str(row.get("error") or "").strip()))
+        # The digest of the file's bytes as read (``file_digest``): a rewrite a coarse clock hides is still seen.
+        self.digest = int.from_bytes(hasher.digest(), "little", signed=True) if path.is_file() else 0
         self.fallback = False
         self._resolved: Optional[Dict[str, Tuple[int, int, int, bool]]] = None
         self._cache: Dict[Tuple[int, int, int], bytes] = {}
@@ -666,7 +693,7 @@ def _build(output_dir: Path, target: Any, progress: Optional[Progress], stop: Op
                 conn.execute(statement)
         meta = {
             "schema": SCHEMA, "batch": os.path.normcase(str(output_dir.resolve())), "runId": summary.get("runId"),
-            "signature": signature, "editsHash": digest, "smart": batch.smart, "common": common, "total": count, "version": 1,
+            "signature": signature, "editsHash": digest, "hwHash": handwriting.digest, "smart": batch.smart, "common": common, "total": count, "version": 1,
             "widths": widths, "sizers": sizers, "hwRows": len(handwriting.exact), "hwFallback": handwriting.fallback,
             "built": time.time(), "complete": True,
         }
@@ -785,8 +812,12 @@ class Index:
             return "rebuild"
         now = record_signature(self.output_dir)
         if now == stored:
-            if self._content_due() and edits_file_digest(self.output_dir) != self.meta("editsHash"):
-                return "edits"
+            if self._content_due():
+                if edits_file_digest(self.output_dir) != self.meta("editsHash"):
+                    return "edits"
+                # handwriting.jsonl (up to 100 MB at 1 lakh) by its bytes only where a coarse clock could hide a rewrite
+                if coarse_clock(now.get("handwriting.jsonl")) and file_digest(self.folder / "handwriting.jsonl") != self.meta("hwHash"):
+                    return "handwriting"
             return "current"
         for name in ("sheets.jsonl", "template/template.json", "template/template.locked"):
             if now.get(name) != stored.get(name):
@@ -1222,6 +1253,7 @@ class Index:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             self._set_signature(**{"handwriting.jsonl": stat})
+            _meta_set(self.conn, "hwHash", handwriting.digest)
             self.conn.execute("COMMIT")
         except BaseException:
             _rollback(self.conn)

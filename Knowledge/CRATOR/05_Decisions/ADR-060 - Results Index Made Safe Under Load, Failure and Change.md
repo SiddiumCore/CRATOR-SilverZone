@@ -13,6 +13,7 @@ tags: [crator, decision/adr, results, large-runs, performance, reliability]
   runner's record swap against the run.json lock) and `runstore._BASE_CACHE` (half of finding 8) stay with WP-A.
   The number of this ADR is for the task master to confirm.
 - Builds on ADR-056 decisions 14-20 (the index, the screen fetching the rows in view, one writer of run.json).
+- Confirmed by the task master on 14 November 2026, with the three defaults below.
 
 ## Context
 
@@ -68,40 +69,62 @@ build); Evaluate folded non-ASCII names as SQLite does (ASCII only), crashed its
    OK (a correction without its row, `sheet: null, listChanged: true`, and the screen reads the sheet and the list
    again; a bulk action with its Undo token), and the index is folded in or built again. A failed transaction is rolled
    back only if SQLite has not already (`_rollback`): never "cannot rollback" over the real error.
-7. **edits.json by its bytes too.** The index keeps a digest of edits.json's bytes beside its time and size, compares it
+7. **handwriting.jsonl by its bytes where a clock could hide a rewrite.** handwriting.jsonl can be rewritten by another PC sharing the
+   batch's folder (a reading from Results, the AI pass, a Google batch part merged there), and on a drive with a coarse
+   clock (FAT32 keeps 2 s, exFAT 10 ms, some NAS) a rewrite of the same size keeps its time. The index keeps the
+   digest of its bytes as read (`OffsetHandwriting.digest`) and compares it, on the batch's first look and at most
+   every minute, only when the file's time is a whole number of 10 ms (`coarse_clock`: on NTFS, 100 ns, a rewrite
+   always shows in the time, so nothing is read there); 115 ms for the 97 MB of a lakh of sheets. A difference is
+   folded in like any new reading.
+8. **edits.json by its bytes.** The index keeps a digest of edits.json's bytes beside its time and size, compares it
    when the screen opens a batch (the summary) and at most every minute while it is used (12 ms for 6.1 MB, 1,09,080
    entries), and adopts the file it wrote only when the bytes it read were the ones the index held
    (`editsHashBefore` from `runstore.read_edits_digest`); otherwise every sheet is compared with the file. A foreign
    file's time and size are never taken for the agent's own write.
-8. **A correction needs no record line.** The index keeps each sheet's own layers before the corrections
+9. **A correction needs no record line.** The index keeps each sheet's own layers before the corrections
    (`overlay.overlay_base`, the per-sheet part of `overlay_sheet` up to the corrections, in a table of its own), so a
    correction, verify, revert and their undo are `overlay.apply_edits` over it; `overlay_sheet` is now exactly those two
    in a row (the finish and every result file use it, unchanged in output). Values for a correction's audit line are read
    from the record only when the correction asks for one, a chunk of sheets with one opening of the record.
-9. **A bulk action of many sheets is written at once and the list follows in the background.** More than 2,000
+10. **A bulk action of many sheets is written at once and the list follows in the background.** More than 2,000
    changed sheets (`SYNC_LIMIT`): the answer comes after edits.json is written, and the list is updated by a background
    task with its progress (*Updating the list with the changes: n of m sheets*); other requests for the batch are not
    blocked meanwhile (they get the progress). The update goes a chunk of sheets at a time, in one transaction, in one
    pass when the template has no checks across sheets. The Undo record is kept packed (614 KB for 1,09,080 sheets).
-10. **Leftovers go.** On the agent's first use of the folder: half-built files (on Windows those another agent holds
+11. **Leftovers go.** On the agent's first use of the folder: half-built files (on Windows those another agent holds
     open cannot go), journals of indexes that are gone, the indexes of batches that no longer exist (their drive is
     there, their record is not; a USB drive or network folder not connected keeps its index), then the size cap, which
     now counts every file of the folder. A new build and Forget remove every file of the batch.
-11. **Each sheet once in an issue filter.** `i IN (SELECT i FROM issues WHERE code IN (...))`, a membership test, never
+12. **Each sheet once in an issue filter.** `i IN (SELECT i FROM issues WHERE code IN (...))`, a membership test, never
     an `EXISTS` that SQLite 3.51.0 turned into a join with a row per matching code.
-12. **Evaluate as before.** The master sheet by its name folded as Python folds case; the master-sheet dialog says the
+13. **Evaluate as before.** The master sheet by its name folded as Python folds case; the master-sheet dialog says the
     list is being prepared and asks again; iterated sheets carry `raw` and `size` (what `checked_sheets.build_spec`
     reads) for a sheet matched by id.
-13. **A record that cannot be read is said as that.** An OSError while the record is read (SQLite never raises one) is
+14. **A record that cannot be read is said as that.** An OSError while the record is read (SQLite never raises one) is
     `RecordUnreadable`: *The record of this batch could not be read (...). Is its drive or network folder connected?*,
     tried again when the record changes; this computer's disk is never marked failed for it.
-14. **The index's lock in the batch's lock order** (`batch_lock`, WP-A: RUN, then FILES, then SUMMARY). The index's
+15. **The index's lock in the batch's lock order** (`batch_lock`, WP-A: RUN, then FILES, then SUMMARY). The index's
     lock of a batch comes after RUN (the run's watcher builds the list while it holds RUN), and no lock of that file is
     asked for while it is held: the note that the result files do not show a correction (SUMMARY) is taken after the
     index is let go.
-15. **The build holds no handwriting rows.** Only their places; rows are read a chunk at a time (one short opening of
+16. **The build holds no handwriting rows.** Only their places; rows are read a chunk at a time (one short opening of
     the file per chunk, so a writer replacing it is never refused). Peak of a build at 1,09,080 sheets with a row on
     every sheet: 208 MB (the process).
+
+## Defaults and why
+
+- **An action waits up to 15 minutes for a list being built** (`ACTION_WAIT_S`): a build of a lakh of sheets takes 45 s on
+  this PC (handwriting on every sheet) and about 3 times that on the office PC; 10 lakh sheets would take minutes. A
+  correction or a bulk action should be done, not refused, when the user only has to wait; past 15 minutes something is
+  wrong, and saying so is better than an open request. The same wait is used by the AI start checks (the unsure pass,
+  the Google batch, also the Process screen's Google batch right after a run, while the list is still being built:
+  with WP-A's 120 s it was refused on a slow PC at 1 lakh, and the result files were written without Google).
+- **More than 2,000 changed sheets are folded into the list in the background** (`SYNC_LIMIT`): up to that the update
+  takes a few tenths of a second in the request (about 15 s for 1,09,080 sheets, so about 0.3 s for 2,000), and the
+  answer can carry the rows and counts at once; beyond it the answer must not wait.
+- **At most 512 MB of lists are kept in memory** (`MEMORY_BUDGET`, a full or unwritable disk): one list of a lakh of
+  sheets (364 MB measured, the owner's batches are about a lakh) fits with room; a second goes in place of the first,
+  and a batch of 10 lakh (about 3.6 GB) is said, not kept, so a full disk never makes the agent several GB.
 
 ## Consequences
 
@@ -114,9 +137,10 @@ window (no heavy runs while the owner works).
 
 ## Verification
 
-- `tests/test_results_index_review.py` (17 tests, each finding as the right behaviour; all 17 fail on `febaa40`, most
-  for the finding's reason: 202 answered, malformed index for ever, "cannot rollback", a sheet listed twice on 3.51,
-  404 for a non-ASCII name, a half-built file left).
+- `tests/test_results_index_review.py` (21 tests, each finding as the right behaviour; the first 17 fail on `febaa40`,
+  most for the finding's reason: 202 answered, malformed index for ever, "cannot rollback", a sheet listed twice on
+  3.51, 404 for a non-ASCII name, a half-built file left; the same-size reading on a coarse clock fails without its
+  digest; the AI starts are refused with the words, never started, past the wait, and go when the list is ready).
 - `tests/test_results_index_sessions.py` with `tests/results_index_batches.py`: random sessions through the agent's
   Indexes against `load_run` on nastier batches (two identity columns with many duplicates, two "same" columns, error
   and unaligned sheets, printed details, unsure boxes, quotes, `%`, `_`, non-ASCII and identical file names, handwriting

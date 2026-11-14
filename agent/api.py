@@ -1718,7 +1718,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
             # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
-            with indexes.use(folder, wait=120.0) as index:
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for a list being built while that goes on (ADR-060)
                 flagged = index.any_sheet(lambda sheet: unsure_columns(sheet, ai_zones))
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
@@ -1956,7 +1956,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        with indexes.use(folder, wait=120.0) as index:  # from the index, stopping at the first (ADR-056 stage 2)
+        # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right after
+        # a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up (ADR-060).
+        with indexes.use(folder, wait=ACTION_WAIT_S) as index:
             askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
         if not askable:
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
