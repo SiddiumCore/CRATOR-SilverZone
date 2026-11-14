@@ -335,7 +335,7 @@ def record_in_summary(output_dir: Path, record: Dict[str, Any]) -> bool:
     try:
         with summary_lock(output_dir):
             return _record_in_summary(output_dir, record)
-    except TimeoutError:
+    except OSError:  # no such batch (its folder is gone), or the lock was held too long (TimeoutError)
         return False
 
 

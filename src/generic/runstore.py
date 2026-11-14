@@ -854,6 +854,7 @@ def save_edit_and_reload(
     base_values = base.values(row)
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
+        before = _edits_stat(folder)  # edits.json as this correction found it (the Results index checks it was its own)
         edits = read_edits(output_dir)
         entry = copy.deepcopy(edits.get(key) or {})
         audit_rows = _record_values(entry, base_values, key, values or {}, now, user)
@@ -862,7 +863,8 @@ def save_edit_and_reload(
         changed = _store_entry(edits, key, entry)
         stat = _commit_edits(folder, edits, audit_rows) if changed else _edits_stat(folder)
         if not reload:
-            return {"sheet": None, "summary": None, "sheets": None, "changed": changed, "editsStat": stat, "edits": edits, "keys": [key]}
+            return {"sheet": None, "summary": None, "sheets": None, "changed": changed, "editsStat": stat, "edits": edits, "keys": [key],
+                    "editsStatBefore": before}
         summary, sheets = load_run(output_dir)
     sheet = next(item for item in sheets if _sheet_key(item) == key)
     return {"sheet": sheet, "summary": summary, "sheets": sheets, "changed": changed, "editsStat": stat}
@@ -907,6 +909,7 @@ def bulk_edit(
     now = datetime.now(timezone.utc).isoformat()
     via = "revert" if action == "revert" else "bulk"
     with _EDIT_LOCK:
+        found_stat = _edits_stat(folder)
         edits = read_edits(output_dir)
         audit_rows: List[Dict[str, Any]] = []
         before: Dict[str, Optional[Dict[str, Any]]] = {}
@@ -931,6 +934,7 @@ def bulk_edit(
         summary, sheets = load_run(output_dir) if reload else (None, None)
     return {
         "edits": edits,
+        "editsStatBefore": found_stat,
         "summary": summary,
         "sheets": sheets,
         "matched": len(targets),
@@ -1004,6 +1008,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     base = base or _BaseView(output_dir)
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
+        found_stat = _edits_stat(folder)
         edits = read_edits(output_dir)
         audit_rows: List[Dict[str, Any]] = []
         changed_keys: List[str] = []
@@ -1021,6 +1026,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
         summary, sheets = load_run(output_dir) if reload else (None, None)
     return {
         "edits": edits,
+        "editsStatBefore": found_stat,
         "summary": summary,
         "sheets": sheets,
         "matched": len(before),

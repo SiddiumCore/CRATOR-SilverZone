@@ -214,3 +214,14 @@ def test_a_line_read_by_its_offset_is_the_line_expected(tmp_path):
     assert index.check() == "handwriting"
     index.fold_in_handwriting()
     assert index.full_sheet(sheet)["values"]["School"] == "CHANGED"
+
+
+def test_a_correction_written_on_top_of_another_writers_folds_that_one_in_too(tmp_path):
+    """Another PC corrected a sheet just before this agent's correction of another one (no request saw it between):
+    the index must not record edits.json as its own and miss the other sheet."""
+    out = make_record(tmp_path, 60, 41, "part")
+    index = open_index(out, tmp_path)
+    sheets = runstore.load_run(out)[1]
+    runstore.save_edit(out, sheets[2].get("rel") or sheets[2]["path"], values={"roll": "777"})  # the other writer
+    ri.edit(index, 5, {"roll": "777"})  # this agent, on top of it (both now read 777: a duplicate on both sheets)
+    assert_same(index, out)

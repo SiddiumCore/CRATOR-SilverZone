@@ -956,7 +956,7 @@ def edit(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verifi
     result = runstore.save_edit_and_reload(index.output_dir, ref, values=values, verified=verified, base=base, reload=False)
     if result["changed"]:
         index.refresh([i], result["edits"], rows=base.rows)
-    _note_edits(index, result["editsStat"])
+    _note_edits(index, result)
     return {"changed": result["changed"], "sheet": index.final(i)}
 
 
@@ -967,7 +967,7 @@ def bulk(index: "Index", items: Sequence[int], action: str, values: Optional[Dic
     result = runstore.bulk_edit(index.output_dir, index.refs(items), action, values or None, base=base, reload=False)
     if result["changed"]:
         index.refresh(_changed_sheets(base, result["keys"]), result["edits"], rows=base.rows)
-    _note_edits(index, result["editsStat"])
+    _note_edits(index, result)
     return result
 
 
@@ -978,12 +978,20 @@ def undo(index: "Index", record: Dict[str, Any]) -> Dict[str, Any]:
     result = runstore.undo_bulk_edit(index.output_dir, record, base=base, reload=False)
     if result["changed"]:
         index.refresh(_changed_sheets(base, result["keys"]), result["edits"], rows=base.rows)
-    _note_edits(index, result["editsStat"])
+    _note_edits(index, result)
     return result
 
 
-def _note_edits(index: "Index", stat: Any) -> None:
-    """The index matches edits.json as it was written (a later write by someone else is folded in when seen)."""
+def _note_edits(index: "Index", result: Dict[str, Any]) -> None:
+    """The index matches edits.json as this correction wrote it. When the file was not as the index knew it before the
+    correction (another PC or process wrote it meanwhile), every sheet whose entry changed is folded in; a write by
+    someone else after this one is folded in when it is seen."""
+    stored = (index.meta("signature") or {}).get("edits.json")
+    found = result.get("editsStatBefore")
+    if found is not None and stored != list(found):
+        index.fold_in_edits()
+        return
+    stat = result.get("editsStat")
     index.conn.execute("BEGIN IMMEDIATE")
     index._set_signature(**{"edits.json": list(stat) if stat else None})
     index.conn.execute("COMMIT")
