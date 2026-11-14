@@ -28,6 +28,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -35,7 +36,7 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, TemplateLocked, read_template, template_file, write_template
 from src.generic.fields import (
@@ -90,10 +91,56 @@ def slugify(text: str) -> str:
 BACKUPS_FOLDER = "template-backups"  # beside the templates folder: earlier versions of a template, kept by hand or by an import
 
 
-def file_revision(path: Path) -> str:
+def bytes_revision(data: bytes) -> str:
     """A template file's revision: the start of the SHA-256 of its bytes. Any write changes it (a save from the drawer,
     the Results screen's Column order, the designer, a script), whatever it does to the file's time."""
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def file_revision(path: Path) -> str:
+    return bytes_revision(Path(path).read_bytes())
+
+
+# What an import's Replace leaves when CRATOR stops half-way (TemplateLibrary._replace, repair).
+REPLACE_LEFTOVER = re.compile(r"(.+)\.(importing|replaced)-([0-9a-f]{8})")
+
+
+def _held(error: BaseException) -> str:
+    """Why a template file could not be written, in words: "thumbnail.jpg is open in another program" for a file held
+    open (an antivirus scan, a picture being shown), else the system's message."""
+    path = Path(str(getattr(error, "filename", "") or ""))
+    if isinstance(error, PermissionError) or getattr(error, "winerror", None) in (5, 32):
+        # A folder that cannot be renamed: one of the files in it is held.
+        name = path.name if path.name and not path.is_dir() else "one of its files"
+        return f"{name} is open in another program"
+    return str(error)
+
+
+# A save's answer when the file read back is not what the save wrote (written over at once, by another program): no
+# file has this revision, so the drawer's next save is refused and combined instead of writing over the newer one.
+REVISION_UNKNOWN = "written-over-since"
+
+
+def parse_template(path: Path, data: bytes) -> Dict[str, Any]:
+    """A template document from its file's bytes, as ``read_template`` reads the file (a protected template decoded;
+    utf-8-sig: templates edited in Notepad and similar editors may start with a BOM)."""
+    from src.engine.template_documents import registered_codec
+
+    locked = Path(path).suffix.lower() == ".locked"
+    if locked:
+        codec = registered_codec()
+        if codec is None:
+            raise TemplateLocked()
+        try:
+            data = codec.decode(data)
+        except Exception:
+            raise TemplateLocked() from None
+    try:
+        return json.loads(data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
+    except (ValueError, UnicodeError):
+        if locked:
+            raise TemplateLocked() from None
+        raise
 
 
 class TemplateChanged(Exception):
@@ -139,19 +186,38 @@ class TemplateLibrary:
 
     # -- reading --------------------------------------------------------------
 
-    def load(self, template_id: str) -> Dict[str, Any]:
-        folder = self.folder(template_id)
-        # utf-8-sig: templates edited in Notepad and similar editors may start with a BOM.
-        document = read_template(folder)
+    def _read(self, template_id: str) -> Tuple[Path, Path, bytes]:
+        """The template's folder, its file and the file's bytes, read once and under the library lock, so a save of
+        this process never lands half-way and a revision is of exactly these bytes (review finding F3: the document
+        and its revision were read apart, and a save between them gave a tab the old document with the new revision)."""
+        with _LOCK:
+            folder = self.folder(template_id)
+            path = template_file(folder)
+            return folder, path, path.read_bytes()
+
+    def _document(self, template_id: str, folder: Path, path: Path, data: bytes) -> Dict[str, Any]:
+        document = parse_template(path, data)
         if "crator" not in document:
             document = import_legacy(document, name=template_id.replace("-", " ").title())
         document["crator"]["id"] = template_id
         document["crator"]["builtin"] = folder.resolve().parent == self.builtin_root.resolve()
         return document
 
+    def load(self, template_id: str) -> Dict[str, Any]:
+        return self._document(template_id, *self._read(template_id))
+
+    def load_with_summary(self, template_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """The document and its summary from one read: the summary's ``revision`` is of the very bytes the document was
+        parsed from (GET /api/templates/{id}: what the drawer saves against)."""
+        folder, path, data = self._read(template_id)
+        document = self._document(template_id, folder, path, data)
+        return document, self._summary(template_id, folder, path, data, document)
+
     def summary(self, template_id: str) -> Dict[str, Any]:
-        folder = self.folder(template_id)
-        document = self.load(template_id)
+        folder, path, data = self._read(template_id)
+        return self._summary(template_id, folder, path, data, self._document(template_id, folder, path, data))
+
+    def _summary(self, template_id: str, folder: Path, path: Path, data: bytes, document: Dict[str, Any]) -> Dict[str, Any]:
         meta = document["crator"]
         try:
             compiled = compile_template(document)
@@ -162,7 +228,7 @@ class TemplateLibrary:
         except TemplateModelError as exc:
             meta_compiled = meta
             questions, columns, problem = 0, [], str(exc)
-        stat = template_file(folder).stat()
+        stat = path.stat()
         zones = meta.get("zones") or []
         return {
             "id": template_id,
@@ -191,9 +257,9 @@ class TemplateLibrary:
             "problem": problem,
             "lightMarks": light_marks_level(meta),
             "secondMark": second_mark(meta),
-            # What a save checks it is writing over (``save``'s ``base_revision``).
-            "revision": file_revision(template_file(folder)),
-            **({"locked": True} if template_file(folder).name == LOCKED_NAME else {}),
+            # What a save checks it is writing over (``save``'s ``base_revision``): of the bytes this summary was made from.
+            "revision": bytes_revision(data),
+            **({"locked": True} if path.name == LOCKED_NAME else {}),
         }
 
     def list(self) -> List[Dict[str, Any]]:
@@ -311,30 +377,40 @@ class TemplateLibrary:
                 if path.name not in backups:
                     backups[path.name] = path.read_bytes() if path.is_file() else None
 
-            for name, source in (assets or {}).items():
-                safe = Path(name).name
-                if safe in (PLAIN_NAME, LOCKED_NAME) or Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
-                    continue
-                remember(folder / safe)
-                shutil.copyfile(source, folder / safe)
-            remember(folder / MARKER_FILE)
-            self._ensure_marker(compiled, folder)
-            remember(folder / PLAIN_NAME)
-            remember(folder / LOCKED_NAME)
-            # Validate with the real engine loader so a saved template always runs.
+            # Validate with the real engine loader so a saved template always runs. A file held open by another program
+            # (review finding F5) fails the save with every file as it was, never half the files new.
             try:
+                for name, source in (assets or {}).items():
+                    safe = Path(name).name
+                    if safe in (PLAIN_NAME, LOCKED_NAME) or Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
+                        continue
+                    remember(folder / safe)
+                    shutil.copyfile(source, folder / safe)
+                remember(folder / MARKER_FILE)
+                self._ensure_marker(compiled, folder)
+                remember(folder / PLAIN_NAME)
+                remember(folder / LOCKED_NAME)
                 write_template(folder, compiled)
                 self.validate_with_engine(template_id)
-            except Exception:
+            except Exception as error:
                 if created:
                     shutil.rmtree(folder, ignore_errors=True)
                 else:
+                    unrestored = []
                     for name, data in backups.items():
                         target = folder / name
-                        if data is None:
-                            target.unlink(missing_ok=True)
-                        else:
-                            target.write_bytes(data)
+                        try:
+                            if data is None:
+                                target.unlink(missing_ok=True)
+                            elif not target.is_file() or target.read_bytes() != data:
+                                target.write_bytes(data)
+                        except OSError:
+                            unrestored.append(name)
+                    if unrestored:
+                        raise TemplateModelError(f"The template could not be saved ({_held(error)}), and {', '.join(unrestored)} "
+                                                 "could not be put back as it was. Close the program that holds it and save again.") from error
+                if isinstance(error, OSError):
+                    raise TemplateModelError(f"The template could not be saved: {_held(error)}. Close it and try again; nothing was changed.") from error
                 raise
             try:
                 from src.generic.thumbnails import render_thumbnail
@@ -342,7 +418,13 @@ class TemplateLibrary:
                 render_thumbnail(folder)
             except Exception:
                 pass
-        return self.summary(template_id)
+            # The answer, under the lock: of the bytes this save wrote. Written over already (another program): a
+            # revision no file has, so the drawer's next save is refused and combined, never written over it (F3).
+            folder, path, data = self._read(template_id)
+            answer = self._summary(template_id, folder, path, data, self._document(template_id, folder, path, data))
+            if json.dumps(parse_template(path, data), sort_keys=True, default=str) != json.dumps(compiled, sort_keys=True, default=str):
+                answer["revision"] = REVISION_UNKNOWN
+        return answer
 
     def _ensure_marker(self, document: Dict[str, Any], folder: Path) -> None:
         for processor in document.get("preProcessors") or []:
@@ -462,34 +544,124 @@ class TemplateLibrary:
         while target.exists():
             target = root / f"{base} ({counter})"
             counter += 1
-        shutil.copytree(source, target)
+        try:
+            shutil.copytree(source, target)
+        except Exception as error:
+            # No half copy: a backup is whole or not there (review finding F5).
+            shutil.rmtree(target, ignore_errors=True)
+            raise TemplateModelError(f"The template could not be backed up ({_held(error)}): nothing was changed.") from error
         return target
 
     def _replace(self, template_id: str, document: Dict[str, Any], files: Path) -> Dict[str, Any]:
         """The imported template in place of ``template_id``, keeping its id (batches and the Process page keep
-        pointing at it): the old folder goes to ``template-backups`` first and comes back if the new one does not
-        save."""
+        pointing at it), all or nothing (review finding F5: deleting the old files one by one left a template that no
+        longer loaded when one of them was held open):
+
+        1. a copy of the old one in ``template-backups`` (whole, or nothing changed);
+        2. the new template complete in ``<id>.importing-<n>`` beside it, proved to load with the reading engine;
+        3. the swap: the old folder renamed to ``<id>.replaced-<n>`` (a file held open makes this fail with nothing
+           changed), the new one renamed to ``<id>``; if that fails the old one is renamed back;
+        4. the old folder deleted (its copy is the backup).
+
+        CRATOR stopped half-way leaves ``.importing`` / ``.replaced`` folders that ``repair`` puts right when it starts.
+        """
         folder = self.folder(template_id)
+        name = document["crator"].get("name") or template_id
         backup = self.backup(template_id, "before import")
-        kept = {item.name: item.read_bytes() for item in folder.iterdir() if item.is_file()}
+        token = secrets.token_hex(4)
+        staging = self.user_root / f"{template_id}.importing-{token}"
+        parked = self.user_root / f"{template_id}.replaced-{token}"
         try:
-            for item in folder.iterdir():
-                if item.is_file():
-                    item.unlink()
+            staging.mkdir()
             for item in files.iterdir():
                 if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME):
-                    shutil.copy2(item, folder / item.name)
-            summary = self.save(document, template_id)
+                    shutil.copy2(item, staging / item.name)
+            compiled = compile_template(document)
+            meta = compiled["crator"]
+            meta["id"] = template_id
+            meta.pop("builtin", None)
+            meta["schema"] = SCHEMA_VERSION
+            meta["updated"] = datetime.now(timezone.utc).isoformat()
+            if "created" not in meta:
+                try:
+                    previous = (read_template(folder).get("crator") or {}).get("created")
+                except Exception:
+                    previous = None
+                if isinstance(previous, str) and previous:
+                    meta["created"] = previous
+            meta.setdefault("created", meta["updated"])
+            self._ensure_marker(compiled, staging)
+            write_template(staging, compiled)
+            self._validate_folder(staging)
+            try:
+                from src.generic.thumbnails import render_thumbnail
+
+                render_thumbnail(staging)
+            except Exception:
+                pass
         except Exception:
-            for item in folder.iterdir():
-                if item.is_file():
-                    item.unlink()
-            for name, data in kept.items():
-                (folder / name).write_bytes(data)
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.rmtree(backup, ignore_errors=True)
             raise
+        try:
+            os.replace(folder, parked)
+        except OSError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.rmtree(backup, ignore_errors=True)
+            raise TemplateModelError(f"“{name}” could not be replaced: {_held(error)}. Close it and try again; nothing was changed.") from error
+        try:
+            os.replace(staging, folder)
+        except OSError as error:
+            try:
+                os.replace(parked, folder)
+            except OSError:
+                pass  # the next start puts it back (repair)
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.rmtree(backup, ignore_errors=True)
+            raise TemplateModelError(f"“{name}” could not be replaced: {_held(error)}. Close it and try again; nothing was changed.") from error
+        shutil.rmtree(parked, ignore_errors=True)  # a leftover is deleted at the next start (repair)
+        summary = self.summary(template_id)
         summary["replaced"] = True
         summary["backup"] = str(backup)
         return summary
+
+    def _validate_folder(self, folder: Path) -> None:
+        """The reading engine loads the template in ``folder`` (as ``validate_with_engine`` does for a saved one)."""
+        from src.engine import SheetTemplate, default_settings
+
+        try:
+            SheetTemplate(template_file(folder), default_settings())
+        except TemplateLocked:
+            raise
+        except Exception as exc:
+            raise TemplateModelError(f"Template could not be loaded: {exc}") from None
+
+    def repair(self) -> List[str]:
+        """Put right what an import's Replace left when CRATOR stopped half-way (``_replace``), when the agent starts:
+        a ``<id>.replaced-<n>`` folder goes back to ``<id>`` when ``<id>`` is not there (the swap did not finish: the
+        old template, exactly), otherwise it is deleted (the swap finished; its copy is in template-backups); an
+        ``<id>.importing-<n>`` folder is deleted (never swapped in). Returns what was done, in words."""
+        done: List[str] = []
+        if not self.user_root.is_dir():
+            return done
+        with _LOCK:
+            leftovers = sorted(self.user_root.iterdir(), key=lambda item: ".importing-" in item.name)  # replaced first
+            for item in leftovers:
+                found = REPLACE_LEFTOVER.fullmatch(item.name)
+                if not found or not item.is_dir():
+                    continue
+                template_id, kind = found.group(1), found.group(2)
+                target = self.user_root / template_id
+                try:
+                    if kind == "replaced" and not target.exists():
+                        os.replace(item, target)
+                        done.append(f"{template_id}: the template as it was before an unfinished import was put back")
+                    else:
+                        shutil.rmtree(item)
+                        done.append(f"{item.name}: left by an import, deleted")
+                except OSError:
+                    pass  # tried again at the next start
+        return done
 
     def import_file(self, filename: str, data: bytes, on_existing: str = "keep", replace_id: Optional[str] = None) -> Dict[str, Any]:
         """Import a template file (.zip export, template.json, .locked). ``on_existing`` (owner, 14 November 2026: a

@@ -63,3 +63,12 @@ export function range<T>(items: T[], a: number, b: number): T[] {
 	const [from, to] = a <= b ? [a, b] : [b, a];
 	return items.slice(Math.max(0, from), Math.min(items.length, to + 1));
 }
+
+/**
+ * A Shift-click range from the last ticked or unticked row, found by its key where it is now (it may have moved since:
+ * review finding F13), to the row clicked (``index``). No anchor, or one no longer in the list: the clicked row alone.
+ */
+export function shiftRange<T>(items: T[], keyOf: (item: T) => string, anchorKey: string | null, index: number): T[] {
+	const at = anchorKey === null ? -1 : items.findIndex((item) => keyOf(item) === anchorKey);
+	return at < 0 ? items.slice(index, index + 1) : range(items, at, index);
+}

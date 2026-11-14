@@ -123,3 +123,9 @@ test("left-out columns: listed with a mark, stored by name and key, cleaned as t
 	const named = layoutRows(undefined, ["Error", "Q1"], false, null, { columns: ["Error"] });
 	assert.deepEqual(named.filter((row) => row.hidden).map((row) => [row.name, row.fixed]), [["Error", null]]);
 });
+
+test("a handwriting or boxed-character column is marked: listed in Handwriting To Check when unsure", () => {
+	const rows = layoutRows(undefined, COLUMNS, true, null, { columns: ["Mobile"] }, ["Mobile"]);
+	assert.deepEqual(rows.filter((row) => row.toCheck).map((row) => [row.name, Boolean(row.hidden)]), [["Mobile", true]]);
+	assert.equal(rows.some((row) => row.fixed && row.toCheck), false);
+});

@@ -215,6 +215,10 @@ def select_sheets(bundle: Dict[str, Any], status: str = "", issue: str = "", q: 
 def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     router = APIRouter(prefix="/api")
     library: TemplateLibrary = ctx.library
+    try:
+        library.repair()  # an import's Replace stopped half-way when CRATOR stopped (ADR-058, review finding F5)
+    except Exception:
+        pass
     registry = ctx.registry
     jobs = ctx.jobs
     cache = RunCache()  # Evaluate's previews still read the whole batch (ADR-056 stage 2 moves them to the index)
@@ -328,12 +332,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def get_template(template_id: str):
         template_or_404(template_id)
         try:
-            document = library.load(template_id)
+            # One read: the revision is of the very bytes the document comes from (review finding F3).
+            document, summary = library.load_with_summary(template_id)
         except TemplateLocked:
             raise
         except Exception as exc:
             raise _error(400, f"Template cannot be read: {exc}") from None
-        return {"document": document, "summary": library.summary(template_id)}
+        return {"document": document, "summary": summary}
 
     @router.get("/templates/{template_id}/thumbnail")
     def template_thumbnail(template_id: str):
@@ -939,9 +944,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         titles = result_layout.clean_titles(summary.get("resultTitles"))
         hidden = result_layout.clean_hidden(summary.get("resultHidden"))  # left out of the files, still listed
+        checked = set(summary.get("handwritingColumns") or [])  # an unsure value is listed in Handwriting To Check
         return [
             {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key,
-             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {})}
+             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {}),
+             **({"toCheck": True} if not key and item in checked else {})}
             for item in file_layout(summary)
             for key in [result_layout.fixed_key(item)]
         ]
@@ -1503,7 +1510,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             try:
                 if not template_id:
                     raise FileNotFoundError(template_id)
-                document = library.load(template_id)
+                document, loaded = library.load_with_summary(template_id)
                 meta = document["crator"]
                 if meta.get("builtin"):
                     template = {"saved": False, "reason": "Built-in templates are read-only: the order was saved for this batch only."}
@@ -1535,10 +1542,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                             document["crator"]["resultHidden"] = hidden
                         else:
                             document["crator"].pop("resultHidden", None)
-                    library.save(document, template_id)
+                    library.save(document, template_id, base_revision=loaded["revision"])  # never over a save made meanwhile
                     template = {"saved": True, "name": meta.get("name") or template_id}
             except FileNotFoundError:
                 template = {"saved": False, "reason": "The template of this batch no longer exists: the order was saved for this batch only."}
+            except TemplateChanged:
+                template = {"saved": False, "reason": "The template was saved somewhere else at the same moment: the order was saved for "
+                            "this batch only. Save the order again to put it in the template too."}
             except TemplateLocked:
                 raise
             except Exception as exc:
@@ -1573,7 +1583,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise
         except Exception as exc:
             return {"template": None, "reason": f"The template of this batch cannot be read: {exc}", "rows": [], "differs": False}
-        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]])
+        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]],
+                             summary.get("handwritingColumns") or [])
         return {"template": {"id": template_id, "name": meta.get("name") or template_id}, "rows": rows,
                 "differs": rows_key(rows) != rows_key(current)}
 

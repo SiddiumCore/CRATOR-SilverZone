@@ -1414,8 +1414,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return keys;
 	}, [zones, columnEntries]);
 	const columnRows = useMemo(
-		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles, templateMeta?.resultHidden),
-		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn],
+		() =>
+			layoutRows(
+				templateMeta?.resultLayout,
+				columnEntries.map((entry) => entry.column),
+				hasCheckColumn,
+				templateMeta?.resultTitles,
+				templateMeta?.resultHidden,
+				zones.filter((zone) => zone.kind === "handwriting" || zone.kind === "icr").flatMap((zone) => itemColumns({ zone })),
+			),
+		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn, zones],
 	);
 
 	/** CRATOR's own columns kept after the column they followed when the template's columns change order. */

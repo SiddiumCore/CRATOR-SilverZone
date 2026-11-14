@@ -104,13 +104,16 @@ export function titleOf(item: ResultLayoutItem, titles?: ResultTitles | null): s
 	return titles?.columns?.[item as string] || (item as string);
 }
 
-/** The dialog's rows for a template not saved yet (the drawer); ``hidden``: the columns it leaves out of the files. */
-export function layoutRows(raw: unknown, columns: string[], check: OptionalColumns, titles?: ResultTitles | null, hidden?: ResultHidden | null): ResultColumn[] {
+/** The dialog's rows for a template not saved yet (the drawer); ``hidden``: the columns it leaves out of the files;
+ * ``checked``: its handwriting and boxed-character columns (listed in Handwriting To Check when unsure). */
+export function layoutRows(raw: unknown, columns: string[], check: OptionalColumns, titles?: ResultTitles | null, hidden?: ResultHidden | null, checked?: Iterable<string>): ResultColumn[] {
 	const left = cleanHidden(hidden);
+	const listed = new Set(checked ?? []);
 	return resolveLayout(raw, columns, check).map((item) => {
 		const fixed = fixedOf(item);
 		const out = fixed ? Boolean(left.fixed?.includes(fixed)) : Boolean(left.columns?.includes(item as string));
-		return { name: fixed ? FIXED_TITLES[fixed] : (item as string), title: titleOf(item, titles), fixed, ...(out ? { hidden: true } : {}) };
+		const toCheck = !fixed && listed.has(item as string);
+		return { name: fixed ? FIXED_TITLES[fixed] : (item as string), title: titleOf(item, titles), fixed, ...(out ? { hidden: true } : {}), ...(toCheck ? { toCheck: true } : {}) };
 	});
 }
 

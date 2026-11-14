@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dropAt, moveTicked, moveToPlace, range } from "../src/lib/columnMoves";
+import { dropAt, moveTicked, moveToPlace, range, shiftRange } from "../src/lib/columnMoves";
 
 // Column order: ticked columns move together (owner, 14 November 2026: "tick the required columns and batch move it up
 // and down for convenience"); the others keep their order, and the ticked ones keep theirs.
@@ -67,4 +67,17 @@ test("every move keeps every column once, and the unticked ones in their order (
 			assert.deepEqual(next.filter(isTicked), list.filter(isTicked));
 		}
 	}
+});
+
+test("Shift-click after a move: the range starts where the last ticked column is now (review finding F13)", () => {
+	// Tick D (row 4), move it to the top, then Shift-click C: the range is D (now row 1) to C (now row 4).
+	const ticked = ["D"];
+	const moved = moveTicked(LIST, (item) => ticked.includes(item), "top");
+	assert.deepEqual(moved, ["D", "A", "B", "C", "E", "F"]);
+	assert.deepEqual(shiftRange(moved, (item) => item, "D", moved.indexOf("C")), ["D", "A", "B", "C"]);
+	// The old place (row 4) would have given C only.
+	assert.deepEqual(range(moved, 3, moved.indexOf("C")), ["C"]);
+	// No anchor, or one no longer in the list: the clicked row alone.
+	assert.deepEqual(shiftRange(moved, (item) => item, null, 2), ["B"]);
+	assert.deepEqual(shiftRange(moved, (item) => item, "Gone", 2), ["B"]);
 });
