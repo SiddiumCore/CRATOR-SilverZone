@@ -6,6 +6,7 @@ Invented words only (checked against the owner's readings)."""
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import threading
@@ -164,9 +165,24 @@ def test_ctc_decode_is_the_merge_then_the_decode(reader):
 
 def test_near_decision_sees_close_frames_and_the_unclear_threshold():
     clear = np.array([[0.9, 0.1], [0.05, 0.95]], np.float32)
-    assert not hl.near_decision(clear, [0.95], 0.01)
-    assert hl.near_decision(np.array([[0.502, 0.498]], np.float32), [0.95], 0.01)  # two groups 0.004 apart
-    assert hl.near_decision(clear, [0.905], 0.01)  # a character 0.005 from 0.90
+    assert not hl.near_decision(clear, [0.95], hw_card.EPS)
+    assert hl.near_decision(np.array([[0.502, 0.498]], np.float32), [0.95], hw_card.EPS)  # two groups 0.004 apart
+    assert hl.near_decision(clear, [0.905], hw_card.EPS)  # a character 0.005 from 0.90
+    # At the guard's eps since window 1 (0.013): 0.012 apart is near, as is a character 0.012 from 0.90 (not at 0.01).
+    assert hl.near_decision(np.array([[0.506, 0.494]], np.float32), [0.95], hw_card.EPS)
+    assert not hl.near_decision(np.array([[0.506, 0.494]], np.float32), [0.95], 0.01)
+    assert hl.near_decision(clear, [0.912], hw_card.EPS) and not hl.near_decision(clear, [0.912], 0.01)
+
+
+def test_the_guard_covers_the_checks_limit_plus_the_gap_to_the_unchecked_lines():
+    """Window 1 (ADR-059 item 32). The checks bound the drift of the CHECKED lines; the unchecked ones are about 20
+    times as many, and by the fit over 73 readings (largest ~ 2.9e-4 ln(checks) + c) their largest drift lies about
+    2.9e-4 x ln 20 above: an additive gap. A decision changes only at a drift of EPS / 2: the room above the limit
+    must hold that gap with margin; the limit must hold the checked maximum projected for 15 lakh sheets (2.5e-3)."""
+    gap = 2.9e-4 * math.log(20)
+    assert hw_card.EPS / 2 - hw_card.AUDIT_LIMIT >= 1.7 * gap
+    assert hw_card.AUDIT_LIMIT >= 2 * 2.5e-3
+    assert hw_card.WATCH_DRIFT < hw_card.AUDIT_LIMIT
 
 
 def test_quiet_values_keep_their_text_and_skip_only_the_flags(reader, sheets):
@@ -191,8 +207,8 @@ def test_a_card_that_matches_the_processor_reads_exactly_what_it_reads(reader, s
 
 
 def test_a_card_whose_numbers_differ_slightly_still_gives_the_processors_readings(reader, sheets, expected):
-    # 0.1 % of each probability, the distribution summing to 1 again: within the check's limit (2.5e-3) on a group
-    # of look-alikes; the card measured on the owner's sheets differed by at most 1.2e-3.
+    # 0.1 % of each probability, the distribution summing to 1 again: within the check's limit (5e-3) on a group
+    # of look-alikes; the card measured on the owner's sheets differed by at most 1.5e-3.
     card, record, _ = _card(reader, {"noise": 1e-3, "seed": 7})
     assert card.start()
     try:
@@ -211,6 +227,40 @@ def test_a_card_that_drifts_is_caught_before_any_of_its_values_is_used(reader, s
     assert _strip(rows) == _strip(expected)
     assert record.dropped and record.wrong and "did not match" in record.reason and changes
     assert not any(getattr(r, "card_unchecked", False) for r in rows) and record.lines == 0
+
+
+def test_a_card_off_by_0_004_on_its_checked_batches_is_kept_and_changes_no_reading(reader, sheets, expected, monkeypatch):
+    """Window 1: 0.004 on every frame of every batch (over the watch level 0.0025, under the limit 0.005). The card
+    is not dropped; the checks over the watch level are counted; every reading is the processor's (a decision can
+    change only at EPS / 2, and the guard reads again what lies within EPS)."""
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)  # every batch checked: each sees the 0.004
+    card, record, _ = _card(reader, {"bad_after": 0, "bad_shift": 0.004})
+    assert card.start()
+    rows = _read_all(card, sheets * 2)
+    card.close()
+    assert _strip(rows) == _strip(expected * 2)
+    assert record.used == "card" and not record.dropped and not record.wrong and record.lines > 0
+    assert 0.0035 < record.largestDrift <= hw_card.AUDIT_LIMIT and 0 < record.auditsOverWatch <= record.audits
+    assert "0.0025" in hw_card.checks_line(record) and f"{record.auditsOverWatch} over the watch level" in hw_card.checks_line(record)
+
+
+def test_a_card_off_by_0_006_is_dropped_as_wrong_and_marks_what_it_read_unchecked(reader, sheets, expected, monkeypatch):
+    """Window 1: right on every shape's first (checked) batch, then 0.006 on every frame (over the limit 0.005). A
+    check catches it: dropped as wrong; the sheets it read before without their own batch checked are marked, so the
+    reading reads them again (tests/test_hw_reader.py follows it to the end)."""
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    card, record, _ = _card(reader, {"bad_after": 0, "bad_shift": 0.006, "bad_seen_only": True})
+    assert card.start()
+    rows = []
+    for k, crops in enumerate(sheets * 6):  # one sheet at a time: the same batch shapes again and again
+        if k == 24:
+            monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)  # from here every batch is checked
+        rows.append(card.submit(crops, None).result(timeout=60))
+    card.close()
+    assert _strip(rows) == _strip(expected * 6)
+    assert record.dropped and record.wrong and "did not match" in record.reason and record.largestDrift > hw_card.AUDIT_LIMIT
+    assert any(getattr(r, "card_unchecked", False) for r in rows[:24])
 
 
 @pytest.mark.parametrize("knob", ["die_after", "error_after"])
