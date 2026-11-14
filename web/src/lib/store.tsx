@@ -41,6 +41,11 @@ export type Preferences = {
 	 * folder's Compressed Files folder (at least one is on). */
 	readSheets: boolean;
 	compressJpg: boolean;
+	/** Process (SilverZone, 14 November 2026): when the batch is done, the scans read go to Processed_files, the
+	 * sheets CRATOR could not read to Error_files; null folders: inside the scanned sheets folder. */
+	moveScans: boolean;
+	processedDir: string | null;
+	errorDir: string | null;
 	sidebarCollapsed: boolean;
 	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
 	handwritingRules: number;
@@ -67,6 +72,10 @@ export const DEFAULT_PREFS: Preferences = {
 	aiAfter: "batch",
 	readSheets: true,
 	compressJpg: false,
+	// The owner asked for it (14 November 2026): on in this edition.
+	moveScans: true,
+	processedDir: null,
+	errorDir: null,
 	sidebarCollapsed: false,
 	handwritingRules: HANDWRITING_RULES,
 };
@@ -98,6 +107,9 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	if (typeof prefs.readSheets !== "boolean") prefs.readSheets = DEFAULT_PREFS.readSheets;
 	if (typeof prefs.compressJpg !== "boolean") prefs.compressJpg = DEFAULT_PREFS.compressJpg;
 	if (!prefs.readSheets && !prefs.compressJpg) prefs.readSheets = true;
+	if (typeof prefs.moveScans !== "boolean") prefs.moveScans = DEFAULT_PREFS.moveScans;
+	if (typeof prefs.processedDir !== "string" || !prefs.processedDir) prefs.processedDir = null;
+	if (typeof prefs.errorDir !== "string" || !prefs.errorDir) prefs.errorDir = null;
 	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
 	let checkWorkers = false;
 	if (!("workersMode" in raw)) {

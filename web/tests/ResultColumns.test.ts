@@ -2,8 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
 	anchoredLayout,
+	cleanHidden,
 	columnsForLayers,
 	defaultLayout,
+	hasHidden,
+	hiddenOf,
 	isDefaultLayout,
 	layersForColumns,
 	layoutRows,
@@ -102,4 +105,21 @@ test("Correction is one of CRATOR's columns when the template has printed detail
 	assert.equal(header(moved).includes("Handwriting To Check"), false);
 	assert.ok(isDefaultLayout(undefined, COLUMNS, ["check", "correction"]));
 	assert.equal(header(defaultLayout(COLUMNS, ["correction"])).at(-1), "Correction");
+});
+
+// Columns left out of the result files (owner, 14 November 2026): kept by name and key, listed with a mark, stored as
+// result_layout.clean_hidden stores them.
+test("left-out columns: listed with a mark, stored by name and key, cleaned as the agent cleans them", () => {
+	const rows = layoutRows([F("path"), "Q1", F("file")], COLUMNS, false, { fixed: { path: "FILENM" } }, { columns: ["Q2", "Gone"], fixed: ["status", "path"] });
+	assert.deepEqual(rows.filter((row) => row.hidden).map((row) => row.title), ["FILENM", "Q2", "Status"]);
+	assert.equal(rows.find((row) => row.name === "Q1")?.hidden, undefined);
+	assert.deepEqual(hiddenOf(rows), { fixed: ["path", "status"], columns: ["Q2"] });
+	assert.deepEqual(hiddenOf(layoutRows(undefined, COLUMNS, false)), {});
+	assert.deepEqual(cleanHidden({ columns: ["Q1", "Q1", "", 3], fixed: ["error", "bogus"], other: [1] }), { columns: ["Q1"], fixed: ["error"] });
+	assert.deepEqual(cleanHidden(["Q1"]), {});
+	assert.equal(hasHidden({ columns: [] }), false);
+	assert.equal(hasHidden({ fixed: ["notes"] }), true);
+	// A template column called "Error" is not CRATOR's Error.
+	const named = layoutRows(undefined, ["Error", "Q1"], false, null, { columns: ["Error"] });
+	assert.deepEqual(named.filter((row) => row.hidden).map((row) => [row.name, row.fixed]), [["Error", null]]);
 });

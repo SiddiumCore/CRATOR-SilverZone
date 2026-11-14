@@ -135,6 +135,12 @@ _OPTIONS = [
         dest="template_path_default", default=str(Path("templates") / "default"),
         help="(olympiad template, with --contactInfoOnly) the no-marker fallback template.")),
     (("--skipAccessExport",), dict(dest="skip_access_export", action="store_true", help="Leave the Access database to the agent.")),
+    (("--sheetList",), dict(dest="sheet_list", default=None, help="Read the sheets this list names (written by the agent when the run started) instead of listing -i again.")),
+    (("--runId",), dict(dest="run_id", default=None, help="The run's id, kept in run.json (default: a new one).")),
+    (("--finish",), dict(dest="finish", action="store_true", help="Write the result files of the processed batch in --outputDir (its record folder), in steps with progress (src/generic/finish.py).")),
+    (("--handwritingFrom",), dict(dest="handwriting_from", default=None, help="With --finish: first keep what the run's handwriting reader read (its stage folder).")),
+    (("--noFiles",), dict(dest="no_files", action="store_true", help="With --finish: keep the handwriting and count the sheets, but write no result file (they wait for AI's answers).")),
+    (("--waitForFiles",), dict(dest="wait_for_files", type=float, default=0.0, help="With --finish: when another writer holds the batch's result files, wait up to this many seconds for it (the run's own finish); else exit 42 at once.")),
     (("-d", "--debug"), dict(dest="debug", action="store_false", help="Show full error tracebacks.")),
     # Older command lines: accepted, no longer used.
     (("-a", "--autoAlign"), dict(dest="autoAlign", action="store_true", help=argparse.SUPPRESS)),
@@ -170,9 +176,48 @@ def parse_args(argv=None):
 LICENCE_REFUSED_EXIT = 23
 
 
+FINISH_FAILED_EXIT = 41
+FINISH_BUSY_EXIT = 42  # another writer holds the batch's result files (finish.files_lock): nothing was touched
+
+
+def finish_for_args(args):
+    """``--finish``: write the result files of a processed batch (its record folder is ``--outputDir``) in steps with
+    progress (src/generic/finish.py, ADR-056). No sheet is read, so no scan licence is needed; the licence is still
+    loaded (locally, as the agent has it) for a protected template's key and the demo's mark on the files. Exit 41
+    when a step failed; the step and the reason are in the batch's .crator/finish.json."""
+    if args.get("debug", True):
+        sys.tracebacklimit = 0
+    from src.build_info import licensing_enforced
+
+    if licensing_enforced():
+        from src.licensing.runtime import process_manager
+
+        process_manager()  # local only, never the network
+    from src.generic.finish import FilesBusy, failure_words, run_finish
+    from src.generic.runner import emit
+
+    formats = list(args.get("formats") or ["csv", "xlsx"])
+    if args.get("skip_access_export") and "accdb" in formats:
+        formats.remove("accdb")
+    try:
+        run_finish(Path(args["output_dir"]), formats, progress=emit,
+                   handwriting_from=Path(args["handwriting_from"]) if args.get("handwriting_from") else None,
+                   files=not args.get("no_files"), keep_locked=True, run_id=args.get("run_id"),
+                   wait=float(args.get("wait_for_files") or 0.0))
+    except FilesBusy as busy:
+        print("CRATOR: " + str(busy), file=sys.stderr)
+        raise SystemExit(FINISH_BUSY_EXIT) from None
+    except Exception as error:
+        print("CRATOR: The result files could not be written: " + failure_words(error), file=sys.stderr)
+        raise SystemExit(FINISH_FAILED_EXIT) from None
+    emit("CRATOR_STAGE status=complete message=Result files written")
+
+
 def entry_point_for_args(args):
     from src.build_info import licensing_enforced
 
+    if args.get("finish"):
+        return finish_for_args(args)
     if licensing_enforced():
         from src.licensing.manager import LicenceManager
         from src.licensing.messages import message
@@ -238,6 +283,7 @@ def _run_for_args(args):
                 wait_for=Path(args["hw_wait_for"]) if args.get("hw_wait_for") else None,
                 device=args.get("hw_device"),
                 batch_dir=Path(args["ai_batch_dir"]) if args.get("ai_batch_dir") else None,
+                **({"sheet_list": Path(args["sheet_list"])} if args.get("sheet_list") else {}),
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction
@@ -267,6 +313,8 @@ def _run_for_args(args):
                 hw_stage=Path(args["hw_stage"]) if args.get("hw_stage") else None,
                 ticket_path=Path(args["ticket_path"]) if args.get("ticket_path") else None,
                 result_files=args.get("result_files"),
+                sheet_list=Path(args["sheet_list"]) if args.get("sheet_list") else None,
+                run_id=args.get("run_id"),
             )
 
 

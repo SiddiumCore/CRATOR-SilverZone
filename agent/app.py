@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import Any, Callable, Dict, List, Optional
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import deque
 import shutil
@@ -32,8 +32,10 @@ from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
 from .folder_window import FolderWindowOpen, OneFolderWindow
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads, handwriting_processes_final
-from src.generic.hw_card import hw_device_message, with_device
+from src.generic.hw_card import HW_DEVICE_PATTERN, with_device
 from .jobs import JobManager
+from . import run_end
+from .log_follow import LastMatch
 from .registry import RunRegistry
 from .session_store import InMemorySessionStore
 from src.engine.template_documents import PLAIN_NAME, TemplateLocked, read_template, read_template_text, template_file, write_template
@@ -289,6 +291,9 @@ RECENT_LOG_DEFAULT_LINES = 20
 RECENT_LOG_MAX_LINES = 20
 RECENT_LOG_SCAN_BYTES = 128 * 1024
 COMPRESS_LOG_HISTORY_LINES = 200
+# Replace: the replaced batch's files are removed under the batch's files lock (finish.files_lock); another writer
+# (Save result files started meanwhile) is waited for this long, then they are left and named (ADR-057).
+REPLACED_FILES_WAIT = 30.0
 
 
 def read_recent_text_lines(
@@ -455,6 +460,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	async def protected_template_error(request: Request, exc: TemplateLocked):
 		metrics.fault(exc, protected_template_error)
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+	from src.generic.finish import FilesBusy
+
+	@app.exception_handler(FilesBusy)
+	async def result_files_busy(request: Request, exc: FilesBusy):
+		# Another writer holds the batch's result files (finish.files_lock): nothing was touched; try again after it.
+		return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 	def resource_path(*parts: str) -> Path:
 		return project_root.joinpath(*parts).resolve()
@@ -925,9 +937,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	def process_record_is_active(proc_info: Optional[Dict[str, Any]]) -> bool:
 		if not proc_info:
 			return False
-		if proc_info.get("state") in {"starting", "running", "finalizing", "stopping"}:
+		if proc_info.get("state") in {"starting", "preparing", "running", "finalizing", "stopping"}:
 			return True
-		for child in (proc_info.get("proc"), proc_info.get("contact_proc")):
+		for child in (proc_info.get("proc"), proc_info.get("contact_proc"), proc_info.get("finish_proc")):
 			if not child:
 				continue
 			try:
@@ -1084,6 +1096,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				for proc_info in processes_snapshot:
 					terminate_child(proc_info.get("proc"))
 					terminate_child(proc_info.get("contact_proc"))
+					terminate_child(proc_info.get("finish_proc"))
 				watcher_deadline = time.monotonic() + watcher_shutdown_timeout_seconds
 				for proc_info in processes_snapshot:
 					join_process_record_watcher(proc_info, watcher_deadline)
@@ -1127,6 +1140,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		if proc_info:
 			terminate_child(proc_info.get("proc"), wait_for_exit)
 			terminate_child(proc_info.get("contact_proc"), wait_for_exit)
+			terminate_child(proc_info.get("finish_proc"), wait_for_exit)
 			if wait_for_exit:
 				join_process_record_watcher(
 					proc_info,
@@ -1175,6 +1189,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		r"CRATOR_PROGRESS processed=(\d+) total=(\d+)(?: status=([^\s]+))?(?: file=(.*))?"
 	)
 	contact_progress_pattern = CONTACT_PROGRESS_PATTERN
+	contact_progress = LastMatch(CONTACT_PROGRESS_PATTERN)  # the last progress line of a growing log, read as it grows
+	hw_device = LastMatch(HW_DEVICE_PATTERN)  # where the offline handwriting is read (ADR-059), followed the same way
+	finish_pattern = re.compile(r"CRATOR_FINISH step=(\S+) index=(\d+) steps=(\d+) done=(\d+) total=(\d+)")
 	progress_total_pattern = re.compile(r"CRATOR_PROGRESS_TOTAL total=(\d+)")
 	stage_pattern = re.compile(r"CRATOR_STAGE status=([^\s]+)(?: message=(.*))?")
 	warning_pattern = re.compile(r"^CRATOR_WARNING message=(.*)$", re.MULTILINE)
@@ -1349,7 +1366,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			pass
 		return snapshot
 
-	cleanup_old_session_dirs()
+	threading.Thread(target=cleanup_old_session_dirs, name="crator-work-cleanup", daemon=True).start()
 
 	def read_run_progress(log_path: Path, force_done: bool = False) -> Dict[str, Any]:
 		processed = 0
@@ -1417,6 +1434,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		for match in stage_pattern.finditer(text):
 			stage = match.group(1)
 			stage_message = (match.group(2) or "").strip()
+		finish_step = None
+		for match in finish_pattern.finditer(text):
+			finish_step = {"step": match.group(1), "index": int(match.group(2)), "steps": int(match.group(3)), "done": int(match.group(4)), "total": int(match.group(5))}
 
 		if total == 0:
 			total_match = total_pattern.search(text)
@@ -1445,6 +1465,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			"file": item_file,
 			"stage": stage,
 			"message": stage_message,
+			"finish": finish_step,
 		}
 		with progress_cache_lock:
 			progress_cache[cache_key] = {"signature": cache_signature, "progress": dict(progress)}
@@ -1473,15 +1494,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		contact_status = ""
 		contact_log_path = info.working_dir / "contact_run.log"
 		progress_source = contact_log_path if contact_log_path.exists() else log_path
-		try:
-			log_text = progress_source.read_text(encoding="utf-8", errors="ignore")
-		except Exception:
-			log_text = ""
-		for match in contact_progress_pattern.finditer(log_text):
-			contact_processed = int(match.group(1))
-			contact_total = int(match.group(2))
-			contact_failed = int(match.group(3))
-			contact_status = match.group(4) or contact_status
+		match = contact_progress.last(progress_source)
+		if match is not None:
+			contact_processed = int(match[0])
+			contact_total = int(match[1])
+			contact_failed = int(match[2])
+			contact_status = match[3] or contact_status
 		if status.get("contactState") == "done" and contact_total > 0:
 			contact_processed = max(contact_processed, contact_total)
 		contact_processed = (
@@ -1499,7 +1517,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			else 0,
 			"failed": contact_failed,
 			"status": contact_status,
-			"device": hw_device_message(log_text),
+			"device": ((hw_device.last(progress_source) or ("",))[0] or "").strip(),
 		}
 		return status
 
@@ -1604,7 +1622,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		try:
 			scan_errors: List[str] = []
-			tasks = get_compression_tasks(source_dir, dest_dir, scan_errors=scan_errors, loose_into=loose_into, under=under)
+			from src.generic.run_hooks import skip_dir_for
+
+			tasks = get_compression_tasks(source_dir, dest_dir, scan_errors=scan_errors, loose_into=loose_into, under=under, skip_dir=skip_dir_for(source_dir))
 		except Exception as e:
 			with compress_jobs_lock:
 				job = compress_jobs.get(session_id)
@@ -1916,8 +1936,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# "bundleLayout": batches named after their bundles, in the output folder's CSV, Excel and Access folders
 			# (GET /api/batches/plan); "processCompress": JPG copies with the run (compressJpg) or alone
 			# (compress/start bundleLayout) into its Compressed Files folder (SilverZone, 11 November 2026).
+			# "fileMoves": the scans read go to Processed_files / Error_files after the run (moveScans, processedDir,
+			# errorDir; GET /api/runs/moves); "resultCount": result files named with the batch's total (E2_1928).
 			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel",
-			             "bundleLayout", "processCompress"],
+			             "bundleLayout", "processCompress", "fileMoves", "resultCount"],
 			"jpgOnlyWorkers": compress_only_workers(),
 			**budget.as_dict(),
 		}
@@ -1939,7 +1961,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if status_file.exists():
 				try:
 					status = json.loads(status_file.read_text(encoding="utf-8"))
-					if status.get("state") in ("running", "queued"):
+					if status.get("state") in ("running", "queued", "finalizing"):
 						mode = status.get("mode")
 						omr_state = status.get("omrState", status.get("state"))
 						contact_state = status.get("contactState")
@@ -2071,6 +2093,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			raise HTTPException(status_code=400, detail="No input folder selected.")
 		if not Path(inputs_dir).exists() or not Path(inputs_dir).is_dir():
 			raise HTTPException(status_code=400, detail=f"Input folder does not exist: {inputs_dir}")
+		in_use = scans_in_use(Path(inputs_dir), session_id) or file_moves.busy_scans(Path(inputs_dir))
+		if in_use:
+			raise HTTPException(status_code=409, detail=in_use)
 
 		workers: Optional[int] = None
 		layout: Dict[str, str] = {}
@@ -2108,6 +2133,29 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		existing = compress_jobs.get(session_id)
 		return bool(existing and existing.get("state") in {"queued", "running", "stopping"})
 
+	def same_scans(other: Any, inputs_dir: Path) -> bool:
+		return bool(other) and (path_is_same_or_inside(Path(other), inputs_dir) or path_is_same_or_inside(inputs_dir, Path(other)))
+
+	def scans_read_elsewhere(inputs_dir: Path, session_id: str) -> Optional[str]:
+		"""Another window's run reads these scans (the caller holds ``processes_lock``)."""
+		for other_id, proc_info in processes.items():
+			if other_id != session_id and process_record_is_active(proc_info) and same_scans(proc_info.get("input_dir"), inputs_dir):
+				return "These scans are being read in another CRATOR window. Start again when that is done."
+		return None
+
+	def scans_in_use(inputs_dir: Path, session_id: str) -> Optional[str]:
+		"""Why these scans cannot be read now: another window (session) reads them or makes their JPG copies.
+		Two windows reading one folder made two batches of the same sheets (and moving them, a conflict)."""
+		with processes_lock:
+			found = scans_read_elsewhere(inputs_dir, session_id)
+		if found:
+			return found
+		with compress_jobs_lock:
+			for other_id, job in compress_jobs.items():
+				if other_id != session_id and job.get("state") in {"queued", "running", "stopping"} and same_scans(job.get("inputPath"), inputs_dir):
+					return "JPG copies of these scans are being made in another CRATOR window. Start again when that is done."
+		return None
+
 	def refuse_compression_folders(inputs_dir: Path, outputs_dir: Path, check_inside: bool = True) -> None:
 		if path_is_same_or_inside(outputs_dir, inputs_dir):
 			raise HTTPException(status_code=400, detail="JPG output folder cannot be the input folder or inside the input folder.")
@@ -2124,9 +2172,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		workers: Optional[int] = None,
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
+		start: bool = True,
 		done_marker: Optional[Path] = None,
 	) -> Dict[str, Any]:
-		"""Start this session's JPG compression job (409 while one is going). ``loose_into`` / ``under``: where the
+		"""Start this session's JPG compression job (409 while one is going); ``start=False``: made (queued), started later
+		with its ``thread`` (a run starts it once its sheets are listed, ADR-056). ``loose_into`` / ``under``: where the
 		copies go in Compressed Files (``bundles.copies_layout``). ``done_marker``: written when the job ends, however
 		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059)."""
 		with compress_jobs_lock:
@@ -2159,7 +2209,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			daemon=True,
 		)
 		job["thread"] = thread
-		thread.start()
+		if start:
+			thread.start()
 		return job
 
 	@app.get("/session/{session_id}/compress/status")
@@ -2208,6 +2259,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			return attach_progress(session_id, {"state": "idle"})
 		terminate_child(proc_info.get("proc"), wait_for_exit=False)
 		terminate_child(proc_info.get("contact_proc"), wait_for_exit=False)
+		terminate_child(proc_info.get("finish_proc"), wait_for_exit=False)
 		mode = proc_info.get("mode")
 		status = attach_progress(session_id, {
 			"state": "stopped", "mode": mode,
@@ -2231,6 +2283,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return attach_progress(session_id, {"state": "idle", "contactState": "idle"})
 			proc_info["contact_stop_requested"] = True
 			contact_proc = proc_info.get("contact_proc")
+		try:
+			from src.generic.runner import HW_STAGE_STOPPED
+
+			boxes = info.working_dir / "handwriting_stage" / "boxes"
+			if boxes.is_dir():
+				(boxes / HW_STAGE_STOPPED).touch()
+		except OSError:
+			pass
 		terminate_child(contact_proc, wait_for_exit=False)
 		try:
 			status = json.loads((info.working_dir / "status.json").read_text(encoding="utf-8"))
@@ -2407,6 +2467,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		bundleLayout: bool = Form(default=False),
 		batchName: Optional[str] = Form(default=None),
 		compressJpg: bool = Form(default=False),
+		moveScans: Optional[str] = Form(default=None),
+		processedDir: Optional[str] = Form(default=None),
+		errorDir: Optional[str] = Form(default=None),
 		handwritingDevice: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
@@ -2491,8 +2554,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		if compressJpg and not bundleLayout:
 			raise HTTPException(status_code=400, detail="JPG copies are saved with the bundle layout only (bundleLayout).")
 		if bundleLayout:
-			from src.generic.bundles import plan_batch
+			from src.generic.bundles import plan_batch_quick
 			from src.generic.result_files import SHARED, batch_folder, same_batch_or_copy
+			from src.generic.run_hooks import skip_dir_for as _skip_dir_for
 
 			if not inputs_dir.exists() or not inputs_dir.is_dir():
 				raise HTTPException(status_code=400, detail=f"Given input directory does not exist: '{inputs_dir}'")
@@ -2500,7 +2564,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
 			if path_is_same_or_inside(outputs_dir, inputs_dir):
 				raise HTTPException(status_code=400, detail="Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.")
-			plan = plan_batch(inputs_dir)
+			# The name from the bundle folders, without listing every sheet; the run checks it with every sheet (ADR-056).
+			plan = plan_batch_quick(inputs_dir, _skip_dir_for(inputs_dir))
 			bundle_plan = plan
 			if plan.problem or not plan.name:
 				raise HTTPException(status_code=400, detail=plan.problem or "The batch could not be named after its bundles.")
@@ -2521,14 +2586,62 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				with compress_jobs_lock:
 					if compression_active(session_id):
 						raise HTTPException(status_code=409, detail="JPG compression is already running.")
+		# One window at a time reads a scans folder, never while an earlier batch's scans are moved out of it, and the
+		# folders chosen for the scans afterwards must do: all known without listing a sheet, so refused here, before
+		# Start answers (ADR-057; the folder in use is checked again when the run is registered).
+		from agent.file_moves import choice_problem, move_choice as asked_move
+
+		in_use = scans_in_use(Path(inputs_dir), session_id) or file_moves.busy_scans(Path(inputs_dir)) or (
+			file_moves.busy_batch(outputs_dir) if bundle_root is not None else None)
+		if in_use:
+			raise HTTPException(status_code=409, detail=in_use)
+		asked = asked_move(moveScans, processedDir, errorDir) if bundle_root is not None else None
+		move_problem = choice_problem(Path(inputs_dir), asked, bundle_root)
+		if move_problem:
+			raise HTTPException(status_code=400, detail=move_problem)
 
 		def shared_result_files() -> List[Path]:
-			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist."""
-			from src.generic.result_files import shared_paths
+			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist,
+			and those it has with a count of sheets in their names (E2_1928.csv; result_files.batch_files)."""
+			from src.generic.result_files import batch_files, shared_paths
 
 			paths = shared_paths(bundle_root, outputs_dir.name)  # type: ignore[arg-type]
-			return [paths["csv"], paths["xlsx"], paths["accdb"],
-			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")]
+			return list(dict.fromkeys([paths["csv"], paths["xlsx"], paths["accdb"],
+			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")] + batch_files(bundle_root, outputs_dir.name)))  # type: ignore[arg-type]
+
+		def drop_replaced_files() -> List[str]:
+			"""Replace, with another count of sheets: the replaced batch's files (E2_1900.*, or E2.* from before the
+			counts) go once this run's own are written; one open in another program is named instead."""
+			from src.generic.result_files import batch_files, result_paths
+
+			current = result_paths(outputs_dir)
+			if not current["csv"].is_file():
+				return []
+			mine = {os.path.normcase(str(path)) for path in current.values()}
+			mine.add(os.path.normcase(str(current["accdb"].with_name(f"{current['accdb'].stem}_ACCESS_EXPORT_WARNING.txt"))))
+			notes: List[str] = []
+			for path in batch_files(bundle_root, outputs_dir.name):  # type: ignore[arg-type]
+				if os.path.normcase(str(path)) in mine or os.path.normcase(str(path.resolve())) not in run_start_artifacts:
+					continue
+				try:
+					path.unlink()
+				except OSError:
+					notes.append(f"{path.name} belongs to the batch this run replaced and is open in another program: close it, then delete it.")
+			return notes
+
+		def under_files_lock(work: Callable[[], Any], warnings: List[str]) -> None:
+			"""The replaced batch's files are removed holding the batch's files lock (finish.files_lock, ADR-056), so never
+			while another writer (Save result files started meanwhile, another window) writes; it is waited for a while,
+			after that they are left and the finished panel says so."""
+			from src.generic.finish import FilesBusy, files_lock
+
+			try:
+				with files_lock(outputs_dir, wait=REPLACED_FILES_WAIT):
+					work()
+			except FilesBusy:
+				warnings.append("The result files of the batch this run replaced were not removed: the result files were being "
+								"written at that moment. Delete those with the old number of sheets in the output folder's CSV, "
+								"Excel and Access folders.")
 
 		if newFolderPerRun and not bundleLayout:
 			# "New dated folder for each run": <results folder>/<scans folder name> YYYY-MM-DD HH.MM,
@@ -2637,20 +2750,44 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		too_long = path_too_long(outputs_dir)
 		if too_long:
 			raise HTTPException(status_code=400, detail=too_long)
-		# Check for sheets before any run state is written, so a refused start
-		# never leaves a phantom "Processing" session behind.
-		try:
-			overall_omr_total = count_omr_input_files(inputs_dir)
-		except Exception:
-			overall_omr_total = 0
-		if overall_omr_total == 0:
-			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
+		# The sheets are listed when the run starts, in the run's own thread (ADR-056): Start answers at once and the Process
+		# screen says what is being done. An empty folder is still refused here (one look, ended at its first sheet). With a
+		# licence that counts scans (a demo) the sheets are listed here, before the ticket is reserved.
+		from src.generic.finish import indian
+		from src.generic.run_hooks import skip_dir_for
+		from src.generic.sheet_list import ListingStopped, has_sheet, list_sheets, write_sheet_list
 
+		# The sheets are listed under the scans folder as the readers resolve it (runner.GenericRun: Path(-i).resolve()), so
+		# each record holds the path launch stored: a mapped or subst drive, an 8.3 name, a junction above the scans or a
+		# folder typed in another case give the real folder, and "rel" keeps the bundle folder (path.relative_to(-i)).
+		try:
+			sheets_root = inputs_dir.resolve()
+		except OSError:
+			sheets_root = inputs_dir
+		skip_dir = skip_dir_for(sheets_root)
+		try:
+			any_sheet = has_sheet(sheets_root, skip_dir)
+		except OSError:
+			any_sheet = False
+		if not any_sheet:
+			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
+		import uuid as _uuid
+
+		# Which run made the batch's record (run.json "runId"); the scans move after the run is told it (agent/run_end.py).
+		run_id = _uuid.uuid4().hex
+		# What to do with the scans afterwards (agent/run_end.py): to Processed_files / Error_files when chosen (ADR-057),
+		# with when Start was pressed: a file new since then is never taken for done work (the sheets are listed, and the
+		# reader started, only after this).
+		move_choice: Optional[Dict[str, Any]] = dict(asked, started=time.time()) if asked else None
+		listed: Optional[List[Path]] = None
+		overall_omr_total = 0
 		demo_envelope = None
 		if licensing_enforced():
-			import uuid
-
-			demo_envelope = licence_manager().demo_ticket(overall_omr_total, str(uuid.uuid4()))
+			listed = list_sheets(sheets_root, skip_dir=skip_dir)
+			overall_omr_total = len(listed)
+			if overall_omr_total == 0:
+				raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
+			demo_envelope = licence_manager().demo_ticket(overall_omr_total, str(_uuid.uuid4()))
 
 		def refund_demo_ticket() -> None:
 			# A start refused after the demo ticket was reserved gives its scans back: a seal
@@ -2674,34 +2811,19 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if too_long:
 					shutil.rmtree(outputs_dir, ignore_errors=True)
 					raise HTTPException(status_code=400, detail=too_long)
-			try:
-				api_router.ai_batches.supersede(outputs_dir)  # type: ignore[attr-defined]
-			except Exception:
-				logging.getLogger(__name__).exception("A waiting AI batch of this folder could not be cancelled")
-			try:
-				outputs_dir.mkdir(parents=True, exist_ok=True)
-				cleanup_previous_run_artifacts(outputs_dir)
-			except Exception as e:
-				raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
-			run_start_artifacts = snapshot_output_artifacts(outputs_dir)
-			if bundle_root is not None:
-				run_start_artifacts.update(snapshot_files(shared_result_files()))
-
+			folder_was_there = outputs_dir.exists() and dated_base is None
+			if listed is not None:
+				# A batch counted against a demo ticket: its output folder is made ready here too, so a folder that
+				# cannot be one refuses the start and gives the scans back (inspection A2), as before.
+				try:
+					outputs_dir.mkdir(parents=True, exist_ok=True)
+					cleanup_previous_run_artifacts(outputs_dir)
+				except Exception as e:
+					raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
 			resource_config = resource_path("templates", "config.json")
 			config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
 			base_command = worker_base_command()
-			ticket_args = []
-			if demo_envelope is not None:
-				from src.licensing.store import atomic_json
-
-				ticket_path = info.working_dir / "ticket.json"
-				atomic_json(ticket_path, demo_envelope)
-				ticket_args = ["--ticket", str(ticket_path)]
-			args: List[str] = base_command + [
-				"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
-				"--template", str(template_path), "--generic",
-				"--numThreads", str(num_threads), "--formats", ",".join(formats),
-			] + (["--resultFiles", result_files] if result_files else []) + config_args + ticket_args
+			run_start_artifacts: Dict[str, Any] = {}
 
 			# Log files and status are owned by the coordinator. In combined mode the
 			# two child processes have equal OS priority and never wait on each other.
@@ -2709,10 +2831,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			log_file = info.working_dir / "run.log"
 			contact_log_file = info.working_dir / "contact_run.log"
 			status_file = info.working_dir / "status.json"
+			sheet_list_file = info.working_dir / "sheets.txt"
 			initial_status = {
 				"state": "running",
 				"mode": "combined" if combined_mode else "omr",
-				"omrState": "running",
+				# "preparing" while the sheets are listed and the output folder made ready (ADR-056), then "running".
+				"omrState": "preparing",
 				"contactState": "running" if combined_mode else None,
 				"numThreads": num_threads,
 				"infoThreads": info_threads,
@@ -2722,6 +2846,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"runDir": str(outputs_dir),
 				"formats": formats,
 				"handwriting": handwriting_record,
+				"runId": run_id,
 			}
 			status_file.write_text(json.dumps(initial_status), encoding="utf-8")
 			for cache_log in (log_file, contact_log_file):
@@ -2748,6 +2873,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			log_fh = None
 			contact_log_fh = None
 			contact_proc = None
+			proc = None
 			handwriting_stage = info.working_dir / "handwriting_stage"
 			finalizer_cancel_event = threading.Event()
 			watcher_ready = threading.Event()
@@ -2763,15 +2889,167 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if existing and existing.get("reservation") is not reservation and process_record_is_active(existing):
 				refund_demo_ticket()
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
+			# Two windows that pressed Start on one scans folder at the same moment: the second is refused here (ADR-057).
+			read_elsewhere = scans_read_elsewhere(inputs_dir, session_id)
+			if read_elsewhere:
+				refund_demo_ticket()
+				if dated_base is not None:
+					try:
+						outputs_dir.rmdir()  # the new dated folder, still empty
+					except OSError:
+						pass
+				raise HTTPException(status_code=409, detail=read_elsewhere)
 			try:
 				log_file.unlink(missing_ok=True)
 				contact_log_file.unlink(missing_ok=True)
 				log_fh = log_file.open("ab", buffering=0)
-				log_fh.write(f"CRATOR_PROGRESS_TOTAL total={overall_omr_total}\n".encode("utf-8"))
-				base_env = os.environ.copy()
-				base_env.pop("GEMINI_API_KEY", None)
-				base_env.pop("GOOGLE_API_KEY", None)
-				base_env["PYTHONIOENCODING"] = "utf-8"
+			except Exception as exc:
+				metrics.fault(exc, start_run)
+				metrics.count("use.batches.failed")
+				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
+				refund_demo_ticket()
+				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
+			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056).
+			processes[session_id] = {
+				"state": "preparing",
+				"proc": None,
+				"contact_proc": None,
+				"finish_proc": None,
+				"log_file": str(log_file),
+				"contact_log_file": str(contact_log_file),
+				"outputs_dir": str(outputs_dir),
+				"output_root": str(bundle_root) if bundle_root is not None else None,
+				"input_dir": str(inputs_dir),
+				"mode": initial_status["mode"],
+				"num_threads": num_threads,
+				"info_threads": info_threads,
+				"template_id": template_id,
+				"stop_requested": False,
+				"contact_stop_requested": False,
+				"finalizer_cancel_event": finalizer_cancel_event,
+				"watcher_ready": watcher_ready,
+				"watcher": None,
+				"committed": False,  # the record is in place: a Stop now only stops the result files (Save result files writes them)
+				"started_at": time.time(),  # the Process screen's elapsed time after leaving and coming back
+			}
+
+		if metrics.recorder:
+			batch_started(read_template(template_path))
+
+		def log_stage(status: str, message: str) -> None:
+			try:
+				if log_fh:
+					log_fh.write(f"CRATOR_STAGE status={status} message={message}\n".encode("utf-8"))
+			except Exception:
+				pass
+
+		def say(line: str) -> None:
+			"""A line of run.log written by the agent (the Process screen reads its progress there)."""
+			try:
+				if log_fh:
+					log_fh.write((str(line).replace("\n", " ") + "\n").encode("utf-8"))
+			except Exception:
+				pass
+
+		def stop_asked() -> bool:
+			with processes_lock:
+				return bool((processes.get(session_id) or {}).get("stop_requested"))
+
+		def worker_env() -> Dict[str, str]:
+			env = os.environ.copy()
+			env.pop("GEMINI_API_KEY", None)
+			env.pop("GOOGLE_API_KEY", None)
+			env["PYTHONIOENCODING"] = "utf-8"
+			return env
+
+		compression_job: Dict[str, Any] = {}
+
+		def prepare() -> Optional[Dict[str, Any]]:
+			"""The run's first part, in its own thread (ADR-056): list the sheets once (said as it goes, "Finding sheets:
+			34,000"), check the batch with every sheet, make the output folder ready, hand the list to the readers and start
+			them. None when they started; else the final state (stopped, or why the run cannot start). Nothing is written to
+			the output folder before the sheets are listed, so a Stop meanwhile leaves nothing behind."""
+			nonlocal proc, contact_proc, contact_log_fh, overall_omr_total, run_start_artifacts
+			sheets = listed
+			if sheets is None:
+				last = [0.0]
+
+				def found(count: int) -> None:
+					now = time.monotonic()
+					if now - last[0] >= 0.25:
+						last[0] = now
+						log_stage("finding_sheets", f"Finding sheets: {indian(count)} found")
+
+				log_stage("finding_sheets", "Finding sheets")
+				try:
+					sheets = list_sheets(sheets_root, skip_dir=skip_dir, progress=found, stop=stop_asked)
+				except ListingStopped:
+					return {"state": "stopped", "omrState": "stopped"}
+				except OSError as exc:
+					return {"state": "error", "omrState": "error", "error": f"The scans folder could not be read: {exc}"}
+			if bundle_root is not None:
+				from src.generic.bundles import plan_batch
+				from src.generic.result_files import same_batch_or_copy
+
+				full = plan_batch(sheets_root, sheets)
+				if full.problem or not full.name:
+					return {"state": "error", "omrState": "error", "error": full.problem or "The batch could not be named after its bundles."}
+				if not same_batch_or_copy(outputs_dir.name, full.name):
+					return {"state": "error", "omrState": "error",
+							"error": f"The scans folder now holds the bundles {full.name}, not {outputs_dir.name}. Check it and start again."}
+			if not sheets:
+				return {"state": "error", "omrState": "error", "error": "No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder."}
+			overall_omr_total = len(sheets)
+			log_stage("finding_sheets", f"Found {indian(overall_omr_total)} sheets; preparing the output folder")
+			if stop_asked():
+				return {"state": "stopped", "omrState": "stopped"}
+			try:
+				api_router.ai_batches.supersede(outputs_dir)  # type: ignore[attr-defined]
+			except Exception:
+				logging.getLogger(__name__).exception("A waiting AI batch of this folder could not be cancelled")
+			try:
+				outputs_dir.mkdir(parents=True, exist_ok=True)
+				cleanup_previous_run_artifacts(outputs_dir)
+			except Exception as e:
+				return {"state": "error", "omrState": "error", "error": f"Failed to prepare the output folder: {e}"}
+			run_start_artifacts = snapshot_output_artifacts(outputs_dir)
+			if bundle_root is not None:
+				run_start_artifacts.update(snapshot_files(shared_result_files()))
+			write_sheet_list(sheet_list_file, sheets)
+			ticket_args = []
+			if demo_envelope is not None:
+				from src.licensing.store import atomic_json
+
+				ticket_path = info.working_dir / "ticket.json"
+				atomic_json(ticket_path, demo_envelope)
+				ticket_args = ["--ticket", str(ticket_path)]
+			# The result files are written afterwards by the finish process (src/generic/finish.py): --skipExport.
+			args: List[str] = base_command + [
+				"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
+				"--template", str(template_path), "--generic",
+				"--numThreads", str(num_threads), "--formats", ",".join(formats),
+				"--sheetList", str(sheet_list_file), "--runId", run_id, "--skipExport",
+			] + (["--resultFiles", result_files] if result_files else []) + config_args + ticket_args
+			say(f"CRATOR_PROGRESS_TOTAL total={overall_omr_total}")
+			base_env = worker_env()
+			try:
+				return start_readers(args, base_env, ticket_args)
+			except Exception as exc:
+				# A reader that cannot be started ends the run with the reason (launch answered POST /run with a 500).
+				for started in (proc, contact_proc):
+					if started is not None and started.poll() is None:
+						terminate_child(started, wait_for_exit=True)
+				metrics.fault(exc, start_run)
+				return {"state": "error", "omrState": "error", "error": f"Failed to start process: {exc}"}
+
+		def start_readers(args: List[str], base_env: Dict[str, str], ticket_args: List[str]) -> Optional[Dict[str, Any]]:
+			"""Start the bubble reader (and the handwriting reader) on the listed sheets, then the JPG copies. None when
+			they started; the final state when the run was stopped first."""
+			nonlocal proc, contact_proc, contact_log_fh
+			with processes_lock:
+				current = processes.get(session_id) or {}
+				if current.get("stop_requested"):
+					return {"state": "stopped", "omrState": "stopped"}
 				if combined_mode:
 					shutil.rmtree(handwriting_stage, ignore_errors=True)
 					handwriting_stage.mkdir(parents=True, exist_ok=True)
@@ -2779,7 +3057,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					# folder, so the handwriting reader does not straighten the sheets
 					# a second time (src/generic/handwriting.py, "Sheets straightened by the bubble workers").
 					handwriting_boxes = handwriting_stage / "boxes"
-					omr_args = args + ["--skipExport", "--hwStage", str(handwriting_boxes)]
+					omr_args = args + ["--hwStage", str(handwriting_boxes)]
 					contact_args = base_command + [
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
@@ -2792,6 +3070,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						# 1 November 2026): the reserve plus the bubble workers, at most 16 and below the processors.
 						"--hwProcessesAfter", str(max(cpu_budget.offline_handwriting_reserve, min(16, cpu_budget.offline_handwriting_reserve + num_threads, cpu_budget.logical_processors - 1))),
 						"--hwCropsFrom", str(handwriting_boxes),
+						"--sheetList", str(sheet_list_file),
 						# ADR-059: once the JPG copies are done as well, the reader takes every processor but one or two.
 						"--hwProcessesFinal", str(handwriting_processes_final(cpu_budget, num_threads)),
 					] + (["--hwWaitFor", str(handwriting_stage / JPG_DONE)] if compressJpg and bundle_root is not None else []) + config_args + ticket_args
@@ -2814,124 +3093,85 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						stderr=subprocess.STDOUT, shell=False, close_fds=os.name != "nt", env=base_env,
 						**worker_process_group_options,
 					)
-
-				processes[session_id] = {
-					"state": "running",
-					"proc": proc,
-					"contact_proc": contact_proc,
-					"log_file": str(log_file),
-					"contact_log_file": str(contact_log_file),
-					"outputs_dir": str(outputs_dir),
-					"output_root": str(bundle_root) if bundle_root is not None else None,
-					"input_dir": str(inputs_dir),
-					"mode": initial_status["mode"],
-					"num_threads": num_threads,
-					"info_threads": info_threads,
-					"template_id": template_id,
-					"stop_requested": False,
-					"contact_stop_requested": False,
-					"finalizer_cancel_event": finalizer_cancel_event,
-					"watcher_ready": watcher_ready,
-					"watcher": None,
-					"started_at": time.time(),  # the Process screen's elapsed time after leaving and coming back
-				}
-			except Exception as exc:
-				for child in (locals().get("proc"), contact_proc):
-					if child and child.poll() is None:
-						terminate_child(child, wait_for_exit=False)
-				for handle in (log_fh, contact_log_fh):
-					if handle:
-						handle.close()
-				metrics.fault(exc, start_run)
-				metrics.count("use.batches.failed")
-				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
-				if demo_envelope is not None:
-					licence_manager().finish_demo(outputs_dir, demo_envelope)
-				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
-
-		if metrics.recorder:
-			batch_started(read_template(template_path))
-
-		def log_stage(status: str, message: str) -> None:
-			try:
-				if log_fh:
-					log_fh.write(f"CRATOR_STAGE status={status} message={message}\n".encode("utf-8"))
-			except Exception:
-				pass
-
-		def finalize_outputs(handwriting_rows_path: Optional[Path], write_files: bool = True) -> Dict[str, Any]:
-			"""Agent-side finalisation for combined runs: merge handwriting, write files. ``write_files``
-			False: the result files wait for AI's answers (a Google batch); the previous run's files in
-			the folder are removed, so none from another run stands in for this one meanwhile."""
-			from src.generic.export import build_outputs, result_stem
-
-			warnings: List[str] = []
-			failed = 0
-			stopped_note = False  # a warning already explains a reading that stopped early
-			if handwriting_rows_path is not None:
-				if handwriting_rows_path.exists():
-					target = outputs_dir / ".crator" / "handwriting.jsonl"
-					shutil.copyfile(handwriting_rows_path, target)
-					try:
-						for line in handwriting_rows_path.read_text(encoding="utf-8").splitlines():
-							if line.strip() and json.loads(line).get("error"):
-								failed += 1
-					except Exception:
-						pass
-				else:
-					# Stopped part-way: keep the sheets already read (and their checkpoint, so
-					# Results can continue without reading or paying for them again).
-					from src.generic.handwriting import keep_partial_results
-
-					try:
-						kept, failed = keep_partial_results(handwriting_rows_path.parent, outputs_dir / ".crator")
-					except Exception:
-						kept, failed = 0, 0
-					if kept or failed:
-						warnings.append(
-							f"Handwriting reading stopped after {kept + failed} sheet(s); what was read is kept. "
-							"Continue reading handwriting on the Results screen reads the rest."
-						)
-					else:
-						warnings.append("Handwriting reading did not finish; its columns were left blank.")
-					stopped_note = True
-			if finalizer_cancel_event.is_set():
-				raise RuntimeError("Finalisation was cancelled.")
-			if not write_files:
-				stem = result_stem(outputs_dir)
-				for kind in ("csv", "xlsx", "accdb"):
-					old = outputs_dir / f"{stem}.{kind}"
-					if bundle_root is not None:
-						old = shared_result_files()[("csv", "xlsx", "accdb").index(kind)]
-					if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
-						try:
-							old.unlink()
-						except OSError:
-							warnings.append(f"{old.name} from an earlier run is open in another program: close it; it is replaced when AI's answers are in.")
-				if failed:
-					warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
-				return {"warnings": warnings, "written": {}, "handwritingFailed": failed, "handwritingStoppedNote": stopped_note}
-			log_stage("writing_outputs", "Writing result files")
-
-			def log_event(event: str) -> None:
+				current["proc"] = proc
+				current["contact_proc"] = contact_proc
+				current["state"] = "running"
 				try:
-					if log_fh:
-						log_fh.write((str(event).replace("\n", " ") + "\n").encode("utf-8"))
+					status = json.loads(status_file.read_text(encoding="utf-8"))
 				except Exception:
-					pass
+					status = dict(initial_status)
+				status["omrState"] = "running"
+				status_file.write_text(json.dumps(status), encoding="utf-8")
+			job = compression_job.get("job")
+			if job is not None and job["thread"].ident is None:
+				job["thread"].start()  # the JPG copies, made while the sheets are read
+			return None
 
-			written = build_outputs(outputs_dir, formats=formats, progress=log_event, keep_locked=True)
-			# A result file open in another program kept its old contents (inspection E4).
-			warnings.extend(written.get("fileWarnings") or [])
-			if failed:
-				warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
-			if written.get("accessWarning"):
-				reason = str(written["accessWarning"])
-				if any(code in reason for code in ("[WinError 5]", "[WinError 32]", "[Errno 13]")):
-					# Same plain wording as the Results screen (api.output_notes), not the system message with two paths.
-					reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
-				warnings.append(f"Access database was not created: {reason}")
-			return {"warnings": warnings, "written": written, "handwritingFailed": failed, "handwritingStoppedNote": stopped_note}
+		def cancel_unstarted_copies() -> None:
+			"""The run stopped (or was refused) before its sheets were listed: its JPG copies were never begun."""
+			job = compression_job.get("job")
+			if job is None or job["thread"].ident is not None:
+				return
+			with compress_jobs_lock:
+				if job.get("state") in ("queued", "stopping"):
+					job["state"] = "stopped"
+					job["messages"].append("JPG copies not made: the run stopped before its sheets were listed.")
+
+		def finish_command() -> List[str]:
+			"""The finish process (src/generic/finish.py): the run's handwriting kept, the checks, the result files."""
+			command = base_command + [
+				"--finish", "--outputDir", str(outputs_dir), "--formats", ",".join(formats), "--runId", run_id,
+				# Save result files started on this batch meanwhile (finish.files_lock): this finish waits for it.
+				"--waitForFiles", "3600",
+			]
+			if combined_mode:
+				command += ["--handwritingFrom", str(handwriting_stage)]
+			if after_choice == "batch":
+				command.append("--noFiles")  # the result files wait for AI's answers
+			return command
+
+		def run_finish_process(status_now: Dict[str, Any]) -> Dict[str, Any]:
+			"""Run the finish as its own process; its lines go to run.log (the Process screen shows each step). Returns what
+			it recorded in finish.json, with "exit" (None: not started, the run was stopped)."""
+			from src.generic.finish import read_finish
+
+			status = dict(status_now)
+			status.update(state="finalizing", omrState="done")
+			status_file.write_text(json.dumps(status), encoding="utf-8")
+			with processes_lock:
+				current = processes.get(session_id)
+				if current is not None and current.get("stop_requested"):
+					return {"exit": None, "step": None, "error": "Stopped before the result files were written."}
+				finish_proc = subprocess.Popen(
+					finish_command(), cwd=str(project_root), stdout=log_fh, stderr=subprocess.STDOUT, shell=False,
+					close_fds=os.name != "nt", env=worker_env(), **worker_process_group_options,
+				)
+				if current is not None:
+					current["finish_proc"] = finish_proc
+			code = finish_proc.wait()
+			if code == 42:  # main.FINISH_BUSY_EXIT: another writer still held the files; finish.json is its own
+				from src.generic.finish import BUSY_WORDS
+
+				return {"exit": code, "step": None, "error": BUSY_WORDS}
+			recorded = read_finish(outputs_dir) or {}
+			recorded["exit"] = code
+			return recorded
+
+		def remove_replaced_files(warnings: List[str]) -> None:
+			"""A batch whose files wait for a Google batch's answers: the previous run's files in the folder are removed, so
+			none from another run stands in for this one meanwhile."""
+			from src.generic.export import result_stem
+
+			stem = result_stem(outputs_dir)
+			# A shared batch: every file of the batch's name, whatever its count of sheets (E2_1900 before E2_1928).
+			olds = [outputs_dir / f"{stem}.{kind}" for kind in ("csv", "xlsx", "accdb")] if bundle_root is None else [
+				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".accdb")]
+			for old in olds:
+				if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
+					try:
+						old.unlink()
+					except OSError:
+						warnings.append(f"{old.name} from an earlier run is open in another program: close it; it is replaced when AI's answers are in.")
 
 		def start_ai_unsure() -> Dict[str, Any]:
 			"""The Process screen's "send the unsure boxes to AI when the batch is done" (owner,
@@ -2968,9 +3208,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					current_info["state"] = "finalizing"
 				stop_requested = bool(current_info.get("stop_requested"))
 				contact_cancelled = bool(current_info.get("contact_stop_requested"))
-
+			contact_rc: Optional[int] = None
 			if combined_mode:
-				intermediate = dict(initial_status)
+				# The status as it is: a handwriting reading stopped earlier stays "stopping" (it showed "running" again,
+				# and with it "Stop handwriting only").
+				try:
+					intermediate = json.loads(status_file.read_text(encoding="utf-8"))
+				except Exception:
+					intermediate = dict(initial_status)
 				intermediate["omrState"] = "done" if rc == 0 else ("stopped" if stop_requested else "error")
 				intermediate["progress"] = read_run_progress(log_file, force_done=rc == 0)
 				with processes_lock:
@@ -2986,52 +3231,77 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					current_info = processes.get(session_id, {})
 					stop_requested = bool(current_info.get("stop_requested"))
 					contact_cancelled = bool(current_info.get("contact_stop_requested"))
-				if stop_requested:
-					state: Dict[str, Any] = {"state": "stopped", "omrState": "stopped", "contactState": "stopped"}
-				elif rc != 0:
-					state = {"state": "error", "omrState": "error", "contactState": "stopped" if contact_rc != 0 else "done", "returnCode": rc}
-				else:
-					try:
-						final = finalize_outputs(handwriting_stage / "handwriting.jsonl", write_files=after_choice != "batch")
-						warnings = list(final["warnings"])
-						if (contact_rc != 0 or contact_cancelled) and not final.get("handwritingStoppedNote"):
-							warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
-						state = {
-							"state": "done",
-							"omrState": "done",
-							"contactState": "stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error"),
-							"warnings": warnings,
-						}
-					except Exception as exc:
-						state = {"state": "error", "omrState": "done", "contactState": "error" if contact_rc else "done", "error": f"Writing the final results failed: {exc}"}
+			if stop_requested:
+				state: Dict[str, Any] = {"state": "stopped", "omrState": "stopped", "contactState": "stopped" if combined_mode else None}
+			elif rc != 0:
+				state = {"state": "error", "omrState": "error", "returnCode": rc,
+						 "contactState": ("stopped" if contact_rc != 0 else "done") if combined_mode else None}
 			else:
-				if stop_requested:
-					state = {"state": "stopped", "omrState": "stopped"}
-				elif rc == 0:
-					state = {"state": "done", "omrState": "done"}
-					file_warnings = read_run_warnings(log_file)
-					if file_warnings:
-						state["warnings"] = file_warnings
-				else:
-					state = {"state": "error", "omrState": "error", "returnCode": rc}
-				state["contactState"] = None
-			if state.get("state") == "done":
-				# Which reader ran and what it left blank: Results reads it from run.json.
-				record_in_summary(outputs_dir, with_device(handwriting_record, handwriting_stage))
-				if skipped_note:
-					state["warnings"] = list(state.get("warnings") or []) + [skipped_note]
+				contact_state = ("stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error")) if combined_mode else None
+				# The sheets are read and their record is in place: the batch is in Results from now on, also when its
+				# result files are not written yet or cannot be (ADR-056).
+				record_in_summary(outputs_dir, with_device(handwriting_record, handwriting_stage))  # ADR-059: what read it
+				if runstore_has_run(outputs_dir):
+					try:
+						run_registry.add(outputs_dir)
+					except Exception:
+						pass
+				with processes_lock:
+					current_info = processes.get(session_id)
+					if current_info is not None:
+						current_info["committed"] = True
+				try:
+					status_now = json.loads(status_file.read_text(encoding="utf-8"))
+				except Exception:
+					status_now = dict(initial_status)
+				if combined_mode:
+					status_now["contactState"] = contact_state
+				finished = run_finish_process(status_now)
+				warnings = list(finished.get("warnings") or [])
+				state = {"state": "done", "omrState": "done", "contactState": contact_state}
+				if combined_mode and (contact_rc != 0 or contact_cancelled) and not finished.get("handwritingStoppedNote"):
+					warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
+				if after_choice == "batch" and finished.get("exit") == 0:
+					under_files_lock(lambda: remove_replaced_files(warnings), warnings)
+				elif bundle_root is not None and finished.get("exit") == 0:
+					# Replace with another count of sheets: the replaced batch's files (E2_1900.*) go only once the finish
+					# wrote this run's (E2_1928.*); never when it failed or was refused (another writer, exit 42; ADR-057).
+					under_files_lock(lambda: warnings.extend(drop_replaced_files()), warnings)
+				failed = int(finished.get("handwritingFailed") or 0)
+				if failed:
+					warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
+				written = finished.get("written") or {}
+				if written.get("accessWarning"):
+					reason = str(written["accessWarning"])
+					if any(code in reason for code in ("[WinError 5]", "[WinError 32]", "[Errno 13]")):
+						# Same plain wording as the Results screen (api.output_notes), not the system message with two paths.
+						reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
+					warnings.append(f"Access database was not created: {reason}")
+				if finished.get("exit") != 0:
+					from src.generic.finish import STEP_WORDS
+
+					step = finished.get("step")
+					reason = str(finished.get("error") or ("Stopped." if finished.get("exit") is None or stop_asked() else "The program writing them ended unexpectedly.")).strip()
+					state["finishError"] = {"step": step, "error": reason}
+					where = f" ({STEP_WORDS[step].lower()})" if step in STEP_WORDS else ""
+					warnings.insert(0, f"The result files were not written{where}: {reason} The sheets are read and saved: open the batch in "
+									   "Results and click Save result files to write them.")
+					if move_choice:
+						# Only a run that ended done moves its scans (ADR-057): said here, so nobody looks for them in Processed_files.
+						warnings.insert(1, "The scans were not moved: they are still in the scanned sheets folder. Once the result files "
+										   "are written, Move now on the Results screen moves them.")
+				if warnings:
+					state["warnings"] = warnings
+			if state.get("state") == "done" and skipped_note:
+				state["warnings"] = list(state.get("warnings") or []) + [skipped_note]
 			state["handwriting"] = handwriting_record
 			state["mode"] = initial_status["mode"]
 			state["templateId"] = template_id
 			state["templateName"] = initial_status["templateName"]
 			state["runDir"] = str(outputs_dir)
+			state["runId"] = run_id
 			state["outputs"] = output_files()
 			state.update(read_run_counts(outputs_dir))
-			if runstore_has_run(outputs_dir):
-				try:
-					run_registry.add(outputs_dir)
-				except Exception:
-					pass
 			if run_label and state.get("state") == "done" and runstore_has_run(outputs_dir):
 				try:
 					from src.generic.runstore import set_label
@@ -3039,9 +3309,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					set_label(outputs_dir, run_label)
 				except Exception:
 					logging.getLogger(__name__).exception("The batch's name could not be saved")
-			if after_choice == "now" and combined_mode and state.get("state") == "done":
+			files_written = state.get("state") == "done" and not state.get("finishError")
+			if after_choice == "now" and combined_mode and files_written:
 				state["aiUnsure"] = start_ai_unsure()
-			if after_choice == "batch" and combined_mode and state.get("state") == "done":
+			if after_choice == "batch" and combined_mode and files_written:
 				state["aiBatch"] = start_ai_batch()
 				if not state["aiBatch"].get("started"):
 					# Nothing goes to Google: the result files are written now, as without the choice.
@@ -3057,6 +3328,27 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			state["progress"] = read_run_progress(log_file, force_done=state.get("omrState") == "done")
 			return state
 
+		def leave_nothing_behind() -> None:
+			"""A run stopped before its record was in place: no staging record, and no batch folder it made itself."""
+			try:
+				shutil.rmtree(outputs_dir / ".crator.new", ignore_errors=True)
+				if not folder_was_there and outputs_dir.is_dir() and not any(outputs_dir.iterdir()):
+					outputs_dir.rmdir()
+			except OSError:
+				pass
+
+		def put_stage_away() -> None:
+			"""The handwriting reader's working folder (one small file a sheet when it was stopped): renamed at once and
+			deleted in the background, so the next run of this window starts with an empty one."""
+			if not handwriting_stage.exists():
+				return
+			old = handwriting_stage.with_name(f"handwriting_stage.old-{_uuid.uuid4().hex[:8]}")
+			try:
+				os.replace(handwriting_stage, old)
+			except OSError:
+				return
+			threading.Thread(target=shutil.rmtree, args=(old,), kwargs={"ignore_errors": True}, name="crator-stage-cleanup", daemon=True).start()
+
 		def watcher():
 			final_state: Dict[str, Any] = {
 				"state": "error",
@@ -3065,7 +3357,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"outputs": [],
 			}
 			try:
-				final_state = watcher_body()
+				prepared = prepare()
+				if prepared is not None:  # stopped, or refused, while the sheets were listed
+					final_state = dict(prepared, mode=initial_status["mode"], runDir=str(outputs_dir), outputs=[])
+					if final_state.get("state") == "stopped" and combined_mode:
+						final_state["contactState"] = "stopped"
+					cancel_unstarted_copies()
+				else:
+					final_state = watcher_body()
 			except Exception as exc:
 				with processes_lock:
 					current = processes.get(session_id, {})
@@ -3101,7 +3400,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				with processes_lock:
 					current = processes.get(session_id)
 					if current and current.get("proc") is proc:
-						if current.get("stop_requested"):
+						if current.get("stop_requested") and not current.get("committed"):
 							final_state = {
 								"state": "stopped",
 								"mode": initial_status["mode"],
@@ -3111,6 +3410,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 								"runDir": str(outputs_dir),
 							}
 							final_state["progress"] = read_run_progress(log_file)
+						if final_state.get("state") == "stopped":
+							leave_nothing_behind()
 						try:
 							status_file.write_text(json.dumps(final_state), encoding="utf-8")
 						except Exception:
@@ -3125,11 +3426,46 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						exported(formats)
 					if combined_mode:
 						handwriting_counts(handwriting_stage)
+				cancel_unstarted_copies()  # a run that ended before its sheets were listed (also after an error)
+				put_stage_away()
+				# The one call at the very end (agent/run_end.py): the scans move starts after this, never before.
+				outcome = "done" if final_state.get("state") == "done" and not final_state.get("finishError") else (
+					"stopped" if final_state.get("state") == "stopped" else "error")
+				def copies_done() -> bool:
+					with compress_jobs_lock:
+						return not compression_active(session_id)
 
+				run_end.after_run(outputs_dir, run_id, inputs_dir, move_choice, outcome, wait_for=copies_done)
+
+		compression: Optional[Dict[str, Any]] = None
+		compress_error: Optional[str] = None
+		if compressJpg and bundle_root is not None:
+			# The JPG copies are made while the sheets are read, by the workers the CPU budget keeps for them
+			# (the bubble workers were reduced by as many). The run has started: a compression that cannot
+			# start is reported, not a reason to stop the reading.
+			try:
+				# The scans folder is a bundle itself (MBDL005, perhaps in parts): every copy under its name;
+				# else one folder per bundle folder, as they are (bundles.copies_layout).
+				itself = bool(bundle_plan and bundle_plan.bundles and bundle_plan.bundles[0][0] == "")
+				job = begin_compression(
+					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
+					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
+					start=False,  # started once the sheets are listed (prepare)
+					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
+				)
+				compression_job["job"] = job
+				compression = public_compress_status(job, include_logs=False)
+			except HTTPException as exc:
+				compress_error = str(exc.detail)
+				mark_done(handwriting_stage / JPG_DONE)
+			except Exception as exc:
+				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
+				compress_error = f"JPG compression could not start: {exc}"
+				mark_done(handwriting_stage / JPG_DONE)
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:
 			current = processes.get(session_id)
-			if current and current.get("proc") is proc:
+			if current and current.get("proc") is None:
 				current["watcher"] = watcher_thread
 		try:
 			watcher_thread.start()
@@ -3149,31 +3485,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		finally:
 			watcher_ready.set()
 		info.last_output_dir = outputs_dir
-		compression: Optional[Dict[str, Any]] = None
-		compress_error: Optional[str] = None
-		if compressJpg and bundle_root is not None:
-			# The JPG copies are made while the sheets are read, by the workers the CPU budget keeps for them
-			# (the bubble workers were reduced by as many). The run has started: a compression that cannot
-			# start is reported, not a reason to stop the reading.
-			try:
-				# The scans folder is a bundle itself (MBDL005, perhaps in parts): every copy under its name;
-				# else one folder per bundle folder, as they are (bundles.copies_layout).
-				itself = bool(bundle_plan and bundle_plan.bundles and bundle_plan.bundles[0][0] == "")
-				job = begin_compression(
-					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
-					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
-					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
-				)
-				compression = public_compress_status(job, include_logs=False)
-			except HTTPException as exc:
-				compress_error = str(exc.detail)
-				mark_done(handwriting_stage / JPG_DONE)
-			except Exception as exc:
-				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
-				compress_error = f"JPG compression could not start: {exc}"
-				mark_done(handwriting_stage / JPG_DONE)
 		return {
-			"started": True, "pid": proc.pid, "contactPid": contact_proc.pid if contact_proc else None,
+			"started": True, "preparing": True, "runId": run_id,
 			"mode": initial_status["mode"], "numThreads": num_threads,
 			"cpuBudget": cpu_budget.as_dict(), "templateId": template_id,
 			"runDir": str(outputs_dir), "total": overall_omr_total,
@@ -3401,8 +3714,22 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			r"CRATOR_CONTACT_PROGRESS processed=(\d+) total=(\d+)\s+failed=(\d+)"
 		),
 	)
+	# The scans read go to Processed_files / Error_files after a run (SilverZone, ADR-057); moves cut short go on at start.
+	from agent.file_moves import FileMoves, build_moves_router
+	from src.generic.library import local_data_dir
+
+	file_moves = FileMoves(jobs=jobs, index_path=local_data_dir() / "file_moves.json",
+	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)),  # type: ignore[attr-defined]
+	                       # The Process screen's count of the scans folder is taken again once its scans moved out.
+	                       scans_changed=lambda folder: api_router.sheet_counts.forget(Path(folder)))  # type: ignore[attr-defined]
+	api_context.file_moves = file_moves
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	app.state.file_moves = file_moves
+	# The run's last act (agent/run_end.py) asks for the move: only a run that ended "done", with this run's own record.
+	run_end.set_after_run(file_moves.after_run)
+	app.router.add_event_handler("startup", file_moves.resume)
+	app.include_router(build_moves_router(api_context, file_moves))
 	# Google batches waiting for AI's answers are checked every two minutes while the agent runs; a
 	# stop never cancels them (they are checked again at the next start).
 	app.state.ai_batches = api_router.ai_batches  # type: ignore[attr-defined]

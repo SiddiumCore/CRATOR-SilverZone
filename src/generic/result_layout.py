@@ -17,7 +17,10 @@ places in their own order (``run.json`` ``columns``, ``crator.columns``), so an 
 Any column can also have another title in the files (``resultTitles``, the same day: "all the output
 columns are reorganisable and also renamable"): the header changes, the column's name inside CRATOR does
 not. The drawer edits the same three things for the template (web/src/lib/resultColumns.ts follows these
-rules). Standard library only.
+rules).
+
+Any column can also be left out of the result files (``resultHidden``, owner, 14 November 2026: CSV, Excel and Access
+alike; ``visible``): it keeps its place in the order and inside CRATOR it stays. Standard library only.
 """
 
 from __future__ import annotations
@@ -209,3 +212,61 @@ def for_template(raw: Any, columns: Sequence[str]) -> List[Item]:
     if all(is_default(layout, columns, keys) for keys in ((), ("check",), ("correction",), ("check", "correction"))):
         return []
     return layout
+
+
+# ----------------------------------------------------------------------------------------- left out
+# A column can be left out of the result files (owner, 14 November 2026: "columns can be disabled in the column order
+# ... so that they don't appear in the excel"; he chose all three files, CSV, Excel and Access, so they always match).
+# Inside CRATOR nothing changes: the Results screen still shows the column, grading and the review still use it.
+# Stored as ``resultHidden``: {"columns": [name, ...], "fixed": [key, ...]}, beside ``resultLayout`` (not inside it:
+# an older CRATOR drops layout items it does not know, which would move the columns), so a version without this
+# feature writes every column and keeps the order and titles. A hidden column keeps its place in the order.
+
+def clean_hidden(raw: Any) -> Dict[str, List[str]]:
+    """``resultHidden`` as stored: names and CRATOR's keys, each once, in the order given; {} when nothing is left out."""
+    kept: Dict[str, List[str]] = {}
+    if not isinstance(raw, dict):
+        return kept
+    for part in ("columns", "fixed"):
+        values = raw.get(part)
+        if not isinstance(values, list):
+            continue
+        seen: List[str] = []
+        for value in values:
+            if not isinstance(value, str) or not value or value in seen:
+                continue
+            if part == "fixed" and value not in FIXED:
+                continue
+            seen.append(value)
+        if seen:
+            kept[part] = seen
+    return kept
+
+
+def hidden_for(raw: Any, columns: Sequence[str]) -> Dict[str, List[str]]:
+    """The columns left out, for these columns only: a name that is no longer a column drops out (a template keeps
+    those of its own columns; a column added later is written)."""
+    hidden = clean_hidden(raw)
+    names = set(str(column) for column in columns)
+    if "columns" in hidden:
+        hidden["columns"] = [name for name in hidden["columns"] if name in names]
+        if not hidden["columns"]:
+            hidden.pop("columns")
+    return hidden
+
+
+def is_hidden(item: Item, hidden: Optional[Dict[str, List[str]]]) -> bool:
+    """Whether this column of a layout is left out of the result files."""
+    if not hidden:
+        return False
+    key = fixed_key(item)
+    if key:
+        return key in (hidden.get("fixed") or ())
+    return str(item) in (hidden.get("columns") or ())
+
+
+def visible(layout: Sequence[Item], hidden: Optional[Dict[str, List[str]]]) -> List[Item]:
+    """The layout's columns that the result files write (the layout itself when nothing is left out)."""
+    if not hidden:
+        return list(layout)
+    return [item for item in layout if not is_hidden(item, hidden)]

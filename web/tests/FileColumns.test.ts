@@ -58,3 +58,10 @@ test("a batch without those columns shows none of them; an older agent (no layou
 	assert.deepEqual(Object.keys(cells(sheet(), plain)), ["Error", "Review Notes"]);
 	assert.deepEqual(fileColumns(run, undefined, sheet()), []);
 });
+
+test("a column left out of the result files is still shown, marked", () => {
+	const hidden = layout.map((column) => (column.fixed === "error" || column.fixed === "correction" ? { ...column, hidden: true } : column));
+	const shown = fileColumns(run, hidden, sheet({ issues: [writtenOn] }));
+	assert.deepEqual(shown.map((cell) => [cell.key, Boolean(cell.hidden)]), [["error", true], ["notes", false], ["check", false], ["correction", true]]);
+	assert.equal(shown.find((cell) => cell.key === "correction")?.value, "1");
+});

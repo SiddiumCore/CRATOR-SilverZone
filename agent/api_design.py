@@ -313,6 +313,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
                     document["crator"]["resultLayout"] = list(previous["resultLayout"])
                 if previous.get("resultTitles"):
                     document["crator"]["resultTitles"] = dict(previous["resultTitles"])
+                if previous.get("resultHidden"):
+                    document["crator"]["resultHidden"] = dict(previous["resultHidden"])  # and the columns left out
             with tempfile.TemporaryDirectory(prefix="crator_design_") as temp_name:
                 temp = Path(temp_name)
                 assets: Dict[str, Path] = {"omr_marker.jpg": write_marker(temp / "omr_marker.jpg")}

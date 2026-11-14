@@ -1,3 +1,4 @@
+import type { FinishStep } from "./largeRuns";
 import { clampAtOnce } from "../lib/aiRate";
 import { BASE, parseError } from "./http";
 export type TemplateKind = "main" | "default";
@@ -69,6 +70,11 @@ export async function startRun(
 		batchName?: string;
 		/** JPG copies of the scans in <output>/Compressed Files while the sheets are read (agents with "processCompress"). */
 		compressJpg?: boolean;
+		/** When the batch is done, the scans read go to Processed_files, those not read to Error_files (agents with
+		 * "fileMoves"); the folders chosen, or none for the ones inside the scanned sheets folder. */
+		moveScans?: boolean;
+		processedDir?: string | null;
+		errorDir?: string | null;
 		/** Offline handwriting on the graphics card: "auto" (Automatic) or "off" (Settings, ADR-059). */
 		handwritingDevice?: "auto" | "off";
 	},
@@ -97,6 +103,11 @@ export async function startRun(
 	if (opts.bundleLayout) fd.append("bundleLayout", "true");
 	if (opts.batchName) fd.append("batchName", opts.batchName);
 	if (opts.compressJpg) fd.append("compressJpg", "true");
+	if (opts.moveScans) {
+		fd.append("moveScans", "true");
+		if (opts.processedDir) fd.append("processedDir", opts.processedDir);
+		if (opts.errorDir) fd.append("errorDir", opts.errorDir);
+	}
 	if (opts.handwritingDevice) fd.append("handwritingDevice", opts.handwritingDevice);
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
@@ -109,7 +120,7 @@ export async function startRun(
 	return r.json();
 }
 
-export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string };
+export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string; finish?: FinishStep | null };
 /** ``device``: where the offline handwriting is being read, in the Process screen's words (ADR-059). */
 export type ContactProgress = RunProgress & { enabled: boolean; failed: number; device?: string };
 export type Status = {
@@ -136,6 +147,9 @@ export type Status = {
 	workers?: { processes: number; threadsPerProcess: number; threads?: number };
 	numThreads?: number;
 	handwriting?: HandwritingRecord;
+	/** The run's id (run.json runId) and, when its result files could not be written, the step and why (ADR-056). */
+	runId?: string;
+	finishError?: { step: string | null; error: string };
 };
 export type CompressStatus = {
 	state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped";

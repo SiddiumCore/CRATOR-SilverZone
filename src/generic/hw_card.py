@@ -154,9 +154,12 @@ def read_device_file(folder: Path) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+HW_DEVICE_PATTERN = re.compile(r"CRATOR_HW_DEVICE message=([^\r\n]*)")  # the reader's line about where it reads
+
+
 def hw_device_message(log_text: str) -> str:
     """The reader's latest line about where it reads (``CRATOR_HW_DEVICE``), for the Process screen; "" before any."""
-    found = re.findall(r"CRATOR_HW_DEVICE message=([^\r\n]*)", log_text or "")
+    found = HW_DEVICE_PATTERN.findall(log_text or "")
     return found[-1].strip() if found else ""
 
 

@@ -1,5 +1,6 @@
 import { storedCardChoice } from "../lib/handwritingCard";
 import { ApiError, deleteJson, getJson, sendForm, sendJson, url } from "./http";
+import type { FinishState } from "./largeRuns";
 import { oneFolderWindow } from "../lib/folderWindow";
 
 // ---------------------------------------------------------------- templates
@@ -105,6 +106,8 @@ export type CratorMeta = {
 	resultLayout?: ResultLayoutItem[];
 	/** Other titles for result columns, in the files' header only ({columns: {name: title}, fixed: {key: title}}). */
 	resultTitles?: { columns?: Record<string, string>; fixed?: Record<string, string> };
+	/** Columns left out of the result files (CSV, Excel and Access), by name and CRATOR's by key. */
+	resultHidden?: ResultHidden;
 	/** Instructions for AI sent with every sheet's request, for all boxes read with AI (src/generic/fields.py). */
 	handwritingInstructions?: string;
 	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */
@@ -150,6 +153,11 @@ export type TemplateSummary = {
 	problem: string | null;
 	lightMarks: LightMarksLevel;
 	secondMark: SecondMark;
+	/** The template file's revision: a save from the drawer says which one it was read from (older agents: missing). */
+	revision?: string;
+	/** An import that replaced a template of the same name: the folder the previous version was kept in. */
+	replaced?: boolean;
+	backup?: string;
 };
 
 export const listTemplates = () => getJson<{ templates: TemplateSummary[] }>("/api/templates");
@@ -159,17 +167,22 @@ export const referenceUrl = (id: string, version?: string) => url(`/api/template
 export const templateAssetUrl = (id: string, name: string) => url(`/api/templates/${encodeURIComponent(id)}/asset/${encodeURIComponent(name)}`);
 export const exportTemplateUrl = (id: string) => url(`/api/templates/${encodeURIComponent(id)}/export`);
 
-/** ``sheet``: a new sheet for the template (api/drawer changeTemplateSheet), kept with this save. */
-export const saveTemplate = (document: TemplateDocument, id?: string | null, sheet?: string | null) =>
-	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/templates", { document, id: id || null, ...(sheet ? { sheet } : {}) });
+/** ``sheet``: a new sheet for the template (api/drawer changeTemplateSheet), kept with this save. ``baseRevision``: the
+ * revision the document was read from; a template saved elsewhere since answers 409 ``template_changed``. */
+export const saveTemplate = (document: TemplateDocument, id?: string | null, sheet?: string | null, baseRevision?: string | null) =>
+	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/templates", { document, id: id || null, ...(sheet ? { sheet } : {}), ...(baseRevision ? { baseRevision } : {}) });
 export const validateTemplate = (document: TemplateDocument) =>
 	sendJson<{ ok: boolean; error?: string; columns?: string[]; questions?: number; identity?: string[]; pageDimensions?: [number, number] }>("/api/templates/validate", { document });
 export const duplicateTemplate = (id: string, name?: string) =>
 	sendJson<{ ok: boolean; template: TemplateSummary }>(`/api/templates/${encodeURIComponent(id)}/duplicate`, { name: name || null });
 export const deleteTemplate = (id: string) => deleteJson<{ ok: boolean }>(`/api/templates/${encodeURIComponent(id)}`);
-export function importTemplate(file: File) {
+/** ``onExisting``: "keep" (a new template, as before), "ask" (409 ``template_exists`` when its name is taken) or
+ * "replace" (in place of ``replaceId``, keeping its id; the previous version goes to template-backups). */
+export function importTemplate(file: File, onExisting: "keep" | "ask" | "replace" = "keep", replaceId?: string) {
 	const form = new FormData();
 	form.append("file", file);
+	form.append("onExisting", onExisting);
+	if (replaceId) form.append("replaceId", replaceId);
 	return sendForm<{ ok: boolean; template: TemplateSummary }>("/api/templates/import", form);
 }
 export function uploadTemplateAsset(id: string, name: string, file: Blob) {
@@ -398,13 +411,17 @@ export type RunSummary = {
 	/** Every column of the result files in order, CRATOR's own among the template's (older agents: missing). */
 	resultColumns?: ResultColumn[];
 	files: Record<string, string>;
+	/** How its result files were last written: a failed or interrupted finish names its step (ADR-056; older agents: missing). */
+	finish?: FinishState;
 	evaluation: { updated: number } | null;
 };
 
 /** A column of the result files: a template column (``fixed`` null) or one of CRATOR's own, by key
  * ("file", "error", "status", "notes", "folder", "path", "check"; src/generic/result_layout.py). ``name``: its own
  * name (CRATOR's: the usual title); ``title``: what the files call it (another title when it was renamed). */
-export type ResultColumn = { name: string; title?: string; fixed: string | null };
+export type ResultColumn = { name: string; title?: string; fixed: string | null; hidden?: boolean };
+/** Columns left out of the result files: template columns by name, CRATOR's by key (src/generic/result_layout.py). */
+export type ResultHidden = { columns?: string[]; fixed?: string[] };
 /** How the agent takes a column in a saved order: a template column by name, one of CRATOR's as {fixed}. */
 export type ResultLayoutItem = string | { fixed: string };
 
@@ -511,7 +528,8 @@ export type BatchPlan = {
 	/** "E2-E4_M3": its bundles; null when a folder stops it (`problem`). */
 	name: string | null;
 	problem: string | null;
-	sheets: number;
+	/** null: not counted with the plan (GET /api/batches/count counts them, ADR-056). */
+	sheets: number | null;
 	bundles: Array<{ folder: string; subject: string; number: number }>;
 	/** With an output folder: the batch's record folder (<output>/Batches/<name>), the Compressed Files folder... */
 	dir?: string;
@@ -570,18 +588,25 @@ export type OutputNotes = {
 export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> } & OutputNotes>("/api/runs/export", { dir, formats });
 /** A new order of the batch's result columns; ``template`` also saves it as the template's order. With
  * ``layout`` (agents that send ``resultColumns``) CRATOR's own columns move too, and ``titles`` rename columns in
- * the files ({columns: {name: title}, fixed: {key: title}}; all of them: one left out gets its name back). */
+ * the files ({columns: {name: title}, fixed: {key: title}}; all of them: one left out gets its name back); ``hidden``
+ * leaves columns out of the files. ``background``: the order is saved at once and the files are written by a job
+ * (``job``, followed with lib/finishJob.ts followFilesJob; ADR-056, ADR-058). */
 export const orderRunColumns = (
 	dir: string,
 	columns: string[],
 	template: boolean,
 	layout?: ResultLayoutItem[],
 	titles?: { columns?: Record<string, string>; fixed?: Record<string, string> },
+	hidden?: ResultHidden,
+	background = false,
 ) =>
-	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>(
+	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown>; job?: Job | null; busy?: string } & OutputNotes>(
 		"/api/runs/columns",
-		layout ? { dir, columns, template, layout, titles: titles ?? {} } : { dir, columns, template },
+		{ ...(layout ? { dir, columns, template, layout, titles: titles ?? {}, ...(hidden ? { hidden } : {}) } : { dir, columns, template }), ...(background ? { background } : {}) },
 	);
+/** The batch's columns as its template arranges them now (Column order, "Use the template's order"); reads only. */
+export const runTemplateColumns = (dir: string) =>
+	getJson<{ template: { id: string; name: string } | null; reason?: string; rows: ResultColumn[]; differs: boolean }>("/api/runs/template-columns", { dir });
 /** The Results screen's Intelligence switch (in-house): which reading the review, the status, grading and
  * the result files use. The files are written again; ``fileWarnings`` names one open in another program. */
 export const setRunIntelligence = (dir: string, on: boolean) =>

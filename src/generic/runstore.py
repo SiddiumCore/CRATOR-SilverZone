@@ -185,15 +185,16 @@ def check_titles(raw: Any, columns: Sequence[str], keys: Sequence[str]) -> Dict[
     return result_layout.clean_titles(raw)
 
 
-def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = None) -> List[Any]:
+def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = None, hidden: Any = None) -> List[Any]:
     """Store the order of all the batch's result columns, CRATOR's own (File, Error, Status, Review Notes,
     Folder, File Path, Handwriting To Check) among the template's (owner, 10 November 2026: "reorder the file
     path column or the error column ... so that next time the csv or other files be in that order").
     ``layout``: each template column's name and ``{"fixed": key}`` for each of CRATOR's columns, each once
     (``result_layout``). ``columns`` becomes the template's columns in that order; the default order is
     stored as no layout. ``titles`` (owner, the same day: "also renamable"): new titles for the result
-    files' header (``check_titles``), all of them (None keeps the ones the batch has). Returns the layout
-    the result files now follow."""
+    files' header (``check_titles``), all of them (None keeps the ones the batch has). ``hidden`` (owner, 14
+    November 2026): the columns left out of the files (``check_hidden``), all of them (None keeps the batch's).
+    Returns the layout the result files now follow."""
     from src.generic import result_layout
 
     check = optional_columns(load_run(output_dir)[0])
@@ -209,6 +210,7 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
         clashes = result_layout.title_clashes(cleaned, kept_titles)
         if clashes:
             raise ColumnOrderError(f"Two columns would be called {clashes[0]!r}: give one of them another title.")
+        kept_hidden = check_hidden(hidden, cleaned) if hidden is not None else result_layout.hidden_for(summary.get("resultHidden"), current)
         summary["columns"] = names
         summary["columnsOrdered"] = True
         if result_layout.is_default(cleaned, names, check):
@@ -219,8 +221,33 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
             summary["resultTitles"] = kept_titles
         else:
             summary.pop("resultTitles", None)
+        if kept_hidden:
+            summary["resultHidden"] = kept_hidden
+        else:
+            summary.pop("resultHidden", None)
         _write_json_atomic(run_dir(output_dir) / "run.json", summary)
     return result_layout.resolve(summary.get("resultLayout"), names, check)
+
+
+def check_hidden(raw: Any, layout: Sequence[Any]) -> Dict[str, List[str]]:
+    """Columns to leave out of the result files as asked (``{"columns": [name], "fixed": [key]}``), checked: each one
+    of ``layout``'s columns, and at least one column still written. Returns what to store ({} for none)."""
+    from src.generic import result_layout
+
+    if not isinstance(raw, dict) or any(part not in ("columns", "fixed") or not isinstance(value, list) for part, value in raw.items()):
+        raise ColumnOrderError('hidden must be {"columns": [name, ...], "fixed": [key, ...]}.')
+    names = {item for item in layout if isinstance(item, str)}
+    keys = {result_layout.fixed_key(item) for item in layout if not isinstance(item, str)}
+    for name in raw.get("columns") or []:
+        if name not in names:
+            raise ColumnOrderError(f"This batch has no column {name!r} to leave out.")
+    for key in raw.get("fixed") or []:
+        if key not in keys:
+            raise ColumnOrderError(f"This batch has no column {key!r} to leave out.")
+    hidden = result_layout.clean_hidden(raw)
+    if not result_layout.visible(layout, hidden):
+        raise ColumnOrderError("Keep at least one column in the result files.")
+    return hidden
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
@@ -283,6 +310,7 @@ _BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/" + PL
 _BASE_CACHE: Dict[str, Tuple[Any, ...]] = {}
 _BASE_LOCK = threading.Lock()
 _BASE_CACHE_SIZE = 3
+_BASE_CACHE_SHEETS = 250_000  # and no more sheets than about two big batches (ADR-056)
 
 
 def _base_signature(folder: Path) -> Tuple[Any, ...]:
@@ -316,6 +344,14 @@ class _Handwriting:
         self.quiet: set = set()  # columns read without flagging unclear handwriting
         self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
         self.printed: List[str] = []  # printed-details columns (src/generic/printed_check.py)
+        self.all_matched = False  # every row is some sheet's exact path (bind): a miss is no row, never resolved
+
+    def bind(self, sheet_paths: set) -> "_Handwriting":
+        """Learn the batch's sheet paths. When every row is matched by one exactly, a sheet whose exact path has no row
+        has none: its path is not resolved (a ``realpath`` per sheet without a row cost 55 s against 8 s for a batch
+        of 1,09,080 sheets whose handwriting was stopped part-way; ADR-056)."""
+        self.all_matched = all(key in sheet_paths for key in self.exact)
+        return self
 
     def get(self, path: str) -> Optional[Dict[str, Any]]:
         if not self.exact:
@@ -323,6 +359,8 @@ class _Handwriting:
         row = self.exact.get(path)
         if row is not None:
             return row
+        if self.all_matched:
+            return None
         if self._resolved is None:
             self._resolved = {path_key(key): value for key, value in self.exact.items()}
         return self._resolved.get(path_key(path))
@@ -340,9 +378,12 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
         cached = _BASE_CACHE.get(key)
         if cached and cached[0] == signature:
             return cached[1], cached[2], cached[3], cached[4], cached[5]
+        # A record that changed is let go before it is read again, not after: holding both doubled the memory of a
+        # big batch (5.75 GB for 1,09,080 sheets when Results opened after the finish; ADR-056).
+        _BASE_CACHE.pop(key, None)
     summary = read_summary(output_dir)
     rows = _read_jsonl(folder / "sheets.jsonl")
-    handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl"))
+    handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl")).bind({str(row.get("path", "")) for row in rows})
     try:
         _document, meta = load_template_meta(output_dir)
     except (OSError, json.JSONDecodeError):
@@ -369,7 +410,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
-        while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
+        while len(_BASE_CACHE) > _BASE_CACHE_SIZE or (len(_BASE_CACHE) > 1 and sum(len(item[2]) for item in _BASE_CACHE.values()) > _BASE_CACHE_SHEETS):
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
     return summary, rows, handwriting, identity, same
 
@@ -395,7 +436,7 @@ def handwriting_progress(output_dir: Path) -> Dict[str, Any]:
     checkpoint = run_dir(output_dir) / HANDWRITING_CHECKPOINT
     # Rows in file order, so the last attempt at a sheet wins. A running reading
     # may be appending a row right now (lenient decoding).
-    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")) if checkpoint.is_file() else None
+    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")).bind({str(row.get("path", "")) for row in rows}) if checkpoint.is_file() else None
     done = failed = missing = unsaved = 0
     for row in rows:
         if row.get("status") == "error":

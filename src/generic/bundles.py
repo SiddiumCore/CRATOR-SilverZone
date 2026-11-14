@@ -17,6 +17,7 @@ bundles ("Part 1"), is that one bundle (``EBDL002`` alone -> ``E2``).
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -96,13 +97,37 @@ def plan_batch(input_dir: Path, sheets: Optional[Sequence[Path]] = None) -> Batc
         sheets = discover_sheets(input_dir)
     folders: Dict[str, int] = {}
     loose = 0
+    prefix = os.path.join(str(input_dir), "")  # a sheet listed under it starts with it (no Path made: ADR-056)
     for sheet in sheets:
-        parts = Path(sheet).relative_to(input_dir).parts
+        text = str(sheet)
+        if text.startswith(prefix):
+            parts = text[len(prefix):].split(os.sep, 1)
+        else:
+            parts = Path(sheet).relative_to(input_dir).parts
         if len(parts) > 1:
             folders[parts[0]] = folders.get(parts[0], 0) + 1
         else:
             loose += 1
-    total = len(sheets)
+    return _plan(input_dir, folders, loose, len(sheets))
+
+
+def plan_batch_quick(input_dir: Path, skip_dir=None) -> BatchPlan:
+    """``plan_batch`` without listing every sheet (ADR-056): the same name and the same problem, from the folders
+    directly in ``input_dir`` that hold at least one sheet (each looked at until its first sheet) and the sheets lying
+    in it. ``sheets`` is None (not counted); the run checks the plan again with every sheet when it starts."""
+    from src.generic.sheet_list import has_sheet, top_level
+
+    input_dir = Path(input_dir)
+    names, loose = top_level(input_dir, skip_dir)
+    folders = {name: 1 for name in names if has_sheet(input_dir / name, skip_dir)}
+    plan = _plan(input_dir, folders, loose, loose + len(folders))
+    plan.sheets = None
+    return plan
+
+
+def _plan(input_dir: Path, folders: Dict[str, int], loose: int, total: int) -> BatchPlan:
+    """The decision of ``plan_batch``: ``folders``, the folders directly in ``input_dir`` that hold sheets (with how
+    many), ``loose`` the sheets lying in it, ``total`` every sheet."""
     here = input_dir.name or str(input_dir)
     if not total:
         return BatchPlan(None, problem=f"No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in \u201c{here}\u201d.")
@@ -137,7 +162,12 @@ def copies_layout(input_dir: Path, sheets: Optional[Sequence[Path]] = None) -> D
     (its own sheets and its parts), else its sub-folders as they are, with the sheets lying in it ``loose_into`` a
     folder of its name."""
     input_dir = Path(input_dir)
-    plan = plan_batch(input_dir, sheets)
+    if sheets is None:
+        from src.generic.run_hooks import skip_dir_for
+
+        plan = plan_batch_quick(input_dir, skip_dir_for(input_dir))  # the bundles are known without every sheet
+    else:
+        plan = plan_batch(input_dir, sheets)
     name = input_dir.name
     if plan.bundles and plan.bundles[0][0] == "" and name:
         return {"under": name}

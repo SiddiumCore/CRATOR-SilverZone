@@ -37,6 +37,7 @@ import {
 	editSheet,
 	exportRun,
 	orderRunColumns,
+	runTemplateColumns,
 	setRunIntelligence,
 	exportRunReadings,
 	exportSelectedSheets,
@@ -74,11 +75,12 @@ import {
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
+import { ScanMovesStatus } from "../components/ScanMoves";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
-import { titlesOf, toLayout } from "../lib/resultColumns";
-import { fileColumns } from "../lib/fileColumns";
+import { hiddenOf, titlesOf, toLayout } from "../lib/resultColumns";
+import { fileColumns, leftOutOfFiles } from "../lib/fileColumns";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
@@ -88,6 +90,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
+import { finishNotice, followFilesJob, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
@@ -702,6 +705,7 @@ function ReviewView({
 	const [focus, setFocus] = useState<ViewerFocus>(null);
 	const [imageVersion, setImageVersion] = useState(0);
 	const [exporting, setExporting] = useState(false);
+	const [exportProgress, setExportProgress] = useState("");
 	const [hwJob, setHwJob] = useState<Job | null>(null);
 	const [hwStopping, setHwStopping] = useState(false);
 	const [hwStopArmed, setHwStopArmed] = useState(true);
@@ -1389,19 +1393,44 @@ function ReviewView({
 			await queue.idle(); // the files must include the edit made a moment ago
 			const columns = rows.filter((row) => !row.fixed).map((row) => row.name);
 			const result = summary?.resultColumns
-				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows))
+				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows), hiddenOf(rows), true)
 				: await orderRunColumns(dir, columns, template);
 			setOrderOpen(false);
-			const names = writtenNames(result.files);
+			setOrdering(false);
 			const where = result.template.saved ? ` The template “${result.template.name}” uses it for the next batches.` : "";
-			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${where}`);
 			if (template && !result.template.saved && result.template.reason) toast("info", "Template not changed", result.template.reason);
-			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
-			void reload();
+			if (result.busy) {
+				toast("info", "Column order saved", `${result.busy}${where}`);
+				return;
+			}
+			// The order is saved; the files in that order are written by a job with progress on Save result files (ADR-056).
+			const written: FilesResult | null = result.job ? await writeOrderedFiles(result.job.id) : result;
+			if (!written) return;
+			const names = writtenNames(written.files);
+			const out = rows.filter((row) => row.hidden).map((row) => row.title || row.name);
+			const leftOut = out.length ? ` Left out of the files: ${out.join(", ")}.` : "";
+			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${leftOut}${where}`);
+			if (written.fileWarnings?.length) toast("error", "A result file is open in another program", written.fileWarnings.join(" "));
+			if (written.accessWarning) toast("error", "Access database was not created", sentence(written.accessWarning));
 		} catch (error) {
 			toast("error", "Column order not saved", errorMessage(error));
 		} finally {
 			setOrdering(false);
+			void reload();
+		}
+	};
+
+	/** The files of a Column order just saved, written by the job; null (said) when the job failed: the order stays. */
+	const writeOrderedFiles = async (jobId: string) => {
+		setExporting(true);
+		try {
+			return await followFilesJob(jobId, setExportProgress);
+		} catch (error) {
+			toast("error", "Column order saved; the result files were not written", `${sentence(errorMessage(error))} The new order is kept: click Save result files to write the files in it.`);
+			return null;
+		} finally {
+			setExporting(false);
+			setExportProgress("");
 		}
 	};
 
@@ -1413,10 +1442,14 @@ function ReviewView({
 		const formats = Array.from(new Set(["csv", ...prefs.formats, ...(files.xlsx ? ["xlsx"] : []), ...(files.accdb ? ["accdb"] : [])]));
 		try {
 			await queue.idle(); // the files must include the edit made a moment ago
-			const result = await exportRun(dir, formats);
+			// A job with progress (ADR-056): the files of a big batch take a while; the button says how far it got.
+			const result = await writeResultFiles(dir, formats, setExportProgress);
 			const names = writtenNames(result.files);
 			const include = `${listWords(names)} now ${names.length === 1 ? "includes" : "include"} every correction`;
-			if (result.accessWarning) {
+			if (result.fileWarnings?.length) {
+				// A file open in another program kept its contents; the others were written (ADR-056).
+				toast("error", "A result file is open in another program", `${result.fileWarnings.join(" ")}${names.length ? ` ${include}.` : ""}`);
+			} else if (result.accessWarning) {
 				// As the finished-run panel says it; an Access file from before is left as it was.
 				toast("error", "Access database was not created", `${sentence(result.accessWarning)} ${include}${files.accdb ? "; the Access database in the folder is the older one" : ""}.`);
 			} else toast("success", "Result files updated", `${include}.`);
@@ -1425,6 +1458,7 @@ function ReviewView({
 			toast("error", "Export failed", errorMessage(error));
 		} finally {
 			setExporting(false);
+			setExportProgress("");
 		}
 	};
 
@@ -1907,10 +1941,10 @@ function ReviewView({
 							<Button size="sm" icon={<ChartBar size={14} />} onClick={() => navigate("evaluate", { dir })}>
 								Grade
 							</Button>
-							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting}>
-								Save result files
+							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting} data-tip={exportProgress || undefined}>
+								{exporting && exportProgress ? shortProgress(exportProgress) : "Save result files"}
 							</Button>
-							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)}>
+							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)} disabled={exporting}>
 								<Columns size={16} />
 							</IconButton>
 							{Boolean(summary.summary.intelligenceColumns?.length) && (
@@ -1979,6 +2013,10 @@ function ReviewView({
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
 			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
+			{!exporting && finishNotice(summary.finish) && (
+				<Notice tone={summary.finish?.state === "running" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
+			)}
+			{(summary.summary as { resultFiles?: string }).resultFiles === "shared" && <ScanMovesStatus dir={dir} offerMove />}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}
@@ -2054,6 +2092,7 @@ function ReviewView({
 					templateName={summary.summary.templateName}
 					saving={ordering}
 					onSave={(rows, template) => void saveColumnOrder(rows, template)}
+					loadTemplateOrder={summary.resultColumns ? () => runTemplateColumns(dir) : undefined}
 				/>
 			)}
 			{summary && Boolean(summary.summary.intelligenceColumns?.length) && (
@@ -2131,7 +2170,7 @@ function ReviewView({
 										<th className="sticky-col-1">Sheet</th>
 										<th className="sticky-col-2">Status</th>
 										{tableColumns.map((column) => (
-											<th key={column} className={questionColumns.has(column) ? "q-col" : ""} title={column}>
+											<th key={column} className={`${questionColumns.has(column) ? "q-col" : ""}${leftOutOfFiles(summary?.resultColumns, column) ? " left-out" : ""}`} title={leftOutOfFiles(summary?.resultColumns, column) ? `${column}: left out of the result files (Column order)` : column}>
 												{column}
 											</th>
 										))}
@@ -2643,7 +2682,7 @@ function FieldEditor({
 						In the result files
 					</span>
 					{fileCells.map((cell) => (
-						<div key={cell.key} className={`file-column ${cell.key === "correction" && cell.value === "1" ? "flag" : ""}`} data-key={cell.key}>
+						<div key={cell.key} className={`file-column ${cell.key === "correction" && cell.value === "1" ? "flag" : ""} ${cell.hidden ? "left-out" : ""}`} data-key={cell.key} title={cell.hidden ? "Left out of the result files (Column order)" : undefined}>
 							<span className="file-column-title">{cell.title}</span>
 							<span className={`file-column-value ${cell.value ? "" : "blank"}`}>{cell.value || "blank"}</span>
 						</div>

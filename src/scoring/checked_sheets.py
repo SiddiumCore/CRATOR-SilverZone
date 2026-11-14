@@ -306,6 +306,31 @@ def _label_width(text: str, size: float) -> float:
     return sum(0.32 if ch in ".," else 0.6 for ch in text) * size + 0.1 * size
 
 
+def located_sheets(output_dir: Path, sheets: Sequence[Mapping[str, Any]]) -> Sequence[Mapping[str, Any]]:
+    """The sheets, each with ``scanAt``, its scan's new place, when the batch's scans were moved to Processed_files /
+    Error_files (ADR-057; ``path`` stays where it was read). No look at the disk here: ``scan_file`` does it."""
+    from src.generic.sheet_files import locations
+
+    where = locations(Path(output_dir))
+    if not where.has_moves():
+        return sheets
+    found = []
+    for sheet in sheets:
+        target = None if sheet.get("scanAt") else where.moved_to(sheet)
+        found.append(dict(sheet, scanAt=str(target)) if target is not None else sheet)
+    return found
+
+
+def scan_file(item: Mapping[str, Any]) -> str:
+    """The file of a sheet's scan: its new place once moved, else where it was read (looked at in that order and the
+    first again, so a move between two looks is seen)."""
+    moved, read = str(item.get("scanAt") or ""), str(item.get("path") or "")
+    for candidate in (moved, read, moved):
+        if candidate and os.path.exists(candidate):
+            return candidate
+    return read
+
+
 def template_parts(output_dir: Path) -> Tuple[Dict[str, Any], Dict[str, Any], List[int]]:
     """``(document, meta, page)`` of a run's template; legacy templates are described as fields."""
     from src.generic.fields import import_legacy
@@ -420,7 +445,7 @@ class InkMap:
             values = sheet.get("M") or []
             if len(values) != 9:
                 continue
-            image = cv2.imread(str(sheet.get("path") or ""), cv2.IMREAD_COLOR)
+            image = cv2.imread(scan_file(sheet), cv2.IMREAD_COLOR)
             if image is None:
                 continue
             matrix = np.asarray(values, dtype=np.float64).reshape(3, 3)
@@ -934,6 +959,7 @@ def build_spec(student: Mapping[str, Any], sheet: Mapping[str, Any], result: Map
         "index": int(student.get("index") or 0),
         "file": str(student.get("file") or ""),
         "path": str(sheet.get("path") or ""),
+        "scanAt": str(sheet.get("scanAt") or ""),
         "M": [float(v) for v in (sheet.get("M") or [])],
         "size": [int(v) for v in (sheet.get("size") or [])],
         "header": header,
@@ -1245,7 +1271,7 @@ class Renderer:
         """The drawn area of the page from the original scan, straightened, at the output size."""
         from src.engine.imaging import scaling_matrix as resize_matrix
 
-        path = str(spec.get("path") or "")
+        path = scan_file(spec)
         matrix_values = spec.get("M") or []
         if len(matrix_values) != 9:
             raise CheckedSheetError("This sheet was not aligned (its corner markers were not found).")
@@ -1714,6 +1740,7 @@ def prepare(output_dir: Path, result: Mapping[str, Any], sheets: Sequence[Mappin
     from src.generic.fields import question_columns
     from src.scoring.engine import ranked_students
 
+    sheets = located_sheets(output_dir, sheets)
     document, meta, page = template_parts(output_dir)
     questions_meta = question_columns(meta)
     config = result.get("config") or {}
@@ -2084,6 +2111,7 @@ def render_student(output_dir: Path, result: Mapping[str, Any], index: int, shee
         raise CheckedSheetError("This student is not in the last grading.", 404)
     if sheets is None:
         _summary, sheets = load_run(output_dir)
+    sheets = located_sheets(output_dir, sheets)
     sheet = locate_sheet(student, sheets)
     if sheet is None:
         raise CheckedSheetError("This sheet is no longer in these results. Grade again to check it.", 404)
@@ -2194,6 +2222,7 @@ def header_preview(output_dir: Path, columns: Sequence[str], sheets: Optional[Se
     output_dir = Path(output_dir)
     if sheets is None:
         _summary, sheets = load_run(output_dir)
+    sheets = located_sheets(output_dir, sheets)
     chosen = None  # (preference, student, sheet): aligned and scored first
     for student in sorted((result or {}).get("students") or [], key=lambda item: int(item.get("index") or 0)):
         sheet = locate_sheet(student, sheets)

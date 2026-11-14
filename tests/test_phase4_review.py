@@ -144,8 +144,11 @@ def test_full_batches_and_errors_cannot_leak_on_the_wire(app_client, monkeypatch
         raise OSError(message)
 
     monkeypatch.setattr(agent_app.subprocess, "Popen", failed_start)
-    _, _, response = batch(client, root, "agent failure")
-    assert response.status_code == 500 and "WindowsUser_TEST" in response.text
+    session, _, response = batch(client, root, "agent failure")
+    # Start answers at once (ADR-056): a reader that cannot be started ends the run, with the reason, as an error.
+    assert response.status_code == 200, response.text
+    failed = completed(client, session)
+    assert failed["state"] == "error" and "WindowsUser_TEST" in failed["error"]
 
     def failed_runner(command, *args, **kwargs):
         if any(str(part).endswith("main.py") for part in command):

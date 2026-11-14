@@ -10,9 +10,10 @@ Pipeline per sheet (its own Template instance per thread):
 Parallelism: Python's GIL caps a single process at roughly 12 useful
 threads, so large batches use a pool of worker processes, each running a few
 threads ("hybrid" plan). Nothing is serialized across workers during sheet
-work. Results are collected and written once, in sorted input order, so
-every plan (1 thread, N threads, P processes x T threads) produces identical
-files. If the process pool cannot start, the run falls back to threads.
+work. Each record is written as soon as it is read (record_sink.py) and the
+record is put in sorted input order at the end, so every plan (1 thread,
+N threads, P processes x T threads) produces identical files. If the process
+pool cannot start, the run falls back to threads.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import os
 import shutil
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +42,7 @@ from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, intelligence_columns, output_columns
 from src.generic.frame_check import LazyReference, check_frame, confirms
+from src.generic.record_sink import RecordSink
 from src.generic.zones import read_code_zone
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
@@ -48,6 +51,8 @@ RUN_FORMAT_VERSION = 1
 CHUNK_SIZE = 8
 MIN_SHEETS_FOR_PROCESSES = 48
 MAX_PROCESSES = 12
+# Left in the handwriting stage folder by the agent when the reader is stopped (SheetProcessor._reader_stopped).
+HW_STAGE_STOPPED = ".reader-stopped"
 
 
 def emit(event: str) -> None:
@@ -60,32 +65,18 @@ def emit(event: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def discover_sheets(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]:
-    from src.utils.macos_metadata import (
-        is_macos_metadata_file_name,
-        is_macos_system_directory_name,
-    )
+def discover_sheets(input_dir: Path, exclude: Sequence[Path] = (), skip_dir: Optional[Callable[[Path], bool]] = None) -> List[Path]:
+    """The sheets of a scans folder, in reading order (``sheet_list.list_sheets``: no file opened; ``skip_dir`` leaves
+    folders out, ADR-056). Without a ``skip_dir`` the seam's rule for a scans folder applies (``run_hooks.skip_dir_for``:
+    Processed_files / Error_files are left out, ADR-057), so every count agrees with what the run reads (the demo ticket's
+    count, the agent's count, ``bundles.plan_batch`` without its sheets)."""
+    from src.generic.sheet_list import list_sheets
 
-    input_dir = Path(input_dir)
-    excluded = {os.path.normcase(str(Path(path).resolve())) for path in exclude}
-    found: List[Path] = []
-    for root, directories, files in os.walk(input_dir):
-        directories[:] = sorted(
-            name
-            for name in directories
-            if not is_macos_system_directory_name(name) and not name.startswith(RUN_DIR_NAME)
-        )
-        for name in sorted(files):
-            if is_macos_metadata_file_name(name) or name.lower() == "omr_marker.jpg":
-                continue
-            path = Path(root) / name
-            if path.suffix.lower() not in IMAGE_SUFFIXES:
-                continue
-            if os.path.normcase(str(path.resolve())) in excluded:
-                continue
-            found.append(path)
-    found.sort(key=lambda path: [part.lower() for part in path.relative_to(input_dir).parts])
-    return found
+    if skip_dir is None:
+        from src.generic.run_hooks import skip_dir_for
+
+        skip_dir = skip_dir_for(input_dir)
+    return list_sheets(input_dir, exclude, skip_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -447,7 +438,7 @@ class SheetProcessor:
 
     def _stage(self, path: Path, page_to_original: Optional[np.ndarray] = None) -> None:
         """Hand over how this sheet was straightened, or that it was not (never fails the sheet)."""
-        if self.hw_stage is None:
+        if self.hw_stage is None or self._reader_stopped():
             return
         try:
             if page_to_original is not None:
@@ -459,6 +450,18 @@ class SheetProcessor:
             self._write_stage_failure(self.hw_stage, path)
         except Exception:
             pass
+
+    def _reader_stopped(self) -> bool:
+        """The handwriting reader was stopped ("Stop handwriting only": the agent leaves ``HW_STAGE_STOPPED`` in the
+        stage folder): nothing reads what is handed over, so nothing more is (looked for once a second)."""
+        now = time.monotonic()
+        if now - getattr(self, "_stopped_checked", 0.0) < 1.0:
+            return False
+        self._stopped_checked = now
+        if self.hw_stage is not None and (self.hw_stage / HW_STAGE_STOPPED).exists():
+            self.hw_stage = None
+            return True
+        return False
 
     def process(self, index: int, path: Path, *, image_hash: Optional[Tuple[str, str]] = None) -> Dict[str, Any]:
         self._local.image_hash = image_hash
@@ -710,7 +713,13 @@ class GenericRun:
         hw_stage: Optional[Path] = None,
         ticket_path: Optional[Path] = None,
         result_files: Optional[str] = None,
+        sheet_list: Optional[Path] = None,
+        run_id: Optional[str] = None,
     ) -> None:
+        # The sheets to read, listed by the agent when the run started (sheet_list.write_sheet_list), and the
+        # run's id for run.json (ADR-056); without them the scans folder is listed here and an id is made.
+        self.sheet_list = Path(sheet_list) if sheet_list else None
+        self.run_id = str(run_id or uuid.uuid4().hex)
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
         self.ticket_path = ticket_path
         # "shared": the result files go to the output folder's CSV, Excel and Access folders, the record being
@@ -744,10 +753,21 @@ class GenericRun:
 
     def _commit_run_dir(self) -> None:
         """Swap the finished record in; the previous one becomes .crator.prev."""
+        from .finish import files_lock
         from .run_folders import swap_in_record
 
-        # A reader (review screen, antivirus) may briefly hold a file open: retried (E3).
-        swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
+        said: List[bool] = []
+
+        def waiting() -> None:
+            if not said:
+                said.append(True)
+                self.progress("CRATOR_STAGE status=finishing message=Waiting: the result files of this batch are being "
+                              "written by Save result files; the new record is put in place after it")
+
+        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for. A reader
+        # (review screen, antivirus) may briefly hold a file open: retried (E3).
+        with files_lock(self.output_dir, wait=3600, waiting=waiting):
+            swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
         self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
@@ -764,80 +784,108 @@ class GenericRun:
             self._demo_written.add(record["i"])
 
     def _run_threads(self, processor: SheetProcessor, sheets: List[Path], threads: int,
-                     kept: Optional[Dict[int, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+                     kept: Optional[Dict[int, Dict[str, Any]]] = None, sink: Optional[RecordSink] = None) -> List[Dict[str, Any]]:
         """Read ``sheets`` with threads. ``kept``: records already read (by worker processes that
-        then failed); only the other sheets are read (inspection E5, 24 Oct 2026)."""
+        then failed); only the other sheets are read (inspection E5, 24 Oct 2026). ``sink``: each record
+        goes there as it is read (ADR-056), and none is kept here ([] is returned); with a sink, sheets
+        already in it are not read again."""
         total = len(sheets)
-        results: List[Optional[Dict[str, Any]]] = [None] * total
+        results: List[Optional[Dict[str, Any]]] = [None] * total if sink is None else []
         for index, record in (kept or {}).items():
-            results[index] = record
-        todo = [index for index in range(total) if results[index] is None]
+            if sink is None:
+                results[index] = record
+            elif index not in sink:
+                sink.add(record)
+        todo = [index for index in range(total) if (results[index] is None if sink is None else index not in sink)]
         processed = total - len(todo)
         last_emit = 0.0
-        hashes = _ImageHashAhead(sheets) if not kept else _ImageHashAhead(sheets, todo)
+        hashes = _ImageHashAhead(sheets) if len(todo) == total else _ImageHashAhead(sheets, todo)
 
         def read(index: int, path: Path) -> Dict[str, Any]:
             return processor.process(index, path, image_hash=hashes.take(index))
+
+        def keep(index: int, record: Dict[str, Any]) -> None:
+            if sink is None:
+                results[index] = record
+            else:
+                sink.add(record)
 
         try:
             if threads <= 1:
                 for index in todo:
                     path = sheets[index]
-                    results[index] = read(index, path)
+                    record = read(index, path)
+                    keep(index, record)
                     if self.demo_ticket is not None:
-                        self._journal_demo(results[index])
+                        self._journal_demo(record)
                     processed += 1
                     now = time.perf_counter()
                     if now - last_emit >= 0.2 or processed == total:
                         last_emit = now
-                        self._emit_progress(processed, total, results[index])
+                        self._emit_progress(processed, total, record)
             else:
                 with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
                     try:
                         futures = {executor.submit(read, index, sheets[index]): index for index in todo}
                         for future in as_completed(futures):
                             index = futures[future]
-                            results[index] = future.result()
+                            record = future.result()
+                            keep(index, record)
                             if self.demo_ticket is not None:
-                                self._journal_demo(results[index])
+                                self._journal_demo(record)
                             processed += 1
                             now = time.perf_counter()
                             if now - last_emit >= 0.2 or processed == total:
                                 last_emit = now
-                                self._emit_progress(processed, total, results[index])
+                                self._emit_progress(processed, total, record)
                     finally:  # also stop prefetch before the readers drain on cancellation
                         hashes._stopped.set()
         finally:
             hashes.stop()
         return [record for record in results if record is not None]
 
-    def _run_processes(self, processor: SheetProcessor, sheets: List[Path], processes: int, threads: int) -> List[Dict[str, Any]]:
+    def _run_processes(self, processor: SheetProcessor, sheets: List[Path], processes: int, threads: int,
+                       sink: Optional[RecordSink] = None) -> List[Dict[str, Any]]:
+        """Read ``sheets`` with worker processes; with a ``sink`` each record goes there as it comes back (what
+        was read survives a failure of the pool there: E5) and [] is returned."""
+        sink = sink if sink is not None else getattr(self, "_sink", None)
         total = len(sheets)
         items = [(index, str(path)) for index, path in enumerate(sheets)]
         chunks = [items[start : start + CHUNK_SIZE] for start in range(0, total, CHUNK_SIZE)]
-        results: List[Optional[Dict[str, Any]]] = [None] * total
-        self._process_results = results  # what was read survives a failure of the pool (E5)
+        results: List[Optional[Dict[str, Any]]] = [None] * total if sink is None else []
+        self._process_results = results if sink is None else None  # what was read survives a failure of the pool (E5)
         processed = 0
         last_emit = 0.0
         context = multiprocessing.get_context("spawn")
         shares = thread_shares(processes, threads)
         slot = context.Value("i", 0)
+        if total >= MIN_SHEETS_FOR_PROCESSES:
+            self.progress(f"CRATOR_STAGE status=processing_images message=Starting {processes} reading processes")
         with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, shares, registered_codec(), slot)) as pool:
             for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
                 for record in chunk_result:
-                    results[record["i"]] = record
+                    if sink is None:
+                        results[record["i"]] = record
+                    else:
+                        sink.add(record)
                     if self.demo_ticket is not None:
                         self._journal_demo(record)
                 processed += len(chunk_result)
+                if processed == len(chunk_result):
+                    self.progress("CRATOR_STAGE status=processing_images message=Processing OMR images")
                 now = time.perf_counter()
                 if now - last_emit >= 0.2 or processed == total:
                     last_emit = now
                     self._emit_progress(processed, total, chunk_result[-1])
-        missing = [index for index, record in enumerate(results) if record is None]
+        missing = [index for index in range(total) if (results[index] is None if sink is None else index not in sink)]
         for index in missing:  # defensive: re-read anything a worker dropped
-            results[index] = processor.process(index, sheets[index])
+            record = processor.process(index, sheets[index])
+            if sink is None:
+                results[index] = record
+            else:
+                sink.add(record)
             if self.demo_ticket is not None:
-                self._journal_demo(results[index])
+                self._journal_demo(record)
         return [record for record in results if record is not None]
 
     def run(self) -> Dict[str, Any]:
@@ -889,7 +937,15 @@ class GenericRun:
             self.profile,
             str(self.hw_stage) if self.hw_stage else None,
         )
-        sheets = discover_sheets(self.input_dir, [Path(item) for item in processor.exclude])
+        if self.sheet_list is not None:
+            # The list the agent made when the run started (ADR-056): the scans folder is not listed again.
+            from src.generic.sheet_list import drop_excluded, read_sheet_list
+
+            sheets = drop_excluded(read_sheet_list(self.sheet_list), [Path(item) for item in processor.exclude])
+        else:
+            from src.generic.run_hooks import skip_dir_for
+
+            sheets = discover_sheets(self.input_dir, [Path(item) for item in processor.exclude], skip_dir_for(self.input_dir))
         total = len(sheets)
         if self.demo_ticket is not None:
             if total > self.demo_ticket["granted"]:
@@ -926,33 +982,29 @@ class GenericRun:
         # Inspection P1 (validated 25 October 2026): the marker size the batch's first clear sheet
         # matches at is tried first on every sheet; inside the timed part, so the speed figure pays for it.
         processor.learn_marker_hint(sheets)
-        records: Optional[List[Dict[str, Any]]] = None
+        # Each record is written as it is read; none is kept in memory (ADR-056). With both readings the batch
+        # opens with Intelligence on: its counts are the policy's.
+        sink = self._sink = RecordSink(self.run_dir, intelligence=bool(processor.intelligence))
+        pooled = False
         if processes > 1:
             try:
-                records = self._run_processes(processor, sheets, processes, threads)
+                self._run_processes(processor, sheets, processes, threads)  # into self._sink
+                pooled = True
             except Exception as exc:
                 emit(f"CRATOR_STAGE status=processing_images message=Worker processes unavailable ({str(exc)[:120]}); continuing with threads")
                 processes, threads = 1, self.num_threads
-                records = None
-        if records is None:
+        if not pooled:
             # Sheets the worker processes already read are kept: a pool failure late in a big batch
             # no longer reads the whole batch a second time (inspection E5, 24 Oct 2026).
             received = getattr(self, "_process_results", None) or []
             kept = {record["i"]: record for record in received if record is not None}
-            records = self._run_threads(processor, sheets, threads, kept or None)
+            self._run_threads(processor, sheets, threads, kept or None, sink=sink)
         self.plan = (processes, threads)
         elapsed = time.perf_counter() - work_started
 
-        counts = {"ok": 0, "review": 0, "error": 0}
-        for record in records:
-            # With both readings the batch opens with Intelligence on: its counts are the policy's.
-            status = record["status"]
-            if processor.intelligence:
-                status = (record.get("ai") or {}).get("status") or status
-            counts[status] = counts.get(status, 0) + 1
-        with (self.run_dir / "sheets.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
-            for record in records:
-                handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+        counts = dict(sink.counts)
+        written = sink.write_ordered(self.run_dir / "sheets.jsonl")
+        sink.close(remove=True)
 
         zones = (processor.meta or {}).get("zones", [])
         shares = thread_shares(processes, threads)
@@ -968,11 +1020,11 @@ class GenericRun:
             "templateId": (processor.meta or {}).get("id") or self.template_source.parent.name,
             "columns": processor.columns,
             "pageDimensions": processor.page_dimensions,
-            "counts": {"total": len(records), **counts},
+            "counts": {"total": written, **counts},
             # threadsPerProcess: the smallest share (some processes may have one more); threads: all of them.
             "workers": {"processes": processes, "threadsPerProcess": min(shares), "threads": sum(shares)},
             "seconds": round(elapsed, 3),
-            "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
+            "sheetsPerMinute": round(written * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
         layout = (processor.meta or {}).get("resultLayout")
@@ -983,6 +1035,9 @@ class GenericRun:
         titles = (processor.meta or {}).get("resultTitles")
         if titles:
             summary["resultTitles"] = titles  # and the titles the template gives its columns in the files
+        hidden = (processor.meta or {}).get("resultHidden")
+        if hidden:
+            summary["resultHidden"] = hidden  # and the columns it leaves out of the files
         if processor.intelligence:
             # Columns with both readings; the Results screen's Intelligence switch chooses which one
             # the review, the status, grading and the result files use (runstore.load_run). On at
@@ -993,10 +1048,16 @@ class GenericRun:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
         if self.result_files:
             summary["resultFiles"] = self.result_files
+            # The result files carry the batch's total of sheets, errors included: E2_1928 (owner, 14 November 2026).
+            from src.generic.result_files import name_with_total
+
+            summary["resultName"] = name_with_total(self.output_dir.name, written)
+        # Which run made this record (ADR-056): a batch processed again gets a new one.
+        summary["runId"] = self.run_id
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
         self._commit_run_dir()
         emit(
-            f"CRATOR_SUMMARY total={len(records)} ok={counts['ok']} review={counts['review']} "
+            f"CRATOR_SUMMARY total={written} ok={counts['ok']} review={counts['review']} "
             f"error={counts['error']} seconds={summary['seconds']} rate={summary['sheetsPerMinute']}"
         )
         return summary
@@ -1026,15 +1087,19 @@ def run_generic(
     hw_stage: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
     result_files: Optional[str] = None,
+    sheet_list: Optional[Path] = None,
+    run_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config,
-                        hw_stage=hw_stage, ticket_path=ticket_path, result_files=result_files)
+                        hw_stage=hw_stage, ticket_path=ticket_path, result_files=result_files, sheet_list=sheet_list, run_id=run_id)
     summary = runner.run()
-    if not skip_export:
-        from src.generic.export import build_outputs
+    if skip_export:
+        # The agent writes the result files in its own finish process (ADR-056): nothing is ready yet.
+        emit("CRATOR_STAGE status=sheets_read message=Sheets read")
+        return summary
+    from src.generic.finish import run_finish
 
-        emit("CRATOR_STAGE status=writing_outputs message=Writing result files")
-        # A result file open in Excel keeps its old contents with a warning; the run stays done (E4).
-        build_outputs(Path(output_dir), formats=export_formats, progress=emit, keep_locked=True)
+    # A result file open in Excel keeps its old contents with a warning; the run stays done (E4).
+    run_finish(Path(output_dir), formats=export_formats, progress=emit)
     emit("CRATOR_STAGE status=complete message=Output ready")
     return summary

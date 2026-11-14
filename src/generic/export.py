@@ -33,6 +33,8 @@ TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
 # or mobile number), after AI when it was used, in the template's column order; blank when none.
 CHECK_COLUMN = "Handwriting To Check"
 STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
+# The rows of an Excel worksheet, its header row included; the sheets after them go on in "Results (2)" (ADR-056).
+XLSX_MAX_ROWS = 1_048_576
 
 
 def _local_time(value: str) -> str:
@@ -102,6 +104,15 @@ def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
     return result_layout.resolve(summary.get("resultLayout"), columns, optional)
 
 
+def visible_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
+    """The columns the result files write, in order: ``file_layout`` without the columns left out (``resultHidden``;
+    owner, 14 November 2026). The one filter of every writer: ``table_rows`` (CSV, and Access, built from the CSV) and
+    the Excel writer, which takes each column's role from this list, so the three files always match. A function of the
+    batch record only (its columns, layout and left-out columns), never of its sheets: a writer that streams the rows
+    calls it once and lays every row out with it."""
+    return result_layout.visible(file_layout(summary), result_layout.clean_hidden(summary.get("resultHidden")))
+
+
 def corrected_columns_of(summary: Dict[str, Any], columns: Sequence[str]) -> List[str]:
     """The batch's printed-details columns (src/generic/printed_check.py), in the result files' order: with any,
     the files have a Correction column."""
@@ -119,16 +130,18 @@ def correction(sheet: Dict[str, Any]) -> str:
     return "1" if any(item.get("code") == "pr_marked" for item in sheet.get("issues", [])) else "0"
 
 
-def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
+def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout: Optional[Sequence[result_layout.Item]] = None) -> (List[str], List[List[str]]):
     """Header and rows of the result files, from ``sheets`` as ``runstore.load_run`` gives them: for a
     batch read both ways, the reading its Intelligence switch shows (or the one asked for). The columns
     follow ``file_layout``: by default File, the template's columns, Error, Status, Review Notes, Folder,
     File Path and, with handwriting or boxed-character zones, Handwriting To Check; each under its title
-    (``resultTitles``)."""
+    (``resultTitles``). ``layout``: ``visible_layout(summary)``, given by a writer that calls this for one
+    chunk of sheets after another (finish.write_result_files) so it is worked out once."""
     columns = list(summary.get("columns") or [])
     zone_columns = zone_columns_to_check(summary, columns)
-    layout = file_layout(summary)
-    printed = corrected_columns_of(summary, [item for item in layout if isinstance(item, str)])
+    # Whether the files have Correction (the batch has printed details), whichever columns are left out.
+    printed = corrected_columns_of(summary, columns)
+    layout = visible_layout(summary) if layout is None else list(layout)  # without the columns left out of the files
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
@@ -228,14 +241,30 @@ def write_xlsx(
             worksheet.write_string(0, column_index, str(title), head)
         widths = [max(8, min(48, len(str(title)) + 2)) for title in header]
         # What each column is, by its place in the layout, never by its title: a template column may be
-        # named "Error" or "Status" too, and CRATOR's columns may stand anywhere (Column order).
-        layout = file_layout(summary)
+        # named "Error" or "Status" too, and CRATOR's columns may stand anywhere (Column order) or be left out.
+        layout = visible_layout(summary)
         if len(layout) != len(header):  # a header made some other way: plain text cells
             layout = list(header)
             columns = set()
         else:
             columns = {item for item in layout if isinstance(item, str)}
-        for row_index, (row, sheet) in enumerate(zip(rows, sheets), start=1):
+        # ``rows`` and ``sheets`` may be streams read once (ADR-056); a worksheet that is full (Excel's row limit)
+        # goes on in the next one, "Results (2)", with the same header.
+        parts = [[worksheet, 0]]
+        statuses: Dict[str, int] = {}
+        row_index = 0
+        for row, sheet in zip(rows, sheets):
+            row_index += 1
+            if row_index >= XLSX_MAX_ROWS:
+                worksheet = workbook.add_worksheet(f"Results ({len(parts) + 1})")
+                worksheet.freeze_panes(1, 1)
+                worksheet.set_row(0, 20)
+                for column_index, title in enumerate(header):
+                    worksheet.write_string(0, column_index, str(title), head)
+                parts.append([worksheet, 0])
+                row_index = 1
+            parts[-1][1] += 1
+            statuses[sheet.get("status")] = statuses.get(sheet.get("status"), 0) + 1
             issue_columns = {item.get("col") for item in sheet.get("issues", [])}
             edited_columns = set(sheet.get("edited") or [])
             status = sheet.get("status")
@@ -262,27 +291,34 @@ def write_xlsx(
                 elif key == "check" and value:
                     cell_format = error if status == "error" else review
                 worksheet.write_string(row_index, column_index, str(value), cell_format)
-                if row_index <= 200:
+                if row_index <= 200 and len(parts) == 1:
                     widths[column_index] = max(widths[column_index], min(60, len(str(value)) + 2))
-        for column_index, width in enumerate(widths):
-            worksheet.set_column(column_index, column_index, width)
-        if rows:
-            worksheet.autofilter(0, 0, len(rows), len(header) - 1)
+        written = sum(count for _part, count in parts)
+        for part, count in parts:
+            for column_index, width in enumerate(widths):
+                part.set_column(column_index, column_index, width)
+            if count:
+                part.autofilter(0, 0, count, len(header) - 1)
 
         info = workbook.add_worksheet("Run info")
         label = workbook.add_format({"bold": True})
         counts = summary.get("counts") or {}
+        listed = isinstance(sheets, (list, tuple))  # a list is counted as before; a stream as it was written
         entries = [
             ("Template", summary.get("templateName", "")),
             ("Input folder", summary.get("inputDir", "")),
             ("Output folder", summary.get("outputDir", "")),
             ("Started", _local_time(summary.get("created", ""))),
-            ("Sheets", counts.get("total", len(rows))),
-            ("OK", sum(1 for sheet in sheets if sheet.get("status") == "ok")),
-            ("Needs review", sum(1 for sheet in sheets if sheet.get("status") == "review")),
-            ("Errors", sum(1 for sheet in sheets if sheet.get("status") == "error")),
+            ("Sheets", counts.get("total", len(rows) if isinstance(rows, (list, tuple)) else written)),
+            ("OK", sum(1 for sheet in sheets if sheet.get("status") == "ok") if listed else statuses.get("ok", 0)),
+            ("Needs review", sum(1 for sheet in sheets if sheet.get("status") == "review") if listed else statuses.get("review", 0)),
+            ("Errors", sum(1 for sheet in sheets if sheet.get("status") == "error") if listed else statuses.get("error", 0)),
             ("Processing speed (sheets/min)", summary.get("sheetsPerMinute", "")),
         ]
+        if len(parts) > 1:
+            first = XLSX_MAX_ROWS - 1
+            entries.append(("Note", f"An Excel worksheet holds {first:,} sheets: sheets {first + 1:,} to {written:,} are on the "
+                                    f"worksheet{'s' if len(parts) > 2 else ''} " + ", ".join(f"Results ({k})" for k in range(2, len(parts) + 1)) + "."))
         entries.extend(extra_info)
         for row_index, (name, value) in enumerate(entries):
             info.write_string(row_index, 0, name, label)
@@ -392,7 +428,10 @@ def export_readings(
         for name in chosen:
             summary, sheets = load_run(output_dir, intelligent=READINGS[name])
             header, rows = table_rows(summary, sheets)
-            stem = _free_stem(output_dir, f"{result_stem(output_dir)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
+            # The whole batch: named like its result files (E2_1928 - Intelligent - ...; a shared batch's total of sheets).
+            from src.generic.result_files import result_name
+
+            stem = _free_stem(output_dir, f"{result_name(output_dir, summary)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
             names.append(stem)
             for kind in types:
                 if kind == "csv":
@@ -421,70 +460,10 @@ def build_outputs(
     previous contents and is reported in ``written["fileWarnings"]`` (also as a
     ``CRATOR_WARNING`` progress line) instead of failing a finished, recorded run
     (inspection E4, 24 Oct 2026). Without it the ``LockedOutput`` error is raised.
+
+    Written one sheet at a time (``finish.write_result_files``, ADR-056): the same files, without holding the batch in
+    memory.
     """
-    output_dir = Path(output_dir)
-    # A batch read both ways: the reading its Intelligence switch shows, answers, status and notes alike.
-    summary, sheets = load_run(output_dir)
-    shown = write_current_counts(output_dir, sheets)  # as the Results screen shows them
-    header, rows = table_rows(summary, sheets)
-    written: Dict[str, Any] = {}
-    formats = [str(item).lower() for item in formats]
+    from src.generic.finish import write_result_files
 
-    def kept(error: LockedOutput) -> None:
-        if not keep_locked:
-            raise error
-        written.setdefault("fileWarnings", []).append(error.message)
-        if progress:
-            progress("CRATOR_WARNING message=" + error.message)
-
-    csv_path = result_path(output_dir, "csv", summary)
-    csv_current = True
-    try:
-        csv_path.parent.mkdir(parents=True, exist_ok=True)
-        write_csv(csv_path, header, rows)
-        written["csv"] = str(csv_path)
-    except LockedOutput as error:
-        csv_current = False
-        kept(error)
-    if "xlsx" in formats:
-        if progress:
-            progress("CRATOR_STAGE status=writing_excel message=Writing Excel workbook")
-        try:
-            xlsx_path = result_path(output_dir, "xlsx", summary)
-            xlsx_path.parent.mkdir(parents=True, exist_ok=True)
-            written["xlsx"] = str(write_xlsx(xlsx_path, header, rows, summary, sheets,
-                                             extra_info=reading_info(summary, intelligence_on(summary))))
-        except LockedOutput as error:
-            kept(error)
-    if ("accdb" in formats or "access" in formats) and not csv_current:
-        # The database is built from the CSV, which still holds the previous results.
-        written["accdb"] = None
-        written["accessWarning"] = "The CSV file is open in another program, so the database was not updated. Close it and save the result files again."
-        if progress:
-            progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
-    elif "accdb" in formats or "access" in formats:
-        if progress:
-            progress("CRATOR_STAGE status=creating_access message=Creating Microsoft Access database")
-        try:
-            from src.tools.access_export import export_csv_to_access
-
-            accdb_path = result_path(output_dir, "accdb", summary)
-            accdb_path.parent.mkdir(parents=True, exist_ok=True)
-            # Named only when it is not beside the CSV (a shared batch's Access folder): an older batch's
-            # database is made exactly as before.
-            beside_csv = accdb_path == csv_path.with_suffix(".accdb")
-            result = export_csv_to_access(str(csv_path)) if beside_csv else export_csv_to_access(str(csv_path), accdb_path=str(accdb_path))
-            written["accdb"] = str(result.accdb_path) if result.ok else None
-            if not result.ok:
-                written["accessWarning"] = result.message
-                if progress:
-                    progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
-            elif progress:
-                progress("CRATOR_STAGE status=access_done message=Access database ready")
-        except Exception as exc:  # Access is optional; CSV/XLSX already exist.
-            written["accdb"] = None
-            written["accessWarning"] = str(exc)[:300]
-            if progress:
-                progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
-    written["counts"] = {key: shown.get(key, 0) for key in ("total", "ok", "review", "error")}
-    return written
+    return write_result_files(Path(output_dir), formats, progress, keep_locked=keep_locked)

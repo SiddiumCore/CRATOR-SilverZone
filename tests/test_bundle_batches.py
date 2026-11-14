@@ -379,7 +379,14 @@ def test_the_plan_names_the_batch_and_says_what_is_there(client, tmp_path):
     scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg"], "MBDL005": ["b.jpeg"]})
     root = tmp_path / "2. Output"
     plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(root)}).json()
-    assert plan["name"] == "E2_M5" and plan["problem"] is None and plan["sheets"] == 2
+    # Named from the bundle folders at once; the sheets are counted apart (GET /api/batches/count, ADR-056).
+    assert plan["name"] == "E2_M5" and plan["problem"] is None and plan["sheets"] is None
+    for _ in range(100):
+        count = client.get("/api/batches/count", params={"input": str(scans)}).json()
+        if count["state"] != "counting":
+            break
+        time.sleep(0.05)
+    assert count == {"state": "done", "found": 2, "sheets": 2}
     assert Path(plan["dir"]) == root / BATCHES_FOLDER / "E2_M5"
     assert Path(plan["compressDir"]) == root / COMPRESSED_FOLDER
     assert "existing" not in plan
@@ -411,21 +418,22 @@ def test_a_batch_is_read_into_the_shared_folders(client, tmp_path):
     assert Path(started["outputRoot"]) == root and started["compression"] is None
     status = _wait_done(client, session_id)
     assert status["state"] == "done", status
-    assert (root / "CSV" / "E2_M5.csv").is_file() and (root / "Excel" / "E2_M5.xlsx").is_file()
+    # Named with the batch's total of sheets (owner, 14 November 2026: "E2_1928").
+    assert (root / "CSV" / "E2_M5_2.csv").is_file() and (root / "Excel" / "E2_M5_2.xlsx").is_file()
     assert not (root / "Access").exists() and not (root / COMPRESSED_FOLDER).exists()
     assert not list(record.glob("*.csv")) and not list(record.glob("*.xlsx"))
     summary = json.loads((record / ".crator" / "run.json").read_text(encoding="utf-8"))
-    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2
-    assert {Path(item["path"]) for item in status["outputs"]} == {root / "CSV" / "E2_M5.csv", root / "Excel" / "E2_M5.xlsx"}
+    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2 and summary["resultName"] == "E2_M5_2"
+    assert {Path(item["path"]) for item in status["outputs"]} == {root / "CSV" / "E2_M5_2.csv", root / "Excel" / "E2_M5_2.xlsx"}
     # The Results screen finds the files there and writes them there again.
     files = client.get("/api/runs/summary", params={"dir": str(record)}).json()["files"]
-    assert {kind: Path(path) for kind, path in files.items()} == {"csv": root / "CSV" / "E2_M5.csv", "xlsx": root / "Excel" / "E2_M5.xlsx"}
-    before = (root / "CSV" / "E2_M5.csv").stat().st_mtime_ns
+    assert {kind: Path(path) for kind, path in files.items()} == {"csv": root / "CSV" / "E2_M5_2.csv", "xlsx": root / "Excel" / "E2_M5_2.xlsx"}
+    before = (root / "CSV" / "E2_M5_2.csv").stat().st_mtime_ns
     time.sleep(0.05)
     exported = client.post("/api/runs/export", json={"dir": str(record), "formats": ["csv"]}, headers=ORIGIN)
     assert exported.status_code == 200, exported.text
-    assert Path(exported.json()["files"]["csv"]) == root / "CSV" / "E2_M5.csv"
-    assert (root / "CSV" / "E2_M5.csv").stat().st_mtime_ns != before
+    assert Path(exported.json()["files"]["csv"]) == root / "CSV" / "E2_M5_2.csv"
+    assert (root / "CSV" / "E2_M5_2.csv").stat().st_mtime_ns != before
 
     # The same bundles again: the plan says so, and "keep both" saves a copy beside it.
     plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(root)}).json()
@@ -435,7 +443,7 @@ def test_a_batch_is_read_into_the_shared_folders(client, tmp_path):
     response = _start(client, second, scans, root, batchName="E2_M5 (2)")
     assert response.status_code == 200, response.text
     assert _wait_done(client, second)["state"] == "done"
-    assert (root / "CSV" / "E2_M5 (2).csv").is_file() and (root / "CSV" / "E2_M5.csv").is_file()
+    assert (root / "CSV" / "E2_M5 (2)_2.csv").is_file() and (root / "CSV" / "E2_M5_2.csv").is_file()
     assert (root / BATCHES_FOLDER / "E2_M5 (2)" / ".crator" / "run.json").is_file()
     listed = {Path(item["dir"]) for item in client.get("/api/runs").json()["runs"]}
     assert {record.resolve(), (root / BATCHES_FOLDER / "E2_M5 (2)").resolve()} <= listed
@@ -486,8 +494,8 @@ def test_jpg_copies_are_made_while_the_sheets_are_read(client, tmp_path):
     assert (root / COMPRESSED_FOLDER / "EBDL002" / "a.jpg").is_file()
     assert (root / COMPRESSED_FOLDER / "MBDL005" / "b.jpg").is_file()
     assert _wait_done(client, session_id)["state"] == "done"
-    assert (root / "CSV" / "E2_M5.csv").is_file()
-    assert (scans / "EBDL002" / "a.jpeg").is_file()  # the scans are not changed
+    assert (root / "CSV" / "E2_M5_2.csv").is_file()
+    assert (scans / "EBDL002" / "a.jpeg").is_file()  # the scans are not changed (no move was asked for)
 
 
 def test_jpg_copies_alone(client, tmp_path):
@@ -514,7 +522,7 @@ def test_copies_of_a_bundle_chosen_with_its_parts(client, tmp_path):
     assert sorted(path.relative_to(root / COMPRESSED_FOLDER).as_posix() for path in (root / COMPRESSED_FOLDER).rglob("*.jpg")) == [
         "MBDL005/Part 1/a.jpg", "MBDL005/Part 2/b.jpg"]
     assert _wait_done(client, session_id)["state"] == "done"
-    assert (root / "CSV" / "M5.csv").is_file()
+    assert (root / "CSV" / "M5_2.csv").is_file()
     alone = _session(client)
     other = tmp_path / "3. Output"
     response = client.post(f"/session/{alone}/compress/start", headers=ORIGIN,

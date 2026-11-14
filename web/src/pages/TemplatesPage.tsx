@@ -17,9 +17,10 @@ import {
 	SquaresFour,
 	Trash,
 } from "@phosphor-icons/react";
-import { errorMessage } from "../api/http";
+import { ApiError, errorMessage } from "../api/http";
 import { deleteTemplate, duplicateTemplate, exportTemplateUrl, importTemplate, listTemplates, openUserTemplatesFolder, type TemplateSummary } from "../api/platform";
 import { TemplateCard, TemplateLightbox } from "../components/TemplateGallery";
+import { ImportReplaceDialog, type ImportChoice } from "../components/ImportReplaceDialog";
 import { TestDialog } from "../components/TestDialog";
 import { GuideLink } from "../guide/GuideLink";
 import { navigate, type Route } from "../lib/router";
@@ -48,6 +49,7 @@ function TemplateLibrary() {
 	const [testing, setTesting] = useState<string | null>(null);
 	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const importRef = useRef<HTMLInputElement>(null);
+	const [replaceAsk, setReplaceAsk] = useState<{ name: string; fileName: string; resolve: (choice: ImportChoice) => void } | null>(null);
 
 	const load = useCallback(() => {
 		listTemplates()
@@ -83,8 +85,20 @@ function TemplateLibrary() {
 	const onImport = async (file: File | undefined) => {
 		if (!file) return;
 		try {
-			const response = await importTemplate(file);
-			toast("success", "Template imported", response.template.name);
+			let response: Awaited<ReturnType<typeof importTemplate>>;
+			try {
+				response = await importTemplate(file, "ask");
+			} catch (error) {
+				// Its name is taken: Replace (the same template, a backup kept) or Keep both (owner, 14 November 2026).
+				if (!(error instanceof ApiError && error.code === "template_exists")) throw error;
+				const existing = error.details.existing as { id: string; name: string };
+				const choice = await new Promise<ImportChoice>((resolve) => setReplaceAsk({ name: existing.name, fileName: file.name, resolve }));
+				setReplaceAsk(null);
+				if (choice === "cancel") return;
+				response = await importTemplate(file, choice, existing.id);
+			}
+			if (response.template.replaced) toast("success", "Template replaced", `“${response.template.name}” is the imported one now; the previous version is in the template-backups folder.`);
+			else toast("success", "Template imported", response.template.name);
 			load();
 		} catch (error) {
 			toast("error", "Import failed", errorMessage(error));
@@ -282,6 +296,7 @@ function TemplateLibrary() {
 					</EmptyState>
 				)}
 			</div>
+			<ImportReplaceDialog name={replaceAsk?.name ?? null} fileName={replaceAsk?.fileName ?? ""} onChoose={(choice) => replaceAsk?.resolve(choice)} />
 			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} aiBoxes={templates?.find((item) => item.id === testing)?.handwritingEngines?.gemini} onTemplateChanged={() => load()} />}
 			{zoomIndex !== null && visible.length > 0 && (
 				<TemplateLightbox templates={visible} index={Math.min(zoomIndex, visible.length - 1)} onIndexChange={setZoomIndex} onClose={() => setZoomIndex(null)} selectedId={prefs.templateId} onUse={selectForProcessing} />

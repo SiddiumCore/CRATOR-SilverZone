@@ -36,9 +36,11 @@ tags: [crator, architecture/concurrency]
   stopped before finishing has its `<name>.tmp-<pid>` files deleted
   (`scoring.pipeline.remove_temp_files`, only those exact names, retried for a
   few seconds while the file is still locked).
-- Their progress is independent. A tracked finalizer merges only after the required child work reaches a terminal state.
-- Fast child exit must not expose `done` before output discovery and finalization complete.
-- Stop/Quit cancels workers, merge/Access finalization, and watchers. On Mac, each worker has its own process group so descendants terminate together.
+- A sheet run has three parts in the run's watcher thread (ADR-056). **Preparing**: `POST /session/{id}/run` answers at once (state `running`, `omrState: preparing`); the thread lists the scans folder once (`sheet_list.list_sheets`, said as `Finding sheets: N found`), checks the batch with every sheet, makes the output folder ready and writes `sheets.txt`, which both readers read (`--sheetList`). **Reading**: the bubble reader (always `--skipExport`) writes each record as it is read (`record_sink.py`) and commits `sheets.jsonl` at the end; the handwriting reader runs beside it. **Finishing** (`state: finalizing`): the batch is registered (in Results), then `main.py --finish` writes the result files in steps (`finish.py`: handwriting, check, files, access), one sheet at a time, recording each step in `.crator/finish.json`.
+- Their progress is independent. The finish starts only after the required child work reaches a terminal state.
+- Fast child exit must not expose `done` before the finish process exited. A finish that fails or is stopped leaves the run `done` with `finishError` (the record is in place; Save result files writes the files again).
+- Stop/Quit cancels the listing, the readers, the finish process and watchers; a run stopped before its record is committed leaves no batch folder and no staging record. On Mac, each worker has its own process group so descendants terminate together.
+- The run's very last act is `agent/run_end.after_run(batch_dir, run_id, scans_dir, choice, outcome, wait_for)`, the seam for work that starts after a run (the scans move, ADR-057).
 - Duplicate starts are rejected atomically before outputs are prepared.
 - Gemini request concurrency is independent of OMR workers and remains bounded by its supported range.
 - Runtime CPU budgeting reserves known JPG work and headroom for Gemini crop/alignment, offline handwriting readers (2–8 processes when used, more once the bubbles and JPG copies are done: ADR-059) plus the local agent/system, then offers the remaining safe OMR range. This is not CPU affinity and does not “block Windows cores.”
