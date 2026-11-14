@@ -542,7 +542,7 @@ Give each value's box room around its print, about 10 pixels below it: the print
 ### A value not read, and printed values read once {#drawer-read-once}
 <!-- keywords: do not read, not read, skip value, school name not needed, read once, same print, printed subject, faster handwriting, reuse, notRead, reused -->
 
-Two choices under each value of a zone make the handwriting reading faster without changing what is read.
+Two choices under each value of a zone make the handwriting reading faster.
 
 **Do not read this value.** For a value you do not need (for example a school's name printed on every sheet). Its box stays where it is, so every other value is read exactly as before, and the printed-details check still looks at the whole zone; only this value is never read, on this computer or with AI. Its column is blank on every sheet, never flagged and never in `Handwriting To Check`; the Results screen shows it as *not read*. Leave the column out of the result files with **Column order** (see [Column order](guide:results-column-order)). A batch read again after you tick it has the value blank too.
 
@@ -552,7 +552,7 @@ Two choices under each value of a zone make the handwriting reading faster witho
 - the print in the value's box is the same as one already read: nothing added anywhere in the box (pen, pencil, red pen, even faint), nothing missing (whitener, a sticker, a cut), no letter changed, no two letters joined by a stroke;
 - the value's print can be compared safely. Names are never read once (they differ from sheet to sheet). Small print is read once only as a line of words: a short code in small print (a 6 and an 8 differ by a few dots) is always read, and the line under the tick says why.
 
-The first two sheets after that, and every 20th one, are read anyway, as a check. If a check, or any sheet, reads one letter or digit of that print otherwise, CRATOR stops giving that reading at once and reads those sheets again from then on. A reading that differs only in a space counts as the same: the reading given is the one most sheets got, so it puts back a space the reader sometimes drops between two words.
+The first two sheets after that, and every 20th one, are read anyway, as a check. If a check, or any sheet, reads one letter or digit of that print otherwise, CRATOR stops giving that reading at once and reads those sheets again from then on. A reading that differs only in a space counts as the same: the reading given is the one most sheets got, so it puts back a space the reader sometimes drops between two words, and now and then a letter that sheet's own reading would have missed (a first letter dropped, an I read as a 1). The value given is the print's reading, not that box's own; anything written on the print is read from that sheet itself (the one thing CRATOR cannot see is below).
 
 What it cannot see: a hair-thin line drawn exactly along the edge of a printed letter, changing no letter. Two scans of the same sheet differ by that much. Every cut, overwrite, word written over or beside the print, whitener and sticker is seen, and that sheet is read.
 

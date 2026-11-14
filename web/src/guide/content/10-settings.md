@@ -72,7 +72,7 @@ Where handwriting read **offline** is read: **Automatic** (the default) or **Off
 - What these checks cannot rule out: a card that is wrong only now and then, on batches that are not checked, while every checked batch is right. On the graphics card measured (an NVIDIA GeForce RTX 4060, more than 1,000 batches checked over a lakh of sheets) the card's numbers differed from the processor's by at most a quarter of what it takes to change a reading. If you want no graphics card in the reading at all, set **Off**.
 - **Automatic** uses the graphics card with the most memory of its own, 2 GB or more (for example an NVIDIA GeForce or AMD Radeon card). If the computer has only graphics built into the processor, or a card with less memory, that is tried and kept only while it reads clearly faster than the processor would. Virtual displays (a USB monitor, a headset) are not used. Small readings (fewer than 300 sheets, for example a few sheets read again from Results) are read on the processor: starting the card and checking it would take longer than it saves. The Process screen then says so.
 - The Process screen says where the handwriting is being read; see [Handwriting progress and Stop handwriting only](guide:process-progress-handwriting).
-- If the graphics card stops working during a run (its driver resets, it runs out of memory, it becomes much slower, or it is not faster than the processor), CRATOR reads the rest on the processor. No sheet is lost and no reading changes.
+- If the graphics card stops working during a run (its driver resets, it runs out of memory, it becomes much slower, or it is not faster than the processor), CRATOR reads the rest on the processor. No sheet is lost: the sheets the card had not finished are read on the processor.
 - One reading at a time uses the card: a second reading started at the same time reads on the processor.
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
 - With printed values read once (below), a print learns only from readings made on the processor or checked against it, so a value given to many sheets never depends on a batch the card read unchecked.
@@ -84,10 +84,10 @@ Whether printed details ticked **The same print on many sheets: read it once** i
 
 | Option | What it does |
 |---|---|
-| **As set in the template** | A printed value ticked in its template (a subject, a class) is read once per print and its reading given to every other sheet with exactly the same print and nothing written on its printed details. |
+| **As set in the template** | A printed value ticked in its template (a subject, a class) is learned from several sheets of each print and its reading given to every other sheet with exactly the same print and nothing written on its printed details. |
 | **Off** | Every printed value is read on every sheet, whatever the template says. |
 
-- The readings are the same either way; only the speed differs. How a print is compared, checked and given is in [A value not read, and printed values read once](guide:drawer-read-once).
+- Reading once is faster. The value given to a sheet is the reading of that print, learned from several sheets, and is used wherever the box shows exactly that print with nothing written on it; so now and then a sheet gets back a space or a letter its own reading would have missed. Anything written on the print is read from that sheet itself. How a print is compared, checked and given is in [A value not read, and printed values read once](guide:drawer-read-once).
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen.
 
 ### Processing performance {#settings-workers}

@@ -587,7 +587,7 @@ When handwriting is read offline, a line under the bar says where (see [Read han
 | "The graphics card stopped (the graphics card stopped answering); reading continues on the processor" | The card stopped working during the run, for example after a driver reset. The words in brackets say what happened. The sheets the card had not finished are read again on the processor; nothing is lost. |
 | "The graphics card gave a wrong answer (...); what it read is read again on the processor, and reading continues on the processor" | The card computed wrongly. Every sheet it had read without its batch checked is read again on the processor ("Reading again on the processor: N sheets"); the readings are the processor's. |
 
-The readings are the same on the graphics card and on the processor; only the speed differs.
+On the graphics card the readings are checked against the processor's all the time; what the checks guarantee, and the one case they cannot rule out, is in [Read handwriting on the graphics card](guide:settings-handwriting-card).
 
 **Stop handwriting only** (under the handwriting bar while it is reading) stops handwriting reading but lets bubble reading finish. The handwriting read before the stop is kept: those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay blank. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
 

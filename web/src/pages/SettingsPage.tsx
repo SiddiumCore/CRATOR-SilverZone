@@ -169,13 +169,13 @@ export function SettingsPage() {
 						</Field>
 						<Field
 							label="Read handwriting on the graphics card"
-							help="Automatic reads offline handwriting on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise; the Process screen says which. The readings are the same either way: only the speed differs."
+							help="Automatic reads offline handwriting on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise; the Process screen says which. CRATOR checks the card against the processor all the time and reads a value close to a decision again on the processor; the Guide says what the checks cannot rule out. Off keeps the card out of the reading."
 						>
 							<Segmented ariaLabel="Read handwriting on the graphics card" value={prefs.handwritingCard} onChange={(value) => setPrefs({ handwritingCard: value })} options={CARD_OPTIONS} />
 						</Field>
 						<Field
 							label="Printed values read once"
-							help="For printed details ticked “The same print on many sheets: read it once” in their template (a subject, a class): each print is read once and its reading given to every other sheet with exactly the same print and nothing written on it. Off reads every value on every sheet. The readings are the same either way: only the speed differs."
+							help="For printed details ticked “The same print on many sheets: read it once” in their template (a subject, a class): reading once is faster. The value given to a sheet is the reading of that print, learned from several sheets, used wherever the box shows exactly that print with nothing written on it; so now and then a sheet gets back a space or a letter its own reading would have missed. Anything written on the print is read from that sheet itself. Off reads every value on every sheet."
 						>
 							<Segmented ariaLabel="Printed values read once" value={prefs.printedReadOnce} onChange={(value) => setPrefs({ printedReadOnce: value })} options={READ_ONCE_OPTIONS} />
 						</Field>

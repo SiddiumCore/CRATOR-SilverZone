@@ -22,7 +22,8 @@ export type Preferences = {
 	/** How handwriting is read when the template has handwriting boxes (As set in the template is the default). */
 	handwriting: HandwritingChoice;
 	/** Offline handwriting on the graphics card when this computer has one CRATOR can use (ADR-059): "auto"
-	 * (Automatic, the default) or "off" (always the processor). The readings are the same either way. */
+	 * (Automatic, the default) or "off" (always the processor). The card is checked against the processor (ADR-059: what the checks guarantee, and the
+	 * one case they cannot rule out). */
 	handwritingCard: "auto" | "off";
 	/** Printed values ticked "read it once" in their template are read once per print ("on", the default) or every
 	 * value is read on every sheet ("off"; ADR-061). */

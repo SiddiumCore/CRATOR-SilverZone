@@ -315,7 +315,7 @@ The line under the handwriting bar on the Process screen says why, in brackets:
 | Line | What to do |
 |---|---|
 | "(turned off in Settings)" | Set **Read handwriting on the graphics card** to **Automatic** in [Settings](guide:settings-handwriting-card). |
-| "(the graphics card is in use by another reading)" | Another reading had the card first. Nothing to do: this reading uses the processor, with the same readings. |
+| "(the graphics card is in use by another reading)" | Another reading had the card first. Nothing to do: this reading uses the processor; it only takes longer. |
 | "(no graphics card this reader can use was found)" | Windows shows no graphics card CRATOR can use. Either the computer has none, or its driver is not installed (Device Manager then shows only "Microsoft Basic Display Adapter"), or the computer is being used through Remote Desktop. Install the card's driver, or run CRATOR at the computer itself. |
 | "(the graphics card could not be used)" | The card or its driver refused the reader (for example a driver too old for DirectML). Update the graphics driver. |
 | "(the graphics card reader did not start)" | The part of CRATOR that drives the card did not start in time. Process again; if it repeats, set **Read handwriting on the graphics card** to **Off**. |
@@ -324,7 +324,7 @@ The line under the handwriting bar on the Process screen says why, in brackets:
 | "(150 sheets: the graphics card pays off from about 300 sheets)" | A small reading: on so few sheets the card's start and its checks take longer than it saves. Nothing to do. |
 | "Reading handwriting on the processor" with nothing in brackets | This installation reads on the processor only (it has no graphics card part). |
 
-The readings are the same either way; only the time changes.
+On the processor a reading only takes longer. What the graphics card's checks guarantee, and the one case they cannot rule out, is in [Read handwriting on the graphics card](guide:settings-handwriting-card).
 
 ### Read handwriting fails or is not offered {#troubleshooting-handwriting-fails}
 <!-- keywords: read handwriting error, no ai key, input folder not available, no handwriting zones, read with ai not offered -->

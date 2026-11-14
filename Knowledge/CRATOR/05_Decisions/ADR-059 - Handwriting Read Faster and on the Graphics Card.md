@@ -6,7 +6,7 @@ last_verified: 2026-11-14
 tags: [crator, decision/adr, handwriting, offline-reader, performance, directml, silverzone]
 ---
 
-# ADR-059: Offline handwriting faster on the processor, and on the graphics card, with every reading unchanged
+# ADR-059: Offline handwriting faster on the processor with every reading unchanged, and on the graphics card checked against the processor
 
 - Status: built and tested in source on 14 November 2026 (branch `wp-d`). Step 1 (the processor) and step 2 (the
   graphics card) are separate commits; each ships without the other. The owner's `omr` environment and the build
@@ -30,7 +30,7 @@ bubbles and 2 after on a 6-processor PC (2 and 3 on 8). Emulated here (the readi
 
 ## Decisions
 
-### Step 1: the processor, the same readings, less work
+### Step 1: the processor, launch's readings, less work
 
 1. **One ink analysis per box** (`handwriting_local._analyse`): the blank, dash and cross-out tests share it (each
    made it again: 11 ms a sheet).
@@ -309,7 +309,7 @@ through the agent: the status said "Reading handwriting on the graphics card (NV
 recorded the card (6,152 lines, 791 re-read, largest drift 8.9e-4), and its CSV is byte for byte the CSV of the same
 run under plain `onnxruntime` ("Reading handwriting on the processor", nothing in the agent's log that looks like a
 fault). A card reading started while another held the card read on the processor ("the graphics card is in use by
-another reading"), with the same readings.
+another reading"), so with the processor's own readings.
 
 **Speed: the handwriting pass after the bubbles** (every sheet's straightening staged, nothing else running; this
 PC: 28 logical processors, RTX 4060, 4,713 sheets of MBDL001 + EBDL002, 16 readers, each run twice; a 6-processor

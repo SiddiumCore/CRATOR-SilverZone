@@ -1,4 +1,4 @@
-"""Offline handwriting, faster on the processor with the same readings (ADR-059 step 1): one ink analysis per box,
+"""Offline handwriting, faster on the processor with launch's readings (ADR-059 step 1): one ink analysis per box,
 printed details' text only, the printed check's template part made once per zone, the checkpoint fsynced for many
 rows at once, a bounded window of sheets, and every processor but one or two once the bubbles and JPG copies are done.
 

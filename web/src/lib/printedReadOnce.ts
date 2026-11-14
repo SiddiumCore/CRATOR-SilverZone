@@ -21,7 +21,7 @@ export const READ_ONCE_OPTIONS: Array<{ value: "on" | "off"; label: string; tip:
 		value: "on",
 		label: "As set in the template",
 		tip: "As set in the template",
-		tipDesc: "A printed value ticked “The same print on many sheets: read it once” is read once per print and given to every other sheet with exactly the same print.",
+		tipDesc: "A printed value ticked “The same print on many sheets: read it once” is learned from several sheets and its reading given to every other sheet with exactly the same print and nothing written on it.",
 	},
 	{ value: "off", label: "Off", tip: "Off", tipDesc: "Every printed value is read on every sheet, whatever the template says." },
 ];
