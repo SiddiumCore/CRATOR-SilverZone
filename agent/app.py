@@ -3009,7 +3009,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				from src.generic.bundles import plan_batch
 				from src.generic.result_files import same_batch_or_copy
 
-				full = plan_batch(sheets_root, sheets)
+				# Named after the scans folder as chosen (the quick plan's rule; review F8), its sheets listed resolved.
+				full = plan_batch(sheets_root, sheets, chosen=inputs_dir)
 				if full.problem or not full.name:
 					return {"state": "error", "omrState": "error", "error": full.problem or "The batch could not be named after its bundles."}
 				if not same_batch_or_copy(outputs_dir.name, full.name):

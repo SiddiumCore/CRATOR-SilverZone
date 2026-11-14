@@ -87,9 +87,12 @@ class BatchPlan:
         }
 
 
-def plan_batch(input_dir: Path, sheets: Optional[Sequence[Path]] = None) -> BatchPlan:
+def plan_batch(input_dir: Path, sheets: Optional[Sequence[Path]] = None, chosen: Optional[Path] = None) -> BatchPlan:
     """The batch ``input_dir`` makes. ``sheets``: the scans a run would read (``runner.discover_sheets``,
-    found here when not given); a sheet belongs to the bundle of its folder directly inside ``input_dir``."""
+    found here when not given); a sheet belongs to the bundle of its folder directly inside ``input_dir``.
+    ``chosen``: the scans folder as the user chose it when ``input_dir`` is that folder resolved (a junction or a
+    link named MBDL004 to a folder named otherwise): the batch is named after ``chosen``'s name, as the quick plan
+    names it (review F8: one rule for both)."""
     input_dir = Path(input_dir)
     if sheets is None:
         from src.generic.runner import discover_sheets
@@ -108,7 +111,7 @@ def plan_batch(input_dir: Path, sheets: Optional[Sequence[Path]] = None) -> Batc
             folders[parts[0]] = folders.get(parts[0], 0) + 1
         else:
             loose += 1
-    return _plan(input_dir, folders, loose, len(sheets))
+    return _plan(Path(chosen) if chosen is not None else input_dir, folders, loose, len(sheets))
 
 
 def plan_batch_quick(input_dir: Path, skip_dir=None) -> BatchPlan:
