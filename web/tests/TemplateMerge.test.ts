@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TemplateDocument } from "../src/api/platform";
-import { canonical, changedGroups, MERGE_GROUPS, mergeTemplates } from "../src/lib/templateMerge";
+import { renamedColumns, withRenamedColumns } from "../src/editor/model";
+import { canonical, changedGroups, columnNames, MERGE_GROUPS, mergeTemplates } from "../src/lib/templateMerge";
 
 // An Edit template tab's changes and a save made elsewhere meanwhile (owner, 14 November 2026): merged only when they
 // touch different groups; anything else, and anything that cannot be classified, goes to the person.
@@ -234,10 +235,178 @@ test("generated: nothing either side changed is lost without the dialog (20,000 
 				if (id.startsWith("other:")) return here || there;
 				return here && there && slots.some((slot) => canonical(read(mine, slot)) !== canonical(read(theirs, slot)));
 			});
-			assert.ok(reason, "refused without an overlap or an unclassified change");
+			// Or (F4): one side's boxes against the other side's column order, the column names not shown to agree.
+			const touched = (side: Doc, id: string) => (groups.get(id) ?? []).some((slot) => changed(side, slot));
+			const crossed = [[mine, theirs], [theirs, mine]].some(([a, b]) => touched(a, "content") && !touched(a, "columns") && touched(b, "columns") && !touched(b, "content"));
+			assert.ok(reason || crossed, "refused without an overlap, an unclassified change or boxes against a column order");
 			assert.ok(outcome.conflicts.length > 0);
 		}
 	}
 	// Both outcomes were exercised in quantity.
 	assert.ok(merged > 3000 && refused > 3000, `merged ${merged}, refused ${refused}`);
+});
+
+// ------------------------------------------------------------------------------------------- review finding F4
+// Column names tie the boxes (content) to the column order (columns): a rename, an added or a removed box on one side
+// against a column order saved on the other must never give a template whose order, titles or left-out columns name a
+// column the boxes no longer make, or that lacks one they now make, without the person being asked.
+
+type Meta = TemplateDocument["crator"];
+const barcode = (id: string, name: string) => ({ id, kind: "barcode", name, rect: [10, 10, 100, 40] });
+const BOXES: Doc = { pageDimensions: [1240, 1620], crator: { schema: 3, name: "T", id: "t1", fields: [], zones: [barcode("z1", "Roll"), barcode("z2", "Whatsapp")], layerOrder: ["z1", "z2"] } };
+const ORDER_SAVED_ON_RESULTS = (doc: Doc): Doc => {
+	const next = clone(doc);
+	next.crator.columns = ["Whatsapp", "Roll"];
+	next.crator.resultHidden = { columns: ["Whatsapp"] };
+	next.crator.resultTitles = { columns: { Whatsapp: "WA" } };
+	next.crator.resultLayout = [{ fixed: "file" }, "Whatsapp", "Roll", { fixed: "error" }, { fixed: "status" }, { fixed: "notes" }, { fixed: "folder" }, { fixed: "path" }];
+	next.crator.layerOrder = ["z2", "z1"];
+	return next;
+};
+const renamedInTheDrawer = (doc: Doc, id: string, name: string): Doc => {
+	const next = clone(doc);
+	(next.crator.zones as Array<{ id: string; name: string }>).find((zone) => zone.id === id)!.name = name;
+	next.crator = withRenamedColumns(next.crator as Meta, renamedColumns(doc.crator as Meta, next.crator as Meta)) as Doc["crator"];
+	return next;
+};
+
+test("F4: a rename in this tab and an order saved on Results that names the old column: the rename is carried into it", () => {
+	const outcome = mergeTemplates(doc(BOXES), doc(renamedInTheDrawer(BOXES, "z2", "WhatsApp_No")), doc(ORDER_SAVED_ON_RESULTS(BOXES)));
+	assert.equal(outcome.ok, true);
+	if (!outcome.ok) return;
+	const merged = outcome.document.crator;
+	assert.deepEqual(merged.zones.map((zone) => zone.name), ["Roll", "WhatsApp_No"]);
+	assert.deepEqual(merged.columns, ["WhatsApp_No", "Roll"]);
+	assert.deepEqual(merged.resultHidden, { columns: ["WhatsApp_No"] });
+	assert.deepEqual(merged.resultTitles, { columns: { WhatsApp_No: "WA" } });
+	assert.ok(merged.resultLayout?.includes("WhatsApp_No") && !merged.resultLayout?.includes("Whatsapp"));
+});
+
+test("F4: the mirror (renamed in the other tab, the order saved in this one): carried the same way", () => {
+	const outcome = mergeTemplates(doc(BOXES), doc(ORDER_SAVED_ON_RESULTS(BOXES)), doc(renamedInTheDrawer(BOXES, "z2", "WhatsApp_No")));
+	assert.equal(outcome.ok, true);
+	if (!outcome.ok) return;
+	assert.deepEqual(outcome.document.crator.resultHidden, { columns: ["WhatsApp_No"] });
+	assert.deepEqual(outcome.document.crator.columns, ["WhatsApp_No", "Roll"]);
+});
+
+test("F4: a box removed, or a box added, against an order saved on the other side: the person is asked", () => {
+	const removed = clone(BOXES);
+	removed.crator.zones = [barcode("z1", "Roll")];
+	removed.crator.layerOrder = ["z1"];
+	const added = clone(BOXES);
+	added.crator.zones = [...(BOXES.crator.zones as object[]), barcode("z3", "Email")];
+	for (const [mine, theirs] of [
+		[removed, ORDER_SAVED_ON_RESULTS(BOXES)],
+		[ORDER_SAVED_ON_RESULTS(BOXES), removed],
+		[added, ORDER_SAVED_ON_RESULTS(BOXES)],
+		[ORDER_SAVED_ON_RESULTS(BOXES), added],
+	]) {
+		const outcome = mergeTemplates(doc(BOXES), doc(mine), doc(theirs));
+		assert.equal(outcome.ok, false);
+		if (!outcome.ok) assert.ok(outcome.conflicts.includes("the column order, titles and columns left out"));
+	}
+});
+
+test("F4: a box moved (no name changed) against an order saved on the other side still merges", () => {
+	const moved = clone(BOXES);
+	(moved.crator.zones as Array<{ rect: number[] }>)[0].rect = [20, 20, 100, 40];
+	const outcome = mergeTemplates(doc(BOXES), doc(moved), doc(ORDER_SAVED_ON_RESULTS(BOXES)));
+	assert.equal(outcome.ok, true);
+});
+
+test("F4: two names swapped is a rename too, carried exactly", () => {
+	const swapped = clone(BOXES);
+	(swapped.crator.zones as Array<{ name: string }>)[0].name = "Whatsapp";
+	(swapped.crator.zones as Array<{ name: string }>)[1].name = "Roll";
+	const outcome = mergeTemplates(doc(BOXES), doc(swapped), doc(ORDER_SAVED_ON_RESULTS(BOXES)));
+	assert.equal(outcome.ok, true);
+	if (outcome.ok) assert.deepEqual(outcome.document.crator.resultHidden, { columns: ["Roll"] });
+});
+
+function isPureRename(before: Set<string>, after: Set<string>, renamed: Map<string, string>): boolean {
+	if (![...renamed.keys()].every((name) => before.has(name))) return false;
+	const moved = new Set([...before].map((name) => renamed.get(name) ?? name));
+	return moved.size === before.size && moved.size === after.size && [...moved].every((name) => after.has(name));
+}
+
+// Generated: renames, added and removed boxes on one side against column-order changes on the other (and the reverse),
+// with other edits mixed in. The invariant: when the merge goes ahead, the column order, titles and left-out columns name
+// only columns the merged boxes make, and when one side's boxes changed the column names while the other side saved a
+// column order, the change was a rename and the merged order is the other side's with that rename applied.
+test("F4 generated: renames, added and removed boxes against column-order changes (6,000 cases)", () => {
+	const random = seeded(4112026);
+	const POOL = ["Roll", "Name", "Email", "Mobile", "Class", "Section", "Paper", "Code", "School", "Parent"];
+	const namesIn = (meta: Doc["crator"]) => {
+		const out: string[] = [...((meta.columns as string[] | undefined) ?? [])];
+		for (const item of (meta.resultLayout as unknown[] | undefined) ?? []) if (typeof item === "string") out.push(item);
+		out.push(...Object.keys(((meta.resultTitles as { columns?: Record<string, string> } | undefined)?.columns) ?? {}));
+		out.push(...(((meta.resultHidden as { columns?: string[] } | undefined)?.columns) ?? []));
+		return out;
+	};
+	const columnsGroup = (meta: Doc["crator"]) => canonical(["columns", "layerOrder", "resultLayout", "resultTitles", "resultHidden"].map((key) => meta[key]));
+	const order = (names: string[], meta: Doc["crator"], zoneIds: string[]) => {
+		const shuffled = [...names].sort(() => random() - 0.5);
+		meta.columns = shuffled;
+		if (random() < 0.6) meta.resultHidden = { columns: shuffled.filter(() => random() < 0.4) };
+		if (random() < 0.6) meta.resultTitles = { columns: Object.fromEntries(shuffled.filter(() => random() < 0.4).map((name) => [name, `${name} title`])) };
+		if (random() < 0.5) meta.resultLayout = [{ fixed: "path" }, ...shuffled, { fixed: "file" }];
+		meta.layerOrder = [...zoneIds].sort(() => random() - 0.5);
+	};
+	let merged = 0;
+	let asked = 0;
+	for (let round = 0; round < 6000; round++) {
+		const count = 2 + Math.floor(random() * 4);
+		const names = [...POOL].sort(() => random() - 0.5).slice(0, count);
+		const base: Doc = { pageDimensions: [1240, 1620], crator: { schema: 3, name: "T", fields: [], zones: names.map((name, index) => barcode(`z${index}`, name)) } };
+		if (random() < 0.5) order(names, base.crator, names.map((_, index) => `z${index}`));
+		// The boxes side: a rename (as the drawer does it), a box added, a box removed, or a box moved.
+		let boxes = clone(base);
+		const kind = Math.floor(random() * 4);
+		const zones = boxes.crator.zones as Array<{ id: string; name: string; rect: number[] }>;
+		if (kind === 0) {
+			const target = zones[Math.floor(random() * zones.length)];
+			const fresh = POOL.find((name) => !zones.some((zone) => zone.name === name)) ?? "Renamed";
+			boxes = renamedInTheDrawer(base, target.id, random() < 0.2 ? zones[(zones.indexOf(target) + 1) % zones.length].name : fresh);
+		} else if (kind === 1) {
+			zones.push(barcode(`z${zones.length + 7}`, POOL.find((name) => !zones.some((zone) => zone.name === name)) ?? "Added") as never);
+		} else if (kind === 2) {
+			zones.splice(Math.floor(random() * zones.length), 1);
+		} else {
+			zones[0].rect = [30, 30, 100, 40];
+		}
+		// The order side: a column order saved (on Results, or in another tab's Columns).
+		const ordered = clone(base);
+		order(names, ordered.crator, names.map((_, index) => `z${index}`));
+		const [mine, theirs] = random() < 0.5 ? [boxes, ordered] : [ordered, boxes];
+		const outcome = mergeTemplates(doc(base), doc(mine), doc(theirs));
+		const boxesNames = columnNames(doc(boxes)) as Set<string>;
+		const baseNames = columnNames(doc(base)) as Set<string>;
+		const renamed = renamedColumns(base.crator as Meta, boxes.crator as Meta);
+		const namesChanged = renamed.size > 0 || boxesNames.size !== baseNames.size || [...boxesNames].some((name) => !baseNames.has(name));
+		const boxesChangedOrder = columnsGroup(boxes.crator) !== columnsGroup(base.crator);
+		const orderChanged = columnsGroup(ordered.crator) !== columnsGroup(base.crator);
+		if (outcome.ok) {
+			merged++;
+			const result = outcome.document as unknown as Doc;
+			assert.ok(!(boxesChangedOrder && orderChanged), `both changed the column order and it merged (round ${round})`);
+			if (orderChanged && !boxesChangedOrder) {
+				// The other side's order is in the result: it may only name columns the merged boxes make, and when the
+				// boxes changed the names, that change was a rename carried into it (never a box added or removed).
+				const made = columnNames(outcome.document) as Set<string>;
+				for (const name of namesIn(result.crator)) assert.ok(made.has(name), `the order names ${name}, which no box makes (round ${round})`);
+				if (namesChanged) {
+					assert.ok(renamed.size > 0 && isPureRename(baseNames, boxesNames, renamed), `names added or removed merged without asking (round ${round})`);
+					assert.equal(columnsGroup(result.crator), columnsGroup(withRenamedColumns(ordered.crator as Meta, renamed) as Doc["crator"]), `the rename was not carried (round ${round})`);
+				} else {
+					assert.equal(columnsGroup(result.crator), columnsGroup(ordered.crator), `the order changed in the merge (round ${round})`);
+				}
+			}
+		} else {
+			asked++;
+			assert.ok((boxesChangedOrder && orderChanged) || (namesChanged && orderChanged && !boxesChangedOrder),
+				`asked although nothing ties the two changes (round ${round})`);
+		}
+	}
+	assert.ok(merged > 1000 && asked > 1000, `merged ${merged}, asked ${asked}`);
 });
