@@ -14,7 +14,7 @@ from agent.api_drawer import forget_sheet, staged_sheet
 from agent.sheet_counts import SheetCounts
 from src.generic.finish import finish_state
 from src.generic import results_index as ri
-from agent.results_indexes import Indexes
+from agent.results_indexes import ACTION_WAIT_S, Indexes
 
 import base64
 import json
@@ -996,7 +996,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def run_summary(dir: str):
         folder = known_run(dir)
         try:
-            with indexes.use(folder) as index:
+            with indexes.use(folder, verify=True) as index:  # opening the batch: edits.json's bytes compared (F6)
                 batch = index.batch()
                 summary = dict(batch.summary)
                 runstore.write_current_counts(folder, index.statuses())  # the run list shows counts as they are now
@@ -1055,11 +1055,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             }
 
     @router.get("/runs/sheets/ids")
-    def run_sheet_ids(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = -1):
+    def run_sheet_ids(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = -1, version: Optional[int] = None):
         """The sheet numbers of a list in its order (all of them, or a part): a selection of every sheet of the list is
-        these numbers as they are at the click; a Shift-click range is a part of them."""
+        these numbers as they are at the click; a Shift-click range is a part of them. ``version``: the list the user saw;
+        when the list is another one now, nothing is answered (409 list_changed), never other sheets."""
         folder = known_run(dir)
         with indexes.use(folder) as index:
+            if version is not None and int(version) != index.version:
+                raise ri.ListChanged("The list changed while you were selecting: select the sheets again.")
             where = filter_args(status, issue, q)
             return {"total": index.count(**where), "offset": max(0, int(offset)),
                     "items": index.ids(**where, offset=max(0, int(offset)), limit=int(limit)), "version": index.version}
@@ -1155,14 +1158,20 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "verified must be true or false.")
 
         def work() -> Dict[str, Any]:
-            with indexes.use(folder, wait=120.0) as index:  # a correction waits for a reading being folded in
-                if not index.has(index_number):
-                    raise _error(404, "Sheet not found in this run.")
-                shown = index.final(index_number).get("values") or {}
-                result = ri.edit(index, index_number, values, verified)
-                runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
-                corrections = sum(value != shown.get(column) for column, value in values.items())
-                return {"sheet": result["sheet"], "corrections": corrections, **list_state(index)}
+            shown: Dict[str, Any] = {}
+            try:
+                # A correction waits for work on the list in the background (a reading folded in, a build) while it goes on.
+                with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+                    if not index.has(index_number):
+                        raise _error(404, "Sheet not found in this run.")
+                    shown = index.final(index_number).get("values") or {}
+                    result = ri.edit(index, index_number, values, verified)
+                    runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
+                    corrections = sum(value != shown.get(column) for column, value in values.items())
+                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **list_state(index)}
+            except ri.Saved:
+                # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
+                return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
 
         try:
             result = await run_in_threadpool(work)
@@ -1170,7 +1179,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, key_error_text(exc)) from None
         metrics.count("use.reviewCorrections", result.pop("corrections"))
         # Counts ride along so the review screen needs no summary reload per edit.
-        return {"ok": True, "sheet": sheet_public(result.pop("sheet")), **result}
+        return {"ok": True, **result}
 
     # ------------------------------------------------- several sheets at once
 
@@ -1181,9 +1190,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def remember_undo(folder: Path, action: str, result: Dict[str, Any], columns: List[str]) -> str:
         """Keep what a bulk action replaced and what it wrote (Undo leaves newer corrections alone)."""
         token = secrets.token_urlsafe(12)
+        packed = ri._pack({"before": result["before"], "after": result["after"]})  # small in memory at any size
         with undo_lock:
-            undo_log[token] = {"dir": str(folder), "action": action, "before": result["before"],
-                               "after": result["after"], "columns": columns}
+            undo_log[token] = {"dir": str(folder), "action": action, "packed": packed, "columns": columns}
             while len(undo_log) > UNDO_KEEP:
                 undo_log.popitem(last=False)
         return token
@@ -1193,7 +1202,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             record = undo_log.get(token)
             if record is None or record["dir"] != str(folder):
                 return None
-            return undo_log.pop(token)
+            undo_log.pop(token)
+        return {**{key: value for key, value in record.items() if key != "packed"}, **ri._unpack(record["packed"]), "stored": record}
 
     def selected_sheets(body: Dict[str, Any], index: ri.Index) -> List[int]:
         """The sheets a bulk request names: ``items`` (sheet numbers) or ``filter`` (status/issue/q)."""
@@ -1206,7 +1216,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 indices = list(dict.fromkeys(sheet_number(item) for item in items))
             except (TypeError, ValueError):
                 raise _error(400, "items must be a list of sheet numbers.") from None
-            missing = sum(1 for number in indices if not index.has(number))
+            missing = index.missing(indices)
             if missing:
                 raise _error(404, f"{missing} of the selected sheets {'is' if missing == 1 else 'are'} not in these results. Reload the results and try again.")
             chosen = indices
@@ -1242,26 +1252,34 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(410, "This change can no longer be undone.")
 
         def work() -> Dict[str, Any]:
-            with indexes.use(folder, wait=120.0) as index:
-                if record is not None:
-                    result = ri.undo(index, record)
-                else:
-                    result = ri.bulk(index, selected_sheets(body, index), action, values or None)
-                runstore.write_current_counts(folder, index.statuses())
-                return {**result, "state": list_state(index)}
+            try:
+                # Waits for work on the list in the background while it goes on (never answered "done" without it).
+                with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+                    if record is not None:
+                        result = ri.undo(index, record)
+                    else:
+                        result = ri.bulk(index, selected_sheets(body, index), action, values or None)
+                    if result.get("deferred"):  # many sheets: written; the list is updated in the background
+                        return {**result, "state": {"listChanged": True}}
+                    runstore.write_current_counts(folder, index.statuses())
+                    return {**result, "state": list_state(index)}
+            except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
+                return {**saved.result, "state": {"listChanged": True}}
 
         try:
             result = await run_in_threadpool(work)
         except (KeyError, ValueError) as exc:
             if record is not None:  # the undo did not happen: keep it available
                 with undo_lock:
-                    undo_log[str(body.get("undo"))] = record
+                    undo_log[str(body.get("undo"))] = record["stored"]
             raise _error(400, key_error_text(exc) if isinstance(exc, KeyError) else str(exc)) from None
         except BaseException:
             if record is not None:
                 with undo_lock:
-                    undo_log[str(body.get("undo"))] = record
+                    undo_log[str(body.get("undo"))] = record["stored"]
             raise
+        if result.get("deferred"):
+            indexes.fold_in_later(folder)  # the list follows in the background, with its progress
         metrics.count("use.reviewCorrections", int(result["changed"]))
         token = remember_undo(folder, action, result, list(values)) if action != "undo" and result["changed"] else None
         return {
@@ -1297,7 +1315,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         folder = known_run(body.get("dir"))
 
         def chosen() -> Any:
-            with indexes.use(folder) as index:
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for work on the list while it goes on
                 return sorted(set(selected_sheets(body, index))), index.total()  # run order, like the full results
 
         wanted, total = await run_in_threadpool(chosen)

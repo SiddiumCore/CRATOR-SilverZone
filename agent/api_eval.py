@@ -342,9 +342,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 number = int(body["i"])
                 sheet = index.full_sheet(number) if index.has(number) else None
             elif body.get("file"):
-                wanted = str(body["file"]).strip().lower()
-                found = index.conn.execute("SELECT i FROM sheets WHERE lower(file)=? ORDER BY i LIMIT 1", (wanted,)).fetchone()
-                sheet = index.full_sheet(found[0]) if found else None
+                found = index.by_file(str(body["file"]).strip().lower())  # case folded as Python does, as before (F11)
+                sheet = index.full_sheet(found) if found is not None else None
         if sheet is None:
             raise _error(404, "That sheet is not in this run.")
         _meta, questions_meta, _warnings = template_info(folder)

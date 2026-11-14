@@ -463,12 +463,18 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 	from src.generic.finish import FilesBusy
 	from agent.results_indexes import Failed as ListFailed, Preparing as ListPreparing
-	from src.generic.results_index import Stale as ListStale
+	from src.generic.results_index import ListChanged, Stale as ListStale
 
 	@app.exception_handler(ListPreparing)
 	async def results_list_preparing(request: Request, exc: ListPreparing):
-		# The batch's list is being prepared (ADR-056 stage 2): how far it got; the screen shows it and asks again.
-		return JSONResponse(status_code=202, content={"preparing": exc.progress})
+		# The batch's list is being prepared (ADR-056 stage 2): how far it got; the screen shows it and asks again. Never
+		# a success status: nothing was done (a 2xx was taken for "done" by callers that did not know it; review 4, F1).
+		return JSONResponse(status_code=409, content={"code": "list_preparing", "message": str(exc), "detail": str(exc), "preparing": exc.progress})
+
+	@app.exception_handler(ListChanged)
+	async def results_list_changed(request: Request, exc: ListChanged):
+		# Asked about a list (by its version) that has changed since: nothing is resolved against the newer list.
+		return JSONResponse(status_code=409, content={"code": "list_changed", "message": str(exc), "detail": str(exc)})
 
 	@app.exception_handler(ListFailed)
 	async def results_list_failed(request: Request, exc: ListFailed):
