@@ -510,6 +510,8 @@ Ticking sheets lets you act on all of them at once. Opening a sheet (clicking a 
 
 The header checkbox and [[Ctrl+A]] tick **every sheet of the list as it is at that moment**, also the ones further down that are not drawn yet: the bar says how many, for example *1,289 selected*. A sheet that leaves the list afterwards (you verified it, or its problem was put right) leaves the selection too.
 
+A [[Shift]]+click range, the header checkbox and [[Ctrl+A]] always tick the sheets of the list **you see**. If the list changed in the meantime (another window or computer corrected a sheet of this batch, or a handwriting reading was added to it), nothing is ticked, the list is read again and a line under it says *The list changed while you were selecting. Select the sheets again.*
+
 ### When the ticks are cleared {#results-selection-cleared}
 <!-- keywords: selection cleared, unselected, list changed -->
 
@@ -724,7 +726,11 @@ CRATOR keeps each batch's list on this computer, so a batch of a lakh of sheets 
 - **After the Intelligence switch** the list is prepared again in the other reading, and **after a handwriting reading** (or a Google batch's answers) the sheets whose handwriting changed are updated: *Updating the list with the handwriting read*.
 - **Only the rows on the screen are fetched**, a few hundred at a time, as you scroll. A row not fetched yet shows a faint line for a moment; it cannot be opened or ticked. [[J]] and [[K]] wait for the next row rather than skip it. If a part of the list cannot be fetched, its place says *These sheets could not be loaded* with **Try again**.
 - The counts on the filters, the list and *n of m* above the open sheet always come from the same moment: after every save, verify or bulk action the list and its counts are read again together.
-- When this computer's disk is full or cannot be written, the list is kept in memory while CRATOR runs, and a note above it says so.
+- **A correction, a bulk action, its Undo and Export selected made while the list is being prepared or updated wait for it** and are then done: the bar shows that it is busy meanwhile. If the list is still not ready after a long time, nothing is changed and CRATOR says *The list of this batch is being prepared. Try again in a moment.* **Copy file names** does not wait: it says the same words, and you can copy them a moment later.
+- A bulk action on many thousands of sheets is saved at once; the list then shows *Updating the list with the changes: n of m sheets* while it follows. The counts and the rows come back together when it is done.
+- When this computer's disk is full or cannot be written, the list is kept in memory while CRATOR runs, and a note above it says so. A correction is never lost to it: what you typed is saved in the batch's record first.
+- If the list kept on this computer is found damaged (after a power cut, for example), it is prepared again by itself, with the same progress line.
+- If the batch's folder cannot be read (a network folder or USB drive that is not connected), Results says so; it tries again when the folder is back.
 
 ## Act on several sheets at once {#results-bulk}
 <!-- keywords: bulk, bulk actions, many sheets, batch edit, select several, mass verify -->
