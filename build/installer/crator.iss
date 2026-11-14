@@ -60,6 +60,10 @@ Root: HKLM64; Subkey: "Software\CRATOR"; ValueType: dword; ValueName: "DisableUp
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+; Results' index files (ADR-056 stage 2) are derived from the batches and hold students' values: always removed, not only
+; when the user also deletes the settings. The agent keeps them under %LOCALAPPDATA%\CRATOR whichever build it is
+; (library.local_data_dir), so the folder is named, not {#InstallName}. An update never runs this section.
+Type: filesandordirs; Name: "{localappdata}\CRATOR\results-index"
 
 [Code]
 const
