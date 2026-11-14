@@ -155,6 +155,17 @@ view, an edit changing one row, no parsed record held in the agent. Every Result
 | Bubble reader's memory at the end | 2.54 GB | 182 MB |
 | Results summary, cold | 50-51 s | 13.4-13.8 s |
 
+- Reading speed, controlled (HEAVY.lock held, nothing else heavy; launch = a clean export of 97f0290; each side's
+  bubble reader started from the command line as its agent starts it; the owner's template, handwriting off, 8
+  workers; sheets a minute between 20 % and 80 % of the sheets):
+
+  | | launch | this change |
+  | --- | --- | --- |
+  | MBDL001, 2,727 sheets, alternating L/W x3 | 8,773 / 8,725 / 8,404 (spread 369) | 8,499 / 8,536 / 8,228 (spread 308): -2.5 %, within the spread |
+  | 20,000 sheets of the big tree, L, W, W, L | 8,064 / 8,282 (spread 218) | 8,653 / 8,614 (spread 39): +5.6 % |
+  | 20,000 sheets through the agents, JPG copies on | 7,450; copies done at 124 s; first sheet 12.7 s | 7,565; copies done at 110 s; first sheet 1.4 s |
+
+  No slower reading: the 4,859 a minute of the 1-lakh run was taken with other work on the PC.
 - The owner's four batches (MBDL001, EBDL002, EBDL004, EBSR002), launch (97f0290) against this change through the
   command line with his template: `sheets.jsonl` byte for byte, `run.json` key for key (but the times, speed, workers
   and `runId`), the CSV byte for byte, `counts.json` equal, every Excel workbook part byte for byte except Run info,
