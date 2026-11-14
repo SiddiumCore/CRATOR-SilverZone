@@ -74,9 +74,34 @@ def zone_values(zone: Dict[str, Any]) -> List[str]:
     return [str(output.get("name") if isinstance(output, dict) else output) for output in outputs]
 
 
+def not_read(output: Any) -> bool:
+    """A value set "Do not read this value" in the template (ADR-061): never read, by the offline reader or by AI."""
+    return isinstance(output, dict) and output.get("doNotRead") is True
+
+
+def not_read_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """The template's values set "Do not read this value", in zone order."""
+    return [str(output.get("name")) for zone in handwriting_zones(meta) for output in zone.get("outputs") or [] if not_read(output)]
+
+
+def without_not_read(zone: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A copy of the zone as AI may be asked about it: without its values set "Do not read" (None when that leaves
+    nothing to ask). The offline reader keeps them: it cuts and analyses them so that the other values are batched as
+    before, and does not read them (ADR-061)."""
+    outputs = zone.get("outputs")
+    if not outputs or not any(not_read(output) for output in outputs):
+        return copy.deepcopy(zone)
+    kept = [output for output in outputs if not not_read(output)]
+    if not kept:
+        return None
+    result = copy.deepcopy(zone)
+    result["outputs"] = copy.deepcopy(kept)
+    return result
+
+
 def ai_boxes(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The handwriting boxes set to AI in the template."""
-    return [zone for zone in handwriting_zones(meta) if zone_engine(zone) == "gemini"]
+    """The handwriting boxes set to AI in the template (a box whose every value is set "Do not read" is not one)."""
+    return [zone for zone in handwriting_zones(meta) if zone_engine(zone) == "gemini" and without_not_read(zone) is not None]
 
 
 def printed_zone(zone: Dict[str, Any]) -> bool:
@@ -91,9 +116,16 @@ def printed_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
 
 
 def ai_unsure_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Candidate handwriting and boxed-character zones for an explicit AI pass (never printed details)."""
-    return copy.deepcopy([zone for zone in (meta or {}).get("zones") or []
-                          if zone.get("kind") in ("handwriting", "icr") and not printed_zone(zone)])
+    """Candidate handwriting and boxed-character zones for an explicit AI pass (never printed details, never a value
+    set "Do not read": its zone is not sent when it holds nothing else)."""
+    zones = []
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("kind") not in ("handwriting", "icr") or printed_zone(zone):
+            continue
+        kept = without_not_read(zone) if zone.get("kind") == "handwriting" else copy.deepcopy(zone)
+        if kept is not None:
+            zones.append(kept)
+    return zones
 
 
 def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
@@ -168,6 +200,8 @@ def as_offline_zone(zone: Dict[str, Any]) -> Dict[str, Any]:
         return result  # each value keeps its own box, kind and check
     output = (zone.get("outputs") or [{"name": zone.get("name", ""), "hint": ""}])[0]
     result["outputs"] = [{"name": output.get("name") or zone.get("name", ""), "hint": output.get("hint", "")}]
+    if not_read(output):
+        result["outputs"][0]["doNotRead"] = True  # ADR-061: cut and analysed, never read
     return result
 
 
@@ -212,7 +246,9 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
         if zone_engine(zone) == "local":
             offline.append(copy.deepcopy(zone))
         elif engine == "template":
-            ai.append(copy.deepcopy(zone))
+            asked = without_not_read(zone)  # ADR-061: a value set "Do not read" is never asked
+            if asked is not None:
+                ai.append(asked)
         elif readable_offline(zone):
             offline.append(as_offline_zone(zone))
         else:

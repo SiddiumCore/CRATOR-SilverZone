@@ -65,6 +65,9 @@ DASH = "-"
 REC_HEIGHT = 48
 MIN_WIDTH = 160
 MAX_WIDTH = 1600
+# A batch read without some of its lines (ADR-061) moves the others' outputs by at most 8.5e-6 (measured on 300
+# production batches); a line within SKIP_EPS of a decision has its batch read again whole, as production reads it.
+SKIP_EPS = 1e-3
 
 # Cross-out detector thresholds, calibrated on the owner's 43-batch external
 # transcription set (see tests/test_ai_unsure.py).  Keep these explicit: this
@@ -706,6 +709,7 @@ class LocalTextReader:
         self.vocab = vocab
         self.input_name = session.get_inputs()[0].name
         self._tables: Dict[str, Any] = {}
+        self.skip_rereads = 0  # batches read again whole by read_groups_skipping's guard
 
     @classmethod
     def load(cls, model_dir: Optional[os.PathLike] = None) -> "LocalTextReader":
@@ -751,7 +755,7 @@ class LocalTextReader:
         return decoded
 
     def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None,
-             quiet: Optional[Sequence[bool]] = None) -> List[Dict[str, Any]]:
+             quiet: Optional[Sequence[bool]] = None, skip: Optional[Sequence[bool]] = None) -> List[Dict[str, Any]]:
         """Read handwriting crops. ``charsets[i]`` in text|name|digits|mobile|email|alnum.
 
         ``scales[i]``: crop pixels per page pixel (the scan's resolution against the template's),
@@ -759,10 +763,52 @@ class LocalTextReader:
         ``quiet[i]``: the caller keeps only this value's text (printed details: their unclear and crossed-out flags
         are dropped, handwriting.py), so the cross-out and empty-box tests, which change only those flags, are
         skipped for it. The text is the same either way.
+        ``skip[i]``: crop i is not read by the model (ADR-061); its row is a blank placeholder (``"skipped": True``)
+        and every other crop reads exactly as without it (``read_groups_skipping``).
         """
-        prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty=False)
-        decoded = self.recognise_lines([line for _i, line in jobs], [prep["charsets"][i] for i, _line in jobs]) if jobs else []
-        return assemble_rows(prep, decoded, crops, scales)
+        prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty=False, skip=skip)
+        if not prep.get("skip_lines"):
+            decoded = self.recognise_lines([line for _i, line in jobs], [prep["charsets"][i] for i, _line in jobs]) if jobs else []
+            return assemble_rows(prep, decoded, crops, scales)
+        # ADR-061: the lines of skipped crops stay in the plan (every batch as production makes it) but are not read.
+        resized = {k: resize_line(line) for k, (_i, line) in enumerate(jobs)}
+        groups = batch_plan([resized[k].shape[1] for k in range(len(jobs))])
+        found = self.read_groups_skipping(resized, groups, {k: prep["charsets"][i] for k, (i, _line) in enumerate(jobs)},
+                                          set(prep["skip_lines"]))
+        return assemble_rows(prep, [found.get(k, ("", [])) for k in range(len(jobs))], crops, scales)
+
+    def read_groups_skipping(self, lines: Dict[int, np.ndarray], groups: Sequence[Tuple[int, Sequence[int]]],
+                             charsets: Dict[int, str], skipped: set, eps: float = SKIP_EPS) -> Dict[int, Tuple[str, List[float]]]:
+        """Production's batches (``groups``) read without their ``skipped`` lines, each at its own padded width (a
+        line's reading depends on it). A smaller batch moves a line's output in the last digits (measured: at most
+        8.5e-6); a batch that lost lines and holds a line within ``eps`` of a decision (``near_decision``) is read
+        again whole, exactly as production reads it, so every decision is production's (ADR-061)."""
+        decoded: Dict[int, Tuple[str, List[float]]] = {}
+        for width, group in groups:
+            members = [i for i in group if i not in skipped]
+            if not members:
+                continue
+            if len(members) == len(group):
+                decoded.update(self.read_groups(lines, [(width, group)], charsets))
+                continue
+            batch = np.zeros((len(members), 3, REC_HEIGHT, width), np.float32)
+            for j, i in enumerate(members):
+                img = normalise(lines[i])
+                batch[j, :, :, : img.shape[1]] = img[None]
+            probs = self.session.run(None, {self.input_name: batch})[0]
+            found: Dict[int, Tuple[str, List[float]]] = {}
+            near = False
+            for j, i in enumerate(members):
+                table = self._table(charsets[i])
+                merged = merge_groups(probs[j], table)
+                found[i] = decode_merged(merged, table)
+                near = near or near_decision(merged, found[i][1], eps)
+            if near:
+                self.skip_rereads += 1
+                whole = self.read_groups(lines, [(width, group)], charsets)
+                found = {i: whole[i] for i in members}
+            decoded.update(found)
+        return decoded
 
 
 def model_source(model_dir: Optional[os.PathLike] = None):
@@ -825,16 +871,22 @@ def batch_plan(widths: Sequence[int]) -> List[Tuple[int, List[int]]]:
 
 
 def _analyse(crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]], quiet: Optional[Sequence[bool]],
-             eager_empty: bool) -> Tuple[Dict[str, Any], List[Tuple[int, np.ndarray]]]:
+             eager_empty: bool, skip: Optional[Sequence[bool]] = None) -> Tuple[Dict[str, Any], List[Tuple[int, np.ndarray]]]:
     """Everything a sheet's reading needs before the recogniser: per crop whether it holds ink, a dash, a strike
-    (one ink analysis shared by the three tests), and its text lines in reading order."""
+    (one ink analysis shared by the three tests), and its text lines in reading order.
+
+    ``skip[i]``: crop i is not read by the model (ADR-061: a value set "Do not read", or one answered by the caller).
+    It is analysed exactly as before, so that its lines, and with them every batch of the sheet, are as production
+    makes them (a line's reading depends on its batch's padded width); only the tests that change nothing but its own
+    flags (crossed out, empty box) are left out. Its lines are listed in ``skip_lines``."""
     charsets = [c if c in CHARSETS else "text" for c in charsets]
     meta: List[Dict[str, Any]] = []
     jobs: List[Tuple[int, np.ndarray]] = []
     for i, crop in enumerate(crops):
         array = np.asarray(crop)
         scale = scales[i] if scales else 1.0
-        still = bool(quiet[i]) if quiet else False
+        skipped = bool(skip[i]) if skip else False
+        still = (bool(quiet[i]) if quiet else False) or skipped
         found = _ink_analysis(array)
         lines, has_ink = clean_crop(array, found)
         dash = has_ink and lone_dash(array, scale, found)
@@ -843,19 +895,26 @@ def _analyse(crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optio
         if eager_empty and has_ink and not dash and not still:
             empty = bool(empty_box(array, scale))
         meta.append({"inked": bool(has_ink), "dash": bool(dash), "crossed": bool(crossed), "empty": empty, "quiet": still})
+        if skipped:
+            meta[-1]["skipped"] = True
         if dash:
             continue  # a dash needs no reading
         for line in lines:
             jobs.append((i, line))
-    return {"crops": meta, "charsets": charsets, "owners": [i for i, _line in jobs]}, jobs
+    prep: Dict[str, Any] = {"crops": meta, "charsets": charsets, "owners": [i for i, _line in jobs]}
+    if skip and any(skip):
+        prep["skip_lines"] = [k for k, (i, _line) in enumerate(jobs) if meta[i].get("skipped")]
+    return prep, jobs
 
 
 def analyse_crops(crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None,
-                  quiet: Optional[Sequence[bool]] = None, eager_empty: bool = True) -> Dict[str, Any]:
+                  quiet: Optional[Sequence[bool]] = None, eager_empty: bool = True,
+                  skip: Optional[Sequence[bool]] = None) -> Dict[str, Any]:
     """A sheet made ready for a recogniser elsewhere (the graphics card): ``_analyse``'s answers, the lines at the
-    recogniser's height (``lines``, uint8) and production's batches of them (``groups``). ``eager_empty``: the
-    empty-box test made now for every box that may need it (the crops do not travel)."""
-    prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty)
+    recogniser's height (``lines``, uint8) and production's batches of them (``groups``, made with every line,
+    skipped ones too). ``eager_empty``: the empty-box test made now for every box that may need it (the crops do not
+    travel)."""
+    prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty, skip)
     prep["lines"] = [resize_line(line) for _i, line in jobs]
     prep["groups"] = batch_plan([line.shape[1] for line in prep["lines"]])
     return prep
@@ -874,6 +933,10 @@ def assemble_rows(prep: Dict[str, Any], decoded: Sequence[Tuple[str, List[float]
             probs[i].extend(prob for ch, prob in zip(text, p) if ch not in skip)
     out = []
     for i, cs in enumerate(charsets):
+        if meta[i].get("skipped"):
+            # Not read by the model (ADR-061): the caller gives its value; never unclear, never crossed out.
+            out.append({"text": "", "conf": 1.0, "low": False, "blank": True, "crossed": False, "skipped": True})
+            continue
         if meta[i]["dash"]:
             out.append({"text": DASH, "conf": 1.0, "low": False, "blank": False, "crossed": False})
             continue

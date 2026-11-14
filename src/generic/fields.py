@@ -461,6 +461,10 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             label = " ".join(str(output.get("label") or "").split())[:LABEL_LIMIT]
             if label:
                 item["label"] = label
+            # "Do not read this value" (ADR-061): the box stays (the other values are read and checked as before), the
+            # value is never read, by the offline reader or by AI. Stored only when on.
+            if output.get("doNotRead") is True:
+                item["doNotRead"] = True
             cleaned.append(item)
         zone["outputs"] = cleaned
         # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,

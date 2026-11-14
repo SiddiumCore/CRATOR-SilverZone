@@ -509,9 +509,11 @@ class _Batch:
 
 
 def lines_for_the_model(prep: Dict[str, Any]) -> List[int]:
-    """The lines of a prepared sheet that go to the recogniser (on the card): all of them. The one place a layer that
-    answers some lines without the model would take them out (ADR-059, "For a layer before the model")."""
-    return list(range(len(prep["lines"])))
+    """The lines of a prepared sheet that go to the recogniser (on the card): all of them but those of crops the
+    caller does not want read (``skip_lines``: a value set "Do not read", a printed value given by the caller; ADR-061).
+    Those stay in ``prep["groups"]`` (production's batches), so a batch read again on the processor is production's."""
+    skipped = set(prep.get("skip_lines") or ())
+    return [i for i in range(len(prep["lines"])) if i not in skipped]
 
 
 def batch_cap(width: int) -> int:
@@ -708,10 +710,11 @@ class CardReader:
                     return True
         return False
 
-    def submit(self, crops, scales) -> Future:
-        """The rows of one sheet (as ``LocalTextReader.read``), read on the card while it works."""
+    def submit(self, crops, scales, skip=None) -> Future:
+        """The rows of one sheet (as ``LocalTextReader.read``), read on the card while it works. ``skip``: crops not
+        read by the model (ADR-061; their rows are blank placeholders)."""
         future: Future = Future()
-        prepared = self._prepare_in_worker(crops, scales)
+        prepared = self._prepare_in_worker(crops, scales) if skip is None else self._prepare_in_worker(crops, scales, skip)
 
         def ready(done: Future) -> None:
             try:
@@ -731,7 +734,10 @@ class CardReader:
         for gi, (_width, members) in enumerate(prep["groups"]):
             for i in members:
                 line_group[i] = gi
-        sheet = _Sheet(future, prep, line_group, [None] * len(prep["lines"]), len(prep["lines"]))
+        # Lines the model does not read (ADR-061) are taken as given: blank, neither checked nor revoked.
+        for_model = set(lines_for_the_model(prep))
+        given = [None if i in for_model else ("", []) for i in range(len(prep["lines"]))]
+        sheet = _Sheet(future, prep, line_group, given, len(for_model))
         self._sheets.add(sheet)
         return sheet
 
@@ -761,7 +767,7 @@ class CardReader:
                     except queue.Empty:
                         break
                     sheet = self._register(future, prep)
-                    if not prep["lines"]:
+                    if sheet.left == 0:  # no line for the model (none at all, or none it reads: ADR-061)
                         self._finish(sheet)
                         continue
                     now = time.monotonic()
@@ -1086,13 +1092,15 @@ class CardReader:
         if sheet is None or sheet.done or sheet.whole_cpu:
             return
         sheet.whole_cpu = True
-        sheet.rereads = set(range(len(sheet.prep["groups"])))
+        # Every batch that holds a line for the model, read whole as production reads it (ADR-061: batches of lines
+        # the model does not read alone are not needed).
+        for_model = set(lines_for_the_model(sheet.prep))
+        sheet.rereads = {gi for gi, (_width, members) in enumerate(sheet.prep["groups"]) if any(i in for_model for i in members)}
         self.record.sheetsReread += 1
-        if not sheet.prep["lines"]:
-            sheet.rereads.clear()
+        if not sheet.rereads:
             threading.Thread(target=self._finish, args=(sheet,), daemon=True).start()
             return
-        self._reread(sheet, list(range(len(sheet.prep["groups"]))))
+        self._reread(sheet, sorted(sheet.rereads))
 
     def _finish(self, sheet: _Sheet) -> None:
         with self._lock:
@@ -1231,11 +1239,12 @@ def start_card(setup: Dict[str, Any], record: DeviceRecord, *, prepare, read_gro
     return card if card.start() else None
 
 
-def prepare_in_worker(crops, charsets, scales, quiet):
-    """A reader process: a sheet made ready for the card (everything but the recogniser)."""
+def prepare_in_worker(crops, charsets, scales, quiet, skip=None):
+    """A reader process: a sheet made ready for the card (everything but the recogniser). ``skip``: crops the model
+    does not read (ADR-061)."""
     from src.generic.handwriting_local import analyse_crops
 
-    return analyse_crops(crops, charsets, scales, quiet, eager_empty=True)
+    return analyse_crops(crops, charsets, scales, quiet, eager_empty=True, skip=skip)
 
 
 def read_groups_in_worker(lines, groups, charsets):
