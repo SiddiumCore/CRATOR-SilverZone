@@ -618,6 +618,7 @@ From top to bottom:
 - **< field name >**: the selected field. **Previous field** and **Next field** step through the fields in order ([[Enter]] in the value box also moves on).
 - A save note (*Saving…*, *Saved* or *Not saved*) and an **Edited** badge when a reviewer changed this field.
 - The problem with this field, if any (for example *More than one bubble marked (AB)*).
+- *As read by the AI: …*, for a value AI read that CRATOR laid over tidied (an e-mail address: spaces, dots or dashes at its ends, a misspelt `gmail.com`; see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)) or with a doubtful letter taken from another value (see [A doubtful letter of the e-mail address from another value](guide:drawer-hint-from)): what AI gave, beside the value in the box.
 - Answer bubbles (for bubble answers) and a **Clear** button.
 - The value box.
 - A one-line reminder of the keys.

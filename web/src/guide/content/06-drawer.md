@@ -476,6 +476,8 @@ Choosing **E-mail address** or **Mobile number** ticks a check under it; untick 
 
 A blank box, a dash or a line, and `NA`, `N/A`, `NIL`, `NONE` or `NO` are never flagged. The check reads the value as it stands, whoever read it: the offline reader, AI (as set in the template, or later with unsure sheets), and a test on sample sheets. A flagged value shows as **Not an e-mail address** or **Not a mobile number** on the Results screen (filter **Not an e-mail or mobile**), with the reading in brackets. When unsure sheets go to AI, it goes too, and AI is sent the picture of its whole zone; an answer still not in its form stays flagged, and the result files list it in their last column, **Handwriting To Check** (see [The result files](guide:reference-result-columns)). A value you correct yourself is never flagged again.
 
+An address AI reads for a value of kind **E-mail address** is tidied as AI's answer is laid over (AI as set in the template, unsure sheets sent to AI, a Google batch, and **Test**): spaces are taken out when what remains is one address with one `@` in its form (`velmora quist @ gmail.com` becomes `velmoraquist@gmail.com`; two addresses, an address with a note, or words stay as AI gave them and are flagged as before); dots and dashes are cut from its ends; and a misspelt `gmail.com` (`gamil.com`, `gmial.com`, `g-mail.com`, `g.mail.com` …) is written `gmail.com`. Other domains are never changed: `email.com`, `mail.com`, `ymail.com`, `yahoo.co.uk`, a school's own domain, or digits before `gmail` (`85gmail.com`: the digits belong to the name). AI's own reading is kept beside the tidied one: on the Results screen the value shows *As read by the AI: …*. On the owner's sheets (November 2026, 1,507 AI answers) this changed 164 addresses, each checked against its scan, none for the worse.
+
 When you switch a zone to Offline that has no kind of text yet (for example one that was set to AI from the start), CRATOR picks a kind from the zone's name, with its check: a zone called `Mobile_No` gets a mobile number, `Email` an e-mail address, `Roll_No` a number, `Student_Name` a name. Renaming a zone never changes its kind of text: set it yourself.
 
 ### Several values: a box for each value {#drawer-value-boxes}
@@ -497,6 +499,21 @@ The offline reader is part of CRATOR. Only on a computer where it is missing (an
 > Draw the zone a little taller than the printed box or line when the writing reaches below it (the tails of g, j, p, q and y). A printed box with nothing written in it is still read as blank, not flagged as unclear: the offline reader recognises the box's own sides and border, and only ink inside the box counts as writing (not a faint scanner streak running down the page through it, nor a box's side alone, which is never taken for writing crossed out).
 
 A box holding only a dash, written or printed for "none" (`-`, a long or wavy line), is read as `-` and not flagged, by the offline reader and by AI. The dash must be the only ink in the box, clear of the box's own lines: a dash beside other writing, even faint writing, is read as writing.
+
+### A doubtful letter of the e-mail address from another value {#drawer-hint-from}
+<!-- keywords: email from parent name, parent name in email, hint, doubtful letter, look-alike letters, c or s, u or v, settle a letter, letter settled by another value, hintFrom, reference, name in the address -->
+
+An e-mail address is often made from the parent's name written beside it, and a letter of it may be written so that it could be read two ways (c or s, u or v, n or h, a or o, m or n). An e-mail value with its own box, in a box set to AI that holds other values, has a list under its kind of text: **No letter from another value** (the default) or **Settle a doubtful letter from** one of the other values, for example the parent's name.
+
+With a value chosen, after AI has read the sheet (with **Send unsure sheets to AI**, from Results, or in a Google batch), CRATOR takes **one** letter of AI's address from that value only when all of this holds:
+
+- AI was sure of both readings, and the value is one person's name (not two names with `/`, `&`, `and` or a comma);
+- a word of the name of five letters or more matches the part of the address before the `@` in one place, with exactly one letter different, and the two letters look alike in handwriting;
+- the offline reader read AI's letter there too, but was not sure of it, and also saw the name's letter.
+
+A letter is never added or left out (an address often differs from the name on purpose), digits and everything after the `@` are never changed, and the address is never made to match the name. Each change is written in the result files' *Review Notes*, for example *Letter settled by another value: Email_ID has "s" where AI read "c", as in Parent_Name*; it is a note, not a flag: it does not send the sheet to review and is not listed in `Handwriting To Check`. Nothing changes when AI reads the box at once (there is no offline reading to compare), with **Offline only**, or when **Test** reads the sample sheets.
+
+The owner's sheets measured it (November 2026): on 1,370 sheets where it could act, it changed 7 addresses, all 7 to what was written, and none of 300 sheets checked as a control. Telling AI itself to use the name was tried too and made more addresses worse than better, so it is not done.
 
 ### Printed details: check for corrections {#drawer-printed-details}
 <!-- keywords: printed details, printed name, wrong name, name corrected, crossed out name, rewritten name, correction, Correction column, parent name printed, printed label, Parent:, class corrected, section corrected -->
