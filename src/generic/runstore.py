@@ -126,6 +126,35 @@ def read_edits(output_dir: Path) -> Dict[str, Any]:
         return {}
 
 
+def edits_bytes_digest(data: Optional[bytes]) -> int:
+    """A digest of edits.json's bytes (0: no file): the Results index notices a file rewritten with the same size and
+    time (a 2-second clock on a USB drive) by it (ADR-056 stage 2, review fixes)."""
+    if data is None:
+        return 0
+    import hashlib
+
+    return int.from_bytes(hashlib.blake2b(data, digest_size=8).digest(), "little", signed=True)
+
+
+def edits_digest(edits: Dict[str, Any]) -> int:
+    """The digest of the bytes ``_write_json_atomic`` writes for ``edits`` (text mode: its newlines)."""
+    return edits_bytes_digest(json.dumps(edits, indent=1, ensure_ascii=False).replace("\n", os.linesep).encode("utf-8"))
+
+
+def read_edits_digest(output_dir: Path) -> Tuple[Dict[str, Any], int]:
+    """``read_edits`` and the digest of the very bytes it parsed (one read)."""
+    path = run_dir(output_dir) / "edits.json"
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return {}, 0
+    try:
+        payload = json.loads(data.decode("utf-8"))
+    except json.JSONDecodeError:
+        payload = {}
+    return (payload if isinstance(payload, dict) else {}), edits_bytes_digest(data)
+
+
 class ColumnOrderError(ValueError):
     """A column order that does not list each of the batch's columns exactly once."""
 
@@ -855,7 +884,7 @@ def save_edit_and_reload(
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
         before = _edits_stat(folder)  # edits.json as this correction found it (the Results index checks it was its own)
-        edits = read_edits(output_dir)
+        edits, found_digest = read_edits_digest(output_dir)
         entry = copy.deepcopy(edits.get(key) or {})
         audit_rows = _record_values(entry, base_values, key, values or {}, now, user)
         if verified is not None:
@@ -864,7 +893,7 @@ def save_edit_and_reload(
         stat = _commit_edits(folder, edits, audit_rows) if changed else _edits_stat(folder)
         if not reload:
             return {"sheet": None, "summary": None, "sheets": None, "changed": changed, "editsStat": stat, "edits": edits, "keys": [key],
-                    "editsStatBefore": before}
+                    "editsStatBefore": before, "editsHashBefore": found_digest, "editsHash": edits_digest(edits) if changed else found_digest}
         summary, sheets = load_run(output_dir)
     sheet = next(item for item in sheets if _sheet_key(item) == key)
     return {"sheet": sheet, "summary": summary, "sheets": sheets, "changed": changed, "editsStat": stat}
@@ -910,7 +939,7 @@ def bulk_edit(
     via = "revert" if action == "revert" else "bulk"
     with _EDIT_LOCK:
         found_stat = _edits_stat(folder)
-        edits = read_edits(output_dir)
+        edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []
         before: Dict[str, Optional[Dict[str, Any]]] = {}
         after: Dict[str, Dict[str, Any]] = {}
@@ -935,6 +964,8 @@ def bulk_edit(
     return {
         "edits": edits,
         "editsStatBefore": found_stat,
+        "editsHashBefore": found_digest,
+        "editsHash": edits_digest(edits) if before else found_digest,
         "summary": summary,
         "sheets": sheets,
         "matched": len(targets),
@@ -1009,7 +1040,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
         found_stat = _edits_stat(folder)
-        edits = read_edits(output_dir)
+        edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []
         changed_keys: List[str] = []
         for key, previous in before.items():
@@ -1027,6 +1058,8 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     return {
         "edits": edits,
         "editsStatBefore": found_stat,
+        "editsHashBefore": found_digest,
+        "editsHash": edits_digest(edits) if changed_keys else found_digest,
         "summary": summary,
         "sheets": sheets,
         "matched": len(before),
