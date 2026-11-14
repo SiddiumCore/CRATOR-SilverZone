@@ -67,9 +67,15 @@ def emit(event: str) -> None:
 
 def discover_sheets(input_dir: Path, exclude: Sequence[Path] = (), skip_dir: Optional[Callable[[Path], bool]] = None) -> List[Path]:
     """The sheets of a scans folder, in reading order (``sheet_list.list_sheets``: no file opened; ``skip_dir`` leaves
-    folders out, ADR-056)."""
+    folders out, ADR-056). Without a ``skip_dir`` the seam's rule for a scans folder applies (``run_hooks.skip_dir_for``:
+    Processed_files / Error_files are left out, ADR-057), so every count agrees with what the run reads (the demo ticket's
+    count, the agent's count, ``bundles.plan_batch`` without its sheets)."""
     from src.generic.sheet_list import list_sheets
 
+    if skip_dir is None:
+        from src.generic.run_hooks import skip_dir_for
+
+        skip_dir = skip_dir_for(input_dir)
     return list_sheets(input_dir, exclude, skip_dir)
 
 

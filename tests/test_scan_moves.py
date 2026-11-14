@@ -177,6 +177,13 @@ def test_the_reader_skips_them_at_any_depth(tmp_path):
     # Chosen as the scans folder itself, Processed_files is read.
     inside = scans / "Processed_files"
     assert [path.name for path in discover_sheets(inside, skip_dir=skip_dir_for(inside))] == ["c.jpg"]
+    # A caller that names no rule gets the seam's (the demo ticket's count in the reader and in the handwriting reader,
+    # the agent's count, plan_batch without its sheets): they count what the run reads.
+    from src.generic.bundles import plan_batch
+
+    assert sorted(path.relative_to(scans).as_posix() for path in discover_sheets(scans)) == found
+    full = plan_batch(scans)
+    assert full.name == "E2_E4" and full.sheets == 2
 
 
 def test_the_jpg_copies_skip_them_too(tmp_path):
