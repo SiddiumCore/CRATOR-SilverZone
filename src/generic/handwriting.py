@@ -1383,6 +1383,10 @@ def run_handwriting_extraction(
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
     final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+    if device is not None:
+        from src.generic.hw_card import DEVICE_FILE
+
+        (output_dir / DEVICE_FILE).unlink(missing_ok=True)  # what read an earlier reading is not this one's
     if offline and pending_count:
         processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
         if pending_count < 4:
@@ -1567,6 +1571,8 @@ def run_handwriting_extraction(
         grower.start()
     from src.generic.hw_runloop import CheckpointWriter, completed_in_window
 
+    device_saved = [time.monotonic()]
+
     def durable(row: Dict[str, Any]) -> None:
         """A sheet counts as read once its row is fsynced (src/generic/hw_runloop.py: one fsync for many rows)."""
         with lock:
@@ -1574,14 +1580,21 @@ def run_handwriting_extraction(
             if row["error"]:
                 counters["failed"] += 1
             progress("error" if row["error"] else "success", Path(row["path"]).name)
+        device = getattr(local_reader, "device", None)
+        if device is not None and time.monotonic() - device_saved[0] >= 5.0:  # a stopped reading leaves its counts
+            device_saved[0] = time.monotonic()
+            from src.generic.hw_card import write_device_file
+
+            write_device_file(output_dir, device)
 
     writer = CheckpointWriter(checkpoint_path, durable)
+    read_counts = {"offline": 0, "ai": 0}  # this reading's rows are not kept in memory: handwriting.jsonl is written from the checkpoint
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
             for path, future in completed_in_window(executor, work, pending, 4 * workers):
                 row = future.result()
-                with lock:
-                    results[_path_key(path)] = row
+                for name in read_counts:
+                    read_counts[name] += (row.get("reading") or {}).get(name, 0)
                 writer.add(row)
     finally:
         writer.close()
@@ -1597,19 +1610,13 @@ def run_handwriting_extraction(
         if staged is not None or recorded:
             emit(f"Handwriting sheets: {straightened['before']} straightened by the bubble reading, {straightened['here']} straightened here")
 
-    ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
-    temp = final_path.with_suffix(".jsonl.tmp")
-    with temp.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in ordered:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    from src.generic.hw_runloop import write_in_order
+
+    # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
+    write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
     if reading_counts_enabled:
         from src.licensing.store import atomic_json
 
-        fresh_paths = {_path_key(path) for path in pending}
-        fresh_rows = [row for row in ordered if _path_key(row["path"]) in fresh_paths]
-        atomic_json(output_dir / "reading-counts.json", {
-            name: sum((row.get("reading") or {}).get(name, 0) for row in fresh_rows) for name in ("offline", "ai")
-        })
+        atomic_json(output_dir / "reading-counts.json", dict(read_counts))
     emit("CRATOR_STAGE status=complete message=Handwriting extraction finished")
     return {"total": total, "failed": counters["failed"]}

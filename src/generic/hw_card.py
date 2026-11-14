@@ -157,6 +157,24 @@ def with_device(record: Dict[str, Any], folder: Path) -> Dict[str, Any]:
     return {**record, "device": device}
 
 
+def record_device(results_folder: Path) -> bool:
+    """Results' Read handwriting: ``device`` of the run's handwriting record in ``.crator/run.json`` becomes what read
+    it this time (the reading left ``handwriting.device.json`` in ``.crator``). False when there is nothing to record."""
+    from src.generic.handwriting_plan import record_in_summary
+
+    record_dir = Path(results_folder) / ".crator"
+    if read_device_file(record_dir) is None:
+        return False
+    try:
+        summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    record = summary.get("handwriting") if isinstance(summary, dict) else None
+    if not isinstance(record, dict):
+        return False
+    return record_in_summary(Path(results_folder), with_device(record, record_dir))
+
+
 # --------------------------------------------------------------------------------------------- the card process
 
 

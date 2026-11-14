@@ -7,6 +7,9 @@ and a power cut, as before. A row is written and flushed to Windows at once; the
 ``FSYNC_SECONDS`` or ``FSYNC_ROWS`` rows, and only then is the sheet reported. A row written but not yet reported
 survives a crash of the program (Windows has it) and may be lost in a power cut; that sheet is read again on
 Continue, as any sheet not yet read. Measured before this: one fsync per sheet, 1,00,000 fsyncs a lakh.
+
+**Flat memory.** The reading's rows are not kept: at the end ``write_in_order`` writes ``handwriting.jsonl`` in the
+sheets' order from the checkpoint (before: every row in memory, ~5 KB a sheet, +0.5 GB a lakh).
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ class CheckpointWriter:
 
     def __init__(self, path: Path, on_durable: Callable[[Dict[str, Any]], None], seconds: float = FSYNC_SECONDS, rows: int = FSYNC_ROWS):
         self.path = Path(path)
+        # Where this reading's rows begin (the file ends with a whole line: ``handwriting.end_partial_line``).
+        self.start = self.path.stat().st_size if self.path.is_file() else 0
         self._on_durable = on_durable
         self._seconds = float(seconds)
         self._rows = int(rows)
@@ -77,6 +82,54 @@ class CheckpointWriter:
                 self._closed.set()
                 self._handle.close()
         self._timer.join(timeout=2.0)
+
+
+_PATH_FIRST = b'{"path": '
+
+
+def _row_path(body: bytes) -> str:
+    """The ``path`` of a checkpoint row (rows begin with it; anything else is parsed whole)."""
+    if body.startswith(_PATH_FIRST):
+        value, _end = json.JSONDecoder().raw_decode(body[len(_PATH_FIRST):].decode("utf-8"))
+        if isinstance(value, str):
+            return value
+    row = json.loads(body.decode("utf-8"))
+    return str(row["path"]) if isinstance(row, dict) and row.get("path") else ""
+
+
+def write_in_order(final_path: Path, keys: Iterable[str], kept: Dict[str, Dict[str, Any]], checkpoint: Path, start: int,
+                   key_of: Callable[[str], str]) -> None:
+    """``handwriting.jsonl`` in the sheets' order (``keys``) without holding a lakh of rows in memory (ADR-059): a row
+    kept from before this reading (``kept``) as before, else the sheet's last row in the checkpoint after ``start``
+    (this reading's), byte for byte as the checkpoint has it (both are ``json.dumps(row, ensure_ascii=False)``).
+    A sheet with neither is left out, as before. Written to a temporary file and moved into place."""
+    final_path = Path(final_path)
+    index: Dict[str, Tuple[int, int]] = {}
+    temp = final_path.with_suffix(".jsonl.tmp")
+    with Path(checkpoint).open("rb") as handle:  # the writer created it
+        handle.seek(start)
+        offset = start
+        for line in handle:
+            body = line.rstrip(b"\r\n")
+            if body:
+                try:
+                    path = _row_path(body)
+                except (ValueError, KeyError, UnicodeDecodeError):
+                    path = ""
+                if path:
+                    index[key_of(path)] = (offset, len(body))
+            offset += len(line)
+        with temp.open("wb") as out:
+            for key in keys:
+                row = kept.get(key)
+                if row is not None:
+                    out.write((json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8"))
+                    continue
+                where = index.get(key)
+                if where is not None:
+                    handle.seek(where[0])
+                    out.write(handle.read(where[1]) + b"\n")
+    os.replace(temp, final_path)
 
 
 def completed_in_window(executor: Executor, work: Callable[[T], Any], items: Iterable[T], window: int) -> Iterator[Tuple[T, Future]]:

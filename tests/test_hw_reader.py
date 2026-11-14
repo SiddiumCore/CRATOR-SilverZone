@@ -96,3 +96,41 @@ def test_without_a_device_choice_nothing_changes(scans, template, baseline, tmp_
     handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
     assert (out / handwriting.FINAL_FILE).read_bytes() == baseline
     assert not (out / hw_card.DEVICE_FILE).exists()
+
+
+def test_sheets_read_beside_a_busy_card_change_nothing_and_are_counted(scans, template, baseline, tmp_path, monkeypatch, capsys):
+    """The hybrid: while the card is the limit, a free reader process reads a sheet whole, exactly as without the card.
+    Every other sheet is sent beside it here (whatever the card's load), the rest to the card."""
+    _fake(monkeypatch, noise=3e-4)
+    turns = []
+
+    def alternate(card, beside, processes):
+        turns.append(beside)
+        return len(turns) % 2 == 0 and beside < hw_card.processor_slots(processes)
+
+    monkeypatch.setattr(hw_card, "processor_beside", alternate)
+    rows, lines, record = _run(scans, template, tmp_path / "beside", "auto", capsys)
+    assert rows == baseline
+    assert record["used"] == "card" and record["sheetsProcessor"] > 0 and record["lines"] > 0
+    assert max(turns) <= hw_card.processor_slots(2)
+
+
+def test_results_read_handwriting_records_what_read_it_in_run_json(tmp_path):
+    record_dir = tmp_path / ".crator"
+    record_dir.mkdir()
+    (record_dir / "run.json").write_text(json.dumps({"handwriting": {"engine": "local", "choice": "offline"}}), encoding="utf-8")
+    assert not hw_card.record_device(tmp_path)  # the reading left nothing to record
+    device = hw_card.DeviceRecord(used="card", name="Test Card 8GB", lines=12, output="columns")
+    hw_card.write_device_file(record_dir, device)
+    assert hw_card.record_device(tmp_path)
+    summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
+    assert summary["handwriting"]["engine"] == "local" and summary["handwriting"]["device"] == device.as_dict()
+
+
+def test_an_earlier_readings_device_record_is_not_taken_for_this_one(scans, template, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "again"
+    out.mkdir()
+    hw_card.write_device_file(out, hw_card.DeviceRecord(used="card", name="An earlier card", lines=5))
+    monkeypatch.setattr(hw_card, "provider_available", lambda: False)
+    _rows, _lines, record = _run(scans, template, out, "auto", capsys)
+    assert record["used"] == "processor" and record["name"] == ""

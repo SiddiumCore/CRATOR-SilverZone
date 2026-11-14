@@ -188,3 +188,69 @@ def test_the_agent_passes_the_final_reader_count_and_the_jpg_marker():
 
     assert agent_app.JPG_DONE == "jpg.done"
     agent_app.mark_done(Path("Z:/no/such/folder/jpg.done"))  # a missing folder is not an error
+
+
+# ---------------------------------------------------------------------------------------- flat memory (ADR-059)
+
+
+def _old_final(rows_in_order):
+    """handwriting.jsonl as the reader wrote it before: every row held in memory, dumped in the sheets' order."""
+    import json
+
+    return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows_in_order).encode("utf-8")
+
+
+def test_handwriting_jsonl_from_the_checkpoint_is_byte_for_byte_what_was_held_in_memory(tmp_path):
+    import json
+
+    from src.generic.runstore import path_key
+
+    checkpoint = tmp_path / handwriting.CHECKPOINT_FILE
+    earlier_error = {"path": str(tmp_path / "s3.jpg"), "rel": "s3.jpg", "values": {}, "uncertain": [], "crossed": [], "error": "Image could not be opened"}
+    kept = {"path": str(tmp_path / "s1.jpg"), "rel": "s1.jpg", "values": {"Name": "Vexmor Dalin"}, "uncertain": [], "crossed": [], "error": ""}
+    with checkpoint.open("a", encoding="utf-8") as handle:  # an earlier, stopped reading (written as the writer writes)
+        for row in (kept, earlier_error):
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    names = [f"s{k}.jpg" for k in range(6)]
+    fresh = {}
+    writer = hw_runloop.CheckpointWriter(checkpoint, lambda row: None)
+    for k in (4, 3, 0, 2):  # this reading, in the order the sheets finished (s5 never read: left out, as before)
+        row = {"path": str(tmp_path / names[k]), "rel": names[k], "values": {"Name": f"Orlu Penvast {k}", "Note": "Zerith \u00e9 \u2028 \"q\""},
+               "uncertain": ["Name"] if k % 2 else [], "crossed": [], "error": ""}
+        fresh[path_key(str(tmp_path / names[k]))] = row
+        writer.add(row)
+    writer.close()
+    final = tmp_path / handwriting.FINAL_FILE
+    keys = [path_key(str(tmp_path / name)) for name in names]
+    hw_runloop.write_in_order(final, iter(keys), {keys[1]: kept}, checkpoint, writer.start, path_key)
+    expected = [kept if key == keys[1] else fresh[key] for key in keys if key == keys[1] or key in fresh]
+    assert final.read_bytes() == _old_final(expected)
+    assert writer.start > 0 and not (tmp_path / (handwriting.FINAL_FILE + ".tmp")).exists()
+
+
+def test_a_whole_reading_keeps_no_rows_in_memory_and_writes_the_same_file(tmp_path, monkeypatch):
+    """The reader's handwriting.jsonl, with the rows no longer held, is what the held rows gave (compared here by
+    holding them in a test double of the writer)."""
+    import json
+
+    held = []
+    original = hw_runloop.CheckpointWriter.add
+
+    def add(self, row):
+        held.append(json.loads(json.dumps(row)))
+        original(self, row)
+
+    monkeypatch.setattr(hw_runloop.CheckpointWriter, "add", add)
+    from tests.test_generic_api import ROOT
+    from tests.test_handwriting_offline import _template_folder
+
+    scans = tmp_path / "scans"
+    scans.mkdir()
+    for k, source in enumerate(sorted((ROOT / "inputs").glob("Input_*.jp*g")) * 2):
+        (scans / f"c{k}_{source.name}").write_bytes(source.read_bytes())
+    out = tmp_path / "out"
+    handwriting.run_handwriting_extraction(scans, out, _template_folder(tmp_path / "template"), engine="local", local_processes=0, info_threads=2)
+    order = [json.loads(line)["path"] for line in (out / handwriting.FINAL_FILE).read_text(encoding="utf-8").splitlines()]
+    by_path = {row["path"]: row for row in held}
+    assert sorted(order) == sorted(by_path) and len(order) == len(list(scans.iterdir()))
+    assert (out / handwriting.FINAL_FILE).read_bytes() == _old_final([by_path[path] for path in order])
