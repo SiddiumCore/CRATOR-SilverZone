@@ -94,6 +94,12 @@ def write_current_counts(output_dir: Path, sheets: Iterable[Dict[str, Any]]) -> 
     for sheet in sheets:
         counts["total"] += 1
         counts[sheet.get("status", "ok")] = counts.get(sheet.get("status", "ok"), 0) + 1
+    return write_counts(output_dir, counts)
+
+
+def write_counts(output_dir: Path, counts: Dict[str, int]) -> Dict[str, int]:
+    """``write_current_counts`` with the counts already made (the Results index has them without a pass over sheets)."""
+    counts = {"total": 0, "ok": 0, "review": 0, "error": 0, **counts}
     path = run_dir(output_dir) / COUNTS_FILE
     try:
         if not path.is_file() or json.loads(path.read_text(encoding="utf-8")) != counts:

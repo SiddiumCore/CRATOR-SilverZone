@@ -1003,9 +1003,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             with indexes.use(folder, verify=True) as index:  # opening the batch: edits.json's bytes compared (F6)
                 batch = index.batch()
                 summary = dict(batch.summary)
-                runstore.write_current_counts(folder, index.statuses())  # the run list shows counts as they are now
+                state = list_state(index)
+                runstore.write_counts(folder, index.counts(state))  # the run list shows counts as they are now
                 answer = summary_answer(folder, summary, batch)
-                answer.update(list_state(index))
+                answer.update(state)
                 answer["total"] = index.total()
                 # Every column's longest value in the batch and, per kind of status cell, the sheet with the most
                 # issues: the screen keeps column widths steady whichever rows are fetched (C3).
@@ -1182,9 +1183,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         ri.edit_beside(index, index_number, values, verified, change.places)
                         return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
                     result = ri.edit(index, index_number, values, verified)
-                    runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))  # keeps the run list (and the sidebar badge) current
                     corrections = sum(value != shown.get(column) for column, value in values.items())
-                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **list_state(index)}
+                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **state}
             except ri.Saved:
                 # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
                 return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
@@ -1284,8 +1286,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         result = ri.bulk(index, selected_sheets(body, index), action, values or None)
                     if result.get("deferred"):  # many sheets: written; the list is updated in the background
                         return {**result, "state": {"listChanged": True}}
-                    runstore.write_current_counts(folder, index.statuses())
-                    return {**result, "state": list_state(index)}
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))
+                    return {**result, "state": state}
             except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
                 return {**saved.result, "state": {"listChanged": True}}
 

@@ -41,7 +41,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequ
 from src.generic import overlay
 from src.generic.runstore import SAME_MIN_SHEETS, path_key, read_edits, read_edits_digest, read_summary, run_dir
 
-SCHEMA = 4
+SCHEMA = 5
 INDEX_FOLDER = "results-index"
 KEEP_BYTES = 3 * 1024 ** 3  # index files kept on this computer (leftovers included), the oldest let go first
 CHUNK = 2000  # rows written (and record lines read) at a time
@@ -510,6 +510,9 @@ CREATE INDEX sheets_path ON sheets(path);
 CREATE INDEX issues_i ON issues(i);
 CREATE INDEX ident_i ON ident(i);
 CREATE INDEX same_i ON same(i);
+CREATE INDEX sheets_reviewed ON sheets(reviewed);
+CREATE INDEX sheets_unsure ON sheets(unsure);
+CREATE INDEX sheets_hw ON sheets(i, path, base_status, h_off, h_err);
 """
 
 
@@ -1028,7 +1031,8 @@ class Index:
         for status, count in self.conn.execute("SELECT status, count(*) FROM sheets GROUP BY status"):
             status_counts[status] = status_counts.get(status, 0) + count
         issue_counts = {code: count for code, count in self.conn.execute("SELECT code, count(*) FROM issues GROUP BY code")}
-        reviewed = self.conn.execute("SELECT coalesce(sum(reviewed), 0) FROM sheets").fetchone()[0]
+        # by their small indexes, never a pass over the sheets' rows (1 s and more on a cold disk at 1 lakh)
+        reviewed = self.conn.execute("SELECT count(*) FROM sheets WHERE reviewed=1").fetchone()[0]
         return {"statusCounts": status_counts, "issueCounts": issue_counts, "reviewedCount": int(reviewed)}
 
     def any_sheet(self, test: Callable[[Dict[str, Any]], Any]) -> bool:
@@ -1043,12 +1047,17 @@ class Index:
                     return True
             last = rows[-1][0]
 
+    def counts(self, stats: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        """``runstore.write_current_counts``'s counts (counts.json) from the status counts, not from every sheet."""
+        status_counts = (stats or self.stats())["statusCounts"]
+        return {"total": sum(status_counts.values()), **status_counts}
+
     def statuses(self) -> Iterator[Dict[str, str]]:
         for (status,) in self.conn.execute("SELECT status FROM sheets ORDER BY i"):
             yield {"status": status}
 
     def unsure(self) -> Tuple[int, int]:
-        boxes, sheets = self.conn.execute("SELECT coalesce(sum(unsure), 0), coalesce(sum(unsure > 0), 0) FROM sheets").fetchone()
+        boxes, sheets = self.conn.execute("SELECT coalesce(sum(unsure), 0), count(*) FROM sheets WHERE unsure > 0").fetchone()
         return int(boxes), int(sheets)
 
     def total(self) -> int:
@@ -1056,7 +1065,7 @@ class Index:
 
     def handwriting_rows(self) -> Iterator[Tuple[str, str, Optional[int], Optional[int]]]:
         """``(path, engine status, row present, row failed)`` of each sheet, for ``handwriting_progress``."""
-        for path, base_status, h_off, h_err in self.conn.execute("SELECT path, base_status, h_off, h_err FROM sheets ORDER BY i"):
+        for path, base_status, h_off, h_err in self.conn.execute("SELECT path, base_status, h_off, h_err FROM sheets INDEXED BY sheets_hw ORDER BY i"):
             yield path, base_status, h_off, h_err
 
     # -- updates
