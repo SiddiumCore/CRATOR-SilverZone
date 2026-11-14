@@ -236,6 +236,7 @@ CRATOR checks the template with the reading engine before adding it. On success 
 If one of your templates already has the same name, CRATOR asks: **A template named “Name” already exists**.
 
 - **Replace (a backup is kept)**: the imported template takes the place of yours. It keeps its place, so the Process screen and the batches made with it keep using it, and "Template replaced" says so. The version that was here is kept in the `template-backups` folder beside your templates folder (named, for example, `final-template before import (14 Nov 2026 10.15.02)`). Use this to bring a template changed on one computer (its boxes, its column order) to the others.
+If a file of your template is open in another program at that moment (a picture being shown, an antivirus scan), Replace changes nothing and says so: *“Name” could not be replaced: one of its files is open in another program. Close it and try again; nothing was changed.* If CRATOR is closed in the middle of a Replace, it puts things right the next time it starts: the template is the old one, or the new one, never neither.
 - **Keep both**: the imported template is added with " (2)", " (3)" and so on after its name (for example "Class test (2)"), so nothing is overwritten.
 - **Cancel**: nothing is imported.
 
