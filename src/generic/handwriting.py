@@ -61,6 +61,7 @@ from src.generic.runner import (
     scan_fingerprint,
     straighten_checked,
 )
+from src.generic.name_hint import settle as settle_letters
 from src.generic.sheet_files import SCAN_NOT_AVAILABLE
 from src.generic.value_checks import as_dash
 from src.generic.zones import crop_zone
@@ -1032,6 +1033,7 @@ def merge_ai_answer(
     flagged: set,
     boxed: Sequence[str] = (),
     mobile: Sequence[str] = (),
+    hints: Optional[Dict[str, str]] = None,
 ) -> List[str]:
     """Lay AI's answer for one sheet over its offline row (in place); returns the columns resolved.
 
@@ -1052,7 +1054,10 @@ def merge_ai_answer(
     * A mobile number the offline reader was sure of that AI reads as another number keeps AI's
       reading and is flagged with the offline reading in its note (``disagree``; owner, 9 November
       2026: on 1,000 MBDL001 sheets AI changed 13 sure numbers, 7 of them to a wrong one).
+    * ``hints`` (``{e-mail column: lender}``, ``name_hint.hint_columns``): one doubtful letter of AI's e-mail may be
+      settled by AI's reading of the lender, with the offline row's doubtful letters (``name_hint.settle``, ADR-062).
     """
+    values = settle_letters(row, values, uncertain, replace, hints)
     replaced = [column for column in replace if str(values.get(column) or "").strip()]
     offline = row.get("values") or {}
     emptied = [
@@ -1206,6 +1211,9 @@ def _run_ai_unsure_extraction(
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
     mobile = mobile_columns(document.get("crator"))
+    from src.generic.name_hint import hint_columns
+
+    hints = hint_columns(document.get("crator"))  # ADR-062
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str], set]] = []
@@ -1274,7 +1282,7 @@ def _run_ai_unsure_extraction(
             values, uncertain = reader.extract(crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
-            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile)
+            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile, hints)
             return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
@@ -1553,6 +1561,10 @@ def run_handwriting_extraction(
     printed_check = PrintedCheck(document, template_path.parent)
     printed_names = set(printed_check.columns())
     printed_labels = printed_check.labels()
+    # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062).
+    from src.generic.name_hint import hint_columns, offline_doubts
+
+    hinted = set(hint_columns(document.get("crator")))
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1603,6 +1615,9 @@ def run_handwriting_extraction(
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                     row["crossed"].extend(crossed)
+                    doubts = offline_doubts(local_reader.targets, readings, hinted) if hinted else None  # ADR-062
+                    if doubts:
+                        row["doubts"] = doubts
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:

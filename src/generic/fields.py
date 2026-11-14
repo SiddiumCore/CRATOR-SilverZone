@@ -70,6 +70,9 @@ Zone (a rectangle read by a non-bubble reader)::
      #               set to AI may hold several values in one box; giving each value its own
      #               box ("rect" inside the zone) lets the offline reader read it too. A value
      #               with its own box may have its own "charset" and "check".
+     #               "hintFrom": "Parent_Name"   (optional, on an e-mail value with its own box in a
+     #               zone set to AI: one doubtful letter may be settled by that value of the
+     #               same zone; src/generic/name_hint.py, ADR-062)
     }
 
 All coordinates are in template page pixels (``pageDimensions``), i.e. the
@@ -462,6 +465,10 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             if label:
                 item["label"] = label
             cleaned.append(item)
+        # An e-mail value whose doubtful letter another value of the zone may settle (ADR-062, src/generic/name_hint.py).
+        from src.generic.name_hint import keep_hint_from
+
+        keep_hint_from({**zone, "printed": printed}, outputs, cleaned)
         zone["outputs"] = cleaned
         # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,
         # each in its own box, read offline; a sheet a student wrote on gets 1 in the Correction column of the result

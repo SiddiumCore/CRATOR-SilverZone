@@ -32,6 +32,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from src.generic.name_hint import is_email_table, letter_doubts, row_doubts
+
 MODEL_NAME = "PP-OCRv6_small_rec"  # overridden by CRATOR_HW_MODEL
 LOW_CONFIDENCE = 0.90
 # Characters left out of a field's confidence: whether there is a gap between
@@ -604,6 +606,8 @@ def decode_merged(merged: np.ndarray, table) -> Tuple[str, List[float]]:
         elif g != 0 and g == prev:
             char_p[-1] = max(char_p[-1], p)
         prev = g
+    if is_email_table(outputs):  # an e-mail line also keeps its doubtful letters (src/generic/name_hint.py, ADR-062)
+        return "".join(chars), letter_doubts(merged, best, group_ids, outputs, char_p)
     return "".join(chars), char_p
 
 
@@ -618,6 +622,8 @@ def near_decision(merged: np.ndarray, char_probs: Sequence[float], eps: float) -
         two = np.partition(merged, merged.shape[1] - 2, axis=1)[:, -2:]
         if not (float((two[:, 1] - two[:, 0]).min(initial=np.inf)) >= eps):
             return True
+    if not (getattr(char_probs, "doubt_margin", np.inf) >= eps):  # an e-mail line's doubtful letters (ADR-062)
+        return True
     return any(not (abs(p - LOW_CONFIDENCE) >= eps) for p in char_probs)
 
 
@@ -896,4 +902,9 @@ def assemble_rows(prep: Dict[str, Any], decoded: Sequence[Tuple[str, List[float]
                 "crossed": crossed,
             }
         )
+    for i, row in enumerate(out):  # an e-mail box's doubtful letters (src/generic/name_hint.py, ADR-062)
+        if charsets[i] == "email" and not meta[i]["dash"]:
+            found = row_doubts((text.strip(), p) for owner, (text, p) in zip(prep["owners"], decoded) if owner == i and text.strip())
+            if found:
+                row["doubts"] = found
     return out

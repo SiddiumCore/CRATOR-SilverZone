@@ -1,5 +1,5 @@
 import type { ResultColumn, SheetRow } from "../api/platform";
-import { INFORMATION } from "./saveQueue";
+import { OWN_COLUMN } from "./saveQueue";
 
 /** CRATOR's own result columns that change from sheet to sheet, by key (src/generic/result_layout.py). */
 export type FileColumnKey = "error" | "correction" | "check" | "notes";
@@ -52,7 +52,7 @@ function fileValue(key: FileColumnKey, run: { columns: string[]; handwritingColu
 		}
 		case "notes": {
 			const notes = sheet.issues
-				.filter((item) => !INFORMATION.has(item.code))
+				.filter((item) => !OWN_COLUMN.has(item.code))
 				.map((item) => (item.col ? `${item.col}: ${item.msg}` : String(item.msg)));
 			if (sheet.edited.length) notes.push(`Edited: ${sheet.edited.join(", ")}`);
 			if (sheet.verified) notes.push("Verified by reviewer");

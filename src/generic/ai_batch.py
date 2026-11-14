@@ -194,6 +194,11 @@ def prepare_batch(
         "format": 1, "model": GEMINI_MODEL, "created": now_text(), "run": str(summary.get("created") or ""),
         "total": total, "parts": [], "sheets": {}, "mobile": mobile_columns(meta), "notSent": 0,
     }
+    from src.generic.name_hint import hint_columns
+
+    hints = hint_columns(meta)  # e-mail values another value may settle a letter of (ADR-062); kept only when set
+    if hints:
+        manifest["hints"] = hints
     emit("CRATOR_STAGE status=extracting_contact_info message=Packing the sheets for Google")
     emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
     if not total:
@@ -602,7 +607,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             values[column] = BoxedAiField.from_zone(zone).normalize(values.get(column)) if zone else ""
         base = by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         row = copy.deepcopy(base)
-        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile)
+        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, manifest.get("hints"))
         updates[pk] = row
         counts["sheets"] += 1
         counts["values"] += len(resolved)
