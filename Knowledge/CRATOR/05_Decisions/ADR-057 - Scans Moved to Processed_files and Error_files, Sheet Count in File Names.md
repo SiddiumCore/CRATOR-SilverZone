@@ -101,8 +101,11 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
 6. **When.** The run's last act, ADR-056's `run_end.after_run` (after the finish process exited and the batch was
    registered), calls `FileMoves.after_run(batch_dir, run_id, scans_dir, choice, outcome, wait_for)`, set with
    `run_end.set_after_run` (`agent/file_moves.py`): the switch on (the run's `move_choice`), outcome "done" (the finish
-   exited 0: a run stopped while preparing, reading or finishing, or failed, moves nothing), and the record must be this
-   run's (`run.json runId`). It writes `state.json` (waiting) and the batch into `file_moves.json` (local data folder), then runs the
+   exited 0: a run stopped while preparing, reading or finishing, or failed, moves nothing; when the files were not
+   written the finished panel says the scans stayed and that Move now on Results moves them), and the record must be
+   this run's (`run.json runId`). The choice carries when Start was pressed: "a file new since the run started" counts
+   from then, before ADR-056 lists the sheets (the record's `created` is the reader's start, after the listing). It
+   writes `state.json` (waiting) and the batch into `file_moves.json` (local data folder), then runs the
    move as a job (`jobs`, kind `move`: the updater waits for it, a stop of CRATOR stops it between two files) once the
    run's JPG copies are done; it does not wait for the AI step after the run (packing and the unsure pass read through
    `sheet_files`). Moves not finished go on when the agent starts. Results opens at once.

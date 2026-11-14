@@ -405,6 +405,20 @@ def test_a_batch_moves_its_scans_and_every_screen_finds_them_while_the_files_kee
     ordered = client.post("/api/runs/columns", json={"dir": run, "layout": layout}, headers=ORIGIN)
     assert ordered.status_code == 200, ordered.text
     check()
+    # Save order as the Results screen sends it now (ADR-058): the files written by ADR-056's job, a column left out.
+    left_out = next(item["name"] for item in summary["resultColumns"] if not item["fixed"])
+    ordered = client.post("/api/runs/columns", headers=ORIGIN, json={
+        "dir": run, "layout": layout, "hidden": {"columns": [left_out], "fixed": []}, "background": True})
+    assert ordered.status_code == 200, ordered.text
+    job = ordered.json()["job"]
+    for _ in range(300):
+        job = client.get(f"/api/jobs/{job['id']}").json()
+        if job["state"] not in ("queued", "running"):
+            break
+        time.sleep(0.1)
+    assert job["state"] == "done", job
+    assert left_out not in _csv_rows(csv_path)[0] and left_out not in _xlsx_rows(xlsx_path)[0]
+    check()
     selected = client.post("/api/runs/export-selected", json={"dir": run, "items": [sheet["i"] for sheet in sheets]}, headers=ORIGIN)
     assert selected.status_code == 200, selected.text
     assert Path(selected.json()["files"]["csv"]).name.startswith("E2_M5 - 4 selected - ")  # its own count, not the suffix
@@ -573,6 +587,32 @@ def test_stop_while_finishing_plans_no_move(client, tmp_path, monkeypatch):
     batch = root / "Batches" / "E2"
     assert (batch / ".crator" / "run.json").is_file()  # the sheets were read and kept
     _nothing_planned(client, scans, batch, names)
+    assert any("The scans were not moved" in line for line in final.get("warnings") or []), final
+
+
+def test_a_file_put_in_while_the_sheets_are_listed_is_new_work(client, tmp_path, monkeypatch):
+    """The run begins when Start is pressed, before the sheets are listed (ADR-056): a file put into a bundle folder
+    while they are listed is new since the run began, so that folder is not cut whole and the file stays."""
+    from src.generic import sheet_list
+
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"], "MBDL005": ["c.jpeg"]})
+    listing = sheet_list.list_sheets
+
+    def slow(*args, **kwargs):
+        (scans / "EBDL002" / "notes.txt").write_text("written while the sheets were listed", encoding="utf-8")
+        time.sleep(6.5)  # longer than the slack for clock steps (scan_moves.RECENT_SLACK)
+        return listing(*args, **kwargs)
+
+    monkeypatch.setattr(sheet_list, "list_sheets", slow)
+    session_id = _session(client)
+    response = _start(client, session_id, scans, tmp_path / "Output", moveScans="true")
+    assert response.status_code == 200, response.text
+    assert _wait_done(client, session_id)["state"] == "done"
+    moves = _moved(client, response.json()["runDir"])
+    assert moves["state"] == "done" and moves["moved"] == {"processed": 3, "errors": 0}
+    assert (scans / "EBDL002" / "notes.txt").is_file() and not (scans / "Processed_files" / "EBDL002" / "notes.txt").exists()
+    assert (scans / "Processed_files" / "EBDL002" / "a.jpeg").is_file()
+    assert not (scans / "MBDL005").exists()  # a folder with nothing new is cut whole
 
 
 def test_after_run_moves_only_this_runs_record_and_only_after_done(tmp_path):

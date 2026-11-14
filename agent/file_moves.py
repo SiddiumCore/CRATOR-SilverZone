@@ -3,8 +3,8 @@ ADR-057). The move itself is ``src/generic/scan_moves.py``; this module starts i
 not finished (``file_moves.json`` in the local data folder, so a move cut short by a stop, a crash or an update goes on
 when CRATOR starts again), tells the screens how far it is, and refuses work on a scans folder while its scans move.
 
-One call ends a run (``FileMoves.after_run``, from the agent's run watcher): it is the only place a run's end is wired
-to, so a new end of the run calls it the same way.
+One call ends a run: ``FileMoves.after_run``, set as ADR-056's ``agent/run_end.py`` hook, the run's last act (after the
+finish process and the batch's registration). It is the only place a run's end is wired to.
 """
 
 from __future__ import annotations
@@ -113,7 +113,11 @@ class FileMoves:
         if not this_run(summary, run_id):
             log.warning("The record in %s is not this run's: its scans are not moved", batch_dir)
             return None
-        started = run_id if isinstance(run_id, (int, float)) else _epoch(summary.get("created"))
+        # When the run began: when Start was pressed (the choice says), before the sheets were listed (ADR-056); else
+        # what the record says (the reader's start, after the listing).
+        started = choice.get("started")
+        if not isinstance(started, (int, float)):
+            started = run_id if isinstance(run_id, (int, float)) else _epoch(summary.get("created"))
         scans = Path(str(summary.get("inputDir") or scans_dir))
         state = scan_moves.request_move(batch_dir, scans, choice.get("processed"), choice.get("errors"), str(summary.get("created") or ""), started)
         self._add(batch_dir)

@@ -2728,8 +2728,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		# Which run made the batch's record (run.json "runId"); the scans move after the run is told it (agent/run_end.py).
 		run_id = _uuid.uuid4().hex
-		# What to do with the scans afterwards (agent/run_end.py): to Processed_files / Error_files when chosen (ADR-057).
-		move_choice: Optional[Dict[str, Any]] = asked
+		# What to do with the scans afterwards (agent/run_end.py): to Processed_files / Error_files when chosen (ADR-057),
+		# with when Start was pressed: a file new since then is never taken for done work (the sheets are listed, and the
+		# reader started, only after this).
+		move_choice: Optional[Dict[str, Any]] = dict(asked, started=time.time()) if asked else None
 		listed: Optional[List[Path]] = None
 		overall_omr_total = 0
 		demo_envelope = None
@@ -3227,6 +3229,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					where = f" ({STEP_WORDS[step].lower()})" if step in STEP_WORDS else ""
 					warnings.insert(0, f"The result files were not written{where}: {reason} The sheets are read and saved: open the batch in "
 									   "Results and click Save result files to write them.")
+					if move_choice:
+						# Only a run that ended done moves its scans (ADR-057): said here, so nobody looks for them in Processed_files.
+						warnings.insert(1, "The scans were not moved: they are still in the scanned sheets folder. Once the result files "
+										   "are written, Move now on the Results screen moves them.")
 				if warnings:
 					state["warnings"] = warnings
 			if state.get("state") == "done" and skipped_note:
