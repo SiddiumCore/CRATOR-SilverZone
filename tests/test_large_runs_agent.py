@@ -216,10 +216,60 @@ def test_an_old_batch_with_resolved_paths_is_read_again_with_the_same_keys(tmp_p
 def test_a_finish_killed_part_way_reads_as_interrupted(tmp_path):
     record = tmp_path / "E2" / ".crator"
     record.mkdir(parents=True)
-    finish.write_finish_state(tmp_path / "E2", {"state": "running", "step": "files", "pid": 999999999})
-    assert finish.finish_state(tmp_path / "E2")["state"] == "interrupted"
-    finish.write_finish_state(tmp_path / "E2", {"state": "running", "step": "files", "pid": __import__("os").getpid()})
-    assert finish.finish_state(tmp_path / "E2")["state"] == "running"
+    finish.write_finish_state(tmp_path / "E2", {"state": "running", "step": "files", "pid": os.getpid()})
+    assert finish.finish_state(tmp_path / "E2")["state"] == "interrupted"  # nobody holds the files
+    with finish.files_lock(tmp_path / "E2"):
+        assert finish.finish_state(tmp_path / "E2")["state"] == "running"
+
+
+def test_one_writer_of_a_batchs_files_across_the_runs_finish_jobs_and_windows(client, tmp_path):
+    """While another writer holds the batch's files (here: this test, standing for the run's finish, a files job or a
+    second CRATOR window), Save result files (a job, or in the request), a second tab's Save and the Intelligence
+    switch are answered 409 "being written; try again" and touch nothing; the run's own finish waits for it, says so,
+    and writes the files once it is let go."""
+    scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "2. Output"
+    session_id = _session(client)
+    assert _start(client, session_id, scans, root).status_code == 200
+    assert _wait_done(client, session_id)["state"] == "done"
+    batch = root / BATCHES_FOLDER / "E2"
+    csv = root / "CSV" / "E2.csv"
+    before = csv.read_bytes()
+    release = threading.Event()
+    held = threading.Event()
+
+    def hold():
+        with finish.files_lock(batch):
+            held.set()
+            release.wait(60)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert held.wait(10)
+    try:
+        for body in ({"background": True}, {}, {"background": True}):  # a job, in the request, a second tab's job
+            answer = client.post("/api/runs/export", json={"dir": str(batch), "formats": ["csv", "xlsx"], **body}, headers=ORIGIN)
+            assert answer.status_code == 409 and "being written; try again when that is done" in answer.json()["detail"], answer.text
+        assert client.get("/api/runs/summary", params={"dir": str(batch)}).json()["finish"]["state"] == "done"
+        assert csv.read_bytes() == before and not list(csv.parent.glob("*.tmp"))
+
+        # The same batch processed again: its finish waits for the writer, then writes.
+        session_id = _session(client)
+        assert _start(client, session_id, scans, root).status_code == 200
+        for _ in range(600):
+            status = _status(client, session_id)
+            if "Waiting: the result files of this batch are being written" in str((status.get("progress") or {}).get("message")):
+                break
+            assert status.get("state") not in ("done", "error", "stopped"), status
+            time.sleep(0.05)
+        else:
+            raise AssertionError("the run's finish did not say it waits")
+    finally:
+        release.set()
+        holder.join()
+    done = _wait_done(client, session_id)
+    assert done["state"] == "done" and not done.get("finishError")
+    assert finish.read_finish(batch)["state"] == "done" and csv.is_file()
 
 
 def test_the_log_leaves_out_successful_polls_only():

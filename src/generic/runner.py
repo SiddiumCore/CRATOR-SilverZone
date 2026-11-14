@@ -753,10 +753,21 @@ class GenericRun:
 
     def _commit_run_dir(self) -> None:
         """Swap the finished record in; the previous one becomes .crator.prev."""
+        from .finish import files_lock
         from .run_folders import swap_in_record
 
-        # A reader (review screen, antivirus) may briefly hold a file open: retried (E3).
-        swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
+        said: List[bool] = []
+
+        def waiting() -> None:
+            if not said:
+                said.append(True)
+                self.progress("CRATOR_STAGE status=finishing message=Waiting: the result files of this batch are being "
+                              "written by Save result files; the new record is put in place after it")
+
+        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for. A reader
+        # (review screen, antivirus) may briefly hold a file open: retried (E3).
+        with files_lock(self.output_dir, wait=3600, waiting=waiting):
+            swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
         self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:

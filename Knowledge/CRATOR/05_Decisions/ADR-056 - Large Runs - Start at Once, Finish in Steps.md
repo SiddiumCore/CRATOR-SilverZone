@@ -52,7 +52,9 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
    folders, the batch named from its bundle folders (`bundles.plan_batch_quick`: the folders in the scans folder that
    hold a sheet, each looked at until its first sheet, and the sheets lying in it; the same name and the same refusals
    as `plan_batch`), an empty folder (refused at its first sheet). It answers with `preparing: true` and a `runId`. The
-   run's thread then lists the sheets once, saying `Finding sheets: 34,000 found`, checks the batch with every sheet
+   run's thread then lists the sheets once, saying `Finding sheets: 34,000 found`, under the scans folder as the readers
+   resolve it (`Path(-i).resolve()`: a mapped or subst drive, an 8.3 name, a junction above the scans or another case
+   give the real folder, so every record holds the path and `rel` launch stored), checks the batch with every sheet
    (the name must still be the one chosen), makes the output folder ready, writes `sheets.txt` in the session folder and
    starts both readers with `--sheetList` and the JPG copies. **Stop works from the first moment**; a run stopped
    before its record is in place leaves no batch folder it made, no staging record, and its JPG copies are never
@@ -85,6 +87,17 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
    `/api/runs/columns` and `/api/runs/intelligence` take `background: true` and answer with a job
    (`GET /api/jobs/{id}`: its step and how many sheets are written). Save result files uses it; its button says
    "Writing 54,000 / 1,09,080". Without `background` they answer as before.
+8a. **One writer of a batch's result files at a time** (`finish.files_lock`). The run's finish, Save result files,
+    Save order, the Intelligence switch, a second tab and a second CRATOR on the same batch all write through
+    `write_result_files` / `run_finish`, which hold an operating-system lock on `<batch>/.crator.lock` (an empty hidden
+    file beside `.crator`, not in it: the record folder is swapped whole when the batch is processed again). Another
+    writer gets `FilesBusy` before it touches anything: HTTP 409 "The result files of this batch are being written; try
+    again when that is done.", a files job's process exits 42 and its job says the same; `finish.json` stays the
+    holder's. The run's own finish (`--waitForFiles 3600`) and the bubble reader's record swap
+    (`runner._commit_run_dir`) wait for the holder instead, saying "Waiting: the result files of this batch are being
+    written by Save result files ...". The system lets the lock go when its holder ends, also killed: `finish.json`
+    "running" then reads "interrupted" (running only while the lock is held, not by process id). Each files job logs to
+    its own `.crator/finish-<job>.log`, kept only when it failed.
 9. **Excel and Access limits.** A worksheet that is full (1,048,576 rows) goes on in "Results (2)" with the same header,
    and Run info says which sheets are where (before: the rows past it were dropped silently). Access is refused with the
    reason, not tried, past 255 columns or an estimated 1.8 GB (22 bytes a cell measured: about 12 lakh sheets of 80
@@ -142,6 +155,17 @@ view, an edit changing one row, no parsed record held in the agent. Every Result
 | Bubble reader's memory at the end | 2.54 GB | 182 MB |
 | Results summary, cold | 50-51 s | 13.4-13.8 s |
 
+- Reading speed, controlled (HEAVY.lock held, nothing else heavy; launch = a clean export of 97f0290; each side's
+  bubble reader started from the command line as its agent starts it; the owner's template, handwriting off, 8
+  workers; sheets a minute between 20 % and 80 % of the sheets):
+
+  | | launch | this change |
+  | --- | --- | --- |
+  | MBDL001, 2,727 sheets, alternating L/W x3 | 8,773 / 8,725 / 8,404 (spread 369) | 8,499 / 8,536 / 8,228 (spread 308): -2.5 %, within the spread |
+  | 20,000 sheets of the big tree, L, W, W, L | 8,064 / 8,282 (spread 218) | 8,653 / 8,614 (spread 39): +5.6 % |
+  | 20,000 sheets through the agents, JPG copies on | 7,450; copies done at 124 s; first sheet 12.7 s | 7,565; copies done at 110 s; first sheet 1.4 s |
+
+  No slower reading: the 4,859 a minute of the 1-lakh run was taken with other work on the PC.
 - The owner's four batches (MBDL001, EBDL002, EBDL004, EBSR002), launch (97f0290) against this change through the
   command line with his template: `sheets.jsonl` byte for byte, `run.json` key for key (but the times, speed, workers
   and `runId`), the CSV byte for byte, `counts.json` equal, every Excel workbook part byte for byte except Run info,

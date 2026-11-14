@@ -14,13 +14,24 @@ Each step is announced (``CRATOR_FINISH step=... index=... steps=... done=... to
 words) and recorded in ``.crator/finish.json``: a finish that failed or was killed leaves which step it was at, and the
 batch's record (written by the reader before) is untouched, so the batch opens in Results and Save result files writes
 the files again. The files are exactly what ``build_outputs`` wrote before (it now calls ``write_result_files``).
+
+One writer at a time (``files_lock``): the run's finish, Save result files, Save order, the Intelligence switch, a
+second tab or a second CRATOR on the same batch all write its result files through ``write_result_files`` (or
+``run_finish``), which hold an operating-system lock on the batch's ``.crator.lock`` (beside ``.crator``, a hidden empty
+file) while they write; the bubble reader holds it too while it swaps a new record in (``runner._commit_run_dir``), so a
+record is never replaced under a writer. Another writer is answered ``FilesBusy`` ("The result files of this batch are
+being written; try again when that is done.") before it touches a file; the run's own finish and the record swap wait
+for it instead. The system lets the lock go when its holder ends, also when it is killed, so a dead writer never blocks
+the batch (its ``finish.json`` then reads "interrupted").
 """
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +41,10 @@ from src.generic import overlay
 from src.generic.runstore import run_dir, write_current_counts
 
 FINISH_FILE = "finish.json"
+# Beside the record, not in it: the record folder is swapped whole when the batch is processed again (a file held open
+# inside it would stop the swap).
+LOCK_FILE = ".crator.lock"
+BUSY_WORDS = "The result files of this batch are being written; try again when that is done."
 STEP_WORDS = {
     "handwriting": "Keeping the handwriting read",
     "check": "Checking the batch",
@@ -44,6 +59,120 @@ MAX_ACCESS_BYTES = int(1.8 * 1024 ** 3)
 MAX_ACCESS_COLUMNS = 255
 
 Progress = Callable[[str], None]
+
+
+# ------------------------------------------------------------------ one writer of a batch's result files at a time
+
+
+class FilesBusy(RuntimeError):
+    """Another writer holds the batch's result files (``files_lock``)."""
+
+    def __init__(self) -> None:
+        super().__init__(BUSY_WORDS)
+
+
+_held = threading.local()  # the locks this thread holds: a writer inside a writer (run_finish -> write_result_files)
+
+
+def _held_paths() -> set:
+    if not hasattr(_held, "paths"):
+        _held.paths = set()
+    return _held.paths
+
+
+# Windows locks a byte range: one byte far past the end of the (empty) file, so reading or copying the file never meets it.
+_LOCK_AT = 0x7FFFFFF0
+
+
+def _try_lock(handle) -> bool:
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(_LOCK_AT)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(handle) -> None:
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(_LOCK_AT)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+def _open_lock(path: Path):
+    new = not path.exists()
+    handle = open(path, "a+b")
+    if new and os.name == "nt":
+        try:
+            import ctypes
+
+            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2)  # hidden: not one of the batch's files
+        except Exception:
+            pass
+    return handle
+
+
+@contextlib.contextmanager
+def files_lock(output_dir: Path, wait: float = 0.0, waiting: Optional[Callable[[], None]] = None) -> Iterator[None]:
+    """Hold the batch's result files (and its record's place) while they are written: an operating-system lock on
+    ``<batch>/.crator.lock``, across threads, processes and CRATOR windows, released by the system when the holder ends
+    (also killed). Raises ``FilesBusy`` when another writer holds it; with ``wait`` (seconds), waits that long first,
+    calling ``waiting()`` now and then. A thread already holding it (a writer inside a writer) goes on."""
+    path = Path(output_dir) / LOCK_FILE
+    key = os.path.normcase(os.path.abspath(path))
+    if key in _held_paths():
+        yield
+        return
+    handle = _open_lock(path)
+    try:
+        deadline = time.monotonic() + max(0.0, wait)
+        while not _try_lock(handle):
+            if time.monotonic() >= deadline:
+                raise FilesBusy()
+            if waiting is not None:
+                waiting()
+            time.sleep(0.25)
+        _held_paths().add(key)
+        try:
+            yield
+        finally:
+            _held_paths().discard(key)
+            _unlock(handle)
+    finally:
+        handle.close()
+
+
+def files_busy(output_dir: Path) -> bool:
+    """Whether a writer holds the batch's result files now (``files_lock``). Never makes the lock file."""
+    path = Path(output_dir) / LOCK_FILE
+    if os.path.normcase(os.path.abspath(path)) in _held_paths():
+        return True
+    if not path.exists():
+        return False
+    try:
+        with open(path, "a+b") as handle:
+            if _try_lock(handle):
+                _unlock(handle)
+                return False
+            return True
+    except OSError:
+        return False
 
 
 def indian(number: int) -> str:
@@ -192,7 +321,9 @@ def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
     if state is None:
         return None
     answer = {key: state.get(key) for key in ("state", "step", "steps", "error", "started", "ended", "formats")}
-    if answer["state"] == "running" and not pid_alive(state.get("pid")):
+    # Running only while its writer holds the files (files_lock); the lock is let go when the writer ends, even
+    # killed, so this is not fooled by a process id used again.
+    if answer["state"] == "running" and not files_busy(output_dir):
         answer["state"] = "interrupted"
     if answer.get("step") in STEP_WORDS:
         answer["stepWords"] = STEP_WORDS[answer["step"]]
@@ -290,7 +421,30 @@ def write_result_files(
 ) -> Dict[str, Any]:
     """``export.build_outputs``' work, one sheet at a time: the same files, the same answer (``written``: the paths,
     ``fileWarnings``, ``accessWarning``, ``counts``). A CSV another program holds keeps its old contents and, with
-    ``keep_locked``, is reported instead of raised (inspection E4)."""
+    ``keep_locked``, is reported instead of raised (inspection E4). ``FilesBusy`` when another writer holds the batch's
+    files (``files_lock``): nothing is touched."""
+    with files_lock(output_dir):
+        written = _write_result_files(output_dir, formats, progress, keep_locked, steps)
+        if steps is None:
+            _record_written(output_dir, formats, written)
+        return written
+
+
+def _record_written(output_dir: Path, formats: Sequence[str], written: Dict[str, Any]) -> None:
+    """Files written outside a finish (``build_outputs``): a finish that failed or stopped before is no longer what
+    Results reports."""
+    previous = read_finish(output_dir)
+    if previous is None or previous.get("state") == "done":
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    write_finish_state(output_dir, {
+        "state": "done", "step": None, "steps": ["files"], "runId": previous.get("runId"), "formats": list(formats),
+        "started": now, "ended": now, "pid": os.getpid(), "written": written,
+    })
+
+
+def _write_result_files(output_dir: Path, formats: Sequence[str], progress: Optional[Progress], keep_locked: bool,
+                        steps: Optional["Steps"]) -> Dict[str, Any]:
     from src.generic import export
     from src.generic.result_files import result_path
 
@@ -471,12 +625,31 @@ def run_finish(
     files: bool = True,
     keep_locked: bool = True,
     run_id: Optional[str] = None,
+    wait: float = 0.0,
 ) -> Dict[str, Any]:
     """Finish a batch whose record is written: keep the run's handwriting (``handwriting_from``: the reader's stage
     folder), then the result files (``files``; False: only the counts, the files wait for a Google batch's answers).
     Returns what ``finish.json`` records: ``written``, ``warnings``, ``handwritingFailed``,
-    ``handwritingStoppedNote``. A failure is recorded with its step, then raised."""
+    ``handwritingStoppedNote``. A failure is recorded with its step, then raised.
+
+    The batch's files are held for the whole finish (``files_lock``). Another writer holding them: ``FilesBusy`` and
+    nothing is touched, not even ``finish.json``; with ``wait`` (the run's own finish) it waits that long first."""
     output_dir = Path(output_dir)
+
+    said: List[bool] = []
+
+    def waiting() -> None:
+        if progress is not None and not said:
+            said.append(True)
+            progress("CRATOR_STAGE status=finishing message=Waiting: the result files of this batch are being written by "
+                     "Save result files; they are written again after it")
+
+    with files_lock(output_dir, wait=wait, waiting=waiting):
+        return _run_finish(output_dir, formats, progress, handwriting_from, files, keep_locked, run_id)
+
+
+def _run_finish(output_dir: Path, formats: Sequence[str], progress: Optional[Progress], handwriting_from: Optional[Path],
+                files: bool, keep_locked: bool, run_id: Optional[str]) -> Dict[str, Any]:
     formats = [str(item).lower() for item in formats] if files else []
     names = (["handwriting"] if handwriting_from is not None else []) + ["check"] + (["files"] if files else [])
     if files and ("accdb" in formats or "access" in formats):
