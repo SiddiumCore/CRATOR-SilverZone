@@ -168,19 +168,26 @@ def test_near_decision_sees_close_frames_and_the_unclear_threshold():
     assert not hl.near_decision(clear, [0.95], hw_card.EPS)
     assert hl.near_decision(np.array([[0.502, 0.498]], np.float32), [0.95], hw_card.EPS)  # two groups 0.004 apart
     assert hl.near_decision(clear, [0.905], hw_card.EPS)  # a character 0.005 from 0.90
-    # At the guard's eps since window 1 (0.013): 0.012 apart is near, as is a character 0.012 from 0.90 (not at 0.01).
-    assert hl.near_decision(np.array([[0.506, 0.494]], np.float32), [0.95], hw_card.EPS)
-    assert not hl.near_decision(np.array([[0.506, 0.494]], np.float32), [0.95], 0.01)
-    assert hl.near_decision(clear, [0.912], hw_card.EPS) and not hl.near_decision(clear, [0.912], 0.01)
+    # At the guard's eps since window 1 (0.016): 0.015 apart is near, as is a character 0.015 from 0.90 (not at 0.01).
+    assert hw_card.EPS == 0.016
+    assert hl.near_decision(np.array([[0.5075, 0.4925]], np.float32), [0.95], hw_card.EPS)
+    assert not hl.near_decision(np.array([[0.5075, 0.4925]], np.float32), [0.95], 0.01)
+    assert hl.near_decision(clear, [0.915], hw_card.EPS) and not hl.near_decision(clear, [0.915], 0.01)
+    assert not hl.near_decision(np.array([[0.509, 0.491]], np.float32), [0.95], hw_card.EPS)  # 0.018 apart
 
 
-def test_the_guard_covers_the_checks_limit_plus_the_gap_to_the_unchecked_lines():
+def test_the_guard_covers_what_the_limit_lets_through_plus_the_gap_to_the_unchecked_lines():
     """Window 1 (ADR-059 item 32). The checks bound the drift of the CHECKED lines; the unchecked ones are about 20
     times as many, and by the fit over 73 readings (largest ~ 2.9e-4 ln(checks) + c) their largest drift lies about
-    2.9e-4 x ln 20 above: an additive gap. A decision changes only at a drift of EPS / 2: the room above the limit
-    must hold that gap with margin; the limit must hold the checked maximum projected for 15 lakh sheets (2.5e-3)."""
-    gap = 2.9e-4 * math.log(20)
-    assert hw_card.EPS / 2 - hw_card.AUDIT_LIMIT >= 1.7 * gap
+    2.9e-4 x ln 20 = 8.7e-4 above: an additive gap. A decision changes only at a drift of EPS / 2. A card drifting k
+    times this one scales both; the limit keeps it up to k = AUDIT_LIMIT / 1.48e-3 (the largest checked drift seen in
+    a reading), and its largest unchecked drift must then still be under EPS / 2: 7.9e-3 against 8e-3, thin by
+    construction (beyond it the limit drops the card). The limit holds the checked maximum projected for 15 lakh
+    sheets (2.5e-3) twice."""
+    largest_checked = 1.48e-3  # measured: window 1, NVIDIA GeForce RTX 4060, DirectML 1.15.4
+    gap = 2.9e-4 * math.log(20)  # measured: the fit's slope, times ln of unchecked lines over checked ones
+    k = hw_card.AUDIT_LIMIT / largest_checked
+    assert k * (largest_checked + gap) <= hw_card.EPS / 2
     assert hw_card.AUDIT_LIMIT >= 2 * 2.5e-3
     assert hw_card.WATCH_DRIFT < hw_card.AUDIT_LIMIT
 

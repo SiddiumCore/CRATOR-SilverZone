@@ -56,10 +56,12 @@ import numpy as np
 # The guard and the checks' limit move together (ADR-059 item 32, window 1). The checks bound the drift of CHECKED
 # lines; the unchecked ones are about 20 times as many, so their largest drift lies about 2.9e-4 x ln(20) = 8.7e-4
 # above the largest checked one (measured on one card): an additive gap. A decision can change only at a drift of
-# EPS / 2, so the guard must cover the limit plus that gap: EPS / 2 = 0.0065 leaves 1.5e-3 above the limit (1.7 times
-# the gap). The limit is twice the largest checked drift projected for 15 lakh sheets (2.5e-3): a healthy card of this
-# kind is not dropped. WATCH_DRIFT (the old limit) only counts and says the checks above it.
-EPS = 0.013
+# EPS / 2, so the guard must cover what the limit lets through plus that gap, both scaled for a card drifting k times
+# this one: kept up to k = AUDIT_LIMIT / 1.48e-3 = 3.4 (the largest checked drift seen in a reading), its largest
+# unchecked drift is then 3.4 x (1.48e-3 + 8.7e-4) = 7.9e-3, under EPS / 2 = 8e-3 (thin by construction: beyond it the
+# limit drops the card). The limit is twice the largest checked drift projected for 15 lakh sheets (2.5e-3): a healthy
+# card of this kind is not dropped. WATCH_DRIFT (the old limit) only counts and says the checks above it.
+EPS = 0.016
 AUDIT_LIMIT = 0.005
 WATCH_DRIFT = 0.0025
 AUDIT_RATE = 0.05  # of the batches of an already checked shape, checked at random (the card cannot tell which)
