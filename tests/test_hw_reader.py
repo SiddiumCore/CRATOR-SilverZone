@@ -266,19 +266,146 @@ def many(tmp_path_factory, template):
     return folder, (out / handwriting.FINAL_FILE).read_bytes()
 
 
+def _watch_revocation(monkeypatch, catch_after=None, check_after=None, then=None):
+    """The sheets the card read unchecked (noted) and those of them written before the card was caught. With
+    ``catch_after``, the card is caught (a check finding it wrong) right after that many of them were written; with
+    ``check_after``, from then on every batch is checked, ``then()`` is called (it lets more sheets go to the card),
+    and the reading waits until a check has caught the card."""
+    import time
+
+    from src.generic import hw_runloop
+
+    seen = {"unchecked": set(), "written": [], "cards": []}
+    note, add, start = hw_runloop.Revocation.note, hw_runloop.Revocation.add, hw_card.CardReader.start
+
+    def noting(self, key, readings):
+        if getattr(readings, "card_unchecked", False):
+            seen["unchecked"].add(key)
+        note(self, key, readings)
+
+    def adding(self, writer, item, key, row):
+        written = add(self, writer, item, key, row)
+        if written and key in seen["unchecked"] and not self.wrong:
+            seen["written"].append(key)
+            if catch_after is not None and len(seen["written"]) == catch_after:
+                seen["cards"][0]._wrong("its results did not match the processor's closely enough")
+            if check_after is not None and len(seen["written"]) == check_after:
+                monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)
+                if then is not None:
+                    then()
+                deadline = time.monotonic() + 60
+                while not seen["cards"][0].failed and time.monotonic() < deadline:
+                    time.sleep(0.05)  # the other sheets are all under way: their next batch is checked
+        return written
+
+    def starting(self):
+        seen["cards"].append(self)
+        return start(self)
+
+    monkeypatch.setattr(hw_runloop.Revocation, "note", noting)
+    monkeypatch.setattr(hw_runloop.Revocation, "add", adding)
+    monkeypatch.setattr(hw_card.CardReader, "start", starting)
+    return seen
+
+
 def test_a_card_caught_after_giving_wrong_answers_has_what_it_read_unchecked_read_again(many, template, tmp_path, monkeypatch, capsys):
     """Review 2, F2b: a card right on every batch shape's first (checked) batch and wrong after it; no random check
     catches it; then an answer that is not a number does. Every sheet it read without its own batch checked is read
-    again on the processor and its row replaced: handwriting.jsonl is the processor's, byte for byte."""
+    again on the processor and its row replaced: handwriting.jsonl is the processor's, byte for byte.
+
+    How many such sheets there are when the not-a-number comes depends on the machine: on a busy one the shapes' first
+    checks may not be back yet, so none (the merge's run under load: sheetsRevoked 0, rightly). What must hold is that
+    every one of them is read again; the next test makes sure there are some."""
     scans, baseline = many
     monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
     _fake(monkeypatch, bad_after=0, bad_noise=0.9, bad_seen_only=True, nan_at=5)
+    seen = _watch_revocation(monkeypatch)
     rows, lines, record = _run(scans, template, tmp_path / "wrong", "auto", capsys)
     assert rows == baseline
-    assert record["wrong"] and record["sheetsRevoked"] > 0, record
+    assert record["wrong"] and record["sheetsRevoked"] == len(seen["unchecked"]), (record, len(seen["unchecked"]))
     assert any("gave a wrong answer" in line for line in lines)
     checkpoint = (tmp_path / "wrong" / handwriting.CHECKPOINT_FILE).read_text(encoding="utf-8")
-    assert '{"crator": "revoked"' in checkpoint
+    assert ('{"crator": "revoked"' in checkpoint) == bool(seen["written"])
+
+
+def _run_all(scans, template, out, capsys):
+    """The reading with the card, its whole output (the log's lines) and the device record."""
+    capsys.readouterr()
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2, device="auto")
+    output = capsys.readouterr().out.splitlines()
+    record = json.loads((out / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
+    return (out / handwriting.FINAL_FILE).read_bytes(), output, record
+
+
+def test_a_card_off_by_0_004_is_kept_changes_nothing_and_the_log_says_its_checks(many, template, tmp_path, monkeypatch, capsys):
+    """Window 1: 0.004 on every frame of every batch (over the watch level, under the limit): not dropped, the
+    processor's handwriting.jsonl byte for byte, and run.json's record and the log say the checks over the watch level."""
+    scans, baseline = many
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.5)
+    _fake(monkeypatch, bad_after=0, bad_shift=0.004)
+    rows, output, record = _run_all(scans, template, tmp_path / "watched", capsys)
+    assert rows == baseline
+    assert record["used"] == "card" and not record["dropped"] and not record["wrong"]
+    assert 0 < record["auditsOverWatch"] <= record["audits"] and record["largestDrift"] <= hw_card.AUDIT_LIMIT
+    said = [line for line in output if line.startswith("Handwriting checks against the processor: ")]
+    assert said == [f"Handwriting checks against the processor: {record['audits']} checks, largest difference "
+                    f"{record['largestDrift']:.3g} (wrong over 0.005), {record['auditsOverWatch']} over the watch level 0.0025"]
+
+
+def test_a_card_off_by_0_006_is_caught_and_what_it_read_unchecked_is_read_again(many, template, tmp_path, monkeypatch, capsys):
+    """Window 1: right on every shape's first batch, then 0.006 on every frame (over the limit, under EPS / 2). No
+    random check while the first 24 sheets are read (the other 24 wait); once two rows it read unchecked are written,
+    every batch is checked and the other sheets go: the first check of a known shape catches it. Dropped as wrong,
+    every sheet it read unchecked read again (those two revoked), the processor's handwriting.jsonl byte for byte."""
+    import threading
+
+    scans, baseline = many
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)  # small batches: the same shapes again and again
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    _fake(monkeypatch, bad_after=0, bad_shift=0.006, bad_seen_only=True)
+    gate, lock, count = threading.Event(), threading.Lock(), [0]
+    submit = handwriting.LocalZoneReader.submit
+
+    def gated(self, crops):
+        with lock:
+            count[0] += 1
+            later = count[0] > 24
+        if later:
+            gate.wait(120)
+        return submit(self, crops)
+
+    monkeypatch.setattr(handwriting.LocalZoneReader, "submit", gated)
+    seen = _watch_revocation(monkeypatch, check_after=2, then=gate.set)
+    rows, output, record = _run_all(scans, template, tmp_path / "off", capsys)
+    assert len(seen["written"]) == 2 and rows == baseline
+    assert record["wrong"] and record["dropped"] and "did not match" in record["reason"] and record["largestDrift"] > hw_card.AUDIT_LIMIT
+    assert record["sheetsRevoked"] == len(seen["unchecked"]) >= 2, record
+    assert any("gave a wrong answer (its results did not match" in line for line in output)
+    from src.generic.hw_runloop import revoked_keys
+
+    revoked = set()
+    for line in (tmp_path / "off" / handwriting.CHECKPOINT_FILE).read_text(encoding="utf-8").splitlines():
+        revoked.update(revoked_keys(line) or [])
+    assert set(seen["written"]) <= revoked
+
+
+def test_rows_the_card_read_unchecked_are_taken_back_when_it_is_caught_after_they_were_written(many, template, tmp_path, monkeypatch, capsys):
+    """The order a busy machine may not reach in the test above, made certain: two rows the card read unchecked are in
+    the checkpoint (counted as read) when a check catches the card. They are taken back by a revoke line, read again
+    on the processor, and the reading ends with the processor's handwriting.jsonl."""
+    scans, baseline = many
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    _fake(monkeypatch, bad_after=0, bad_noise=0.9, bad_seen_only=True)
+    seen = _watch_revocation(monkeypatch, catch_after=2)
+    rows, lines, record = _run(scans, template, tmp_path / "caught", "auto", capsys)
+    assert len(seen["written"]) == 2 and rows == baseline
+    assert record["wrong"] and record["sheetsRevoked"] == len(seen["unchecked"]) >= 2, record
+    from src.generic.hw_runloop import revoked_keys
+
+    revoked = set()
+    for line in (tmp_path / "caught" / handwriting.CHECKPOINT_FILE).read_text(encoding="utf-8").splitlines():
+        revoked.update(revoked_keys(line) or [])
+    assert set(seen["written"]) <= revoked
 
 
 def test_revoked_rows_do_not_count_after_a_crash_on_continue_or_in_a_partial_keep(scans, template, baseline, tmp_path):
