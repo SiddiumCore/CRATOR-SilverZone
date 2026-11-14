@@ -1310,25 +1310,42 @@ class _LazyValues(Mapping):
         return key in self._load()
 
 
+class _Row:
+    """A sheet as ``find`` gives it to runstore: its number and keys (small: a bulk action of a lakh of sheets holds one
+    for each)."""
+
+    __slots__ = ("i", "rel", "path")
+
+    def __init__(self, i: int, rel: Optional[str], path: Optional[str]) -> None:
+        self.i, self.rel, self.path = i, rel, path
+
+    def get(self, key: str, default: Any = None) -> Any:
+        value = getattr(self, key, None) if key in ("i", "rel", "path") else None
+        return default if value is None else value
+
+    def __getitem__(self, key: str) -> Any:
+        if key not in ("i", "rel", "path"):
+            raise KeyError(key)
+        return getattr(self, key)
+
+
 class IndexBase:
     """``runstore._BaseView`` answered from the index: a sheet by its ``rel`` (last wins) or ``path`` (first wins), its
     engine and handwriting values. ``find`` gives the sheet's number and keys only; values are read when asked, a chunk
-    of the sheets named at a time (``order``), with one opening of the record per chunk."""
+    of the sheets named at a time (in the order they were named), with one opening of the record per chunk. Small for
+    a lakh of sheets: one number a name, the sheets' keys only for those found by their path."""
 
     def __init__(self, index: "Index", refs: Sequence[str] = (), places: Optional["OffsetHandwriting"] = None) -> None:
         self.index = index
         self._places = places  # the handwriting rows' places when the index does not hold them yet (a reading being folded in)
-        self.found: Dict[str, int] = {}  # edits key -> sheet
+        self.found: Dict[str, int] = {}  # edits key -> sheet, for sheets found by their path (by rel: the name is the key)
         self._by_ref: Dict[str, Optional[int]] = {}
+        self._by_path: Set[str] = set()
         self._values: Dict[int, Dict[str, Any]] = {}
-        names = list(dict.fromkeys(str(ref) for ref in refs))
-        self._resolve(names)
-        self._order = list(dict.fromkeys(n for n in (self._by_ref.get(name) for name in names) if n is not None))
-        self._where = {i: k for k, i in enumerate(self._order)}
-        self._keys: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
-        for part in _parts(self._order):
-            for i, rel, path in index.conn.execute(f"SELECT i, rel, path FROM sheets WHERE i IN ({_marks(len(part))})", part):
-                self._keys[i] = (rel, path)
+        self._names = list(dict.fromkeys(str(ref) for ref in refs))
+        self._resolve(self._names)
+        self._order: Optional[List[int]] = None  # made when values are first asked for (a correction of values)
+        self._where: Dict[int, int] = {}
 
     def _resolve(self, names: List[str]) -> None:
         """The sheets these refs name, as ``find`` would (a query a part, not two a sheet): a ``rel`` (the last sheet with
@@ -1343,34 +1360,43 @@ class IndexBase:
             chunk = rest[start:start + PART]
             for path, first in conn.execute(f"SELECT path, min(i) FROM sheets WHERE path IN ({_marks(len(chunk))}) GROUP BY path", chunk):
                 self._by_ref[path] = first
+                self._by_path.add(path)
         for name in names:
             self._by_ref.setdefault(name, None)
 
-    def find(self, ref: object) -> Optional[Dict[str, Any]]:
+    def find(self, ref: object) -> Optional[_Row]:
         ref = str(ref)
-        if ref in self._by_ref:
-            hit = self._by_ref[ref]
-        else:
+        if ref not in self._by_ref:
             conn = self.index.conn
             found = conn.execute("SELECT i FROM sheets WHERE rel=? ORDER BY i DESC LIMIT 1", (ref,)).fetchone()
             if found is None:
                 found = conn.execute("SELECT i FROM sheets WHERE path=? ORDER BY i LIMIT 1", (ref,)).fetchone()
-            hit = found[0] if found else None
-            self._by_ref[ref] = hit
+                if found is not None:
+                    self._by_path.add(ref)
+            self._by_ref[ref] = found[0] if found else None
+        hit = self._by_ref[ref]
         if hit is None:
             return None
-        if hit not in self._keys:
-            self._keys[hit] = tuple(self.index.conn.execute("SELECT rel, path FROM sheets WHERE i=?", (hit,)).fetchone())
-        rel, path = self._keys[hit]
-        row = {"i": hit, "rel": rel, "path": path}
+        if ref not in self._by_path:
+            return _Row(hit, ref, None)  # found by its rel: the rel is its key
+        rel, path = self.index.conn.execute("SELECT rel, path FROM sheets WHERE i=?", (hit,)).fetchone()
         self.found[rel or path] = hit
-        return row
+        return _Row(hit, rel, path)
+
+    def number(self, key: str) -> Optional[int]:
+        """The sheet a key returned by runstore names (``found`` for those found by their path)."""
+        if key in self.found:
+            return self.found[key]
+        return self._by_ref.get(key) if key not in self._by_path else None
 
     def values(self, row: Dict[str, Any]) -> Mapping:
         return _LazyValues(self, int(row["i"]))
 
     def load_values(self, i: int) -> Dict[str, Any]:
         if i not in self._values:
+            if self._order is None:
+                self._order = list(dict.fromkeys(n for n in (self._by_ref.get(name) for name in self._names) if n is not None))
+                self._where = {number: k for k, number in enumerate(self._order)}
             at = self._where.get(i)
             wanted = self._order[at:at + CHUNK] if at is not None else [i]
             wanted = [n for n in wanted if n not in self._values] or [i]
@@ -1395,7 +1421,7 @@ class IndexBase:
 
 
 def _changed_sheets(base: IndexBase, keys: Iterable[str]) -> List[int]:
-    return sorted({base.found[key] for key in keys if key in base.found})
+    return sorted({number for number in (base.number(key) for key in keys) if number is not None})
 
 
 def edit(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verified: Optional[bool] = None) -> Dict[str, Any]:
@@ -1445,6 +1471,8 @@ def _settle(index: "Index", result: Dict[str, Any], changed: List[int]) -> None:
         after_write(index, result, changed)
     except Exception as exc:
         raise Saved(result, exc) from exc
+    finally:
+        result.pop("edits", None)  # the whole edits.json, not needed past here (a lakh of entries)
 
 
 def edit_beside(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verified: Optional[bool] = None,

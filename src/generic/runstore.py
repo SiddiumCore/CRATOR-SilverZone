@@ -852,7 +852,8 @@ def _commit_edits(folder: Path, edits: Dict[str, Any], audit_rows: List[Dict[str
     _write_json_atomic(folder / "edits.json", edits)
     if audit_rows:
         with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in audit_rows))
+            for start in range(0, len(audit_rows), 1000):  # the same lines, never one string of a lakh of them
+                handle.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in audit_rows[start:start + 1000]))
     return _edits_stat(folder)
 
 
