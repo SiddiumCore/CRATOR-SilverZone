@@ -182,6 +182,39 @@ def test_a_stroke_bridging_two_characters_across_a_narrow_gap_is_seen(ink):
             assert not same(rescan(changed, 11), stored), (ink, length, a, b)
 
 
+# ---------------------------------------------------------------------------------------------- the known limit
+
+
+def _letter(img: np.ndarray, k: int):
+    """The k-th piece of strong print, left to right, in a scanned box: (x0, y0, x1, y1)."""
+    strong = ((255 - img.astype(np.int16)) >= 100).astype(np.uint8)
+    n, _l, st, _ = cv2.connectedComponentsWithStats(strong, 8)
+    return sorted((int(x), int(y), int(x + w), int(y + h)) for x, y, w, h, a in st[1:n] if a >= 8)[k]
+
+
+@pytest.mark.parametrize("ink", ["black", "red", "pencil"])
+def test_known_limit_a_hairline_traced_exactly_on_a_letters_edge_is_not_seen_two_px_away_it_is(ink):
+    """KNOWN LIMIT (ADR-061; task master's ruling of 14 November 2026), written down so that nobody "fixes" it by
+    weakening something else. A 1 px line drawn exactly on the edge of a printed letter's stem, over the letter's
+    height, changes no letter and lies inside what two scans of the same print differ by: the comparison calls it the
+    same print (EXPECTED: same). On the owner's sheets such a line made the model drop a space on 5 boxes of 835; the
+    reused text is the print's own. The limit is that narrow: the same line 2 px or more from the stem is seen
+    (EXPECTED: different), in every ink. If this test ever fails on its first half, the comparison has changed what it
+    sees along a letter's edge: measure the subject's reuse on real re-scans before accepting it."""
+    paper = render("ZOLVIC-BRANDEL OLYMPIAD OF TESTING", TITLE)
+    stored = rescan(paper, 1)
+    for seed in range(2, 14):
+        scanned = rescan(paper, seed)
+        x0, y0, _x1, y1 = _letter(scanned, 2)  # the "L" of the first word: an upright stem on its left
+        on_edge, away = scanned.copy(), scanned.copy()
+        cv2.line(on_edge, (x0, y0), (x0, y1 - 1), INKS[ink], 1)
+        assert same(on_edge, stored), (ink, seed)  # the known limit
+        for gap in (2, 3):
+            cv2.line(away, (x0 - gap, y0), (x0 - gap, y1 - 1), INKS[ink], 1)
+            assert not same(away, stored), (ink, seed, gap)
+            away = scanned.copy()
+
+
 # ---------------------------------------------------------------------------------------------- scanner streaks
 
 

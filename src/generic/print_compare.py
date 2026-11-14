@@ -17,8 +17,11 @@ columns of a long line within +-3 px, to a fraction of a pixel) and measures fiv
              between two characters or two words (measured: a pale stroke across a 2-3 px gap made the model read an
              "I" as "!" or drop a space, while every other difference stayed under the tolerance).
 ``same(difference)``: all five are 0. Measured on the owner's three batches (7,117 sheets): no two different prints of
-class, section, serial, school code or subject called the same; 0 harmful boxes in 123,947 tampered subject boxes (the
-harm measure, ADR-061).
+class, section, serial, school code or subject called the same; in 200,432 tampered boxes of those four values (the
+harm measure, ADR-061) a box called the same, on a sheet the check found not written on, was never read otherwise
+than its print in a letter or a digit, and 5 subject boxes were read
+otherwise in a space only: the known limit, a hairline traced exactly on a letter's edge, which two scans of one print
+differ by too (tests/test_print_compare.py, "known limit").
 
 Scanner streaks are not ink: a column ``page_streaks`` finds darker than its neighbours down the whole page (a pencil
 mark does not run down the page), as dark as the box shows it above and below the print; a thin column of ink paler
