@@ -8,17 +8,24 @@ cross-out tests, resizing, decoding, the printed-details check) is done exactly 
   never take the reading down: the coordinator notices and reads on the processor.
 * **Batches across sheets.** A text line keeps the padded width production gives it (``batch_plan``: the lines of
   one sheet, batched by width); lines of that same width from any sheet go to the card together, at most
-  ``BATCH_LINES`` lines and ``BATCH_COLUMNS`` columns (more overflowed the 8 GB card into system memory, 50 times
-  slower without an error).
+  ``BATCH_LINES`` lines and ``BATCH_COLUMNS`` columns.
+* **Every answer is checked as it comes** (``answer_problem``): the batch asked for, the shape and type expected,
+  numbers only (no NaN, no infinity), probabilities in 0..1, every frame's probabilities over all classes summing to 1
+  (the model's third output), the reader's columns not more than that. Anything else is a WRONG answer.
 * **The near-tie guard.** A line is accepted from the card only when none of its decisions is closer than ``EPS``:
   the two best character groups of every frame, and every character probability against the 0.90 "unclear"
   threshold. Otherwise the line's own production batch is read again on the processor, exactly as production reads
-  it, and that reading is used. On the owner's 448 sample sheets the card's probabilities differed from the
-  processor's by at most 9.6e-4 (DirectML) against EPS / 2 = 5e-3.
-* **Self-check and audit.** The first ``AUDIT_FIRST`` batches and every ``AUDIT_EVERY``-th after are also run on the
-  processor inside the card process; a difference over ``AUDIT_LIMIT`` drops the card.
-* **Watchdog.** A batch that does not come back in time, or a card that becomes ``SLOW_FACTOR`` times slower than it
-  was (spilling into system memory), is dropped like a failed card.
+  it, and that reading is used. Every comparison is written so that a value that is not a number fails safe.
+* **Checks against the processor** (``audit``, run by a reader process on the same batch, decided after the card has
+  answered, so the card cannot tell a checked batch from another): the first batch of every batch shape (rows x
+  width: DirectML prepares and runs each shape with its own kernels) before any batch of that shape is used, then
+  batches at random (``AUDIT_RATE``). A checked batch's values are used only once its check has passed. A difference
+  over ``AUDIT_LIMIT`` is a WRONG answer.
+* **A wrong answer** drops the card and every sheet whose values came from the card without their own batch having
+  been checked is read again on the processor (``wrong``; ``handwriting.run_handwriting_extraction`` revokes their rows
+  in the checkpoint so the processor's row counts, also after a crash and a continue).
+* **Watchdog.** A batch not answered in time, a card that becomes ``SLOW_FACTOR`` times slower on a batch shape than
+  it was, or a card not clearly faster than the reader processes would be (``FLOOR``) is dropped like a failed card.
 * **Fallback.** On any error the card process is ended and every sheet not yet answered is read again on the
   processor from the lines the coordinator still holds: no sheet is lost, no reading changes.
 * **One reading per card.** The card process takes a named lock for its card (``Local\\CRATOR-handwriting-card-…``);
@@ -33,6 +40,7 @@ import math
 import multiprocessing
 import os
 import queue
+import random
 import re
 import sys
 import threading
@@ -45,15 +53,17 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 EPS = 0.01
-AUDIT_FIRST = 8
-AUDIT_EVERY = 50
 AUDIT_LIMIT = EPS / 4
+AUDIT_RATE = 0.05  # of the batches of an already checked shape, checked at random (the card cannot tell which)
 BATCH_LINES = 32
 BATCH_COLUMNS = 20480
+FRAME_PIXELS = 8  # the recogniser gives one frame for every 8 pixels of a line's padded width
+MASS_TOLERANCE = 1e-3  # a frame's probabilities over all classes sum to 1 within this (measured: 3e-5 at most)
+VALUE_TOLERANCE = 1e-4
 MAX_WAIT = 0.5  # seconds a line may wait for its batch to fill
-IN_FLIGHT = 4  # batches sent to the card and not yet answered (one running, the next ones built, audits)
+IN_FLIGHT = 4  # batches sent to the card and not yet answered (one running, the next ones built)
 SELF_CHECKS = 8  # the first batches: the card's column output must be bit for bit its full output's columns
-BESIDE_SHARE = 0.25  # of the reader processes kept for the card's preparation and re-reads (the hybrid)
+BESIDE_SHARE = 0.25  # of the reader processes kept for the card's preparation, checks and re-reads (the hybrid)
 SATURATED_LINES = 256  # lines waiting for the card (with all its batches taken) that make it "the limit"
 # The hybrid's pace: sheets are read beside the card only while the card keeps its own speed. Each batch shape's quiet
 # time is the median of its first QUIET_RUNS (after the first, which includes DirectML preparing the shape); every
@@ -66,12 +76,21 @@ BUSY = 1.20
 BESIDE_MOST = 32
 START_TIMEOUT = 180.0
 FIRST_SHAPE_TIMEOUT = 120.0  # DirectML prepares each new batch shape once
-BATCH_TIMEOUT = 20.0
-SLOW_FACTOR = 15.0  # this many times slower than the card's best: spilling into system memory
+BATCH_TIMEOUT = 20.0  # from sending a batch to the card's answer (the processor's check of it is not the card's time)
+SLOW_FACTOR = 15.0  # this many times slower than the card's best on a batch shape: spilling into system memory
 SLOW_STRIKES = 3
 SLOW_MIN_SECONDS = 0.5  # a batch this quick is never "much slower" (a busy moment, not a card spilling)
+CHECK_TIMEOUT = 300.0  # a check by a reader process not back by then: the card is dropped (its sheets read on the processor)
+# The floor: over every FLOOR_WINDOW seconds of reading (after FLOOR_WARMUP), the card must read a batch's columns at
+# least FLOOR times as fast as the reader processes would (all of them, at the speed the checks measure); twice in a
+# row below it and the card is dropped as not faster than the processor (a small or built-in card, or one spilling).
+FLOOR = 1.25
+FLOOR_WINDOW = 30.0
+FLOOR_WARMUP = 60.0
+FLOOR_STRIKES = 2
 MIN_SHEETS = 40  # fewer sheets than this: starting the card costs more than it saves
 DEVICE_FILE = "handwriting.device.json"
+DEVICES_FILE = "handwriting.devices.jsonl"  # in a batch's record: what each reading of it used (the run, each re-read)
 
 PROVIDER = "DmlExecutionProvider"
 
@@ -98,14 +117,19 @@ class DeviceRecord:
     name: str = ""
     reason: str = ""  # why the processor (plain words), or why the card was dropped
     detail: str = ""  # the card's own error text, for run.json only (never on screen)
-    lines: int = 0
-    linesReread: int = 0  # read again on the processor by the near-tie guard
+    lines: int = 0  # lines whose values came from the card
+    linesNear: int = 0  # of those, lines with a decision within EPS (the guard read them again on the processor)
+    linesReread: int = 0  # lines read again on the processor by the guard: the near lines and their batch mates
     sheetsReread: int = 0  # whole sheets read on the processor after the card was dropped
+    sheetsRevoked: int = 0  # sheets read on the card and read again on the processor after a wrong answer
     sheetsProcessor: int = 0  # whole sheets read by the reader processes beside the card while it was the limit
     besideMost: int = 0  # the most sheets the pace allowed beside the card at once
-    largestDrift: float = 0.0  # largest difference seen by the self-check and the audits
-    audits: int = 0
+    largestDrift: float = 0.0  # largest difference seen by the checks against the processor
+    audits: int = 0  # batches checked against the processor
+    shapes: int = 0  # batch shapes the card read (each checked before its first use)
+    auditSeconds: float = 0.0  # the reader processes' time on the checks
     dropped: bool = False
+    wrong: bool = False  # dropped for a wrong answer (its unchecked sheets were read again on the processor)
     cardSeconds: float = 0.0  # the card's own time on the batches (the rest of the wall time it waited for work)
     output: str = ""  # "columns" (the 96 columns the reader uses come back) or "full" (the whole output, as before)
     outputReason: str = ""  # why "full"
@@ -115,8 +139,10 @@ class DeviceRecord:
         if self.detail:
             out["detail"] = self.detail
         if self.used == "card" or self.dropped:
-            out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread, sheetsProcessor=self.sheetsProcessor, besideMost=self.besideMost,
-                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, dropped=self.dropped,
+            out.update(lines=self.lines, linesNear=self.linesNear, linesReread=self.linesReread, sheetsReread=self.sheetsReread,
+                       sheetsRevoked=self.sheetsRevoked, sheetsProcessor=self.sheetsProcessor, besideMost=self.besideMost,
+                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, shapes=self.shapes,
+                       auditSeconds=round(self.auditSeconds, 1), dropped=self.dropped, wrong=self.wrong,
                        cardSeconds=round(self.cardSeconds, 1))
             if self.output:
                 out["output"] = self.output
@@ -129,6 +155,9 @@ def device_line(record: DeviceRecord) -> str:
     """The Process screen's line about where the handwriting is read (truthful at every moment)."""
     if record.used == "card" and not record.dropped:
         return f"Reading handwriting on the graphics card ({record.name})"
+    if record.dropped and record.wrong:
+        return (f"The graphics card gave a wrong answer ({record.reason}); what it read is read again on the processor, "
+                "and reading continues on the processor")
     if record.dropped:
         return f"The graphics card stopped ({record.reason}); reading continues on the processor"
     if record.reason:
@@ -139,7 +168,7 @@ def device_line(record: DeviceRecord) -> str:
 def write_device_file(folder: Path, record: DeviceRecord) -> None:
     try:
         target = Path(folder) / DEVICE_FILE
-        temp = target.with_name(target.name + f".{os.getpid()}.tmp")
+        temp = target.with_name(target.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
         temp.write_bytes(json.dumps(record.as_dict(), ensure_ascii=False).encode("utf-8"))
         os.replace(temp, target)
     except OSError:
@@ -163,17 +192,46 @@ def hw_device_message(log_text: str) -> str:
     return found[-1].strip() if found else ""
 
 
-def with_device(record: Dict[str, Any], folder: Path) -> Dict[str, Any]:
-    """The run's handwriting record with what read it (``device``), when the reading left that behind."""
+def _remember_reading(record_dir: Optional[Path], device: Dict[str, Any], reading: str) -> List[Dict[str, Any]]:
+    """Append what this reading used to the batch's history (``DEVICES_FILE`` in its record) and return the history."""
+    entry = {**device, "reading": reading, "when": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if record_dir is None:
+        return [entry]
+    history: List[Dict[str, Any]] = []
+    path = Path(record_dir) / DEVICES_FILE
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(item, dict):
+                history.append(item)
+    except OSError:
+        pass
+    history.append(entry)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+    return history
+
+
+def with_device(record: Dict[str, Any], folder: Path, history: Optional[Path] = None, reading: str = "run") -> Dict[str, Any]:
+    """The run's handwriting record with what read it: ``device`` (this reading) and ``devices`` (every reading of the
+    batch, oldest first, when ``history`` names the batch's results folder), when the reading left that behind."""
     device = read_device_file(folder)
     if device is None:
         return record
-    return {**record, "device": device}
+    readings = _remember_reading(Path(history) / ".crator" if history is not None else None, device, reading)
+    return {**record, "device": {**device, "reading": reading}, "devices": readings}
 
 
 def record_device(results_folder: Path) -> bool:
-    """Results' Read handwriting: ``device`` of the run's handwriting record in ``.crator/run.json`` becomes what read
-    it this time (the reading left ``handwriting.device.json`` in ``.crator``). False when there is nothing to record."""
+    """Results' Read handwriting: the run's handwriting record in ``.crator/run.json`` gets this reading's ``device``
+    and the batch's ``devices`` (the run's and each re-read's). False when there is nothing to record."""
     from src.generic.handwriting_plan import record_in_summary
 
     record_dir = Path(results_folder) / ".crator"
@@ -186,7 +244,9 @@ def record_device(results_folder: Path) -> bool:
     record = summary.get("handwriting") if isinstance(summary, dict) else None
     if not isinstance(record, dict):
         return False
-    return record_in_summary(Path(results_folder), with_device(record, record_dir))
+    if not (record_dir / DEVICES_FILE).exists() and isinstance(record.get("device"), dict):
+        _remember_reading(record_dir, record["device"], record["device"].get("reading") or "run")  # an older record's
+    return record_in_summary(Path(results_folder), with_device(record, record_dir, history=Path(results_folder), reading="Results"))
 
 
 # --------------------------------------------------------------------------------------------- the card process
@@ -249,21 +309,19 @@ def build_batch(packed: np.ndarray, widths: Sequence[int], rows: int) -> np.ndar
 
 
 def card_main(conn, setup: Dict[str, Any]) -> None:
-    """The card process: answers ``("batch", id, packed, widths, rows, audit)`` with ``("done", id, cols, seconds, ref)``
-    where ``cols`` are the model's probabilities for the reader's columns only (``setup["cols"]``) and ``ref`` the
-    processor's for the same batch when ``audit``. Says ``ready`` (with the output it reads: "columns" or "full", and
-    why not "columns"), ``busy`` (another reading has the card) or ``error`` once at the start, and ``output`` when
-    the self-check moves it to the full output.
+    """The card process: answers ``("batch", id, packed, widths, rows)`` with ``("done", id, cols, mass, seconds)``:
+    ``cols`` the model's probabilities for the reader's columns only (``setup["cols"]``), ``mass`` each frame's total
+    probability over all classes. Says ``ready`` (with the output it reads: "columns" or "full", and why not
+    "columns"), ``busy`` (another reading has the card) or ``error`` once at the start, and ``output`` when the
+    self-check moves it to the full output. It is never told which batches the processor checks.
 
-    The card reads the recogniser with its columns as a second output (``hw_columns``): only 96 columns cross back.
-    The first ``SELF_CHECKS`` batches (real lines) are also read for the full output on the card, and the columns must
-    be bit for bit its columns; otherwise, or when the card does not take that model, the full output is read (as
-    before), and when the card cannot read at all the coordinator reads on the processor. Three threads keep the card
-    busy: one receives and builds the next batches, this one runs the card, one runs the audits on the processor (the
-    official model, as the reader processes read it)."""
+    The card reads the recogniser with the columns and the mass as two more outputs (``hw_columns``): only those cross
+    back. The first ``SELF_CHECKS`` batches (real lines) are also read for the full output on the card, and the columns
+    must be bit for bit its columns; otherwise, or when the card does not take that model, the full output is read
+    (mass summed here), and when the card cannot read at all the coordinator reads on the processor. Two threads keep
+    the card busy: one receives and builds the next batches, this one runs the card."""
     lock = None
     ready: "queue.Queue" = queue.Queue(maxsize=2)
-    audits: "queue.Queue" = queue.Queue()
     send_lock = threading.Lock()
 
     def send(message) -> None:
@@ -280,7 +338,7 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
             conn.send(("busy", "the graphics card is in use by another reading"))
             return
         from src.generic.handwriting_local import model_source
-        from src.generic.hw_columns import OUTPUT, with_columns
+        from src.generic.hw_columns import MASS, OUTPUT, with_columns
 
         source = model_source()
         model = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
@@ -301,8 +359,6 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
         if isinstance(full.shape[-1], int) and setup.get("classes") and full.shape[-1] != setup["classes"]:
             conn.send(("error", "the recogniser's classes do not match its dictionary"))
             return
-        # The audits' processor session keeps no memory arena: a lakh-long reading held ~1 GB for one batch in 50.
-        cpu = _session(model, ["CPUExecutionProvider"], arena=False)
         name = card.get_inputs()[0].name
 
         def receive() -> None:
@@ -311,57 +367,38 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
                     message = conn.recv()
                     if message[0] == "stop":
                         break
-                    _kind, bid, packed, widths, rows, audit = message
-                    ready.put((bid, build_batch(packed, widths, rows), len(widths), audit))
+                    _kind, bid, packed, widths, rows = message
+                    ready.put((bid, build_batch(packed, widths, rows), len(widths)))
             except BaseException:
                 pass
             ready.put(None)
 
-        def audit_loop() -> None:
-            try:
-                while True:
-                    item = audits.get()
-                    if item is None:
-                        return
-                    bid, x, n, out, seconds = item
-                    ref = np.ascontiguousarray(cpu.run(None, {name: x})[0][:n][:, :, cols])
-                    send(("done", bid, out, seconds, ref))
-            except Exception as exc:
-                try:
-                    send(("error", f"audit: {type(exc).__name__}: {exc}"[:240]))
-                except Exception:
-                    pass
-
-        threads = [threading.Thread(target=receive, daemon=True), threading.Thread(target=audit_loop, daemon=True)]
-        for thread in threads:
-            thread.start()
+        receiver = threading.Thread(target=receive, daemon=True)
+        receiver.start()
         send(("ready", used[0], output, why))
         checks = 0
         while True:
             item = ready.get()
             if item is None:
                 break
-            bid, x, n, audit = item
+            bid, x, n = item
             start = time.perf_counter()
             if output == "columns":
-                out = card.run([OUTPUT], {name: x})[0][:n]
+                out, mass = card.run([OUTPUT, MASS], {name: x})
+                out, mass = out[:n], mass[:n]
             else:
-                out = card.run([full.name], {name: x})[0][:n][:, :, cols]
+                whole = card.run([full.name], {name: x})[0][:n]
+                out, mass = whole[:, :, cols], whole.sum(axis=2, dtype=np.float32)
             seconds = time.perf_counter() - start
-            out = np.ascontiguousarray(out)
+            out, mass = np.ascontiguousarray(out), np.ascontiguousarray(mass)
             if output == "columns" and checks < SELF_CHECKS:
                 checks += 1
-                whole = np.ascontiguousarray(card.run([full.name], {name: x})[0][:n][:, :, cols])
-                if not np.array_equal(whole, out):
+                whole = card.run([full.name], {name: x})[0][:n]
+                if not np.array_equal(np.ascontiguousarray(whole[:, :, cols]), out):
                     output, why = "full", "the graphics card's column output was not its full output's columns"
                     send(("output", output, why))
-                    out = whole
-            if audit:
-                audits.put((bid, x, n, out, seconds))
-            else:
-                send(("done", bid, out, seconds, None))
-        audits.put(None)
-        threads[1].join(timeout=30.0)
+                    out, mass = np.ascontiguousarray(whole[:, :, cols]), np.ascontiguousarray(whole.sum(axis=2, dtype=np.float32))
+            send(("done", bid, out, mass, seconds))
     except (EOFError, BrokenPipeError, ConnectionResetError, OSError):
         return
     except Exception as exc:  # anything the card or its driver throws: the coordinator reads on the processor
@@ -436,6 +473,13 @@ class ProcessLink:
 # --------------------------------------------------------------------------------------------- the coordinator side
 
 
+class CardRows(list):
+    """A sheet's rows as ``LocalTextReader.read`` gives them; ``card_unchecked``: some value came from the card in a
+    batch the processor did not check itself (read again on the processor if the card later gives a wrong answer)."""
+
+    card_unchecked = False
+
+
 @dataclass(eq=False)  # one per sheet, kept in a set by identity
 class _Sheet:
     future: Future
@@ -446,6 +490,7 @@ class _Sheet:
     cpu: Dict[int, Any] = field(default_factory=dict)
     rereads: set = field(default_factory=set)
     reread_done: set = field(default_factory=set)
+    unchecked: set = field(default_factory=set)  # lines whose values came from a batch not itself checked
     whole_cpu: bool = False
     done: bool = False
 
@@ -455,7 +500,15 @@ class _Batch:
     items: List[Tuple[_Sheet, int]]
     shape: Tuple[int, int]
     sent: float
-    audit: bool
+    packed: Optional[np.ndarray] = None  # kept until answered: the processor checks the very same input
+    widths: List[int] = field(default_factory=list)
+    bid: int = -1
+
+
+def lines_for_the_model(prep: Dict[str, Any]) -> List[int]:
+    """The lines of a prepared sheet that go to the recogniser (on the card): all of them. The one place a layer that
+    answers some lines without the model would take them out (ADR-059, "For a layer before the model")."""
+    return list(range(len(prep["lines"])))
 
 
 def batch_cap(width: int) -> int:
@@ -467,19 +520,58 @@ def padded_rows(n: int, cap: int) -> int:
     return min(cap, 1 << max(0, math.ceil(math.log2(max(1, n)))))
 
 
+def answer_problem(cols: Any, mass: Any, lines: int, width: int, columns: int) -> str:
+    """Why a batch's answer from the card cannot be used ("" when it can): its shape and type, numbers only,
+    probabilities in 0..1 that sum to 1 over all classes, the reader's columns not more than the whole."""
+    frames = width // FRAME_PIXELS
+    if not isinstance(cols, np.ndarray) or cols.dtype != np.float32 or cols.shape != (lines, frames, columns):
+        return "its answer did not have the expected shape"
+    if not isinstance(mass, np.ndarray) or mass.dtype != np.float32 or mass.shape != (lines, frames):
+        return "its answer did not have the expected shape"
+    if not (np.isfinite(cols).all() and np.isfinite(mass).all()):
+        return "its answer held values that are not numbers"
+    if not (cols.min(initial=0.0) >= -VALUE_TOLERANCE and cols.max(initial=0.0) <= 1.0 + VALUE_TOLERANCE):
+        return "its answer held probabilities outside 0..1"
+    if not (np.abs(mass - 1.0).max(initial=0.0) <= MASS_TOLERANCE):
+        return "its probabilities did not sum to 1"
+    if not (cols.sum(axis=2, dtype=np.float64) <= mass.astype(np.float64) + MASS_TOLERANCE).all():
+        return "its answer did not add up"
+    return ""
+
+
+def audit_drift(cols: np.ndarray, ref: np.ndarray, positions_starts: Sequence[Tuple[np.ndarray, np.ndarray]]) -> float:
+    """The largest difference between the card's and the processor's merged character groups over a batch's lines
+    (NaN when either holds something that is not a number: the caller must treat that as over any limit)."""
+    drift = 0.0
+    for j, (positions, starts) in enumerate(positions_starts):
+        a = np.add.reduceat(cols[j][:, positions], starts, axis=1)
+        b = np.add.reduceat(ref[j][:, positions], starts, axis=1)
+        d = float(np.abs(a - b).max(initial=0.0))
+        if not math.isfinite(d):
+            return float("nan")
+        drift = max(drift, d)
+    return drift
+
+
 class CardReader:
     """Reads prepared sheets' lines on the card (see the module docstring).
 
-    ``prepare(crops, scales) -> Future[prep]`` and ``read_groups(prep_lines, groups, charsets) -> Future[{i: decoded}]``
-    run in the reader processes; ``tables`` maps a charset to ``(positions, starts, table)`` for the card's columns;
-    ``assemble(prep, decoded) -> rows`` is ``handwriting_local.assemble_rows``."""
+    ``prepare(crops, scales) -> Future[prep]``, ``read_groups(prep_lines, groups, charsets) -> Future[{i: decoded}]`` and
+    ``audit(packed, widths, rows) -> Future[(columns, seconds)]`` (the processor's columns for the very batch the card
+    read, and its time) run in the reader processes; ``tables`` maps a charset to ``(positions, starts, table)`` for the
+    card's columns; ``assemble(prep, decoded) -> rows`` is ``handwriting_local.assemble_rows``; ``processes()`` the
+    number of reader processes (the floor)."""
 
     def __init__(self, *, setup: Dict[str, Any], tables: Dict[str, Any], prepare, read_groups, assemble, decode, near,
-                 record: DeviceRecord, on_change: Callable[[DeviceRecord], None], link_factory=ProcessLink):
+                 record: DeviceRecord, on_change: Callable[[DeviceRecord], None], audit=None, processes=None,
+                 link_factory=ProcessLink):
         self._setup = setup
         self._tables = tables
+        self._columns = len(setup.get("cols") or [])
         self._prepare_in_worker = prepare
         self._read_groups = read_groups
+        self._audit = audit
+        self._processes = processes or (lambda: 1)
         self._assemble = assemble
         self._decode = decode
         self._near = near
@@ -494,14 +586,23 @@ class CardReader:
         self._batches: Dict[int, _Batch] = {}
         self._sheets: set = set()
         self._next_batch = 0
-        self._sent = 0
         self._best: Dict[Tuple[int, int], float] = {}  # each batch shape's fastest time on the card
         self._quiet: Dict[Tuple[int, int], List[float]] = {}  # each shape's first times (the hybrid's pace)
         self._paced: List[float] = []
         self.beside_allowed = 0  # sheets the reader processes may read beside the card at once (paced)
-        self._strikes = 0
+        self._strikes: Dict[Tuple[int, int], int] = {}  # each batch shape's slow batches in a row
         self._shapes: set = set()
+        self._proven: set = set()  # batch shapes checked against the processor in this reading
+        self._proving: set = set()  # shapes whose first check is under way
+        self._held: Dict[Tuple[int, int], List[Tuple[_Batch, np.ndarray]]] = {}  # answers waiting for their shape's check
+        self._random = random.Random(os.urandom(16))
+        self._checks: Dict[int, float] = {}  # batches being checked by the processor, since when
+        self._started = time.monotonic()
+        self._window = [time.monotonic(), 0.0, 0]  # the floor: window start, card seconds, columns
+        self._cpu_per_column: Optional[float] = None  # a reader process's seconds a column (from the checks)
+        self._floor_strikes = 0
         self.failed = False
+        self.wrong = False
         self._closed = False
         self._threads: List[threading.Thread] = []
 
@@ -533,6 +634,8 @@ class CardReader:
         self.record.used = "card"
         self.record.output = str(message[2]) if len(message) > 2 else "full"
         self.record.outputReason = str(message[3])[:240] if len(message) > 3 else ""
+        self._started = time.monotonic()
+        self._window = [self._started, 0.0, 0]
         for target, name in ((self._dispatch, "crator-card-send"), (self._receive, "crator-card-receive"), (self._watch, "crator-card-watch")):
             thread = threading.Thread(target=self._guarded, args=(target,), name=name, daemon=True)
             thread.start()
@@ -655,7 +758,7 @@ class CardReader:
                         self._finish(sheet)
                         continue
                     now = time.monotonic()
-                    for i in range(len(prep["lines"])):
+                    for i in lines_for_the_model(prep):
                         width = prep["groups"][sheet.line_group[i]][0]
                         self._buckets.setdefault(width, []).append((sheet, i, now))
                 batch = self._take_batch()
@@ -700,10 +803,9 @@ class CardReader:
                 return
             bid = self._next_batch
             self._next_batch += 1
-            audit = bid < AUDIT_FIRST or bid % AUDIT_EVERY == 0
-            self._batches[bid] = _Batch([(s, i) for s, i, _t in items], (rows, width), time.monotonic(), audit)
+            self._batches[bid] = _Batch([(s, i) for s, i, _t in items], (rows, width), time.monotonic(), packed, widths, bid)
         try:
-            self._link.send(("batch", bid, packed, widths, rows, audit))
+            self._link.send(("batch", bid, packed, widths, rows))
         except Exception:
             self._fail("the graphics card reader stopped")
 
@@ -727,6 +829,9 @@ class CardReader:
                         return
                 self._fail("the graphics card reader stopped")
                 return
+            if not isinstance(message, tuple) or not message:
+                self._wrong("its answer could not be read")
+                return
             if message[0] == "error":
                 self._fail("the graphics card reported an error", str(message[1]))
                 return
@@ -738,48 +843,162 @@ class CardReader:
                 except Exception:
                     pass
                 continue
-            if message[0] != "done":
-                continue
-            _kind, bid, cols, seconds, ref = message
+            if message[0] != "done" or len(message) != 5:
+                self._wrong("its answer could not be read")
+                return
+            _kind, bid, cols, mass, seconds = message
             try:
-                self._answer(bid, cols, seconds, ref)
+                self._answer(bid, cols, mass, seconds)
             except Exception as exc:
                 self._fail(f"an answer could not be used ({type(exc).__name__})")
                 return
 
-    def _answer(self, bid: int, cols: np.ndarray, seconds: float, ref: Optional[np.ndarray]) -> None:
+    def _answer(self, bid: Any, cols: Any, mass: Any, seconds: Any) -> None:
         with self._lock:
-            batch = self._batches.pop(bid, None)
+            batch = self._batches.pop(bid, None) if isinstance(bid, int) else None
             self._wake.notify_all()
-            if batch is None or self.failed:
+            if self.failed:
                 return
-            rows, width = batch.shape
-            self.record.cardSeconds += max(0.0, float(seconds))
+        if batch is None:
+            self._wrong("it answered a batch it was not given")
+            return
+        rows, width = batch.shape
+        problem = answer_problem(cols, mass, len(batch.items), width, self._columns)
+        if problem:
+            self._wrong(problem)
+            return
+        try:
+            seconds = float(seconds)
+        except (TypeError, ValueError):
+            seconds = float("nan")
+        if not (seconds >= 0.0) or not math.isfinite(seconds):
+            self._wrong("its answer did not say its time")
+            return
+        slow = floor = False
+        with self._lock:
+            self.record.cardSeconds += seconds
             if batch.shape in self._shapes and seconds > 0:  # a shape's first batch includes DirectML preparing it
                 # Against the same shape's best: a small batch is always slower per column than a large one.
+                # Strikes count per shape: a card spilling on its wide batches only is slow on those every time.
                 best = self._best.get(batch.shape)
                 if best is not None and seconds > max(SLOW_FACTOR * best, SLOW_MIN_SECONDS):
-                    self._strikes += 1
+                    self._strikes[batch.shape] = self._strikes.get(batch.shape, 0) + 1
                 else:
-                    self._strikes = 0
+                    self._strikes[batch.shape] = 0
                 self._best[batch.shape] = seconds if best is None else min(best, seconds)
-                self._pace(batch.shape, float(seconds))
+                self._pace(batch.shape, seconds)
+                self._window[1] += seconds
+                self._window[2] += rows * width
             self._shapes.add(batch.shape)
-        if self._strikes >= SLOW_STRIKES:
+            self.record.shapes = len(self._shapes)
+            slow = self._strikes.get(batch.shape, 0) >= SLOW_STRIKES
+            floor = self._below_floor()
+            shape = batch.shape
+            check = held = False
+            if self._audit is None:
+                pass  # no processor to check with (some tests): nothing is held
+            elif shape in self._proven:
+                check = self._random.random() < AUDIT_RATE
+            elif shape in self._proving:
+                self._held.setdefault(shape, []).append((batch, cols))  # used once its shape's check has passed
+                held = True
+            else:
+                self._proving.add(shape)
+                check = True
+        if slow:
             self._fail("the graphics card became much slower than it was")
             return
-        if ref is not None:
-            drift = 0.0
-            for j, (sheet, i) in enumerate(batch.items):
-                positions, starts, _table = self._tables[sheet.prep["charsets"][sheet.prep["owners"][i]]]
-                drift = max(drift, float(np.abs(np.add.reduceat(cols[j][:, positions], starts, axis=1)
-                                                - np.add.reduceat(ref[j][:, positions], starts, axis=1)).max()))
-            with self._lock:
-                self.record.audits += 1
-                self.record.largestDrift = max(self.record.largestDrift, drift)
-            if drift > AUDIT_LIMIT:
-                self._fail("its results did not match the processor's closely enough")
+        if floor:
+            self._fail("the graphics card was not faster than the processor")
+            return
+        if held:
+            return
+        if check:
+            self._check(batch, cols)
+        else:
+            self._apply(batch, cols, checked=False)
+
+    def _below_floor(self) -> bool:
+        """The floor (under the lock): over each FLOOR_WINDOW the card's columns a second against what all the reader
+        processes would read (their seconds a column from the checks); twice in a row below FLOOR times: not faster."""
+        now = time.monotonic()
+        start, seconds, columns = self._window
+        if now - start < FLOOR_WINDOW:
+            return False
+        self._window = [now, 0.0, 0]
+        if now - self._started < FLOOR_WARMUP or not columns or not seconds or not self._cpu_per_column:
+            return False
+        card = columns / seconds
+        processor = max(1, int(self._processes())) / self._cpu_per_column
+        if card >= FLOOR * processor:
+            self._floor_strikes = 0
+            return False
+        self._floor_strikes += 1
+        return self._floor_strikes >= FLOOR_STRIKES
+
+    def _check(self, batch: _Batch, cols: np.ndarray) -> None:
+        """The processor reads the same batch; the card's values are used only when they agree."""
+        rows, _width = batch.shape
+        with self._lock:
+            self._checks[batch.bid] = time.monotonic()
+        try:
+            future = self._audit(batch.packed, batch.widths, rows)
+        except Exception as exc:
+            self._fail(f"the processor could not check the graphics card ({type(exc).__name__})")
+            return
+
+        def back(done: Future) -> None:
+            try:
+                ref, cpu_seconds = done.result()
+            except BaseException as exc:
+                self._fail(f"the processor could not check the graphics card ({type(exc).__name__})")
                 return
+            try:
+                self._checked(batch, cols, ref, float(cpu_seconds))
+            except Exception as exc:
+                self._fail(f"a check could not be used ({type(exc).__name__})")
+
+        future.add_done_callback(back)
+
+    def _checked(self, batch: _Batch, cols: np.ndarray, ref: np.ndarray, cpu_seconds: float) -> None:
+        rows, width = batch.shape
+        if not isinstance(ref, np.ndarray) or ref.shape != cols.shape:
+            self._fail("the processor's check did not have the expected shape")
+            return
+        positions = []
+        for sheet, i in batch.items:
+            p, s, _t = self._tables[sheet.prep["charsets"][sheet.prep["owners"][i]]]
+            positions.append((p, s))
+        drift = audit_drift(cols, ref, positions)
+        with self._lock:
+            self._checks.pop(batch.bid, None)
+            if self.failed:
+                return
+            self.record.audits += 1
+            self.record.auditSeconds += max(0.0, cpu_seconds)
+            if cpu_seconds > 0:
+                per = cpu_seconds / max(1, rows * width)
+                self._cpu_per_column = per if self._cpu_per_column is None else 0.8 * self._cpu_per_column + 0.2 * per
+            if math.isfinite(drift):
+                self.record.largestDrift = max(self.record.largestDrift, drift)
+        if not math.isfinite(drift):
+            self._wrong("its results were not numbers where the processor's were")
+            return
+        if not (drift <= AUDIT_LIMIT):
+            self._wrong("its results did not match the processor's closely enough")
+            return
+        with self._lock:
+            if self.failed:
+                return
+            self._proven.add(batch.shape)
+            self._proving.discard(batch.shape)
+            released = self._held.pop(batch.shape, [])
+        self._apply(batch, cols, checked=True)
+        for held, held_cols in released:
+            self._apply(held, held_cols, checked=False)
+
+    def _apply(self, batch: _Batch, cols: np.ndarray, checked: bool) -> None:
+        """The card's values for a batch's lines, through the guard."""
         rereads = []
         finished = []
         for j, (sheet, i) in enumerate(batch.items):
@@ -788,12 +1007,16 @@ class CardReader:
             text, probs = self._decode(merged, table)
             near = self._near(merged, probs, EPS)
             with self._lock:
-                if sheet.done or sheet.whole_cpu:
+                if sheet.done or sheet.whole_cpu or self.failed:
                     continue
                 sheet.results[i] = (text, probs)
                 sheet.left -= 1
                 self.record.lines += 1
+                if not checked:
+                    sheet.unchecked.add(i)
                 gi = sheet.line_group[i]
+                if near:
+                    self.record.linesNear += 1
                 if near and gi not in sheet.reread_done:
                     sheet.reread_done.add(gi)
                     sheet.rereads.add(gi)
@@ -801,6 +1024,7 @@ class CardReader:
                     rereads.append((sheet, gi))
                 if sheet.left == 0 and not sheet.rereads:
                     finished.append(sheet)
+        batch.packed = None
         for sheet, gi in rereads:
             self._reread(sheet, [gi])
         for sheet in finished:
@@ -820,7 +1044,7 @@ class CardReader:
         self._paced = []
         if ratio <= CALM:
             self.beside_allowed = min(BESIDE_MOST, self.beside_allowed + 1)
-        elif ratio > BUSY:
+        elif not (ratio <= BUSY):
             self.beside_allowed //= 2
         self.record.besideMost = max(self.record.besideMost, self.beside_allowed)
 
@@ -870,9 +1094,12 @@ class CardReader:
             sheet.done = True
             self._sheets.discard(sheet)
             self._wake.notify_all()
+            unchecked = not sheet.whole_cpu and any(i not in sheet.cpu for i in sheet.unchecked)
         try:
             decoded = [sheet.cpu.get(i, result) for i, result in enumerate(sheet.results)]
-            sheet.future.set_result(self._assemble(sheet.prep, decoded))
+            rows = CardRows(self._assemble(sheet.prep, decoded))
+            rows.card_unchecked = unchecked
+            sheet.future.set_result(rows)
         except BaseException as exc:
             if not sheet.future.done():
                 sheet.future.set_exception(exc)
@@ -899,9 +1126,23 @@ class CardReader:
                     batch for batch in self._batches.values()
                     if now - batch.sent > (BATCH_TIMEOUT if batch.shape in self._shapes else FIRST_SHAPE_TIMEOUT)
                 ]
+                unchecked = any(now - since > CHECK_TIMEOUT for since in self._checks.values())
             if late:
                 self._fail("the graphics card stopped answering")
                 return
+            if unchecked:  # the sheets of a batch waiting for its check must not wait for ever
+                self._fail("the processor's check of the graphics card did not come back")
+                return
+
+    def _wrong(self, reason: str, detail: str = "") -> None:
+        """The card gave a wrong answer: drop it; what it read without its own batch checked is read again on the
+        processor (the sheets still here at once, the finished ones by the reading: ``wrong``)."""
+        with self._lock:
+            if self.failed:
+                return
+            self.wrong = True
+            self.record.wrong = True
+        self._fail(reason, detail)
 
     def _fail(self, reason: str, detail: str = "") -> None:
         """Drop the card for the rest of this reading: end its process, read every sheet not yet answered on the
@@ -916,6 +1157,7 @@ class CardReader:
             unfinished = [sheet for sheet in self._sheets if not sheet.done]
             self._buckets.clear()
             self._batches.clear()
+            self._held.clear()
             self._wake.notify_all()
         if self._link is not None:
             self._link.kill()
@@ -930,7 +1172,7 @@ class CardReader:
 
 def processor_slots(processes: int) -> int:
     """Reader processes that may read whole sheets beside the card: all but a quarter (at least one), which stay free
-    for the card's preparation and the guard's re-reads."""
+    for the card's preparation, its checks and the guard's re-reads."""
     processes = max(0, int(processes))
     return max(0, processes - max(1, math.ceil(processes * BESIDE_SHARE)))
 
@@ -965,17 +1207,19 @@ def decide(choice: str, pending: int) -> Tuple[Optional[Dict[str, Any]], DeviceR
     return {"device_id": adapter.index, "luid": adapter.luid}, record
 
 
-def start_card(setup: Dict[str, Any], record: DeviceRecord, *, prepare, read_groups, on_change,
-               link_factory=None) -> Optional[CardReader]:
+def start_card(setup: Dict[str, Any], record: DeviceRecord, *, prepare, read_groups, on_change, audit=None,
+               processes=None, link_factory=None) -> Optional[CardReader]:
     """The card reader, started and checked (None, with ``record`` saying why, when it cannot read)."""
     from src.generic import handwriting_local as hl
 
     vocab = hl.vocabulary()
     cols = hl.card_columns(vocab)
     tables = charset_tables(cols, {charset: hl._charset_table(vocab, charset) for charset in hl.CHARSETS})
+    checker = (lambda packed, widths, rows: audit(packed, widths, rows, cols)) if audit is not None else None
     card = CardReader(setup={**setup, "cols": cols, "classes": len(vocab)}, tables=tables, prepare=prepare,
                       read_groups=read_groups, assemble=hl.assemble_rows, decode=hl.decode_merged,
-                      near=hl.near_decision, record=record, on_change=on_change, link_factory=link_factory or ProcessLink)
+                      near=hl.near_decision, record=record, on_change=on_change, audit=checker, processes=processes,
+                      link_factory=link_factory or ProcessLink)
     return card if card.start() else None
 
 
@@ -994,6 +1238,22 @@ def read_groups_in_worker(lines, groups, charsets):
     if hw._LOCAL_READER is None:
         hw._local_init(registered_codec())
     return hw._LOCAL_READER.read_groups(lines, groups, charsets)
+
+
+def audit_in_worker(packed, widths, rows, cols):
+    """A reader process: the processor's columns for the very batch the card read (the official model, the same
+    input), and the time it took (the floor's measure of the processor)."""
+    from src.engine.template_documents import registered_codec
+    from src.generic import handwriting as hw
+
+    if hw._LOCAL_READER is None:
+        hw._local_init(registered_codec())
+    reader = hw._LOCAL_READER
+    x = build_batch(packed, widths, rows)
+    start = time.perf_counter()
+    probs = reader.session.run(None, {reader.input_name: x})[0]
+    seconds = time.perf_counter() - start
+    return np.ascontiguousarray(probs[: len(widths)][:, :, np.asarray(cols, np.int64)]), seconds
 
 
 def charset_tables(cols: Sequence[int], tables: Dict[str, Tuple[np.ndarray, np.ndarray, List[str]]]) -> Dict[str, Any]:

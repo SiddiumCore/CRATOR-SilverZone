@@ -75,7 +75,7 @@ def _now(fn, *args) -> Future:
     return future
 
 
-def _card(reader, setup_extra=None, link=None, delay=0.0):
+def _card(reader, setup_extra=None, link=None, delay=0.0, audit=True, check_delay=0.0, processes=1):
     from fake_card import ThreadLink
 
     vocab = reader.vocab
@@ -95,9 +95,28 @@ def _card(reader, setup_extra=None, link=None, delay=0.0):
         charsets = {i: prep["charsets"][prep["owners"][i]] for i in lines}
         return _now(reader.read_groups, lines, groups, charsets)
 
+    def check(packed, widths, rows):
+        """The processor's columns for the very batch the card read (as hw_card.audit_in_worker), in a thread."""
+        future = Future()
+
+        def run():
+            try:
+                if check_delay:
+                    time.sleep(check_delay)
+                x = hw_card.build_batch(packed, widths, rows)
+                start = time.perf_counter()
+                probs = reader.session.run(None, {reader.input_name: x})[0]
+                future.set_result((np.ascontiguousarray(probs[: len(widths)][:, :, np.asarray(cols)]), time.perf_counter() - start))
+            except BaseException as exc:
+                future.set_exception(exc)
+
+        threading.Thread(target=run, daemon=True).start()
+        return future
+
     card = hw_card.CardReader(setup=setup, tables=tables, prepare=prepare, read_groups=read_groups,
                               assemble=hl.assemble_rows, decode=hl.decode_merged, near=hl.near_decision,
-                              record=record, on_change=changes.append, link_factory=link or ThreadLink)
+                              record=record, on_change=changes.append, audit=check if audit else None,
+                              processes=lambda: processes, link_factory=link or ThreadLink)
     return card, record, changes
 
 
@@ -160,9 +179,9 @@ def test_a_card_that_matches_the_processor_reads_exactly_what_it_reads(reader, s
 
 
 def test_a_card_whose_numbers_differ_slightly_still_gives_the_processors_readings(reader, sheets, expected):
-    # 3e-4 a column: at most about 1.5e-3 on a group of look-alikes, within the audit limit (2.5e-3); the card
-    # measured on the owner's sheets differed by at most 9.6e-4.
-    card, record, _ = _card(reader, {"noise": 3e-4, "seed": 7})
+    # 0.1 % of each probability, the distribution summing to 1 again: within the check's limit (2.5e-3) on a group
+    # of look-alikes; the card measured on the owner's sheets differed by at most 1.2e-3.
+    card, record, _ = _card(reader, {"noise": 1e-3, "seed": 7})
     assert card.start()
     try:
         assert _strip(_read_all(card, sheets)) == _strip(expected)
@@ -171,13 +190,15 @@ def test_a_card_whose_numbers_differ_slightly_still_gives_the_processors_reading
     assert not record.dropped and record.largestDrift < hw_card.AUDIT_LIMIT
 
 
-def test_a_card_that_drifts_is_caught_by_the_self_check_and_dropped(reader, sheets, expected):
-    card, record, changes = _card(reader, {"audit_noise": 0.05})
+def test_a_card_that_drifts_is_caught_before_any_of_its_values_is_used(reader, sheets, expected):
+    """Off by up to 0.05 on every batch: the first batch of every shape is checked before any value of it is used."""
+    card, record, changes = _card(reader, {"bad_after": 0, "bad_noise": 0.05})
     assert card.start()
     rows = _read_all(card, sheets)
     card.close()
     assert _strip(rows) == _strip(expected)
-    assert record.dropped and "did not match" in record.reason and changes
+    assert record.dropped and record.wrong and "did not match" in record.reason and changes
+    assert not any(getattr(r, "card_unchecked", False) for r in rows) and record.lines == 0
 
 
 @pytest.mark.parametrize("knob", ["die_after", "error_after"])
@@ -312,11 +333,15 @@ def test_the_card_is_chosen_deliberately():
     rtx = [_adapter(0, "NVIDIA GeForce RTX 4060", 0x10DE, 8), _adapter(1, "NVIDIA GeForce RTX 4060", 0x10DE, 8),
            _adapter(2, "NVIDIA GeForce RTX 4060", 0x10DE, 8), _adapter(3, "Microsoft Basic Render Driver", 0x1414, 0, True)]
     assert hw_adapters.choose(rtx)[0].index == 0  # the virtual displays' second listings of the same card are not chosen
-    assert hw_adapters.choose([_adapter(0, "Intel UHD Graphics 770", 0x8086, 0.125)])[0] is None  # integrated graphics
-    assert hw_adapters.choose([rtx[3]])[0] is None
-    assert hw_adapters.choose([])[1] == "no graphics card was found"
+    # Graphics built into the processor is tried when it is all there is: the floor keeps it only if it is faster.
+    assert hw_adapters.choose([_adapter(0, "Intel UHD Graphics 770", 0x8086, 0.125)])[0].index == 0
+    # Only the Basic Render Driver: no card, no driver, or a remote desktop session.
+    assert hw_adapters.choose([rtx[3]]) == (None, "no graphics card this reader can use was found")
+    assert hw_adapters.choose([])[1] == "no graphics card this reader can use was found"
     both = [_adapter(0, "Intel UHD Graphics 770", 0x8086, 0.125), _adapter(1, "NVIDIA GeForce GTX 1650", 0x10DE, 4)]
     assert hw_adapters.choose(both)[0].index == 1
+    small = [_adapter(0, "Intel UHD Graphics 770", 0x8086, 0.125), _adapter(1, "NVIDIA GeForce GT 710", 0x10DE, 1)]
+    assert hw_adapters.choose(small)[0].index == 1  # below 2 GiB: tried as built-in graphics is, the most memory first
 
 
 def test_the_card_list_is_read_without_error():
@@ -407,7 +432,7 @@ def test_the_column_model_gives_the_full_outputs_columns_bit_for_bit(reader, she
     options.intra_op_num_threads = 1
     full = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"])
     columns = ort.InferenceSession(hw_columns.with_columns(model, cols), options, providers=["CPUExecutionProvider"])
-    assert [o.name for o in columns.get_outputs()] == [hw_columns.first_output_name(model), hw_columns.OUTPUT]
+    assert [o.name for o in columns.get_outputs()] == [hw_columns.first_output_name(model), hw_columns.OUTPUT, hw_columns.MASS]
     name = full.get_inputs()[0].name
     for crops in sheets[:3]:
         prep = hl.analyse_crops(crops, CHARSETS, None, None, eager_empty=True)
@@ -416,9 +441,10 @@ def test_the_column_model_gives_the_full_outputs_columns_bit_for_bit(reader, she
             for j, i in enumerate(members):
                 packed[j, :, : prep["lines"][i].shape[1]] = prep["lines"][i]
             x = hw_card.build_batch(packed, [prep["lines"][i].shape[1] for i in members], len(members))
-            want = full.run(None, {name: x})[0][:, :, cols]
-            got = columns.run([hw_columns.OUTPUT], {name: x})[0]
-            assert got.dtype == want.dtype and np.array_equal(got, want)
+            whole = full.run(None, {name: x})[0]
+            got, mass = columns.run([hw_columns.OUTPUT, hw_columns.MASS], {name: x})
+            assert got.dtype == whole.dtype and np.array_equal(got, whole[:, :, cols])
+            assert np.abs(mass - 1).max() < 1e-4 and np.abs(mass - whole.sum(axis=2)).max() < 1e-4
 
 
 def test_bytes_that_are_not_a_model_are_refused_so_the_card_reads_the_full_output():
@@ -502,3 +528,152 @@ def test_sheets_are_read_beside_the_card_only_while_it_keeps_its_speed(reader):
     for _ in range(hw_card.PACE_WINDOW):
         card._pace(shape, 0.0115)  # between: as it is
     assert card.beside_allowed == 1
+
+
+# ---------------------------------------------------------------------------------------- wrong answers (review 2)
+
+
+@pytest.mark.parametrize("knob", ["nan_at", "inf_at", "zeros_at", "shape_at", "dtype_at", "mass_at", "id_at", "garbage_at"])
+def test_an_answer_that_is_not_right_in_form_drops_the_card_and_changes_no_reading(reader, sheets, expected, knob):
+    """Not a number, infinite, all zero, the wrong shape or type, probabilities not summing to 1, another batch's id, or
+    not an answer at all: a wrong answer, at once, whichever batch it is (the card cannot know which are checked)."""
+    card, record, _ = _card(reader, {knob: 3, knob.replace("_at", "_every"): True})
+    assert card.start()
+    rows = _read_all(card, sheets * 2)
+    card.close()
+    assert _strip(rows) == _strip(expected * 2)
+    assert record.dropped and record.wrong, (knob, record.reason)
+    assert hw_card.device_line(record).startswith("The graphics card gave a wrong answer (")
+
+
+def test_nan_from_the_card_never_reaches_a_reading(reader, sheets, expected):
+    """Review 2, F1: NaN frames in every batch passed the guard, the unclear flag and the audit (3 of 24 values changed,
+    none flagged, the card never dropped)."""
+    card, record, _ = _card(reader, {"nan_at": 0, "nan_every": True})
+    assert card.start()
+    rows = _read_all(card, sheets)
+    card.close()
+    assert _strip(rows) == _strip(expected)
+    assert record.wrong and record.lines == 0
+
+
+def test_the_guard_counts_a_value_that_is_not_a_number_as_near():
+    clear = np.array([[0.9, 0.1], [0.05, 0.95]], np.float32)
+    assert hl.near_decision(np.array([[np.nan, 0.1], [0.05, 0.95]], np.float32), [0.95], 0.01)
+    assert hl.near_decision(clear, [float("nan")], 0.01)
+    assert hl.near_decision(np.array([[np.inf, 0.1]], np.float32), [0.95], 0.01)
+    assert not hl.near_decision(clear, [0.95], 0.01)
+
+
+def test_an_answer_check_spells_out_what_is_wrong():
+    good = np.full((2, 20, 4), 0.1, np.float32)
+    mass = np.ones((2, 20), np.float32)
+    assert hw_card.answer_problem(good, mass, 2, 160, 4) == ""
+    bad = good.copy()
+    bad[0, 0, 0] = np.nan
+    assert "not numbers" in hw_card.answer_problem(bad, mass, 2, 160, 4)
+    assert "shape" in hw_card.answer_problem(good[:, :-1], mass, 2, 160, 4)
+    assert "shape" in hw_card.answer_problem(good.astype(np.float64), mass, 2, 160, 4)
+    assert "sum to 1" in hw_card.answer_problem(good, mass * 0.5, 2, 160, 4)
+    assert "outside 0..1" in hw_card.answer_problem(good + 1.0, mass, 2, 160, 4)
+    assert "add up" in hw_card.answer_problem(np.full((2, 20, 4), 0.3, np.float32), mass, 2, 160, 4)
+    assert np.isnan(hw_card.audit_drift(bad, good, [(np.arange(4), np.array([0, 2]))] * 2))
+
+
+def test_no_value_of_a_batch_shape_is_used_before_the_processor_has_checked_that_shape(reader, sheets, expected):
+    """Review 2, F2a: every batch shape (rows x width) is checked against the processor before any of its values counts."""
+    used_before_check = []
+    card, record, _ = _card(reader, check_delay=0.5)
+    original = card._apply
+
+    def watching(batch, cols, checked):
+        if batch.shape not in card._proven:
+            used_before_check.append(batch.shape)
+        original(batch, cols, checked)
+
+    card._apply = watching
+    assert card.start()
+    rows = _read_all(card, sheets * 2)
+    card.close()
+    assert _strip(rows) == _strip(expected * 2)
+    assert not used_before_check and record.audits >= record.shapes >= 1 and not record.dropped
+
+
+def test_a_card_going_wrong_after_its_checks_marks_what_it_read_unchecked(reader, sheets, expected, monkeypatch):
+    """Review 2, F2b: right for its first batches, then off by up to 0.3 on every batch. Values it gave in batches
+    not themselves checked are marked: when a check (here: one of the random ones, after a while) catches the card,
+    the reading reads those sheets again on the processor (tests/test_hw_reader.py follows it to the end)."""
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    card, record, _ = _card(reader, {"bad_after": 12, "bad_noise": 0.9})
+    assert card.start()
+    rows = []
+    for k, crops in enumerate(sheets * 10):
+        if k == 60:
+            monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)  # from here every batch is checked: the card is caught
+        rows.append(card.submit(crops, None).result(timeout=60))
+    card.close()
+    want = _strip(expected * 10)
+    got = _strip(rows)
+    changed = [s for s in range(len(want)) if want[s] != got[s]]
+    assert record.wrong and "did not match" in record.reason
+    assert changed and all(getattr(rows[s], "card_unchecked", False) for s in changed)
+
+
+def test_a_card_spilling_on_some_batch_shapes_only_is_dropped(reader, monkeypatch):
+    """Review 2, F3: 51 times slower on its wide batches only, its short ones as fast as ever (the strikes were reset
+    by any normal batch: the card was never dropped)."""
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    long = _crop("Tolvane Brisk Zerith Quolm Vexmor", 1)
+    short = _crop("77", 2, box=False)
+    crops = [long, short, long, short]
+    want = reader.read(crops, CHARSETS)
+    card, record, _ = _card(reader, {"slow_after": 12, "slow_width": 300})
+    assert card.start()
+    rows = [card.submit(crops, None).result(timeout=120) for _ in range(80)]
+    card.close()
+    assert all(_strip([r])[0] == _strip([want])[0] for r in rows)
+    assert record.dropped and "slower" in record.reason
+
+
+def test_a_card_not_faster_than_the_processor_is_dropped(reader, monkeypatch):
+    """Review 2, F3 / F6a: a floor that does not depend on the card's own history: over each window the card must read
+    a batch's columns FLOOR times as fast as all the reader processes would (a small or built-in card)."""
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    monkeypatch.setattr(hw_card, "FLOOR_WINDOW", 1.0)
+    monkeypatch.setattr(hw_card, "FLOOR_WARMUP", 0.5)
+    crops = [_crop("Tolvane Brisk", 1), _crop("4402", 2), _crop("Zerith", 3), _crop("77", 4)]
+    want = reader.read(crops, CHARSETS)
+    card, record, _ = _card(reader, {"slow_after": 0}, processes=8)  # 51 times slower from the start: its "best" is slow
+    assert card.start()
+    deadline = time.monotonic() + 120
+    rows = []
+    while not record.dropped and time.monotonic() < deadline:
+        rows.append(card.submit(crops, None).result(timeout=120))
+    card.close()
+    assert all(_strip([r])[0] == _strip([want])[0] for r in rows)
+    assert record.dropped and "not faster than the processor" in record.reason
+
+
+def test_the_processors_check_of_a_batch_is_not_the_cards_silence(reader, sheets, expected, monkeypatch):
+    """Review 2, F5: the card answers at once; the processor's check of a batch may take long (a slow processor) and
+    does not count against the card's answering time."""
+    monkeypatch.setattr(hw_card, "BATCH_TIMEOUT", 1.5)  # the processor's checks take 3 s each here
+    card, record, _ = _card(reader, check_delay=3.0)
+    assert card.start()
+    rows = _read_all(card, sheets * 2)
+    card.close()
+    assert _strip(rows) == _strip(expected * 2)
+    assert not record.dropped and record.audits > 0
+
+
+def test_a_check_that_never_comes_back_does_not_leave_sheets_waiting(reader, sheets, expected, monkeypatch):
+    """A reader process stuck on a check: the batches held for it would wait for ever. The card is dropped and the
+    sheets are read on the processor."""
+    monkeypatch.setattr(hw_card, "CHECK_TIMEOUT", 1.0)
+    card, record, _ = _card(reader, check_delay=3600)
+    assert card.start()
+    rows = _read_all(card, sheets, timeout=60)
+    card.close()
+    assert _strip(rows) == _strip(expected)
+    assert record.dropped and "did not come back" in record.reason and not record.wrong

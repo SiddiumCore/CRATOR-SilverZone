@@ -1,13 +1,20 @@
 """A stand-in for the card process (src/generic/hw_card.card_main) for tests: the real recogniser on the processor,
 with knobs that make it misbehave the ways a graphics card can. Importable in a spawned process (the tests folder is
-on sys.path), so it can also run as a real child process that a test kills.
+on sys.path), so it can also run as a real child process that a test kills. Like the real card process it is never
+told which batches the processor checks.
 
-setup keys (besides hw_card's "cols"): noise (added to every probability, a stand-in for the card's own rounding),
-die_after / hang_after / slow_after (batches answered before it exits, stops answering, or becomes 50x slower),
-error_after (sends an error), busy (refuses at start), wrong_provider (reports the processor instead of the card),
-audit_noise (noise only in what the audit sees: a card whose results drift), record (a list proxy; see ThreadLink),
-output / output_why (what the card says it reads at start: "columns" or "full"), full_at (the self-check moves it to
-the full output at that batch), sleep (seconds each batch takes: a card that is the limit).
+setup keys (besides hw_card's "cols"):
+  noise (every probability off by up to this fraction, the distribution summing to 1 again: a card's own rounding),
+  seed; bad_after / bad_noise (from that batch on, off by up to bad_noise the same way: a card going wrong; with
+  bad_seen_only, only on batch shapes it has answered before: wrong after its shapes were checked);
+  nan_at (that batch, and with nan_every every batch from it, has NaN frames in its first line), inf_at, zeros_at (all
+  probabilities and their sums 0), shape_at (one frame short), dtype_at (float64), mass_at (sums of 0.5), id_at (answers
+  with another batch's id), garbage_at (an answer that is not a tuple);
+  die_after / hang_after / error_after (batches answered before it exits, stops answering, or sends an error);
+  slow_after (from then on reports 51 times its time), slow_width (with slow_after: only batches at least this wide);
+  sleep (seconds each batch takes: a card that is the limit); busy, wrong_provider (refuses at start);
+  output / output_why (what the card says it reads at start), full_at (the self-check moves it to the full output);
+  max_seen (a list: each batch's rows), record (a list proxy; see ThreadLink).
 """
 
 from __future__ import annotations
@@ -18,6 +25,13 @@ import threading
 import time
 
 import numpy as np
+
+
+def _at(setup, key, answered):
+    at = setup.get(key)
+    if at is None:
+        return False
+    return answered == at or (setup.get(key.replace("_at", "_every")) and answered >= at)
 
 
 def fake_card(conn, setup):
@@ -38,13 +52,13 @@ def fake_card(conn, setup):
         if setup.get("output"):
             conn.send(("ready", "DmlExecutionProvider", setup["output"], setup.get("output_why", "")))
         else:
-            conn.send(("ready", "DmlExecutionProvider"))
+            conn.send(("ready", "DmlExecutionProvider", "columns", ""))
         answered = 0
         while True:
             message = conn.recv()
             if message[0] == "stop":
                 return
-            _kind, bid, packed, widths, rows, audit = message
+            _kind, bid, packed, widths, rows = message
             if setup.get("die_after") is not None and answered >= setup["die_after"]:
                 os._exit(3) if setup.get("process") else conn.close()
                 return
@@ -61,20 +75,51 @@ def fake_card(conn, setup):
                 setup["max_seen"].append(rows)
             x = build_batch(packed, widths, rows)
             start = time.perf_counter()
-            probs = session.run(None, {name: x})[0][: len(widths)][:, :, cols]
+            whole = session.run(None, {name: x})[0][: len(widths)]
             seconds = time.perf_counter() - start
-            if setup.get("slow_after") is not None and answered >= setup["slow_after"]:
-                # A card spilling into system memory: 50 times slower. The time is reported, a little of it slept
-                # (the processor's own batches are too slow to sleep 50 times their time in a test).
+            probs = np.ascontiguousarray(whole[:, :, cols])
+            mass = np.ascontiguousarray(whole.sum(axis=2, dtype=np.float32))
+            if setup.get("slow_after") is not None and answered >= setup["slow_after"] and packed.shape[2] >= setup.get("slow_width", 0):
+                # A card spilling into system memory: 51 times slower. The time is reported, a little of it slept
+                # (the processor's own batches are too slow to sleep 51 times their time in a test).
                 time.sleep(min(seconds * 50, 0.05))
-                seconds *= 51
+                seconds = max(seconds * 51, 0.6)
             out = probs.copy()
-            if setup.get("noise"):
-                out = out + rng.uniform(-setup["noise"], setup["noise"], out.shape).astype(np.float32)
-            ref = probs.copy() if audit else None
-            if ref is not None and setup.get("audit_noise"):
-                out = out + np.float32(setup["audit_noise"])
-            conn.send(("done", bid, out, seconds, ref))
+            noise = float(setup.get("noise") or 0.0)
+            shape = (rows, packed.shape[2])
+            seen = shape in setup.setdefault("_seen", set())
+            setup["_seen"].add(shape)
+            if setup.get("bad_after") is not None and answered >= setup["bad_after"] and (seen or not setup.get("bad_seen_only")):
+                noise = float(setup.get("bad_noise", 0.3))
+            if noise:
+                # Still a softmax (as a card's own arithmetic gives): every probability shifted, none below 0, the
+                # whole distribution (the reader's columns and the other classes) summing to 1 again. Only the
+                # comparison with the processor can see it.
+                rest = np.maximum(mass - probs.sum(axis=2), 0.0)
+                out = out * (1.0 + rng.uniform(-noise, noise, out.shape)).astype(np.float32)  # relative: never below 0
+                total = out.sum(axis=2) + rest
+                out = (out / total[:, :, None]).astype(np.float32)
+                mass = (out.sum(axis=2) + rest / total).astype(np.float32)
+            if _at(setup, "nan_at", answered):
+                chars = np.flatnonzero(out[0].argmax(axis=1) != 0)
+                frames = chars[len(chars) // 2 - 1: len(chars) // 2 + 2] if len(chars) >= 3 else np.arange(min(3, out.shape[1]))
+                out[0, frames, :] = np.nan
+            if _at(setup, "inf_at", answered):
+                out[0, 0, 0] = np.inf
+            if _at(setup, "zeros_at", answered):
+                out, mass = np.zeros_like(out), np.zeros_like(mass)
+            if _at(setup, "shape_at", answered):
+                out, mass = out[:, :-1], mass[:, :-1]
+            if _at(setup, "dtype_at", answered):
+                out = out.astype(np.float64)
+            if _at(setup, "mass_at", answered):
+                mass = (mass * 0.5).astype(np.float32)
+            if _at(setup, "garbage_at", answered):
+                conn.send("not a tuple")
+                answered += 1
+                continue
+            answer_id = bid + 1000 if _at(setup, "id_at", answered) else bid
+            conn.send(("done", answer_id, out, mass, seconds))
             answered += 1
     except (EOFError, BrokenPipeError, OSError):
         return

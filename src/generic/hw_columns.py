@@ -17,6 +17,7 @@ from typing import Iterator, Sequence, Tuple
 import numpy as np
 
 OUTPUT = "crator_columns"
+MASS = "crator_mass"  # each frame's total probability over all classes (a third output)
 _INDICES = "crator_columns_indices"
 
 
@@ -80,7 +81,8 @@ def _int_field(field: int, value: int) -> bytes:
 
 
 def with_columns(model: bytes, columns: Sequence[int]) -> bytes:
-    """The model's bytes with a second output ``OUTPUT``: ``Gather(first output, columns, axis=2)``.
+    """The model's bytes with two more outputs: ``OUTPUT`` = ``Gather(first output, columns, axis=2)`` and ``MASS`` =
+    ``ReduceSum(first output, axes=[2])``.
 
     ONNX field numbers: ModelProto.graph = 7; GraphProto.node = 1, .initializer = 5, .output = 12;
     ValueInfoProto.name = 1, .type = 2; NodeProto.input = 1, .output = 2, .name = 3, .op_type = 4, .attribute = 5;
@@ -109,7 +111,15 @@ def with_columns(model: bytes, columns: Sequence[int]) -> bytes:
     node = (_bytes_field(1, first) + _bytes_field(1, _INDICES.encode()) + _bytes_field(2, OUTPUT.encode())
             + _bytes_field(3, b"crator_columns_gather") + _bytes_field(4, b"Gather") + _bytes_field(5, attribute))
     value_info = _bytes_field(1, OUTPUT.encode()) + _bytes_field(2, _bytes_field(1, _int_field(1, 1)))
-    body += _bytes_field(1, node) + _bytes_field(5, tensor) + _bytes_field(12, value_info)
+    # And each frame's total probability over all classes (ReduceSum over the class axis, opset 11: axes as an
+    # attribute, INTS = 7): a softmax sums to 1, so a card whose arithmetic went wrong shows it in every batch.
+    axes = _bytes_field(1, b"axes") + _int_field(8, 2) + _int_field(20, 7)
+    keep = _bytes_field(1, b"keepdims") + _int_field(3, 0) + _int_field(20, 2)
+    total = (_bytes_field(1, first) + _bytes_field(2, MASS.encode()) + _bytes_field(3, b"crator_columns_mass")
+             + _bytes_field(4, b"ReduceSum") + _bytes_field(5, axes) + _bytes_field(5, keep))
+    mass_info = _bytes_field(1, MASS.encode()) + _bytes_field(2, _bytes_field(1, _int_field(1, 1)))
+    body += (_bytes_field(1, node) + _bytes_field(1, total) + _bytes_field(5, tensor) + _bytes_field(12, value_info)
+             + _bytes_field(12, mass_info))
     return model[:head] + _bytes_field(7, body) + model[end:]
 
 

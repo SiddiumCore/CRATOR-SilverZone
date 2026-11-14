@@ -2,10 +2,12 @@
 
 DirectML's ``device_id`` is the adapter's index in DXGI's own order (``IDXGIFactory::EnumAdapters1``; ONNX Runtime
 1.23's DirectML factory does exactly that and refuses software adapters), so CRATOR lists the adapters the same way
-and passes the index of the one it chose. Chosen deliberately: a hardware adapter of a graphics-card maker with at
-least ``MIN_DEDICATED`` of its own memory. Left out: software adapters (Microsoft Basic Render Driver), virtual and
-remote displays (USB monitors, headsets, remote desktop: no memory of their own) and integrated graphics, which
-share the computer's memory and were not measured (ADR-059). Of the rest, the one with the most memory.
+and passes the index of the one it chose. Chosen deliberately: of the hardware adapters of a graphics maker (NVIDIA,
+AMD, Intel), a card with at least ``MIN_DEDICATED`` of its own memory (the one with the most), else the best of the
+others: graphics built into the processor, or a card with little memory of its own. Those are tried and kept only
+while they read clearly faster than the processor would (``hw_card.FLOOR``). Left out: software adapters (Microsoft
+Basic Render Driver: also all a remote desktop session or a card without its driver shows), and adapters of no
+graphics maker (virtual and remote displays).
 
 Standard library only (ctypes); everywhere but Windows, and when DXGI cannot be asked, the list is empty.
 """
@@ -17,7 +19,8 @@ import sys
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-MIN_DEDICATED = 1 << 30  # 1 GiB of the card's own memory
+MIN_DEDICATED = 2 << 30  # the reading's session uses ~1.3 GiB of the card's memory at its largest batches (measured)
+NO_CARD = "no graphics card this reader can use was found"
 _SOFTWARE = 0x2  # DXGI_ADAPTER_FLAG_SOFTWARE
 _NOT_FOUND = 0x887A0002  # DXGI_ERROR_NOT_FOUND: no adapter at this index
 _MICROSOFT = 0x1414  # Basic Render Driver (WARP) and other software adapters
@@ -106,11 +109,10 @@ def choose(adapters: List[Adapter]) -> Tuple[Optional[Adapter], str]:
     A virtual display (USB monitor, headset) lists the card it draws with a second time under its own LUID: on this
     PC the RTX 4060 is listed three times and DirectML runs on all three at the same speed, so they are one card. Of
     equal entries the first in DXGI's order is taken, so two readings always name the same card (and its lock)."""
-    if not adapters:
-        return None, "no graphics card was found"
-    cards = [a for a in adapters if not a.software and a.maker and a.dedicated >= MIN_DEDICATED]
-    if not cards:
-        return None, "no graphics card with its own memory was found"
+    hardware = [a for a in adapters if not a.software and a.maker]
+    if not hardware:
+        return None, NO_CARD
+    cards = [a for a in hardware if a.dedicated >= MIN_DEDICATED] or hardware  # else built-in: tried, kept if faster
     best = max(cards, key=lambda a: (a.dedicated, -a.index))
     return best, ""
 
