@@ -21,7 +21,6 @@ from agent.log_follow import LastMatch
 
 FINISH_LINE = re.compile(r"CRATOR_FINISH step=(\S+) index=(\d+) steps=(\d+) done=(\d+) total=(\d+)")
 STAGE_LINE = re.compile(r"CRATOR_STAGE status=finishing message=([^\r\n]*)")
-FINISH_LOG = "finish.log"
 
 
 def finish_command(worker_command: Sequence[str], folder: Path, formats: Sequence[str]) -> List[str]:
@@ -30,16 +29,23 @@ def finish_command(worker_command: Sequence[str], folder: Path, formats: Sequenc
 
 def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], label: str = "",
                      done: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """Start writing ``folder``'s result files of ``formats`` as a "files" job (one at a time per batch: RuntimeError
-    when one is running). ``done(written)`` is called with what was written and its answer becomes the job's result.
-    ``ctx``: the agent's context (worker_command, project_root, worker_popen_options, terminate_tree)."""
+    """Start writing ``folder``'s result files of ``formats`` as a "files" job. One writer of a batch's files at a time
+    (finish.files_lock): ``FilesBusy`` (a RuntimeError) when the run's finish, another job or another CRATOR window is
+    writing them; RuntimeError when a job of this batch is running. ``done(written)`` is called with what was written
+    and its answer becomes the job's result. ``ctx``: the agent's context (worker_command, project_root,
+    worker_popen_options, terminate_tree)."""
+    from src.generic.finish import FilesBusy, files_busy
+
     folder = Path(folder)
     formats = [str(item).lower() for item in formats] or ["csv"]
+    if files_busy(folder):
+        raise FilesBusy()
 
     def work(job) -> Dict[str, Any]:
-        from src.generic.finish import read_finish
+        from src.generic.finish import BUSY_WORDS, read_finish
 
-        log_path = folder / ".crator" / FINISH_LOG
+        # Each job its own log: a job that loses the files to another writer never touches the winner's.
+        log_path = folder / ".crator" / f"finish-{job.id}.log"
         env = os.environ.copy()
         env.pop("GEMINI_API_KEY", None)
         env.pop("GOOGLE_API_KEY", None)
@@ -64,9 +70,15 @@ def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], 
             except subprocess.TimeoutExpired:
                 pass
             return {"cancelled": True}
+        if process.returncode == 42:  # main.FINISH_BUSY_EXIT: another writer held the files; nothing was touched
+            raise RuntimeError(BUSY_WORDS)
         state = read_finish(folder) or {}
         if process.returncode != 0:
             raise RuntimeError(state.get("error") or "The result files could not be written.")
+        try:
+            log_path.unlink()  # kept only when the files could not be written
+        except OSError:
+            pass
         written = dict(state.get("written") or {})
         return done(written) if done is not None else {"files": written}
 

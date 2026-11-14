@@ -1199,8 +1199,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         try:
             return start_finish_job(ctx, jobs, folder, formats, done=done, label=label)
-        except RuntimeError:
-            raise _error(409, "The result files of this batch are being written already. Wait for them to be written.") from None
+        except RuntimeError:  # the run's finish, another job or another window is writing them (finish.files_lock)
+            from src.generic.finish import BUSY_WORDS
+
+            raise _error(409, BUSY_WORDS) from None
 
     router.start_files_job = start_files_job  # type: ignore[attr-defined]  # Column order (ADR-058) starts it too
 

@@ -3,6 +3,11 @@ with the whole batch in memory; Excel past its row limit; Access past its limits
 that fails."""
 
 import json
+import os
+import subprocess
+import sys
+import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -132,6 +137,103 @@ def test_a_failure_is_said_in_words(tmp_path):
     blocked = finish.failure_words(FileExistsError(17, "exists", str(tmp_path / "Excel")))
     assert blocked.startswith("“Excel” in") and "is a file where CRATOR puts a folder" in blocked
     assert "did not allow writing" in finish.failure_words(PermissionError(13, "denied", str(tmp_path / "a.csv")))
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _finish_process(out, *extra):
+    return subprocess.Popen([sys.executable, "main.py", "--finish", "--outputDir", str(out), "--formats", "csv,xlsx", *extra],
+                            cwd=str(ROOT), env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1"),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+def _holder(out):
+    """Another CRATOR process holding the batch's files (as a run's finish or a second window would)."""
+    code = ("import sys, time; from src.generic.finish import files_lock; held = files_lock(sys.argv[1]); held.__enter__(); "
+            "print('held', flush=True); time.sleep(120)")
+    process = subprocess.Popen([sys.executable, "-c", code, str(out)], cwd=str(ROOT), stdout=subprocess.PIPE,
+                               env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    for line in process.stdout:  # after the modules' loading line
+        if line.strip() == b"held":
+            return process
+    raise AssertionError("the holder did not take the lock")
+
+
+def test_one_writer_at_a_time_and_a_dead_holder_lets_go(tmp_path):
+    out = make_record(tmp_path, 40, 17, "part")
+    export.build_outputs(out, formats=["csv", "xlsx"])
+
+    def files():
+        return {path.name: path.read_bytes() for path in out.iterdir() if path.is_file()}
+
+    before = files()
+    finish.write_finish_state(out, {"state": "failed", "step": "files", "error": "The disk is full: free some space, then click Save result files."})
+    recorded = (out / ".crator" / "finish.json").read_bytes()
+    holder = _holder(out)
+    try:
+        assert finish.files_busy(out)
+        with pytest.raises(finish.FilesBusy, match="being written; try again when that is done"):
+            export.build_outputs(out, formats=["csv", "xlsx"])  # Save result files, Save order, the Intelligence switch
+        with pytest.raises(finish.FilesBusy):
+            finish.run_finish(out, ["csv", "xlsx"])  # a files job
+        loser = _finish_process(out)  # a files job's own process, or a second CRATOR's
+        assert loser.wait(60) == 42 and b"try again when that is done" in loser.stdout.read()
+        # Nothing was touched: the files, no temporary file, and finish.json is the holder's.
+        assert files() == before
+        assert (out / ".crator" / "finish.json").read_bytes() == recorded
+        finish.write_finish_state(out, {"state": "running", "step": "files", "pid": holder.pid})
+        assert finish.finish_state(out)["state"] == "running"
+    finally:
+        holder.kill()
+        holder.wait(30)
+    # The holder died: the system let the lock go, its finish reads as interrupted, and the next writer writes.
+    assert not finish.files_busy(out)
+    assert finish.finish_state(out)["state"] == "interrupted"
+    written = export.build_outputs(out, formats=["csv", "xlsx"])
+    assert written["csv"] and finish.read_finish(out)["state"] == "done"  # Results no longer reports the old finish
+
+
+def test_a_writer_that_starts_while_a_finish_writes_is_answered_and_the_files_are_the_finishs(tmp_path):
+    out = make_record(tmp_path, 3000, 18, "part")
+    expected = make_record(tmp_path, 3000, 18, "part", under="expected")
+    export.build_outputs(expected, formats=["csv", "xlsx"])
+    running = _finish_process(out)
+    try:
+        for _ in range(600):
+            state = finish.read_finish(out)
+            if state and state.get("state") == "running":
+                break
+            assert running.poll() is None, running.stdout.read()
+            time.sleep(0.02)
+        with pytest.raises(finish.FilesBusy):
+            export.build_outputs(out, formats=["csv", "xlsx"])
+    finally:
+        assert running.wait(120) == 0, running.stdout.read()
+    assert finish.read_finish(out)["state"] == "done"
+    name = out.name
+    assert (out / f"{name}.csv").read_bytes() == (expected / f"{expected.name}.csv").read_bytes()
+    assert workbook_parts(out / f"{name}.xlsx") == workbook_parts(expected / f"{expected.name}.xlsx")
+    assert not list(out.glob("*.tmp*")) and not list(out.glob("*.finishing*"))
+
+
+def test_the_runs_own_finish_waits_for_another_writer(tmp_path):
+    out = make_record(tmp_path, 30, 19, "none")
+    lines = []
+    released = threading.Event()
+
+    def hold():
+        with finish.files_lock(out):
+            released.wait(10)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    time.sleep(0.2)
+    threading.Timer(1.0, released.set).start()
+    result = finish.run_finish(out, ["csv"], progress=lines.append, wait=30)
+    holder.join()
+    assert any("Waiting: the result files of this batch are being written" in line for line in lines)
+    assert result["written"]["csv"] and finish.read_finish(out)["state"] == "done"
 
 
 def test_indian_grouping():

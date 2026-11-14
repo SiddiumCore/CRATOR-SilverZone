@@ -447,6 +447,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		metrics.fault(exc, protected_template_error)
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+	from src.generic.finish import FilesBusy
+
+	@app.exception_handler(FilesBusy)
+	async def result_files_busy(request: Request, exc: FilesBusy):
+		# Another writer holds the batch's result files (finish.files_lock): nothing was touched; try again after it.
+		return JSONResponse(status_code=409, content={"detail": str(exc)})
+
 	def resource_path(*parts: str) -> Path:
 		return project_root.joinpath(*parts).resolve()
 
@@ -2992,6 +2999,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			"""The finish process (src/generic/finish.py): the run's handwriting kept, the checks, the result files."""
 			command = base_command + [
 				"--finish", "--outputDir", str(outputs_dir), "--formats", ",".join(formats), "--runId", run_id,
+				# Save result files started on this batch meanwhile (finish.files_lock): this finish waits for it.
+				"--waitForFiles", "3600",
 			]
 			if combined_mode:
 				command += ["--handwritingFrom", str(handwriting_stage)]
@@ -3018,6 +3027,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if current is not None:
 					current["finish_proc"] = finish_proc
 			code = finish_proc.wait()
+			if code == 42:  # main.FINISH_BUSY_EXIT: another writer still held the files; finish.json is its own
+				from src.generic.finish import BUSY_WORDS
+
+				return {"exit": code, "step": None, "error": BUSY_WORDS}
 			recorded = read_finish(outputs_dir) or {}
 			recorded["exit"] = code
 			return recorded

@@ -137,6 +137,7 @@ _OPTIONS = [
     (("--finish",), dict(dest="finish", action="store_true", help="Write the result files of the processed batch in --outputDir (its record folder), in steps with progress (src/generic/finish.py).")),
     (("--handwritingFrom",), dict(dest="handwriting_from", default=None, help="With --finish: first keep what the run's handwriting reader read (its stage folder).")),
     (("--noFiles",), dict(dest="no_files", action="store_true", help="With --finish: keep the handwriting and count the sheets, but write no result file (they wait for AI's answers).")),
+    (("--waitForFiles",), dict(dest="wait_for_files", type=float, default=0.0, help="With --finish: when another writer holds the batch's result files, wait up to this many seconds for it (the run's own finish); else exit 42 at once.")),
     (("-d", "--debug"), dict(dest="debug", action="store_false", help="Show full error tracebacks.")),
     # Older command lines: accepted, no longer used.
     (("-a", "--autoAlign"), dict(dest="autoAlign", action="store_true", help=argparse.SUPPRESS)),
@@ -173,6 +174,7 @@ LICENCE_REFUSED_EXIT = 23
 
 
 FINISH_FAILED_EXIT = 41
+FINISH_BUSY_EXIT = 42  # another writer holds the batch's result files (finish.files_lock): nothing was touched
 
 
 def finish_for_args(args):
@@ -188,7 +190,7 @@ def finish_for_args(args):
         from src.licensing.runtime import process_manager
 
         process_manager()  # local only, never the network
-    from src.generic.finish import failure_words, run_finish
+    from src.generic.finish import FilesBusy, failure_words, run_finish
     from src.generic.runner import emit
 
     formats = list(args.get("formats") or ["csv", "xlsx"])
@@ -197,7 +199,11 @@ def finish_for_args(args):
     try:
         run_finish(Path(args["output_dir"]), formats, progress=emit,
                    handwriting_from=Path(args["handwriting_from"]) if args.get("handwriting_from") else None,
-                   files=not args.get("no_files"), keep_locked=True, run_id=args.get("run_id"))
+                   files=not args.get("no_files"), keep_locked=True, run_id=args.get("run_id"),
+                   wait=float(args.get("wait_for_files") or 0.0))
+    except FilesBusy as busy:
+        print("CRATOR: " + str(busy), file=sys.stderr)
+        raise SystemExit(FINISH_BUSY_EXIT) from None
     except Exception as error:
         print("CRATOR: The result files could not be written: " + failure_words(error), file=sys.stderr)
         raise SystemExit(FINISH_FAILED_EXIT) from None
