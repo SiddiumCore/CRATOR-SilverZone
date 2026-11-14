@@ -164,10 +164,18 @@ class Indexes:
                     continue
                 if os.name == "nt" or old:  # on Windows a build of another agent is open: its file cannot go
                     ri._unlink(path)
-            elif path.name.endswith(".sqlite") and self._vanished(path):
+        ri.prune(root, keep=[Path(item) for item in self._in_use()])
+        indexes = [path for path in files if path.name.endswith(".sqlite") and os.path.normcase(str(path)) not in used]
+        # Whether a batch still exists can take a network folder's time-out: looked at in the background.
+        threading.Thread(target=self._drop_vanished, args=(indexes,), name="crator-results-index-clean", daemon=True).start()
+
+    def _drop_vanished(self, indexes) -> None:
+        for path in indexes:
+            if os.path.normcase(str(path)) in self._in_use():
+                continue
+            if self._vanished(path):
                 ri._unlink(path)
                 ri._unlink(path.with_name(path.name + "-journal"))
-        ri.prune(root, keep=[Path(item) for item in self._in_use()])
 
     @staticmethod
     def _vanished(path: Path) -> bool:

@@ -411,7 +411,11 @@ def test_the_index_of_a_batch_that_no_longer_exists_goes(tmp_path):
 
     shutil.rmtree(out)
     assert list(root.glob("*.sqlite"))
-    results_indexes.Indexes(root=root).clean()  # the next CRATOR
+    results_indexes.Indexes(root=root).clean()  # the next CRATOR (whether a batch exists is looked at in the background)
+    for _ in range(100):
+        if not list(root.glob("*.sqlite")):
+            break
+        time.sleep(0.05)
     assert not list(root.glob("*.sqlite"))
 
 
