@@ -582,6 +582,7 @@ When handwriting is read offline, a line under the bar says where (see [Read han
 | "Reading handwriting on the processor (turned off in Settings)" | **Read handwriting on the graphics card** is **Off** in Settings. |
 | "Reading handwriting on the processor (the graphics card is in use by another reading)" | Another reading is using the card at the moment. |
 | "The graphics card stopped (the graphics card stopped answering); reading continues on the processor" | The card stopped working during the run, for example after a driver reset. The words in brackets say what happened. The sheets the card had not finished are read again on the processor; nothing is lost. |
+| "The graphics card gave a wrong answer (...); what it read is read again on the processor, and reading continues on the processor" | The card computed wrongly. Every sheet it had read without its batch checked is read again on the processor ("Reading again on the processor: N sheets"); the readings are the processor's. |
 
 The readings are the same on the graphics card and on the processor; only the speed differs.
 

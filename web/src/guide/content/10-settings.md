@@ -64,10 +64,15 @@ Where handwriting read **offline** is read: **Automatic** (the default) or **Off
 | **Automatic** | Offline handwriting is read on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise. |
 | **Off** | Offline handwriting is always read on the processor. |
 
-- The readings are the same either way: only the speed differs. While the graphics card reads, every value it was not completely sure of (two letters almost equally likely, or a letter close to the "unclear" limit) is read again on the processor, and the processor's reading is the one kept.
-- **Automatic** uses a graphics card with its own memory (for example an NVIDIA GeForce or AMD Radeon card). Graphics built into the processor and virtual displays (a USB monitor, a headset) are not used. Small readings (fewer than 40 sheets) are read on the processor: starting the card would take longer than it saves.
+- The readings are the processor's either way; only the speed differs. While the graphics card reads, CRATOR checks it all the time:
+  - every answer from the card must be made of numbers that add up (probabilities summing to 1); one that does not is a wrong answer;
+  - each kind of batch the card reads (how many lines, how wide) is read on the processor too before any of its values is used, and so is one batch in 20 after that, chosen at random (the card cannot tell which);
+  - every value close to a decision (two letters almost equally likely, or a letter close to the "unclear" limit) is read again on the processor, and the processor's reading is the one kept;
+  - a card that gives one wrong answer is not used again in that reading, and every sheet it had read without its batch checked is read again on the processor.
+- What these checks cannot rule out: a card that is wrong only now and then, on batches that are not checked, while every checked batch is right. On the graphics card measured (an NVIDIA GeForce RTX 4060, more than 1,000 batches checked over a lakh of sheets) the card's numbers differed from the processor's by at most a quarter of what it takes to change a reading. If you want no graphics card in the reading at all, set **Off**.
+- **Automatic** uses the graphics card with the most memory of its own, 2 GB or more (for example an NVIDIA GeForce or AMD Radeon card). If the computer has only graphics built into the processor, or a card with less memory, that is tried and kept only while it reads clearly faster than the processor would. Virtual displays (a USB monitor, a headset) are not used. Small readings (fewer than 40 sheets) are read on the processor: starting the card would take longer than it saves.
 - The Process screen says where the handwriting is being read; see [Handwriting progress and Stop handwriting only](guide:process-progress-handwriting).
-- If the graphics card stops working during a run (its driver resets, it runs out of memory, or it suddenly becomes much slower), CRATOR reads the rest on the processor. No sheet is lost and no reading changes.
+- If the graphics card stops working during a run (its driver resets, it runs out of memory, it becomes much slower, or it is not faster than the processor), CRATOR reads the rest on the processor. No sheet is lost and no reading changes.
 - One reading at a time uses the card: a second reading started at the same time reads on the processor.
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
 
