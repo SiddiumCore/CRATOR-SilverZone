@@ -75,7 +75,7 @@ def _now(fn, *args) -> Future:
     return future
 
 
-def _card(reader, setup_extra=None, link=None, delay=0.0, audit=True, check_delay=0.0, processes=1):
+def _card(reader, setup_extra=None, link=None, delay=0.0, audit=True, check_delay=0.0, processes=1, reread_delay=0.0):
     from fake_card import ThreadLink
 
     vocab = reader.vocab
@@ -93,7 +93,19 @@ def _card(reader, setup_extra=None, link=None, delay=0.0, audit=True, check_dela
     def read_groups(prep, groups):
         lines = {i: prep["lines"][i] for _w, members in groups for i in members}
         charsets = {i: prep["charsets"][prep["owners"][i]] for i in lines}
-        return _now(reader.read_groups, lines, groups, charsets)
+        if not reread_delay:
+            return _now(reader.read_groups, lines, groups, charsets)
+        future = Future()  # back later, from another thread (as a reader process's answer comes back)
+
+        def run():
+            time.sleep(reread_delay)
+            try:
+                future.set_result(reader.read_groups(lines, groups, charsets))
+            except BaseException as exc:
+                future.set_exception(exc)
+
+        threading.Thread(target=run, daemon=True).start()
+        return future
 
     def check(packed, widths, rows):
         """The processor's columns for the very batch the card read (as hw_card.audit_in_worker), in a thread."""
@@ -730,6 +742,74 @@ def test_the_card_cannot_tell_a_checked_batch_from_another(reader, sheets, monke
     assert record.audits > record.shapes  # random checks beyond each shape's first happened
     other, _r, _c = _card(reader)
     assert [card._random.random() for _ in range(8)] != [other._random.random() for _ in range(8)]
+
+
+# ---------------------------------------------------------------------------------------- the merge's run under load
+
+
+def test_a_card_dropped_while_a_sheet_finishes_gives_that_sheet_the_processors_reading(reader, sheets, expected):
+    """A sheet's last values had come from the card and its finish was under way when the card was dropped (another
+    thread: a wrong answer, a check). The drop sends the sheet to the processor whole; the finish must then wait for
+    that reading, not hand over the card's values as if they were the processor's (and as checked)."""
+    card, record, _ = _card(reader, {"bad_after": 0, "bad_noise": 0.9}, audit=False, reread_delay=0.5)
+    original, assemble = card._finish, card._assemble
+    dropped, from_processor = [], []
+
+    def finishing(sheet):
+        if not dropped:  # the first finish: the card is dropped right before it takes the lock
+            dropped.append(sheet)
+            card._fail("the graphics card stopped answering")
+        original(sheet)
+
+    def assembling(prep, decoded):  # where each line's value comes from (the text alone may happen to agree)
+        cpu = dropped[0].cpu
+        from_processor.append(all(i in cpu and decoded[i] is cpu[i] for i in range(len(decoded))))
+        return assemble(prep, decoded)
+
+    card._finish, card._assemble = finishing, assembling
+    assert card.start()
+    rows = card.submit(sheets[0], None).result(timeout=60)
+    card.close()
+    assert dropped and record.dropped and record.sheetsReread == 1
+    assert from_processor == [True]  # once, and every line the processor's
+    assert _strip([rows]) == _strip([expected[0]]) and not getattr(rows, "card_unchecked", False)
+
+
+def test_a_check_under_way_when_the_card_is_dropped_still_catches_a_wrong_card(reader, sheets, monkeypatch):
+    """The card read a sheet unchecked (its shapes were proven), then a check was under way when the card was dropped
+    for another reason. That check still counts: it finds the card wrong after the drop, and the reading (which closes
+    the card before it takes the list of sheets to read again) reads what the card read unchecked again."""
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    card, record, changes = _card(reader, {"bad_after": 0, "bad_noise": 0.9, "bad_seen_only": True})
+    assert card.start()
+    card.submit(sheets[0], None).result(timeout=60)  # each shape's first batch: checked, and right
+    unchecked = card.submit(sheets[0], None).result(timeout=60)  # the same shapes: used unchecked (and wrong)
+    assert getattr(unchecked, "card_unchecked", False) and not record.wrong
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)
+    check, started = card._audit, threading.Event()
+
+    def slow_check(packed, widths, rows):
+        future = Future()
+
+        def run():
+            started.set()
+            time.sleep(1.0)
+            try:
+                future.set_result(check(packed, widths, rows).result())
+            except BaseException as exc:
+                future.set_exception(exc)
+
+        threading.Thread(target=run, daemon=True).start()
+        return future
+
+    card._audit = slow_check
+    third = card.submit(sheets[0], None)
+    assert started.wait(30)
+    card._fail("the graphics card stopped answering")  # dropped for another reason while that check is under way
+    third.result(timeout=60)
+    told = len(changes)
+    card.close()  # waits for the check under way
+    assert record.wrong and "did not match" in record.reason and len(changes) == told + 1
 
 
 def test_a_small_reading_is_read_on_the_processor_and_says_from_when_the_card_pays_off(monkeypatch):

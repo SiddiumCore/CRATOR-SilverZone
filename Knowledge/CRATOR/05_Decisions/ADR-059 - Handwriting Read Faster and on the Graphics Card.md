@@ -202,6 +202,14 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    fsynced line `{"crator": "revoked", "keys": [...]}`); the continue (`load_checkpoint`), the finish's partial keep
    (`keep_partial_results`) and `write_in_order` drop a revoked row unless a later row for that sheet comes, so the
    processor's row is the one that counts, also after a crash and a continue. Such a sheet is counted as read once.
+   Two windows closed after a test failed once on the merged branch under load (14 November): (a) a sheet whose last
+   value had come from the card, finished at the moment another thread dropped the card, was handed over with the
+   card's values marked as checked (the drop had sent it to the processor whole; the finish did not wait for that):
+   a sheet with re-reads under way now waits for them (`CardReader._finish`); (b) a check under way when the card was
+   dropped for another reason was ignored; it now still counts: if it finds the card wrong, what the card read
+   unchecked is read again, and the reading waits for such checks (up to 300 s from their start) when it closes the
+   card, before it takes the sheets to read again. (The failure itself was not a fault: on a busy machine the shapes'
+   first checks were not back when the card was caught, so it had read nothing unchecked: sheetsRevoked 0, rightly.)
 30. **The floor** (F3): over every 30 s of reading (after the first 60 s) the card must read a batch's columns at least
    1.25 times as fast as all the reader processes would (their seconds a column, measured by the checks); twice in a
    row below and it is dropped as "not faster than the processor". It does not depend on the card's own history, so a
@@ -215,7 +223,8 @@ was refused or dropped) every value is the processor's. With the card, every val
 case: the card is wrong by more than 0.005 on a decision (four times the largest difference measured on this card in
 a lakh of sheets) in batches that are never checked, every batch that is checked for the rest of that reading is right,
 and every one of its answers is numbers that add up. A wrong answer anywhere in a reading takes back everything the card
-read unchecked, whenever in the reading it came. This cannot be closed further without reading every batch on the
+read unchecked, whenever in the reading it came (also one found by a check that was under way when the card was
+dropped for another reason). This cannot be closed further without reading every batch on the
 processor, which is reading on the processor: whether the card read a batch right can only be known by reading it
 again. What the checks bound: a card wrong on k unchecked batches of a reading (beyond each shape's first) goes
 unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A
