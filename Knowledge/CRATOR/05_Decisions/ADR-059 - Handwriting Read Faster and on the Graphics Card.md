@@ -266,7 +266,10 @@ processor, which is reading on the processor: whether the card read a batch righ
 again. What the checks bound: a card wrong on k unchecked batches of a reading (beyond each shape's first) goes
 unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A
 fault confined to fewer batches than that can pass. The rate is one number; its price is measured in the timings
-(each check reads one batch on the processor: 0.43 s of one reader process on average here).
+(each check reads one batch on the processor: 0.43 s of one reader process on average here). With printed values read
+once (ADR-061), a value given from a print is that print's reading, made only from readings equal to the processor's
+(read on it, or in a card batch it checked); it is not that box's own reading, and such a box never reaches the card
+or a check.
 
 **For a layer before the model** (WP-F: identical printed text read once and reused). A sheet's lines are decided to
 go to the model in one place per path: `hw_card.lines_for_the_model(prep)` on the card path (all lines today) and
