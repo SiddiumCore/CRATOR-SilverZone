@@ -26,11 +26,15 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-DOUBT_BELOW = 0.90  # = handwriting_local.LOW_CONFIDENCE: a letter read below it is a doubtful one
+DOUBT_BELOW = 0.90  # = handwriting_local.LOW_CONFIDENCE (a test pins it): a letter read below it is a doubtful one
 SECOND_AT_LEAST = 0.05  # another letter the offline reader saw there, at least this sure
 MIN_WORD = 5  # a word of the name shorter than this lends nothing
 NOTE_CODE = "hw_hint"
 HINTED_KIND = "email"
+# The offline reader's text kind for an e-mail value that takes a hint (``reader_charsets``): read as "email", and its
+# lines also keep their doubtful letters. Every other e-mail value is read as before, at no cost (WP-D's review,
+# 14 November 2026: the doubts of every e-mail line had sent lines back from the graphics card for nothing).
+HINTED_CHARSET = "email_hint"
 
 # Letters that look alike in handwriting (both ways), letters only: the pairs of the measurement (ADR-062).
 LOOKALIKE = frozenset(frozenset(pair) for pair in (
@@ -72,6 +76,13 @@ def hint_columns(meta: Optional[Dict[str, Any]]) -> Dict[str, str]:
     return found
 
 
+def reader_charsets(targets: Sequence[Tuple[str, Any, str]], hinted: Iterable[str]) -> List[str]:
+    """The offline reader's text kind of each value (``handwriting.LocalZoneReader``; ``targets``: ``(column, rect,
+    kind)``): HINTED_CHARSET for an e-mail value that takes a hint, its own kind for every other value."""
+    wanted = set(hinted)
+    return [HINTED_CHARSET if name in wanted and kind == HINTED_KIND else kind for name, _rect, kind in targets]
+
+
 # ------------------------------------------------------------------ the offline reader's doubtful letters
 
 
@@ -85,19 +96,25 @@ class CharProbs(list):
     doubt_margin: float = float("inf")
 
 
-def is_email_table(outputs: Sequence[str]) -> bool:
-    """Whether a charset table's outputs are the e-mail kind's (``handwriting_local._charset_table``)."""
-    return len(outputs) > 5 and outputs[-5] == "@" and outputs[0] == "a"
+class HintedOutputs(list):
+    """The outputs of HINTED_CHARSET's table (``handwriting_local._charset_table``): the e-mail table's letters, one for
+    one; ``decode_merged`` keeps the doubtful letters of a line read with it (``keeps_doubts``)."""
+
+
+def keeps_doubts(outputs: Sequence[str]) -> bool:
+    """Whether a line decoded with a table of these outputs keeps its doubtful letters: HINTED_CHARSET's only."""
+    return isinstance(outputs, HintedOutputs)
 
 
 def letter_doubts(merged: Any, best: Any, group_ids: Any, outputs: Sequence[str], char_p: Sequence[float]) -> CharProbs:
     """``char_p`` of an e-mail line as ``CharProbs`` with its doubtful letters. A letter is doubtful when it was read
     below DOUBT_BELOW and has look-alikes (``LOOKALIKE``: the rule never uses any other letter); its other letters are
     its look-alikes at least SECOND_AT_LEAST sure at the frame where it was read best. ``doubt_margin``: the smallest
-    distance of the line to these decisions (a look-alike against SECOND_AT_LEAST; which frame is the best, two
-    frames of the letter about as sure); a letter without look-alikes decides nothing, so it adds none (the graphics
-    card's guard reads fewer lines again). ``merged``/``best``/``group_ids`` as ``decode_merged`` has them; runs of
-    frames are its characters, one for one."""
+    distance of the line to these decisions (a letter with look-alikes against DOUBT_BELOW; a look-alike against
+    SECOND_AT_LEAST; which frame is the best, two frames of the letter about as sure); a letter without look-alikes
+    decides nothing, so it adds none (the graphics card's guard reads fewer lines again). The first margin is the
+    reader's own guard against LOW_CONFIDENCE while the two are equal, and holds by itself should either move.
+    ``merged``/``best``/``group_ids`` as ``decode_merged`` has them; runs of frames are its characters, one for one."""
     import numpy as np
 
     out = CharProbs(char_p)
@@ -119,8 +136,12 @@ def letter_doubts(merged: Any, best: Any, group_ids: Any, outputs: Sequence[str]
         seg = merged[start:end, col]
         frame = start + int(seg.argmax())
         partners = [column_of[other] for other in _PARTNERS.get(chosen, ()) if other in column_of]
-        if not partners or not float(seg.max()) < DOUBT_BELOW:
+        if not partners:
             continue  # only a letter with look-alikes can be settled (and only by one of them)
+        read = float(seg.max())
+        margin = min(margin, abs(read - DOUBT_BELOW))  # doubtful or not: a decision of its own
+        if not read < DOUBT_BELOW:
+            continue
         if end - start > 1:
             top_two = np.partition(seg, len(seg) - 2)[-2:]
             margin = min(margin, float(top_two[1] - top_two[0]))

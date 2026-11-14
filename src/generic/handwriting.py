@@ -209,9 +209,10 @@ class LocalZoneReader:
     """
 
     def __init__(self, zones: Sequence[Dict[str, Any]], processes: int, quiet_columns: Sequence[str] = (),
-                 device: Optional[str] = None, pending: int = 0, on_device=None) -> None:
+                 device: Optional[str] = None, pending: int = 0, on_device=None, hinted: Sequence[str] = ()) -> None:
         from src.generic.handwriting_local import available
         from src.generic.model_assets import validate_encrypted_models
+        from src.generic.name_hint import reader_charsets
 
         validate_encrypted_models(group="ppocr")
 
@@ -220,7 +221,8 @@ class LocalZoneReader:
                 "The offline handwriting reader is not installed (onnxruntime or the PP-OCR model is missing)"
             )
         self.targets = [target for zone in zones for target in local_text_targets(zone)]
-        self.charsets = [target[2] for target in self.targets]
+        # ``hinted``: the e-mail values that take a hint (ADR-062): only their lines keep their doubtful letters.
+        self.charsets = reader_charsets(self.targets, hinted)
         # Values whose unclear / crossed-out flags the caller drops (printed details): their text only (ADR-059).
         quiet = [target[0] in set(quiet_columns) for target in self.targets]
         self.quiet: Optional[List[bool]] = quiet if any(quiet) else None
@@ -1502,7 +1504,13 @@ def run_handwriting_extraction(
                 write_device_file(output_dir, record)
 
             card_args = {"device": device, "pending": pending_count, "on_device": device_changed}
-        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **card_args)
+        from src.generic.name_hint import hint_columns
+
+        reader_args = dict(card_args)
+        hinted_values = sorted(hint_columns(document.get("crator")))
+        if hinted_values:  # ADR-062: the e-mail values that take a hint, whose lines keep their doubtful letters
+            reader_args["hinted"] = hinted_values
+        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **reader_args)
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0

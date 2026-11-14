@@ -94,6 +94,65 @@ def test_hint_columns_of_a_template():
     assert name_hint.hint_columns(None) == {}
 
 
+def test_only_an_email_value_that_takes_a_hint_is_read_with_its_doubtful_letters():
+    targets = [(NAME, [0, 0, 1, 1], "name"), (MOBILE, [0, 0, 1, 1], "mobile"), (EMAIL, [0, 0, 1, 1], "email"),
+               ("Other_Email", [0, 0, 1, 1], "email")]
+    assert name_hint.reader_charsets(targets, [EMAIL]) == ["name", "mobile", name_hint.HINTED_CHARSET, "email"]
+    assert name_hint.reader_charsets(targets, []) == ["name", "mobile", "email", "email"]
+    assert name_hint.reader_charsets(targets, [NAME, MOBILE]) == ["name", "mobile", "email", "email"]  # e-mail values only
+
+
+@pytest.mark.parametrize("lent", [True, False])
+def test_a_reading_gives_the_reader_the_values_that_take_a_hint_and_nothing_without(tmp_path, monkeypatch, lent):
+    """The run tells the offline reader which e-mail values take a hint (their lines keep doubtful letters); a template
+    without ``hintFrom`` builds the reader exactly as before (WP-D's review: no line read again for nothing)."""
+    from concurrent.futures import Future
+
+    from src.generic import handwriting
+
+    zone = _zone()
+    if not lent:
+        zone["outputs"][2].pop("hintFrom")
+    out = _seed(tmp_path, [PLAIN], zones=(zone,))
+    record = out / ".crator"
+    built = []
+
+    class Reader:
+        processes = 0
+
+        def __init__(self, *args, **kwargs):
+            built.append((args, kwargs))
+
+        def crops(self, *_):
+            return []
+
+        def submit(self, *_):
+            future = Future()
+            future.set_result([])
+            return future
+
+        def values(self, *_):
+            return {}, [], []
+
+        def close(self):
+            pass
+
+    class Aligner:
+        def __init__(self, *_):
+            pass
+
+        def align(self, *_):
+            return np.full((1620, 1240), 255, np.uint8), np.eye(3)
+
+    monkeypatch.setattr(handwriting, "LocalZoneReader", Reader)
+    monkeypatch.setattr(handwriting, "_Aligner", Aligner)
+    monkeypatch.setattr(handwriting, "discover_sheets", lambda *_: [tmp_path / "inputs" / "S0.jpg"])
+    handwriting.run_handwriting_extraction(tmp_path / "inputs", record, record / "template" / "template.json", engine="local",
+                                           info_threads=1, local_processes=0)
+    assert len(built) == 1
+    assert built[0][1].get("hinted", "not passed") == ([EMAIL] if lent else "not passed")
+
+
 # ---------------------------------------------------------------- the rule
 
 
@@ -474,6 +533,13 @@ needs_model = pytest.mark.skipif(not hl.available(), reason="the offline reader 
 
 @pytest.fixture(scope="module")
 def email_table():
+    """The table of an e-mail value that takes a hint: its lines keep their doubtful letters."""
+    return hl._charset_table(hl.vocabulary(), name_hint.HINTED_CHARSET)
+
+
+@pytest.fixture(scope="module")
+def plain_email_table():
+    """The table of every other e-mail value: the same letters, decoded as before."""
     return hl._charset_table(hl.vocabulary(), "email")
 
 
@@ -518,6 +584,42 @@ def test_other_kinds_are_decoded_as_before(email_table):
 
 
 @needs_model
+def test_an_email_value_without_a_hint_is_decoded_and_guarded_as_before(email_table, plain_email_table):
+    """WP-D's review (14 November 2026): only a value that takes a hint keeps doubtful letters. Every other e-mail line
+    is decoded as before (a plain list) and the graphics card's guard reads again exactly the lines it read before."""
+    assert type(plain_email_table[2]) is list and plain_email_table[2] == email_table[2]
+    np.testing.assert_array_equal(plain_email_table[0], email_table[0])
+    np.testing.assert_array_equal(plain_email_table[1], email_table[1])
+    # Near only through a look-alike against 0.05: read again for a value that takes a hint, not for any other.
+    close = _line(email_table, [{"v": 0.98}, {}, {"e": 0.97}, {}, {"n": 0.70, "m": 0.054}, {}, {"a": 0.96}])
+    plain, hinted = hl.decode_merged(close, plain_email_table), hl.decode_merged(close, email_table)
+    assert plain == hinted and type(plain[1]) is list and hinted[1].doubts == ((2, "n", "m"),)
+    assert hl.near_decision(close, hinted[1], 0.01) and not hl.near_decision(close, plain[1], 0.01)
+    assert hl.postfix(" Ve.na@gmail,com ", name_hint.HINTED_CHARSET) == hl.postfix(" Ve.na@gmail,com ", "email")
+
+
+@needs_model
+def test_whether_a_letter_is_doubtful_is_guarded_on_its_own(email_table, plain_email_table, monkeypatch):
+    """WP-D's review: a letter with look-alikes read close to DOUBT_BELOW is near for the card's guard by its own
+    margin, not only because DOUBT_BELOW equals the reader's LOW_CONFIDENCE (pinned here: moving either means
+    measuring ADR-062 again); with LOW_CONFIDENCE moved away the guard still holds."""
+    assert name_hint.DOUBT_BELOW == hl.LOW_CONFIDENCE
+
+    def line(read):
+        return _line(email_table, [{"v": 0.98}, {}, {"n": read}, {}, {"a": 0.96}])
+
+    for low in (hl.LOW_CONFIDENCE, 0.5):
+        monkeypatch.setattr(hl, "LOW_CONFIDENCE", low)
+        for read in (name_hint.DOUBT_BELOW - 0.0025, name_hint.DOUBT_BELOW + 0.0025):
+            merged = line(read)
+            assert hl.near_decision(merged, hl.decode_merged(merged, email_table)[1], 0.01), (low, read)
+            # Only the reader's own threshold guards a line without doubtful letters: with it moved, nothing does.
+            assert hl.near_decision(merged, hl.decode_merged(merged, plain_email_table)[1], 0.01) == (low == name_hint.DOUBT_BELOW)
+        far = line(0.80)
+        assert not hl.near_decision(far, hl.decode_merged(far, email_table)[1], 0.01)
+
+
+@needs_model
 def test_doubtful_letters_survive_a_trip_between_processes(email_table):
     merged = _line(email_table, [{"v": 0.98}, {}, {"n": 0.70, "m": 0.25}])
     decoded = hl.decode_merged(merged, email_table)
@@ -529,16 +631,20 @@ def test_doubtful_letters_survive_a_trip_between_processes(email_table):
 def test_a_box_of_two_lines_counts_its_letters_across_both(email_table):
     one = hl.decode_merged(_line(email_table, [{"q": 0.97}, {}, {"n": 0.7, "u": 0.2}]), email_table)
     two = hl.decode_merged(_line(email_table, [{"a": 0.6, "o": 0.3}, {}, {"z": 0.97}]), email_table)
-    prep = {"charsets": ["email"], "crops": [{"inked": True, "dash": False, "crossed": False, "empty": None, "quiet": False}], "owners": [0, 0]}
+    crop = {"inked": True, "dash": False, "crossed": False, "empty": None, "quiet": False}
+    prep = {"charsets": [name_hint.HINTED_CHARSET], "crops": [crop], "owners": [0, 0]}
     rows = hl.assemble_rows(prep, [one, two], None, None)
     assert rows[0]["text"] == "qnaz" and rows[0]["doubts"] == {"raw": "qnaz", "at": [[1, "n", "u"], [2, "a", "o"]]}
+    # Another e-mail value's box keeps none; nor does a value the model does not read (WP-F's "skipped" crops).
+    assert "doubts" not in hl.assemble_rows(dict(prep, charsets=["email"]), [one, two], None, None)[0]
+    assert "doubts" not in hl.assemble_rows(dict(prep, crops=[dict(crop, skipped=True)]), [one, two], None, None)[0]
 
 
 # ---------------------------------------------------------------- the graphics card records the processor's doubts
 
 
 EMAILS = ["velnora.quist88@gmail.com", "dorsk.unvel@yahoo.co.in", "quintavel99@gmail.com", "molvera.kenrith@gmail.com"]
-CARD_CHARSETS = ["name", "email", "mobile"]
+CARD_CHARSETS = ["name", name_hint.HINTED_CHARSET, "mobile"]
 
 
 def _crop(text, seed):
@@ -558,17 +664,26 @@ def _card_sheets(count=24):
 
 
 @needs_model
-@pytest.mark.parametrize("noise", [0.0, 1e-3])
-def test_the_card_records_exactly_the_processors_doubtful_letters(noise):
+@pytest.mark.parametrize("change,same", [
+    ({"noise": 0.0}, True),
+    ({"noise": 1e-3}, True),  # every probability off by up to 0.1% (relative)
+    # WP-D's review: every frame of every batch moved by the largest drift a card the checks keep can have on lines
+    # no check saw (just under EPS / 2, ADR-059 item 32), no batch checked: still the processor's rows; and one well
+    # past what the guard covers, which must be seen (the comparison can fail).
+    ({"bad_after": 0, "bad_shift": 0.0079}, True),
+    ({"bad_after": 0, "bad_shift": 0.03}, False),
+])
+def test_the_card_records_exactly_the_processors_doubtful_letters(change, same):
     from concurrent.futures import Future
     from fake_card import ThreadLink
 
     from src.generic import hw_card
 
+    assert not same or change.get("bad_shift", 0.0) < hw_card.EPS / 2
     reader = hl.LocalTextReader.load()
-    sheets = _card_sheets()
+    sheets = _card_sheets(48)
     expected = [reader.read(crops, CARD_CHARSETS) for crops in sheets]
-    assert sum(1 for rows in expected if rows[1].get("doubts")) >= 3  # the test has doubtful letters to compare
+    assert sum(1 for rows in expected if rows[1].get("doubts")) >= 6  # the test has doubtful letters to compare
 
     def now(fn, *args):
         future = Future()
@@ -582,7 +697,7 @@ def test_the_card_records_exactly_the_processors_doubtful_letters(noise):
         lines = {i: prep["lines"][i] for _w, members in groups for i in members}
         return now(reader.read_groups, lines, groups, {i: prep["charsets"][prep["owners"][i]] for i in lines})
 
-    card = hw_card.CardReader(setup={"cols": cols, "noise": noise, "seed": 11}, tables=tables,
+    card = hw_card.CardReader(setup={"cols": cols, "seed": 11, **change}, tables=tables,
                               prepare=lambda crops, scales: now(hl.analyse_crops, crops, CARD_CHARSETS, scales, None, True),
                               read_groups=read_groups, assemble=hl.assemble_rows, decode=hl.decode_merged, near=hl.near_decision,
                               record=hw_card.DeviceRecord(name="Test card"), on_change=lambda record: None, audit=None,
@@ -593,4 +708,6 @@ def test_the_card_records_exactly_the_processors_doubtful_letters(noise):
     finally:
         card.close()
     keep = ("text", "low", "blank", "crossed", "doubts")
-    assert [[{k: r.get(k) for k in keep} for r in sheet] for sheet in rows] == [[{k: r.get(k) for k in keep} for r in sheet] for sheet in expected]
+    got = [[{k: r.get(k) for k in keep} for r in sheet] for sheet in rows]
+    want = [[{k: r.get(k) for k in keep} for r in sheet] for sheet in expected]
+    assert (got == want) == same

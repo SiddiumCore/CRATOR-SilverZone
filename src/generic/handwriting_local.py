@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from src.generic.name_hint import is_email_table, letter_doubts, row_doubts
+from src.generic.name_hint import HINTED_CHARSET, HintedOutputs, keeps_doubts, letter_doubts, row_doubts
 
 MODEL_NAME = "PP-OCRv6_small_rec"  # overridden by CRATOR_HW_MODEL
 LOW_CONFIDENCE = 0.90
@@ -80,7 +80,9 @@ CROSS_DENSE_LONG = 0.72
 _LOWER = "abcdefghijklmnopqrstuvwxyz"
 _UPPER = _LOWER.upper()
 _DIGITS = "0123456789"
-CHARSETS = ("text", "name", "digits", "mobile", "email", "alnum")  # "mobile" is read as "digits" (its form is checked: value_checks)
+CHARSETS = ("text", "name", "digits", "mobile", "email", "alnum", HINTED_CHARSET)  # "mobile" is read as "digits" (its form is checked: value_checks)
+# HINTED_CHARSET: an e-mail value that takes a hint (src/generic/name_hint.py, ADR-062), read as "email" and keeping its
+# lines' doubtful letters; the template never names it (fields.LOCAL_TEXT_CHARSETS), the reader gives it to such values.
 
 # Look-alikes folded into an allowed class (probability mass is summed).
 _DIGIT_ALIASES = {
@@ -548,7 +550,7 @@ def _charset_table(vocab: Sequence[str], charset: str) -> Tuple[np.ndarray, np.n
         for target, sources in _DIGIT_ALIASES.items():
             for s in sources:
                 alias[s] = target
-    elif charset == "email":
+    elif charset in ("email", HINTED_CHARSET):
         outputs = list(_LOWER + _DIGITS + "@._-+")
         alias = {c: c for c in outputs}
         for u, low in zip(_UPPER, _LOWER):
@@ -574,6 +576,8 @@ def _charset_table(vocab: Sequence[str], charset: str) -> Tuple[np.ndarray, np.n
             idx.append(i)
             grp.append(pos[target])
     order = np.argsort(grp, kind="stable")
+    if charset == HINTED_CHARSET:
+        outputs = HintedOutputs(outputs)  # the same table; its lines keep their doubtful letters (decode_merged)
     return np.asarray(idx)[order], np.asarray(grp)[order], outputs
 
 
@@ -606,7 +610,7 @@ def decode_merged(merged: np.ndarray, table) -> Tuple[str, List[float]]:
         elif g != 0 and g == prev:
             char_p[-1] = max(char_p[-1], p)
         prev = g
-    if is_email_table(outputs):  # an e-mail line also keeps its doubtful letters (src/generic/name_hint.py, ADR-062)
+    if keeps_doubts(outputs):  # the line of an e-mail value that takes a hint also keeps its doubtful letters (ADR-062)
         return "".join(chars), letter_doubts(merged, best, group_ids, outputs, char_p)
     return "".join(chars), char_p
 
@@ -687,7 +691,7 @@ def fix_digits(text: str) -> str:
 
 
 def postfix(text: str, charset: str) -> str:
-    if charset == "email":
+    if charset in ("email", HINTED_CHARSET):
         return fix_email(text)
     if charset in ("digits", "mobile"):
         return fix_digits(text)
@@ -758,7 +762,8 @@ class LocalTextReader:
 
     def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None,
              quiet: Optional[Sequence[bool]] = None) -> List[Dict[str, Any]]:
-        """Read handwriting crops. ``charsets[i]`` in text|name|digits|mobile|email|alnum.
+        """Read handwriting crops. ``charsets[i]`` in text|name|digits|mobile|email|alnum, or HINTED_CHARSET (an e-mail
+        value that takes a hint: its row also holds ``doubts``).
 
         ``scales[i]``: crop pixels per page pixel (the scan's resolution against the template's),
         which sizes the ink an empty printed box may hold (``empty_box``); 1 when not given.
@@ -902,8 +907,10 @@ def assemble_rows(prep: Dict[str, Any], decoded: Sequence[Tuple[str, List[float]
                 "crossed": crossed,
             }
         )
-    for i, row in enumerate(out):  # an e-mail box's doubtful letters (src/generic/name_hint.py, ADR-062)
-        if charsets[i] == "email" and not meta[i]["dash"]:
+    for i, row in enumerate(out):  # the doubtful letters of an e-mail box that takes a hint (src/generic/name_hint.py, ADR-062)
+        if meta[i].get("skipped"):
+            continue  # a value the model does not read (a value marked not to be read: no lines, no doubts)
+        if charsets[i] == HINTED_CHARSET and not meta[i]["dash"]:
             found = row_doubts((text.strip(), p) for owner, (text, p) in zip(prep["owners"], decoded) if owner == i and text.strip())
             if found:
                 row["doubts"] = found
