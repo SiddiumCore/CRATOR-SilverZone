@@ -10,6 +10,11 @@ killed (ADR-056):
 Across processes (a second CRATOR, the finish, a files job) by the system's lock on the byte; within one process by a
 lock per batch and byte as well (on macOS a process's record locks do not exclude its own threads). A thread already
 holding a lock (a writer inside a writer) goes on.
+
+Looking whether a lock is held (``held_elsewhere``: the Results screen asks with every summary) never touches the lock
+itself, so a writer that does not wait is never refused because someone looked: a holder also holds the byte after it
+(its flag) for as long as it holds the lock; a look tries the flag only, and a holder taking its flag at that instant
+tries again for a moment (only looks ever hold a flag they do not own, and only for a moment).
 """
 
 from __future__ import annotations
@@ -28,6 +33,13 @@ SUMMARY_AT = 0x7FFFFFE0
 _held = threading.local()
 _guard = threading.Lock()
 _in_process: Dict[Tuple[str, int], threading.Lock] = {}
+_holding: Dict[Tuple[str, int], int] = {}  # locks held by some thread of this process (looked at by held_elsewhere)
+FLAG_WAIT = 5.0  # how long a holder tries for its flag while looks take it for a moment each
+
+
+def flag_of(at: int) -> int:
+    """The byte a holder of byte ``at`` holds as well, for looks (``held_elsewhere``) to try instead of ``at``."""
+    return at + 1
 
 
 class Busy(RuntimeError):
@@ -122,11 +134,26 @@ def hold(output_dir: Path, at: int, wait: float = 0.0, waiting: Optional[Callabl
                 if waiting is not None:
                     waiting()
                 time.sleep(0.1)
+            # The flag for looks: only a look can hold it now (whoever holds ``at`` holds it otherwise), for a moment.
+            flagged = False
+            flag_deadline = time.monotonic() + FLAG_WAIT
+            while not flagged and time.monotonic() < flag_deadline:
+                flagged = try_lock(handle, flag_of(at))
+                if not flagged:
+                    time.sleep(0.002)
             _held_keys().add(key)
+            with _guard:
+                _holding[key] = _holding.get(key, 0) + 1
             try:
                 yield
             finally:
+                with _guard:
+                    _holding[key] -= 1
+                    if not _holding[key]:
+                        del _holding[key]
                 _held_keys().discard(key)
+                if flagged:
+                    unlock(handle, flag_of(at))
                 unlock(handle, at)
         finally:
             handle.close()
@@ -135,23 +162,20 @@ def hold(output_dir: Path, at: int, wait: float = 0.0, waiting: Optional[Callabl
 
 
 def held_elsewhere(output_dir: Path, at: int) -> bool:
-    """Whether someone holds byte ``at`` now (never makes the lock file)."""
+    """Whether someone holds byte ``at`` now (never makes the lock file). Never touches byte ``at`` or this process's
+    lock for it: a writer that does not wait is not refused because of a look (the flag byte is looked at instead)."""
     path = lock_path(output_dir)
     key = (os.path.normcase(os.path.abspath(path)), at)
-    if key in _held_keys():
-        return True
+    with _guard:
+        if _holding.get(key):
+            return True  # a thread of this process holds it (a process's own record locks are not seen on macOS)
     if not path.exists():
         return False
-    local = _process_lock(key)
-    if not local.acquire(blocking=False):
-        return True
     try:
         with open(path, "a+b") as handle:
-            if try_lock(handle, at):
-                unlock(handle, at)
+            if try_lock(handle, flag_of(at)):
+                unlock(handle, flag_of(at))
                 return False
             return True
     except OSError:
         return False
-    finally:
-        local.release()
