@@ -20,7 +20,7 @@ cross-out tests, resizing, decoding, the printed-details check) is done exactly 
   answered, so the card cannot tell a checked batch from another): the first batch of every batch shape (rows x
   width: DirectML prepares and runs each shape with its own kernels) before any batch of that shape is used, then
   batches at random (``AUDIT_RATE``). A checked batch's values are used only once its check has passed. A difference
-  over ``AUDIT_LIMIT`` is a WRONG answer.
+  over ``AUDIT_LIMIT`` is a WRONG answer; one over ``WATCH_DRIFT`` is counted and said (run.json, the log).
 * **A wrong answer** drops the card and every sheet whose values came from the card without their own batch having
   been checked is read again on the processor (``wrong``; ``handwriting.run_handwriting_extraction`` revokes their rows
   in the checkpoint so the processor's row counts, also after a crash and a continue). A check under way when the card
@@ -53,8 +53,17 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-EPS = 0.01
-AUDIT_LIMIT = EPS / 4
+# The guard and the checks' limit move together (ADR-059 item 32, window 1). The checks bound the drift of CHECKED
+# lines; the unchecked ones are about 20 times as many, so their largest drift lies about 2.9e-4 x ln(20) = 8.7e-4
+# above the largest checked one (measured on one card): an additive gap. A decision can change only at a drift of
+# EPS / 2, so the guard must cover what the limit lets through plus that gap, both scaled for a card drifting k times
+# this one: kept up to k = AUDIT_LIMIT / 1.48e-3 = 3.4 (the largest checked drift seen in a reading), its largest
+# unchecked drift is then 3.4 x (1.48e-3 + 8.7e-4) = 7.9e-3, under EPS / 2 = 8e-3 (thin by construction: beyond it the
+# limit drops the card). The limit is twice the largest checked drift projected for 15 lakh sheets (2.5e-3): a healthy
+# card of this kind is not dropped. WATCH_DRIFT (the old limit) only counts and says the checks above it.
+EPS = 0.016
+AUDIT_LIMIT = 0.005
+WATCH_DRIFT = 0.0025
 AUDIT_RATE = 0.05  # of the batches of an already checked shape, checked at random (the card cannot tell which)
 BATCH_LINES = 32
 BATCH_COLUMNS = 20480
@@ -130,6 +139,7 @@ class DeviceRecord:
     besideMost: int = 0  # the most sheets the pace allowed beside the card at once
     largestDrift: float = 0.0  # largest difference seen by the checks against the processor
     audits: int = 0  # batches checked against the processor
+    auditsOverWatch: int = 0  # of those, checks whose difference was over WATCH_DRIFT (not wrong: watched)
     shapes: int = 0  # batch shapes the card read (each checked before its first use)
     auditSeconds: float = 0.0  # the reader processes' time on the checks
     dropped: bool = False
@@ -145,7 +155,8 @@ class DeviceRecord:
         if self.used == "card" or self.dropped:
             out.update(lines=self.lines, linesNear=self.linesNear, linesReread=self.linesReread, sheetsReread=self.sheetsReread,
                        sheetsRevoked=self.sheetsRevoked, sheetsProcessor=self.sheetsProcessor, besideMost=self.besideMost,
-                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, shapes=self.shapes,
+                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits,
+                       auditsOverWatch=self.auditsOverWatch, shapes=self.shapes,
                        auditSeconds=round(self.auditSeconds, 1), dropped=self.dropped, wrong=self.wrong,
                        cardSeconds=round(self.cardSeconds, 1))
             if self.output:
@@ -167,6 +178,14 @@ def device_line(record: DeviceRecord) -> str:
     if record.reason:
         return f"Reading handwriting on the processor ({record.reason})"
     return "Reading handwriting on the processor"
+
+
+def checks_line(record: DeviceRecord) -> str:
+    """The log's line about a reading's checks against the processor ("" when the card read nothing)."""
+    if record.used != "card" and not record.dropped:
+        return ""
+    return (f"Handwriting checks against the processor: {record.audits} checks, largest difference "
+            f"{record.largestDrift:.3g} (wrong over {AUDIT_LIMIT}), {record.auditsOverWatch} over the watch level {WATCH_DRIFT}")
 
 
 def write_device_file(folder: Path, record: DeviceRecord) -> None:
@@ -1017,6 +1036,8 @@ class CardReader:
                 self._cpu_per_column = per if self._cpu_per_column is None else 0.8 * self._cpu_per_column + 0.2 * per
             if math.isfinite(drift):
                 self.record.largestDrift = max(self.record.largestDrift, drift)
+                if drift > WATCH_DRIFT:
+                    self.record.auditsOverWatch += 1
         if not math.isfinite(drift):
             self._wrong("its results were not numbers where the processor's were")
             return
