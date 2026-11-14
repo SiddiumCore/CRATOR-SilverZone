@@ -28,7 +28,8 @@ export function isTemplateChanged(error: unknown): boolean {
 	return error instanceof ApiError && error.status === 409 && error.code === "template_changed";
 }
 
-/** Save ``mine`` (the tab's document, read as ``base`` at ``baseRevision``). Other errors are thrown. */
+/** Save ``mine`` (the tab's document, read as ``base`` at ``baseRevision``, its sheet's pictures at ``basePicture``;
+ * ``sheet``: a new sheet saved with it). Other errors are thrown. */
 export async function saveWithoutOverwriting(
 	api: TemplateApi,
 	id: string,
@@ -36,6 +37,7 @@ export async function saveWithoutOverwriting(
 	mine: TemplateDocument,
 	baseRevision: string | null,
 	sheet: string | null = null,
+	basePicture?: string | null,
 ): Promise<SaveOutcome> {
 	let document = mine;
 	let revision = baseRevision;
@@ -48,7 +50,14 @@ export async function saveWithoutOverwriting(
 			if (!isTemplateChanged(error)) throw error;
 		}
 		const fresh = await api.load(id);
-		const outcome = mergeTemplates(base, mine, fresh.document);
+		// A new picture is a change to the sheet even when the document stays as it was (templateMerge.ts); one saved
+		// elsewhere is seen when the tab knows the pictures it read.
+		const pictures = {
+			base: basePicture === undefined ? "not known" : basePicture,
+			mine: sheet ? `new sheet ${sheet}` : undefined,
+			theirs: basePicture === undefined ? undefined : fresh.summary.pictureRevision,
+		};
+		const outcome = mergeTemplates(base, mine, fresh.document, pictures);
 		if (!outcome.ok) return { kind: "conflict", conflicts: outcome.conflicts, theirs: outcome.theirs, mine: outcome.mine, fresh };
 		document = outcome.document;
 		revision = fresh.summary.revision ?? null;

@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from src.generic.library import TemplateChanged, TemplateLibrary, file_revision
+from src.generic.library import TemplateChanged, TemplateLibrary, file_revision, picture_revision
 from tests.test_column_order import F, _meta, _template
 from tests.test_results_round3 import ORIGIN, PAGE, _open, _seed_run, client  # noqa: F401  (fixture)
 
@@ -576,3 +576,57 @@ def test_a_backup_that_cannot_be_made_whole_leaves_none_and_replaces_nothing(tmp
     assert "could not be backed up" in str(raised.value)
     assert not list((library.user_root.parent / "template-backups").glob("*"))
     assert _files_of(folder) == before and _leftovers(library) == []
+
+
+# ------------------------------------------------------------------------------------ the sheet's pictures
+
+
+def test_a_new_picture_changes_the_pictures_revision_and_a_save_without_one_does_not(tmp_path):
+    """A new sheet picture can leave template.json as it was (the same page and rectangle): the summary's
+    ``pictureRevision`` tells the drawer, so boxes moved in another tab are never combined with it (templateMerge.ts)."""
+    library, template_id = _olympiad(tmp_path, "Pictures")
+    folder = library.folder(template_id)
+    (folder / "reference.jpg").write_bytes(b"first picture")
+    document, summary = library.load_with_summary(template_id)
+    first = summary["pictureRevision"]
+    assert first and first == library.summary(template_id)["pictureRevision"]
+    document["crator"]["description"] = "saved again, no new picture"
+    assert library.save(document, template_id)["pictureRevision"] == first
+    new_picture = tmp_path / "new.jpg"
+    new_picture.write_bytes(b"second picture")
+    saved = library.save(library.load(template_id), template_id, assets={"reference.jpg": new_picture})
+    assert saved["pictureRevision"] not in (None, first)
+    assert library.load_with_summary(template_id)[1]["pictureRevision"] == saved["pictureRevision"]
+    # Written again with the same bytes (as a designer save renders the same picture): the same revision.
+    (folder / "reference.jpg").write_bytes(b"second picture")
+    assert library.summary(template_id)["pictureRevision"] == saved["pictureRevision"]
+    (folder / "reference.jpg").write_bytes(b"third picture")
+    assert library.summary(template_id)["pictureRevision"] != saved["pictureRevision"]
+
+
+def test_the_drawer_is_told_the_pictures_revision_with_the_template(client):
+    template_id = _template(client)
+    got = _get(client, template_id)
+    folder = _file(client, template_id).parent
+    assert "pictureRevision" in got["summary"] and got["summary"]["pictureRevision"] == picture_revision(folder)
+
+
+def test_a_new_picture_landing_while_the_template_is_read_is_not_said_with_the_old_document(tmp_path, monkeypatch):
+    """As F3 for the file: the pictures' revision is read with the file, under the lock, so a picture written while the
+    rest of the summary is made does not label the old document with the new picture (nor block that save)."""
+    from src.generic import library as library_module
+
+    library, template_id = _olympiad(tmp_path, "Picture Race")
+    folder = library.folder(template_id)
+    (folder / "reference.jpg").write_bytes(b"old picture")
+    before = picture_revision(folder)
+    original = library_module.compile_template
+
+    def compile_while_a_picture_lands(document, *args, **kwargs):
+        (folder / "reference.jpg").write_bytes(b"new picture, saved in another tab")
+        return original(document, *args, **kwargs)
+
+    monkeypatch.setattr(library_module, "compile_template", compile_while_a_picture_lands)
+    _, summary = library.load_with_summary(template_id)
+    monkeypatch.setattr(library_module, "compile_template", original)
+    assert summary["pictureRevision"] == before != picture_revision(folder)

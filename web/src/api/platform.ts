@@ -154,6 +154,8 @@ export type TemplateSummary = {
 	secondMark: SecondMark;
 	/** The template file's revision: a save from the drawer says which one it was read from (older agents: missing). */
 	revision?: string;
+	/** The revision of the sheet's pictures (null: none); a new sheet may leave the file as it was. */
+	pictureRevision?: string | null;
 	/** An import that replaced a template of the same name: the folder the previous version was kept in. */
 	replaced?: boolean;
 	backup?: string;

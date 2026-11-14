@@ -127,13 +127,14 @@ The drawer works like a desktop graphics program.
 | **Save** [[Ctrl+S]] | Saves the template. Available when the template is valid. |
 
 ### Saved somewhere else meanwhile {#drawer-saved-elsewhere}
-<!-- keywords: saved elsewhere, another tab, two tabs, template changed, reload, conflict, save mine anyway, column order saved on results, stale, overwritten -->
+<!-- keywords: saved elsewhere, another tab, two tabs, template changed, reload, conflict, save mine anyway, column order saved on results, stale, overwritten, change sheet, new sheet, page size -->
 
 The same template can be saved somewhere else while it is open here: in another browser tab, or by **Column order** on the Results screen (with its box ticked). CRATOR never writes this tab's older copy over that:
 
 - **No unsaved changes here**: when you come back to this tab, it shows the template as saved ("Template reloaded"). **Save** writes nothing; it shows the saved template ("Template reloaded … nothing was written") or says "Nothing to save".
 - **Unsaved changes here that touch other parts** (for example you moved a box, and the Results screen saved a column order): **Save** keeps both and says what was kept, for example "Kept what was changed somewhere else meanwhile: the column order, titles and columns left out."
 - **A box renamed here while a column order was saved there** (or the other way round): the new name is carried into that order, its title and its place, as a rename here always is. A box **added or removed** while a column order was saved there counts as changing the same part (below), because the order would not name the new box or would name one that is gone.
+- **The sheet changed there and the boxes here** (or the other way round): a new sheet (**Change sheet**), page size or alignment on one side and any box or bubble block moved, added, resized or removed on the other count as changing the same part, because the boxes were placed on the old sheet; look at them on the new one. The same holds for a designed template's design against its boxes or its sheet.
 - **Both changed the same part** (for example both changed the column order): nothing is saved, and **This template was changed somewhere else** names it. **Reload** shows the template as saved (your changes here are lost); **Save mine anyway** saves this tab's template (what was changed somewhere else is lost, and the dialog says what); **Cancel** keeps your changes here, unsaved.
 
 ### Tool rail {#drawer-tool-rail}

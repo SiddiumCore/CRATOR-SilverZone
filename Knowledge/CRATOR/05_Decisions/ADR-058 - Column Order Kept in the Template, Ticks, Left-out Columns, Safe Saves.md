@@ -78,9 +78,33 @@ What was found (phase 1, on private agents with copies of his template):
      changed the column order:
      - an unambiguous rename (two names swapped too) is carried into that order (`withRenamedColumns`), as the drawer
        carries its own;
-     - a box added or removed, or a rename that cannot be told apart, is a conflict.
+     - a box added or removed, or a rename that cannot be told apart, is a conflict;
+     - boxes deleted and drawn again under the same names (new ids) against a Layers order arranged on the other side
+       is a conflict too: `layerOrder` names boxes by id.
 
      A box moved, with no name changed, still merges.
+   - **Groups that refer to each other are combined only as one side saved them** (14 November, the task master's
+     rule after review 3). `LINKED_GROUPS` in `templateMerge.ts`:
+     - **the sheet and the boxes**: the boxes were placed on the sheet as it was. A new page size, alignment step,
+       processing size or picture on one side with ANY change to the boxes on the other is a conflict: a person looks
+       at the boxes on the new sheet;
+     - **the design and the boxes**, **the design and the sheet**: a designed template's boxes and sheet are made from
+       its design (`src/design/compile.py`).
+
+     The rule: what the merge makes of such a pair must be what one of the two sides saved (what the other side changed
+     of the two, this side left alone or changed the same way). The same box change on both sides, with a new sheet on
+     one, still merges.
+   - **A new picture can leave `template.json` as it was**: the rectangle of `reference_full.jpg` is the scan clipped
+     to the page plus a margin, the same for most scans of one sheet. So the summary has `pictureRevision`, a hash of
+     the bytes of `reference.jpg`, `reference_full.jpg` and `omr_marker.jpg` (read again only when a file's size or time
+     changed). The drawer keeps the value it read (`basePicture`), and its own new sheet counts as a change to the
+     sheet. Without the value (an older agent), a new sheet in the tab still counts, and the pictures are not compared.
+   - **The other pairs are independent**, checked in the code:
+     - the reading settings name no box or column: `review` holds the unclear-mark margin, light marks and second mark;
+       `validation` is "standard" or "legacy"; `handwritingInstructions` is free text;
+     - the name and description name nothing (the designer shows `crator.name`, not the design's own);
+     - the column order does not depend on the sheet, the reading settings or the design. A design that makes other
+       columns changes the boxes too, and the column-names rule applies.
    - A tab with **no unsaved changes never writes**: its Save, and coming back to the tab (focus or visibility),
      reload the template as saved when it changed ("Template reloaded"); otherwise Save says "Nothing to save".
    - With unsaved changes, on 409 the tab reads the template again and merges three ways against the document it
@@ -99,8 +123,8 @@ What was found (phase 1, on private agents with copies of his template):
      never merged**.
    - No conflict: the combined template is saved against the revision just read, with "Kept what was changed somewhere
      else meanwhile: …". If it changed once more meanwhile it is combined again, at most three times.
-   - Conflict: nothing is written, and **This template was changed somewhere else** names the part, with three
-     choices:
+   - Conflict: nothing is written, and **This template was changed somewhere else** names the parts ("the same part,
+     or parts that belong together, such as the boxes and the sheet they sit on"), with three choices:
      - **Reload**: this tab's changes are lost;
      - **Save mine anyway**: the dialog names what is lost;
      - **Cancel**.
@@ -254,8 +278,9 @@ What was found (phase 1, on private agents with copies of his template):
     - export / import across two template folders.
   - `tests/test_eval_design_api.py` (+1): the designer keeps `resultHidden`.
 - **Web** (`web/tests`, 72; 48 before):
-  - `TemplateSaves.test.ts` (6): the save flow against a fake agent (combined and saved against the new revision,
-    the conflict with nothing written, the revision a file cannot have, other errors, a clean tab);
+  - `TemplateSaves.test.ts` (11): the save flow against a fake agent (combined and saved against the new revision,
+    the conflict with nothing written, the revision a file cannot have, other errors, a clean tab; a new sheet in the
+    tab or saved elsewhere against moved boxes, and against a column order);
   - `ColumnMoves.test.ts` (7, including 2,000 generated lists);
   - `TemplateMerge.test.ts` (8): the owner's case, overlap, the same change, unclassified keys on either side, agent
     keys, legacy blocks, key order, and **20,000 generated three-way cases**. The invariant: when it merges, every key
@@ -280,6 +305,11 @@ What was found (phase 1, on private agents with copies of his template):
     through the agent), a normal save and a new picture held, a half backup;
   - F4: the reviewer's cases, and 6,000 generated cases of renames, added, removed and moved boxes against
     column-order changes;
+  - linked groups: a test for each of the 15 pairs of groups (3 conflicts, 12 independent, both directions), every
+    part of the sheet, a picture-only change, boxes drawn again under a Layers order, and 8,000 generated cases of a
+    sheet change against box changes (always asked) with controls (independent changes, the same box change on both
+    sides: merged as saved). The 20,000-case test now has pictures in half its rounds and checks that a merged linked
+    pair is as one side saved it; `tests/test_template_saves.py` (+3) for `pictureRevision` (a new picture, the agent's answer, a picture landing while the template is read);
   - F10: Python (three files), web and headless;
   - F13b: web and headless.
 
