@@ -50,8 +50,8 @@ def rescan(img: np.ndarray, seed: int, move: int = 6) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def same(a: np.ndarray, b: np.ndarray) -> bool:
-    return pc.same(pc.compare(pc.prepare(a), pc.prepare(b)))
+def same(a: np.ndarray, b: np.ndarray, streaks=None) -> bool:
+    return pc.same(pc.compare(pc.prepare(a, streaks), pc.prepare(b)))
 
 
 def pieces(img: np.ndarray):
@@ -180,6 +180,78 @@ def test_a_stroke_bridging_two_characters_across_a_narrow_gap_is_seen(ink):
             yy = a[1] + (a[3] - a[1]) * 2 // 3
             cv2.line(changed, (a[2] - 2, yy), (a[2] - 2 + length, yy), INKS[ink], 2)
             assert not same(rescan(changed, 11), stored), (ink, length, a, b)
+
+
+# ---------------------------------------------------------------------------------------------- scanner streaks
+
+
+def _page_with_streak(column: int, rows: slice, darker: int) -> np.ndarray:
+    rng = np.random.default_rng(3)
+    page = np.clip(rng.normal(246, 2.0, (1000, 400)), 0, 255)
+    page[rows, column] -= darker
+    return np.clip(page, 0, 255).astype(np.uint8)
+
+
+def test_a_streak_down_the_page_is_found_and_a_short_line_is_not():
+    assert np.flatnonzero(pc.page_streaks(_page_with_streak(120, slice(0, 1000), 8))).tolist() == [120]
+    assert not pc.page_streaks(_page_with_streak(120, slice(400, 460), 60)).any()
+
+
+def _streaked(paper: np.ndarray, col: int, darker: float, width: int = 3) -> np.ndarray:
+    """A re-scan with a streak ``width`` columns wide down the box (darker by ``darker``), float."""
+    out = rescan(paper, 4).astype(np.float32)
+    out[:, col - width // 2:col - width // 2 + width] -= darker
+    return np.clip(out, 0, 255)
+
+
+def _marks(paper: np.ndarray, col: int, width: int = 3) -> np.ndarray:
+    marks = np.zeros(paper.shape[1], bool)
+    marks[col - width // 2:col - width // 2 + width] = True
+    return marks
+
+
+def test_a_scanner_streak_through_the_print_is_not_ink_but_a_pencil_line_is():
+    paper = render("ZOLVIC-BRANDEL OLYMPIAD OF TESTING", TITLE)
+    stored = rescan(paper, 1)
+    col = 300
+    streaked = _streaked(paper, col, 62).astype(np.uint8)  # three streaks side by side, about grey 184
+    assert same(streaked, stored, streaks=_marks(paper, col))  # the page shows them above and below the box
+    assert not same(streaked, stored)  # without the page: too wide for a streak of the box alone, so it counts
+    pencil = rescan(paper, 4)
+    cv2.line(pencil, (col, 2), (col, paper.shape[0] - 3), INKS["pencil"], 1)
+    assert not same(pencil, stored, streaks=np.zeros(paper.shape[1], bool))
+
+
+@pytest.mark.parametrize("streak", [12, 62])
+@pytest.mark.parametrize("ink", ["light_red", "pencil", "faint_pencil"])
+@pytest.mark.parametrize("mark", ["dot", "stroke", "upright"])
+def test_a_pale_mark_on_a_scanner_streak_is_still_seen(ink, mark, streak):
+    """The page's streaks are left out only as dark as the box shows them above and below the print: ink on a streak
+    (ink darkens what is under it) is darker and counts, also within the streak's own columns (here three streaks side
+    by side, a light and a dark one)."""
+    paper = render("ZOLVIC-BRANDEL OLYMPIAD OF TESTING", TITLE)
+    stored = rescan(paper, 1)
+    col = 300
+    streaked = _streaked(paper, col, streak)
+    marks = _marks(paper, col)
+    assert same(streaked.astype(np.uint8), stored, streaks=marks)
+    drawn = np.full(paper.shape, 255, np.uint8)
+    top, bottom = [p for p in pieces(paper) if p[0] <= col + 8 and p[2] >= col - 8][0][1::2]
+    if mark == "dot":
+        cv2.rectangle(drawn, (col - 1, top - 6), (col + 1, top - 4), INKS[ink], -1)
+    elif mark == "stroke":
+        cv2.line(drawn, (col - 1, top - 5), (col + 2, top - 5), INKS[ink], 2)
+    else:
+        cv2.line(drawn, (col, top), (col, bottom), INKS[ink], 1)
+    marked = (streaked * (drawn.astype(np.float32) / 255.0)).astype(np.uint8)
+    assert not same(marked, stored, streaks=marks), (ink, mark)
+
+
+def test_crop_streaks_maps_the_page_columns_into_the_box():
+    streaks = np.zeros(400, bool)
+    streaks[130] = True
+    got = pc.crop_streaks(streaks, np.eye(3), [100, 50, 80, 20], 80)
+    assert np.flatnonzero(got).tolist() == [30]
 
 
 # ---------------------------------------------------------------------------------------------- which values

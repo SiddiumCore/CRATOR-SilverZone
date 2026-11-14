@@ -17,12 +17,13 @@ columns of a long line within +-3 px, to a fraction of a pixel) and measures fiv
              between two characters or two words (measured: a pale stroke across a 2-3 px gap made the model read an
              "I" as "!" or drop a space, while every other difference stayed under the tolerance).
 ``same(difference)``: all five are 0. Measured on the owner's three batches (7,117 sheets): no two different prints of
-class, section, serial, school code or subject called the same; on its prototype, 0 harmful boxes in 118,082 tampered
-subject boxes (the harm measure, ADR-061).
+class, section, serial, school code or subject called the same; 0 harmful boxes in 123,947 tampered subject boxes (the
+harm measure, ADR-061).
 
-Scanner streaks are not ink: a thin column of ink paler than grey 190 over 40 % of the box's rows; outside the print's
-reading area also an upright line over 85 % of the box's height (the reader drops it). Only their faint pixels are left
-out; anything as dark as the print still counts.
+Scanner streaks are not ink: a column ``page_streaks`` finds darker than its neighbours down the whole page (a pencil
+mark does not run down the page), as dark as the box shows it above and below the print; a thin column of ink paler
+than grey 190 over 40 % of the box's rows; outside the print's reading area also an upright line over 85 % of the box's
+height (the reader drops it). Only their faint pixels are left out; anything as dark as the print still counts.
 
 ``admission(name, kind, reference)``: whether a value may be read once at all (names never; a print with letters
 under LETTER_MIN px only as a line of WORDS_MIN words or more: the owner's two codes are refused, LETTER_MIN below).
@@ -31,7 +32,7 @@ numpy / OpenCV only."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -46,6 +47,12 @@ MARGIN = 3
 READ_PAD_X, READ_PAD_Y = 16, 8  # the reader widens a line it cuts by max(6, 0.6 x its height): ~13 px here
 STREAK_W, STREAK_ROWS, STREAK_DARK = 2, 0.4, 65
 JOIN_SHARE, JOIN_MIN = 0.3, 6
+# The page's scanner streaks: a column darker than the mean of its three neighbours on each side by STREAK_EXCESS or
+# more on at least STREAK_SHARE of the page's rows where those neighbours are paper (STREAK_PAPER_ROWS rows or more).
+STREAK_EXCESS, STREAK_SHARE, STREAK_PAPER_ROWS = 3.0, 0.5, 300
+# In a box, a page streak's pixels are those no darker than the streak above and below the print (STREAK_OUT_ROWS rows
+# or more of it) by more than STREAK_TOL: a pen or pencil mark on the streak is darker and still counts.
+STREAK_TOL, STREAK_OUT_ROWS = 15, 6
 KEYS = ("extra", "missing", "darker", "lighter", "joined")
 
 
@@ -55,8 +62,8 @@ def paper_level(gray: np.ndarray) -> float:
     return float(np.searchsorted(cum, max(1, int(0.85 * cum[-1]))))
 
 
-def prepare(gray: np.ndarray) -> Dict[str, Any]:
-    """A box made ready for comparing."""
+def prepare(gray: np.ndarray, streaks: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """A box made ready for comparing. ``streaks``: the box's columns on a scanner streak (``crop_streaks``)."""
     g = np.asarray(gray)
     if g.ndim == 3:
         g = cv2.cvtColor(g, cv2.COLOR_BGR2GRAY)
@@ -67,7 +74,9 @@ def prepare(gray: np.ndarray) -> Dict[str, Any]:
     level = float(np.percentile(dark[strong > 0], 90)) if strong.any() else 255.0
     norm = np.clip(dark / max(level, 120.0), 0, 1).astype(np.float32)
     out: Dict[str, Any] = {"paper": paper, "any": any_ink, "strong": strong, "norm": norm, "dark": dark.astype(np.uint8),
-                           "box": None, "strong_px": 0}
+                           "box": None, "strong_px": 0, "streaks": None}
+    if streaks is not None and len(streaks) == g.shape[1] and np.any(streaks):
+        out["streaks"] = np.asarray(streaks, bool)
     n, _lab, st, _ = cv2.connectedComponentsWithStats(strong, 8)
     keep = [k for k in range(1, n) if st[k, 4] >= 4]
     if keep:
@@ -79,6 +88,11 @@ def prepare(gray: np.ndarray) -> Dict[str, Any]:
         out["strong_px"] = int(strong.sum())
         out["signature"] = cv2.resize(strong[y0:y1, x0:x1].astype(np.float32), (32, 8), interpolation=cv2.INTER_AREA).ravel()
     return out
+
+
+def kept(prepared: Dict[str, Any]) -> Dict[str, Any]:
+    """What a stored print keeps (no page context: its streaks are not needed once stored)."""
+    return {k: v for k, v in prepared.items() if k != "streaks"}
 
 
 # -------------------------------------------------------------------------------------------------- placing
@@ -192,6 +206,28 @@ def _joined(new_any: np.ndarray, ex_any: np.ndarray) -> int:
     return int(sum(k - 1 for k in covered.values() if k > 1))
 
 
+def _page_streak_pixels(new: Dict[str, Any], print_rows: Tuple[int, int]) -> np.ndarray:
+    """The pixels of the page's own streaks (``page_streaks``) in a box: in each column on a streak (and the one each
+    side), the faint ink no darker than the streak itself, as the box shows it above and below the print (its median
+    there, plus STREAK_TOL). A mark on the streak is darker than the streak: it still counts. A column darker there
+    than STREAK_DARK (a printed line down the page, not a streak) leaves nothing out."""
+    page = np.asarray(new["streaks"], bool)
+    cols = np.flatnonzero(np.convolve(page.astype(np.int8), np.ones(3, np.int8), mode="same") > 0)
+    dark = new["dark"]
+    out = np.zeros(dark.shape, np.uint8)
+    rows = np.ones(dark.shape[0], bool)
+    rows[max(0, print_rows[0] - 2):max(0, print_rows[1] + 2)] = False
+    if not cols.size or rows.sum() < STREAK_OUT_ROWS:
+        return out
+    level = np.median(dark[rows][:, cols].astype(np.float32), axis=0)
+    cols, level = cols[level <= STREAK_DARK], level[level <= STREAK_DARK]  # a faint streak only (not a printed line)
+    if not cols.size:
+        return out
+    faint = (new["any"][:, cols] > 0) & (new["strong"][:, cols] == 0) & (dark[:, cols] <= (level + STREAK_TOL)[None, :])
+    out[:, cols] = faint.astype(np.uint8)
+    return out
+
+
 def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The five differences (pixels) between a new box and a stored print; None when either holds no print."""
     pl = place(new, ex)
@@ -230,6 +266,8 @@ def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]
             if run.size <= STREAK_W:
                 keep[max(0, run[0] - 1):min(Wd, run[-1] + 2)] = True
     streak = streak | ((keep[None, :] & (new["any"] > 0) & (new["strong"] == 0)).astype(np.uint8))
+    if new.get("streaks") is not None:
+        streak = streak | _page_streak_pixels(new, (int(np.floor(y0 + pl["dy"])), int(np.ceil(y1 + pl["dy"]))))
     k = np.ones((2 * TOL + 1, 2 * TOL + 1), np.uint8)
     extra = ((new["any"] & (1 - cv2.dilate(ex_any, k))) | (new["any"] & (1 - covered))) & (1 - streak)
     missing = ex_strong & (1 - cv2.dilate(new["any"], k))
@@ -244,6 +282,37 @@ def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]
 
 def same(difference: Optional[Dict[str, Any]]) -> bool:
     return difference is not None and all(difference[key] == 0 for key in KEYS)
+
+
+# -------------------------------------------------------------------------------------------------- scanner streaks
+
+def page_streaks(page: np.ndarray) -> np.ndarray:
+    """Columns of a grey scan darker than their neighbours down the whole page (a scanner's streak): per column, on
+    the rows where the three columns each side are paper, the share of rows where it is darker by STREAK_EXCESS."""
+    g = np.asarray(page, np.float32)
+    if g.ndim == 3:
+        g = cv2.cvtColor(g.astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
+    total = cv2.boxFilter(g, -1, (7, 1), normalize=False, borderType=cv2.BORDER_REPLICATE)
+    neighbours = (total - g) / 6.0
+    paper = paper_level(g.astype(np.uint8))
+    paper_rows = neighbours >= paper - 12.0
+    darker = paper_rows & (neighbours - g >= STREAK_EXCESS)
+    counted = paper_rows.sum(axis=0)
+    share = np.divide(darker.sum(axis=0), np.maximum(counted, 1))
+    return (counted >= STREAK_PAPER_ROWS) & (share >= STREAK_SHARE)
+
+
+def crop_streaks(streaks: np.ndarray, page_to_original: np.ndarray, rect: Sequence[float], width: int) -> np.ndarray:
+    """The columns of a box's picture (``width`` px, cut from page rectangle ``rect``) that lie on a page streak."""
+    x, y, w, h = [float(v) for v in rect]
+    xs = x + (np.arange(width) + 0.5) * (w / max(1, width))
+    pts = np.stack([xs, np.full(width, y + h / 2.0), np.ones(width)])
+    scan = np.asarray(page_to_original, float) @ pts
+    sx = np.floor(scan[0] / scan[2]).astype(int)  # the scan column the box column's middle falls in
+    out = np.zeros(width, bool)
+    inside = (sx >= 0) & (sx < len(streaks))
+    out[inside] = np.asarray(streaks, bool)[sx[inside]]
+    return out
 
 
 # -------------------------------------------------------------------------------------------------- which values
