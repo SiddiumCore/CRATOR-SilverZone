@@ -92,7 +92,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
 import { finishNotice, followFilesJob, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
-import { cancelList, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
+import { cancelList, ListChanged, listError, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
@@ -787,7 +787,13 @@ function ReviewView({
 	dirRef.current = dir;
 	if (!queueRef.current) {
 		queueRef.current = new SheetSaveQueue<SheetEditResult>({
-			send: async (i, patch) => ready(await editSheet(dirRef.current, i, patch.values, patch.verified)),
+			send: async (i, patch) => {
+				try {
+					return ready(await editSheet(dirRef.current, i, patch.values, patch.verified));
+				} catch (error) {
+					throw listError(error);
+				}
+			},
 			onSaved: (i, result) => queueHandlers.current.onSaved(i, result),
 			onFailed: (i, _patch, error) => queueHandlers.current.onFailed(i, error),
 			onBusyChange: (busy) => queueHandlers.current.onBusyChange(busy),
@@ -821,6 +827,12 @@ function ReviewView({
 
 	queueHandlers.current = {
 		onSaved: (i, result) => {
+			if (!result.sheet) {
+				// Saved, but answered without its row (the list is being updated with it): the sheet and the list are read again.
+				if (selectedRef.current === i) setSheetVersion((value) => value + 1);
+				quietRefresh();
+				return;
+			}
 			savedLog.current.set(i, { epoch: ++savedEpoch.current, row: rowOf(result.sheet) });
 			const pending = queue.pending(i);
 			showSheet(pending ? withPatch(result.sheet, pending) : result.sheet);
@@ -829,6 +841,7 @@ function ReviewView({
 		},
 		onFailed: (i, error) => {
 			saveFailed.current = true;
+			listPreparing(error); // the list is being prepared: the screen shows how far it got
 			toast("error", "Change not saved", errorMessage(error));
 			// Show the agent's values again, keeping edits that are still waiting.
 			runSheet(dir, i)
@@ -1021,10 +1034,16 @@ function ReviewView({
 			for (let page = Math.floor(view.first / PAGE_ROWS); page <= Math.floor(Math.max(view.first, view.last - 1) / PAGE_ROWS); page++) pages.push(page);
 			try {
 				let answers: SheetsPage[] = [];
-				for (let attempt = 0; attempt < 3; attempt++) {
+				for (let attempt = 0; ; attempt++) {
 					answers = await Promise.all(pages.map((page) => listPage(dir, params, page * PAGE_ROWS, PAGE_ROWS)));
 					if (seq !== state.seq) return;
 					if (new Set(answers.map((answer) => answer.version)).size === 1) break; // one version of the list
+					// Pages of different versions are never drawn together (review 4, F14): the list keeps changing, so
+					// what is on screen stays and the list is read again in a moment.
+					if (attempt >= 2) {
+						window.setTimeout(() => void loadRowsRef.current?.(follow), 400);
+						return;
+					}
 				}
 				const head = answers[0];
 				const next: Array<SheetRow | undefined> = new Array(head.total);
@@ -1403,13 +1422,26 @@ function ReviewView({
 		anchorRef.current = null;
 	}, []);
 
-	/** The header box and Ctrl+A: every sheet of the list, as its numbers at this moment. */
+	/** The list changed since the screen read it: nothing was selected; the list is read again and the user is told
+	 * to select again (no sheet of a list the user did not see is ever selected; review 4, F2). */
+	const listMoved = useCallback((error: unknown): boolean => {
+		if (!(error instanceof ListChanged)) return false;
+		setSelection(NO_SELECTION);
+		anchorRef.current = null;
+		void loadRowsRef.current?.(false);
+		window.clearTimeout(timers.current.note);
+		setSelectionNote("The list changed while you were selecting. Select the sheets again.");
+		timers.current.note = window.setTimeout(() => setSelectionNote(null), 5000);
+		return true;
+	}, []);
+
+	/** The header box and Ctrl+A: every sheet of the list the screen shows, as its numbers (that list, never a newer one). */
 	const selectAllOnPage = useCallback(() => {
 		if (!rowsRef.current.length) return;
-		void listIds(dirRef.current, listFilterRef.current())
+		void listIds(dirRef.current, listFilterRef.current(), 0, -1, listState.current.version)
 			.then((answer) => setSelection({ all: false, ids: new Set(answer.items) }))
-			.catch((error) => !listPreparing(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
-	}, [toast, listPreparing]);
+			.catch((error) => !listPreparing(error) && !listMoved(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
+	}, [toast, listPreparing, listMoved]);
 
 	/** Click toggles one sheet; Shift+click sets every sheet between the last click and this one. */
 	const toggleRow = useCallback(
@@ -1441,11 +1473,12 @@ function ReviewView({
 			}
 			if (known.length === high - low + 1) apply(known);
 			else
-				void listIds(dirRef.current, listFilterRef.current(), low, high - low + 1)
+				// Resolved against the list the user saw (its version): a list that changed since selects nothing.
+				void listIds(dirRef.current, listFilterRef.current(), low, high - low + 1, listState.current.version)
 					.then((answer) => apply(answer.items))
-					.catch((error) => !listPreparing(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
+					.catch((error) => !listPreparing(error) && !listMoved(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
 		},
-		[toast, listPreparing],
+		[toast, listPreparing, listMoved],
 	);
 
 	const showSelectionNote = (text: string) => {

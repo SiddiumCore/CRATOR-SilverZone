@@ -563,7 +563,9 @@ export const sheetImageUrl = (dir: string, i: number, width = 1240, aligned = tr
 
 /** Counts the review screen shows; every edit answer carries them (no summary reload per edit). */
 export type RunCounts = { statusCounts: RunSummary["statusCounts"]; issueCounts: Record<string, number>; reviewedCount: number };
-export type SheetEditResult = RunCounts & { ok: boolean; sheet: SheetRow };
+/** `sheet` null (`listChanged`): the correction IS saved, but the list was not updated with it in the answer (the agent
+ * folds it in or prepares the list again): the screen reads the sheet and the list again. */
+export type SheetEditResult = Partial<RunCounts> & { ok: boolean; sheet: SheetRow | null; listChanged?: boolean };
 export const editSheet = (dir: string, i: number, values: Record<string, string>, verified?: boolean) =>
 	sendJson<SheetEditResult>("/api/runs/sheet/edit", { dir, i, values, verified });
 
