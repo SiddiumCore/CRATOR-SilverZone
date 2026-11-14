@@ -311,6 +311,8 @@ def located_sheets(output_dir: Path, sheets: Sequence[Mapping[str, Any]]) -> Seq
     Error_files (ADR-057; ``path`` stays where it was read). No look at the disk here: ``scan_file`` does it."""
     from src.generic.sheet_files import locations
 
+    if getattr(sheets, "located", False):
+        return sheets  # the Results index's sheets carry their new places already (results_index.IndexSheets)
     where = locations(Path(output_dir))
     if not where.has_moves():
         return sheets

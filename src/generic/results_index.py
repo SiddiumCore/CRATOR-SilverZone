@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequ
 from src.generic import overlay
 from src.generic.runstore import SAME_MIN_SHEETS, path_key, read_edits, read_summary, run_dir
 
-SCHEMA = 2
+SCHEMA = 3
 INDEX_FOLDER = "results-index"
 KEEP_BYTES = 3 * 1024 ** 3  # index files kept on this computer, the oldest let go first
 CHUNK = 2000  # rows written at a time while building
@@ -326,7 +326,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE sheets(
     i INTEGER PRIMARY KEY, key TEXT, rel TEXT, path TEXT, file TEXT, folder TEXT, base_status TEXT,
     b_off INTEGER, b_len INTEGER, b_hash INTEGER, h_off INTEGER, h_len INTEGER, h_hash INTEGER, h_err INTEGER,
-    ed_hash INTEGER, pre BLOB, status TEXT, reviewed INTEGER, final BLOB, search TEXT, unsure INTEGER);
+    ed_hash INTEGER, pre BLOB, status TEXT, reviewed INTEGER, final BLOB, search TEXT, unsure INTEGER, m TEXT);
 CREATE TABLE issues(code TEXT, i INTEGER, PRIMARY KEY(code, i)) WITHOUT ROWID;
 CREATE TABLE ident(col TEXT, value TEXT, i INTEGER, file TEXT, PRIMARY KEY(col, value, i)) WITHOUT ROWID;
 CREATE TABLE same(col TEXT, value TEXT, i INTEGER, PRIMARY KEY(col, value, i)) WITHOUT ROWID;
@@ -440,6 +440,7 @@ def build(output_dir: Path, target: Path, progress: Optional[Progress] = None, s
                     offset, length, digest,
                     place[0] if place else None, place[1] if place else None, place[2] if place else None, (1 if place[3] else 0) if place else None,
                     _entry_hash(edits.get(key)), _pack(compact(pre)),
+                    json.dumps(row.get("M")) if row.get("M") is not None else None,
                 ))
                 ident, tally = _observed(pre, batch.identity, batch.same)
                 ident_rows.extend(ident)
@@ -512,8 +513,8 @@ def _iter_pre(conn: sqlite3.Connection) -> Iterator[Tuple[int, bytes]]:
 def _flush_pass_one(conn: sqlite3.Connection, rows: List[tuple], ident_rows: List[tuple], same_rows: List[tuple]) -> None:
     if rows:
         conn.executemany(
-            "INSERT INTO sheets(i, key, rel, path, file, folder, base_status, b_off, b_len, b_hash, h_off, h_len, h_hash, h_err, ed_hash, pre)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            "INSERT INTO sheets(i, key, rel, path, file, folder, base_status, b_off, b_len, b_hash, h_off, h_len, h_hash, h_err, ed_hash, pre, m)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
     if ident_rows:
         conn.executemany("INSERT OR REPLACE INTO ident(col, value, i, file) VALUES(?,?,?,?)", ident_rows)
     if same_rows:
@@ -1050,3 +1051,55 @@ def handwriting_progress(index: "Index") -> Dict[str, Any]:
         except OSError:
             pass
     return {"sheets": rows_count, "done": done, "failed": failed, "missing": missing, "unsaved": unsaved, "updated": updated}
+
+# ------------------------------------------------------------------ the sheets for Evaluate's previews
+
+class IndexSheets:
+    """The batch's sheets as Evaluate's checked-sheet previews use them (``checked_sheets.render_student`` /
+    ``header_preview``), without the batch held in memory: by position, the whole sheet as ``load_run`` gives it (read
+    from its record line); iterated, each sheet's file, place, values, status, issues and alignment (``M``) from the
+    index. A scan moved after the run (ADR-057) carries ``scanAt``, as ``checked_sheets.located_sheets`` adds it."""
+
+    located = True  # checked_sheets.located_sheets: the scans' new places are already on the sheets
+
+    def __init__(self, index: "Index") -> None:
+        from src.generic.sheet_files import locations
+
+        self.index = index
+        self.count = index.total()
+        self._where = locations(index.output_dir)
+        self._moved = self._where.has_moves()
+
+    def _located(self, sheet: Dict[str, Any]) -> Dict[str, Any]:
+        if self._moved and not sheet.get("scanAt"):
+            target = self._where.moved_to(sheet)
+            if target is not None:
+                sheet["scanAt"] = str(target)
+        return sheet
+
+    def __len__(self) -> int:
+        return self.count
+
+    def __getitem__(self, position):
+        if isinstance(position, slice):
+            return [self[k] for k in range(*position.indices(self.count))]
+        position = int(position)
+        if position < 0:
+            position += self.count
+        if not 0 <= position < self.count:
+            raise IndexError(position)
+        found = self.index.conn.execute("SELECT i FROM sheets ORDER BY i LIMIT 1 OFFSET ?", (position,)).fetchone()
+        return self._located(self.index.full_sheet(found[0]))
+
+    def __iter__(self) -> Iterator[Dict[str, Any]]:
+        last = -1
+        while True:
+            rows = self.index.conn.execute("SELECT i, final, m FROM sheets WHERE i>? ORDER BY i LIMIT 2000", (last,)).fetchall()
+            if not rows:
+                return
+            for i, blob, matrix in rows:
+                sheet = _unpack(blob)
+                if matrix is not None:
+                    sheet["M"] = json.loads(matrix)
+                yield self._located(sheet)
+            last = rows[-1][0]

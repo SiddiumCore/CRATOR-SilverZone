@@ -500,7 +500,28 @@ def realtime_answers(
 # --------------------------------------------------------------------------- merging
 
 
-def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, Tuple[Dict[str, str], List[str]]]) -> Dict[str, int]:
+def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) -> Dict[str, Dict[str, Any]]:
+    """The wanted sheets (by ``path_key``) as Results shows them now: verified, status, corrected columns. Streamed one
+    sheet at a time (``overlay.iter_sheets``, equal to ``load_run``) so a batch of 1 lakh sheets is never held in the
+    agent (ADR-056 stage 2); ``whole_record``: through ``load_run``, as before (the tests' oracle)."""
+    from src.generic.runstore import load_run, path_key
+
+    if whole_record:
+        sheets: Any = load_run(Path(results_dir))[1]
+    else:
+        from src.generic.overlay import iter_sheets
+
+        sheets = iter_sheets(Path(results_dir))
+    current: Dict[str, Dict[str, Any]] = {}
+    for sheet in sheets:
+        key = path_key(sheet.get("path"))
+        if key in wanted:  # a later sheet of the same place wins, as before
+            current[key] = {"verified": sheet.get("verified"), "status": sheet.get("status"), "edited": list(sheet.get("edited") or [])}
+    return current
+
+
+def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, Tuple[Dict[str, str], List[str]]],
+                  whole_record: bool = False) -> Dict[str, int]:
     """Lay AI's answers over the run's offline readings (``handwriting.jsonl``), as the unsure pass does
     (``handwriting.merge_ai_answer``), with what changed since the sheets were packed: a value
     corrected meanwhile is not replaced, a sheet verified (or that became an error) meanwhile and a
@@ -511,14 +532,14 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
     from src.generic.handwriting_plan import ai_unsure_zones
     from src.generic.runner import scan_fingerprint
-    from src.generic.runstore import load_run, load_template_meta, path_key, run_dir
+    from src.generic.runstore import load_template_meta, path_key, run_dir
 
     record = run_dir(Path(results_dir))
     final_path = record / FINAL_FILE
     rows = read_rows(final_path)
     by_path = {path_key(row.get("path")): row for row in rows}
-    _summary, sheets = load_run(Path(results_dir))
-    current = {path_key(sheet.get("path")): sheet for sheet in sheets}
+    wanted = {path_key(entry.get("path")) for key in read for entry in [(manifest.get("sheets") or {}).get(key)] if entry}
+    current = _sheet_states(Path(results_dir), wanted, whole_record)
     try:
         meta = load_template_meta(Path(results_dir))[1]
     except (OSError, ValueError):

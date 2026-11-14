@@ -11,6 +11,7 @@ from __future__ import annotations
 from src.licensing import metrics
 from agent.usage_events import exported
 
+import contextlib
 import hashlib
 import json
 import re
@@ -129,6 +130,14 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
     jobs = ctx.jobs
     results = ResultCache()
     run_cache = ctx.run_cache
+
+    @contextlib.contextmanager
+    def batch_sheets(folder: Path):
+        """The batch's sheets from its Results index (ADR-056 stage 2): a whole sheet by position, the rest light."""
+        from src.generic.results_index import IndexSheets
+
+        with ctx.results_indexes.use(folder) as index:
+            yield IndexSheets(index)
 
     def known_run(folder: Optional[str]) -> Path:
         if not folder:
@@ -327,13 +336,15 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
 
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        _summary, bundle, _ = run_cache.load(folder)
         sheet = None
-        if body.get("i") is not None:
-            sheet = bundle["byIndex"].get(int(body["i"]))
-        elif body.get("file"):
-            wanted = str(body["file"]).strip().lower()
-            sheet = next((item for item in bundle["sheets"] if str(item.get("file", "")).lower() == wanted), None)
+        with ctx.results_indexes.use(folder) as index:
+            if body.get("i") is not None:
+                number = int(body["i"])
+                sheet = index.full_sheet(number) if index.has(number) else None
+            elif body.get("file"):
+                wanted = str(body["file"]).strip().lower()
+                found = index.conn.execute("SELECT i FROM sheets WHERE lower(file)=? ORDER BY i LIMIT 1", (wanted,)).fetchone()
+                sheet = index.full_sheet(found[0]) if found else None
         if sheet is None:
             raise _error(404, "That sheet is not in this run.")
         _meta, questions_meta, _warnings = template_info(folder)
@@ -671,10 +682,9 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
-        _summary, bundle, _ = run_cache.load(folder)
         try:
-            with checked_lock:
-                image, filename = render_student(folder, data, int(index), sheets=bundle["sheets"], renderer_cache=checked_cache)
+            with checked_lock, batch_sheets(folder) as sheets:
+                image, filename = render_student(folder, data, int(index), sheets=sheets, renderer_cache=checked_cache)
         except CheckedSheetError as exc:
             raise _error(exc.status, str(exc)) from None
         except FileNotFoundError as exc:
@@ -745,10 +755,9 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 config = None
             if config is None:
                 config = default_config(meta, name=runstore.read_summary(folder).get("templateName") or folder.name)
-        _summary, bundle, _ = run_cache.load(folder)
         try:
-            with checked_lock:
-                preview = header_preview(folder, wanted, sheets=bundle["sheets"], result=data, config=config,
+            with checked_lock, batch_sheets(folder) as sheets:
+                preview = header_preview(folder, wanted, sheets=sheets, result=data, config=config,
                                          width=size, renderer_cache=checked_cache)
         except CheckedSheetError as exc:
             raise _error(exc.status, str(exc)) from None

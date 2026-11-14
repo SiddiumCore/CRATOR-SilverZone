@@ -3716,6 +3716,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	api_context.file_moves = file_moves
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	api_context.results_indexes = api_router.results_indexes  # type: ignore[attr-defined]  # Evaluate's previews read the index too
 	app.state.file_moves = file_moves
 	# The run's last act (agent/run_end.py) asks for the move: only a run that ended "done", with this run's own record.
 	run_end.set_after_run(file_moves.after_run)
