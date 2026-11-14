@@ -2925,8 +2925,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
 				refund_demo_ticket()
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
-			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056).
-			processes[session_id] = {
+			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056). The watcher
+			# knows its own run by this entry (``run_entry``), never by a process that may not have been put in it (a
+			# reader that could not be started; review F12).
+			run_entry = processes[session_id] = {
 				"state": "preparing",
 				"proc": None,
 				"contact_proc": None,
@@ -3220,7 +3222,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			rc = proc.wait()
 			with processes_lock:
 				current_info = processes.get(session_id, {})
-				if current_info.get("proc") is proc:
+				if current_info is run_entry:
 					current_info["state"] = "finalizing"
 				stop_requested = bool(current_info.get("stop_requested"))
 				contact_cancelled = bool(current_info.get("contact_stop_requested"))
@@ -3420,7 +3422,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						pass
 				with processes_lock:
 					current = processes.get(session_id)
-					if current and current.get("proc") is proc:
+					if current is run_entry:  # this run's entry (its reader may never have been put in it)
 						if current.get("stop_requested") and not current.get("committed"):
 							final_state = {
 								"state": "stopped",
@@ -3486,7 +3488,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:
 			current = processes.get(session_id)
-			if current and current.get("proc") is None:
+			if current is run_entry:
 				current["watcher"] = watcher_thread
 		try:
 			watcher_thread.start()
@@ -3496,7 +3498,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			terminate_child(contact_proc, wait_for_exit=False)
 			with processes_lock:
 				current = processes.get(session_id)
-				if current and current.get("proc") is proc:
+				if current is run_entry:
 					processes.pop(session_id, None)
 			for handle in (log_fh, contact_log_fh):
 				if handle:
