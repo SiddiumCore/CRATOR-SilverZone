@@ -27,6 +27,12 @@ tags: [crator, architecture/concurrency]
   processes read whole sheets as without the card (the hybrid, paced; a quarter of them stay free for the card's
   preparation and re-reads). The card process takes the card's lock only through `processor_beside`, never under the
   reader's own lock (the card hands sheets back to the reader pools under its lock).
+- Printed values read once (ADR-061, SilverZone): the printed-details check, each box's comparison with the
+  reading's print library and, when a box needs it, the page's streak map run in the sheet's own thread, before its
+  crops go to a reader process (the boxes given are left out of the model's batches; the page is let go before the
+  sheet is read). The library is one object per reading, locked only for its bookkeeping (the comparisons run outside
+  the lock). None of it runs in the reading's main thread; it shares the handwriting process's processor time (and
+  Python's lock) with the aligning and cutting: about 17-23 ms of a thread a sheet, 2.4 times faster on 4 threads.
 - The handwriting reader keeps no row in memory: `handwriting.jsonl` is written at the end from the checkpoint
   (`hw_runloop.write_in_order`); its memory is flat over a lakh of sheets.
 - Post-run handwriting (`POST /api/runs/handwriting`) is a background job in
