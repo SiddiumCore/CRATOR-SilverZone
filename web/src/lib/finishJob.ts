@@ -20,6 +20,7 @@ export function finishNotice(finish: { state: string; stepWords?: string; error?
 	if (!finish || finish.state === "done") return null;
 	const step = finish.stepWords ? ` (${finish.stepWords.toLowerCase()})` : "";
 	if (finish.state === "running") return `The result files are being written${step}. Corrections made now are kept; the files show them once you click Save result files after this.`;
+	if (finish.state === "reading") return "The run is still reading this batch's handwriting; the result files are written when it ends. Corrections made now are kept.";
 	if (finish.state === "interrupted") return `The result files were not written whole: writing them stopped${step}, perhaps because CRATOR was closed. The sheets are all here. Click Save result files to write them.`;
 	return `The result files could not be written${step}: ${finish.error || "the reason was not recorded."} The sheets are all here. Click Save result files to write them again.`;
 }

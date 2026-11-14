@@ -149,3 +149,21 @@ def test_any_write_of_the_files_does_a_waiting_handwriting_step_first(tmp_path):
     state = finish.finish_state(out)
     assert state["state"] == "done" and finish.read_finish(out)["handwritingKept"] is True
     assert runstore.load_run(out)[1][0]["values"]
+
+
+def test_while_the_run_still_holds_the_batch_its_handwriting_step_is_left_to_its_finish(tmp_path):
+    """The record is in place while the run's handwriting is still being read: Results says so ("reading"), and a write
+    of the files meanwhile (the Intelligence switch) leaves the step to the run's own finish."""
+    from src.generic import batch_lock
+
+    out, stage = batch_with_stage(tmp_path)
+    expected = (stage / "handwriting.jsonl").read_bytes()
+    finish.write_finish_state(out, {"state": "pending", "step": "handwriting", "steps": ["handwriting", "check", "files"],
+                                    "handwritingFrom": str(stage), "handwritingKept": False})
+    with batch_lock.run_lock(out):
+        assert finish.finish_state(out)["state"] == "reading"
+        export.build_outputs(out, formats=["csv"])
+        assert record_rows(out) is None and finish.pending_handwriting(out) is not None
+    assert finish.finish_state(out)["state"] == "interrupted"
+    export.build_outputs(out, formats=["csv"])
+    assert record_rows(out) == expected and finish.finish_state(out)["state"] == "done"

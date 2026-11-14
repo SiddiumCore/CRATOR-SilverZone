@@ -926,7 +926,7 @@ function ReviewView({
 	// While the batch's result files are being written (the run's finish, a files job, another window), the notice
 	// follows the steps and goes when they end: the summary is asked again every 3 seconds (it said "checking the
 	// batch" long after the files were written; final round headless check).
-	const finishRunning = summary?.finish?.state === "running";
+	const finishRunning = summary?.finish?.state === "running" || summary?.finish?.state === "reading";
 	useEffect(() => {
 		if (!finishRunning) return;
 		const timer = window.setInterval(() => void reload(), 3000);
@@ -2317,7 +2317,7 @@ function ReviewView({
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
 			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
 			{!exporting && finishNotice(summary.finish) && (
-				<Notice tone={summary.finish?.state === "running" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
+				<Notice tone={summary.finish?.state === "running" || summary.finish?.state === "reading" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
 			)}
 			{!exporting && filesBehindNotice(summary.filesBehind) && <Notice tone="warning">{filesBehindNotice(summary.filesBehind)}</Notice>}
 			{handwritingLostNotice(summary.finish) && <Notice tone="warning">{handwritingLostNotice(summary.finish)}</Notice>}

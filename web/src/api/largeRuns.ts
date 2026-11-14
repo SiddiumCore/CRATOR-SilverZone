@@ -14,7 +14,7 @@ export type FinishStep = { step: string; index: number; steps: number; done: num
 
 /** How a batch's result files were last written (GET /api/runs/summary "finish"); null for a batch from before. */
 export type FinishState = {
-	state: "running" | "done" | "failed" | "interrupted";
+	state: "running" | "reading" | "done" | "failed" | "interrupted";
 	step: string | null;
 	stepWords?: string;
 	steps?: string[];

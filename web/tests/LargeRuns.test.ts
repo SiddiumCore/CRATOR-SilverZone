@@ -48,4 +48,5 @@ test("Results says what the result files do not show yet, and what of the run's 
 	assert.ok(handwritingLostNotice({ handwritingLost: { rows: 1482 } })?.startsWith("The handwriting read during the run of 1,482 sheets was not kept"));
 	assert.ok(handwritingLostNotice({ handwritingLost: {} })?.startsWith("The handwriting read during the run was not kept"));
 	assert.ok(finishNotice({ state: "running" })?.includes("Corrections made now are kept"));
+	assert.ok(finishNotice({ state: "reading" })?.startsWith("The run is still reading this batch's handwriting"));
 });

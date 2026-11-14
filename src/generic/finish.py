@@ -297,7 +297,8 @@ def pid_alive(pid: Any) -> bool:
 
 def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
     """The batch's last finish for the Results screen: ``state`` done / running / failed / interrupted (it was running and
-    its process is gone: killed, or CRATOR closed) / pending (the record is in place, its finish never began),
+    its process is gone: killed, or CRATOR closed) / reading (the record is in place, the run still reads its
+    handwriting; its finish comes after),
     ``step``, ``error``, ``steps``, ``handwritingLost`` (``{"rows"}``: the run's handwriting is not in the record and its
     stage is gone: read it again). None: no finish recorded (a batch from before finishes were recorded)."""
     state = read_finish(output_dir)
@@ -311,9 +312,12 @@ def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
     if answer["state"] == "pending":
         from src.generic.batch_lock import run_busy
 
-        # The run put its record in place and is about to write its files (it still holds the folder); else its
-        # finish never began (CRATOR was closed): Save result files does it, its handwriting step first.
-        answer["state"] = "running" if run_busy(output_dir) or files_busy(output_dir) else "interrupted"
+        # The run put its record in place: its handwriting is still being read, or its finish writes the files (it
+        # holds them); else its finish never began (CRATOR was closed): Save result files does it, handwriting first.
+        if files_busy(output_dir):
+            answer["state"] = "running"
+        else:
+            answer["state"] = "reading" if run_busy(output_dir) else "interrupted"
     if answer["state"] == "done" and pending_handwriting(output_dir, state) is not None:
         answer["state"] = "interrupted"  # files written meanwhile, but not the run's handwriting step (review F2)
         answer["step"] = "handwriting"
@@ -556,9 +560,12 @@ def write_result_files(
     the files show every change noted before they began (``note_files_behind``): that note goes."""
     with files_lock(output_dir, wait=wait, waiting=waiting):
         seen = _behind_seen(output_dir)
-        if steps is None:
+        from src.generic.batch_lock import run_busy
+
+        if steps is None and not run_busy(output_dir):
             # Outside a finish (the Intelligence switch, a reading's files, a Google batch's): the run's handwriting
-            # step a finish did not end is done first, from its stage (review F2).
+            # step a finish did not end is done first, from its stage (review F2). Not while the run still holds the
+            # batch (its reader may still be reading; its own finish does the step).
             previous = read_finish(output_dir)
             stage, lost = _pending_step(output_dir, None, previous)
             if stage is not None:
