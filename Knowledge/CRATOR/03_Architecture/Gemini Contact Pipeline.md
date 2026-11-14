@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [shared]
-last_verified: 2026-10-04
+last_verified: 2026-11-14
 tags: [crator, architecture/gemini]
 ---
 
@@ -32,8 +32,14 @@ Generic files and states (`.crator/`):
   wins; only error-free attempts count as done (`load_checkpoint`). Before
   appending, `end_partial_line` starts a new line if a stopped reading left half
   a row, so the next row is not lost; readers skip a half-written line.
-- `handwriting.jsonl` — the final rows `{path, rel, values, uncertain, error}`,
-  written only at the end of a full pass and merged by `runstore.load_run`.
+- `handwriting.jsonl` — the final rows `{path, rel, values, uncertain, crossed, error}`,
+  written only at the end of a full pass and merged by `runstore.load_run`. Optional keys: `disagree` (a mobile
+  number the readers read differently, ADR-051), `doubts` (the offline reader's doubtful letters of an e-mail value
+  that takes a hint, `hintFrom`), `hints` (a letter settled by another value) and `aiRead` (AI's own reading of a
+  value laid over tidied or settled: shown on Results as "As read by the AI"; ADR-062).
+- An e-mail value read by AI (kind E-mail address) is tidied wherever AI's answer is laid over (AI at once, the
+  unsure pass, a Google batch, the drawer's Test): spaces out when one address in form remains, dots and dashes cut
+  from its ends, a misspelt gmail domain written gmail.com (`value_checks.tidy_email`, ADR-062).
 - **Stopped during processing** (Stop handwriting only, a crash): the agent's
   finaliser calls `keep_partial_results`, which writes the checkpoint's rows into
   the run record as `handwriting.jsonl` and copies the checkpoint beside it; the

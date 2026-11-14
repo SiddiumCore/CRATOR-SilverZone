@@ -61,8 +61,9 @@ from src.generic.runner import (
     scan_fingerprint,
     straighten_checked,
 )
+from src.generic.name_hint import settle as settle_letters
 from src.generic.sheet_files import SCAN_NOT_AVAILABLE
-from src.generic.value_checks import as_dash
+from src.generic.value_checks import as_dash, keep_ai_reading, tidy_emails
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
 
@@ -208,9 +209,10 @@ class LocalZoneReader:
     """
 
     def __init__(self, zones: Sequence[Dict[str, Any]], processes: int, quiet_columns: Sequence[str] = (),
-                 device: Optional[str] = None, pending: int = 0, on_device=None) -> None:
+                 device: Optional[str] = None, pending: int = 0, on_device=None, hinted: Sequence[str] = ()) -> None:
         from src.generic.handwriting_local import available
         from src.generic.model_assets import validate_encrypted_models
+        from src.generic.name_hint import reader_charsets
 
         validate_encrypted_models(group="ppocr")
 
@@ -219,7 +221,8 @@ class LocalZoneReader:
                 "The offline handwriting reader is not installed (onnxruntime or the PP-OCR model is missing)"
             )
         self.targets = [target for zone in zones for target in local_text_targets(zone)]
-        self.charsets = [target[2] for target in self.targets]
+        # ``hinted``: the e-mail values that take a hint (ADR-062): only their lines keep their doubtful letters.
+        self.charsets = reader_charsets(self.targets, hinted)
         # Values whose unclear / crossed-out flags the caller drops (printed details): their text only (ADR-059).
         quiet = [target[0] in set(quiet_columns) for target in self.targets]
         self.quiet: Optional[List[bool]] = quiet if any(quiet) else None
@@ -1032,6 +1035,8 @@ def merge_ai_answer(
     flagged: set,
     boxed: Sequence[str] = (),
     mobile: Sequence[str] = (),
+    hints: Optional[Dict[str, str]] = None,
+    emails: Sequence[str] = (),
 ) -> List[str]:
     """Lay AI's answer for one sheet over its offline row (in place); returns the columns resolved.
 
@@ -1052,7 +1057,15 @@ def merge_ai_answer(
     * A mobile number the offline reader was sure of that AI reads as another number keeps AI's
       reading and is flagged with the offline reading in its note (``disagree``; owner, 9 November
       2026: on 1,000 MBDL001 sheets AI changed 13 sure numbers, 7 of them to a wrong one).
+    * ``emails`` (``fields.email_columns``): AI's e-mail addresses tidied (``value_checks.tidy_email``), and ``hints``
+      (``{e-mail column: lender}``, ``name_hint.hint_columns``): one doubtful letter of AI's e-mail may be settled by
+      AI's reading of the lender, with the offline row's doubtful letters (``name_hint.settle``). A value changed so
+      keeps AI's own reading in the row (``aiRead``): never silently (ADR-062).
     """
+    answer = values
+    values = tidy_emails(values, [column for column in emails if column in replace])
+    values = settle_letters(row, values, uncertain, replace, hints)
+    keep_ai_reading(row, answer, values, replace)
     replaced = [column for column in replace if str(values.get(column) or "").strip()]
     offline = row.get("values") or {}
     emptied = [
@@ -1206,6 +1219,12 @@ def _run_ai_unsure_extraction(
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
     mobile = mobile_columns(document.get("crator"))
+    from src.generic.name_hint import hint_columns
+
+    hints = hint_columns(document.get("crator"))  # ADR-062
+    from src.generic.fields import email_columns
+
+    emails = email_columns(document.get("crator"))
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str], set]] = []
@@ -1274,7 +1293,7 @@ def _run_ai_unsure_extraction(
             values, uncertain = reader.extract(crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
-            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile)
+            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile, hints, emails)
             return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
@@ -1485,7 +1504,13 @@ def run_handwriting_extraction(
                 write_device_file(output_dir, record)
 
             card_args = {"device": device, "pending": pending_count, "on_device": device_changed}
-        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **card_args)
+        from src.generic.name_hint import hint_columns
+
+        reader_args = dict(card_args)
+        hinted_values = sorted(hint_columns(document.get("crator")))
+        if hinted_values:  # ADR-062: the e-mail values that take a hint, whose lines keep their doubtful letters
+            reader_args["hinted"] = hinted_values
+        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **reader_args)
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
@@ -1553,6 +1578,13 @@ def run_handwriting_extraction(
     printed_check = PrintedCheck(document, template_path.parent)
     printed_names = set(printed_check.columns())
     printed_labels = printed_check.labels()
+    # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062).
+    from src.generic.name_hint import hint_columns, offline_doubts
+
+    hinted = set(hint_columns(document.get("crator")))
+    from src.generic.fields import email_columns
+
+    ai_emails = email_columns(document.get("crator"))
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1584,7 +1616,9 @@ def run_handwriting_extraction(
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
-                    row["values"].update(values)
+                    tidied = tidy_emails(values, ai_emails)  # AI's e-mail addresses tidied, AI's own kept (ADR-062)
+                    keep_ai_reading(row, values, tidied, list(values))
+                    row["values"].update(tidied)
                     row["uncertain"].extend(uncertain)
                 except HandwritingError as exc:
                     errors.append(str(exc))
@@ -1603,6 +1637,9 @@ def run_handwriting_extraction(
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                     row["crossed"].extend(crossed)
+                    doubts = offline_doubts(local_reader.targets, readings, hinted) if hinted else None  # ADR-062
+                    if doubts:
+                        row["doubts"] = doubts
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:

@@ -38,6 +38,9 @@ ISSUE_TEXT = {
     # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): a student wrote on them; the
     # sheet has 1 in the Correction column, for the team to check.
     "pr_marked": "Printed details written on, check for a correction",
+    # A doubtful letter of an e-mail address settled by another value of the box (ADR-062, src/generic/name_hint.py):
+    # a note in Review Notes, not a problem.
+    "hw_hint": "Letter settled by another value",
     "icr_date": "Not a valid date",
     "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",
@@ -45,8 +48,10 @@ ISSUE_TEXT = {
 
 # Notes that are not problems: they never send a sheet to review, and verifying a sheet or editing a value keeps
 # them (printed details written on: the Correction column says 1 whatever the sheet's status; owner, 11 November
-# 2026; runstore.load_run).
-INFORMATION = frozenset({"pr_marked"})
+# 2026; runstore.load_run). A letter settled by another value (ADR-062) is one too.
+INFORMATION = frozenset({"pr_marked", "hw_hint"})
+# The notes a column of their own says (Correction): left out of Review Notes (export.notes_for).
+OWN_COLUMN = frozenset({"pr_marked"})
 
 DIGIT_KINDS = {"id", "numeric", "date", "integer"}
 
