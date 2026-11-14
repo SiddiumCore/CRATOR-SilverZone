@@ -323,8 +323,10 @@ Each scan keeps the folder it was in: `1. Input\EBDL002\EBDL0020001.jpg` becomes
 What stays where it is, and why:
 
 - A scan CRATOR did not read: one added while the batch was read, a sheet of a stopped run, a PDF or other format CRATOR does not read. A folder that still holds one keeps all its files.
-- A scan changed since it was read, open in another program, or that CRATOR may not remove (read-only, no permission): it stays, with the reason, and **Try again** moves it later.
-- A name already taken in **Processed_files** or **Error_files** is never overwritten: the scan gets a number, `EBDL0020001 (2).jpg`.
+- A scan open in another program, or that CRATOR may not remove (no permission): it stays, with the reason, and **Try again** moves it later. A read-only scan is moved as Explorer moves it (the copy keeps the read-only attribute).
+- A scan changed since it was read, a link to another folder, or one whose new path would be too long for Windows (a folder over 247 characters, a file over 259): it stays for good, with the reason, and no **Try again** is offered for it; everything else moves.
+- A name already taken in **Processed_files** or **Error_files** is never overwritten: the scan gets a number, `EBDL0020001 (2).jpg`. Every file saved under a number is counted, and **List** on the line opens a list of them and of the other files that went with their folders.
+- If the drive of the scanned sheets folder goes away while the scans move, the move stops ("The drive of the scanned sheets folder is not available ...") and **Try again** goes on later.
 
 Nothing moves when the run is stopped (while it prepares, reads or writes the result files) or ends with an error, when its result files could not be written, when only JPG copies are made, or when the scans folder is itself inside a **Processed_files** or **Error_files** folder ("This folder is inside “Processed_files”: its scans are read, and stay where they are."). While the scans of a batch are being moved, another run on the same scans folder waits: "CRATOR is still moving the scans of batch E2 out of this folder (40,312 of 100,000). Start again when that is done." On the same drive this takes about half a minute for 1,00,000 scans; to another drive each scan is copied, checked and then removed, which takes longer. The moving goes on in the background (Results opens at once), and after a stop of CRATOR it goes on when CRATOR starts again.
 
@@ -599,6 +601,7 @@ On the Results screen the batch then offers **Continue reading handwriting (n le
 - A stopped run does not continue later: starting again processes the whole folder from the first sheet.
 - Results that were already in the output folder stay exactly as they were, and no scan is moved.
 - **Stop** also stops the JPG copies made with the run. To stop only the copies, use **Stop** in the **JPG copies** panel.
+- When every sheet is already read and the run only waits to put its results in place (the line says *Waiting: every sheet is read; the result files of this batch are being written by Save result files ...*), **Stop** first asks: stopping then throws this reading away, and every sheet would have to be read again. Click **Keep waiting** to let it finish.
 
 ## JPG copies {#process-copies}
 <!-- keywords: jpg copies panel, compressed files, compression progress, stop copies, open compressed files, compression finished -->
@@ -639,7 +642,7 @@ When the run ends, the panel shows **Finished** with the template name, three co
 
 If the counts cannot be read at that moment (for example another program holds the batch's files open), the panel still says **Finished**, with "Processing finished. The sheet counts could not be read here; open the results to see them." and **Browse results**.
 
-With **Move the scans out when the batch is done** on, a **Scans after reading** panel follows: "Moving the scans: 40,312 of 100,000" with a bar (first "The scans are moved when the JPG copies are made." when copies are made with the run), then "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files." with buttons that open each folder. It adds "2 other files went with their folders." and "1 scan got a number (“name (2)”): the name was taken there." when that happened. Scans that stayed are listed with their reasons ("12 scans stayed in the scanned sheets folder: 12 open in another program.") with **Try again**. The Results screen shows the same line for the batch.
+With **Move the scans out when the batch is done** on, a **Scans after reading** panel follows: "Moving the scans: 40,312 of 100,000" with a bar (first "The scans are moved when the JPG copies are made." when copies are made with the run), then "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files." with buttons that open each folder. It adds "2 other files went with their folders." and "1 file got a number (“name (2)”): the name was taken there." when that happened, with **List**, which opens the list of those files. Scans that stayed are listed with their reasons ("12 scans stayed in the scanned sheets folder: 12 open in another program."), with **Try again** when it can still move them. A move that was cut short (CRATOR stopped, the computer went off, a drive was full) says so, as "Not every scan was moved", with **Try again**; it never holds up a run of that folder. The Results screen shows the same line for the batch.
 
 ### What the counts mean {#process-counts}
 <!-- keywords: OK, need review, errors, counts meaning, flagged, status -->
@@ -738,6 +741,7 @@ Messages that can appear above the start bar or in the run panel:
 | "This template has no fields or zones yet. Add them in the Templates screen first." | The template is empty. | Open it on the Templates screen and add bubble blocks or zones. |
 | "Template '...' was not found. Choose a template first." | The template was deleted. | Click **Change** and choose another. |
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
+| "This batch is being processed in another CRATOR window or on another computer. Start again when that run has ended, or choose another output folder." | The same batch (the same output folder) is being processed elsewhere at this moment. | Wait for that run to end, or choose another output folder. |
 | "CRATOR is shutting down and cannot start new work." | **Exit CRATOR** was clicked. | Start CRATOR again. |
 | "Folder picker failed" | The system folder window could not open. | Try again; restart CRATOR if it keeps failing. |
 | "The folder window is already open" | A folder window is open, from this or another CRATOR tab. | Choose a folder in it, or close it, then try again. |

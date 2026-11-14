@@ -5,8 +5,9 @@ function words(items: string[]): string {
 }
 
 /**
- * The template was saved somewhere else since this tab opened it, and both changed the same part (owner, 14 November
- * 2026: an Edit template tab wrote its old copy over a column order saved on the Results screen). Nothing has been
+ * The template was saved somewhere else since this tab opened it, and both changed the same part, or parts that belong
+ * together such as the boxes and the sheet they sit on (owner, 14 November 2026: an Edit template tab wrote its old copy
+ * over a column order saved on the Results screen; lib/templateMerge.ts LINKED_GROUPS). Nothing has been
  * written: Reload shows the template as saved (this tab's changes are lost), Save mine anyway writes this tab's
  * template over it (what was changed elsewhere is lost, and the dialog says what), Cancel keeps both as they are.
  */
@@ -20,7 +21,7 @@ export function TemplateConflictDialog({
 	onCancel,
 }: {
 	open: boolean;
-	/** What both changed (lib/templateMerge.ts labels). */
+	/** What both changed, or changed one there and one here where they belong together (lib/templateMerge.ts labels). */
 	conflicts: string[];
 	/** Everything that was changed elsewhere (lost with Save mine anyway). */
 	theirs: string[];
@@ -52,7 +53,8 @@ export function TemplateConflictDialog({
 		>
 			<div className="col gap-2 small">
 				<p>
-					Both there and here, <strong>{words(conflicts)}</strong> changed, so CRATOR cannot keep both.
+					The changes made there and here meet in <strong>{words(conflicts)}</strong> (the same part, or parts that belong together,
+					such as the boxes and the sheet they sit on), so CRATOR cannot keep both.
 				</p>
 				<ul className="col gap-1">
 					<li>

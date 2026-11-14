@@ -169,6 +169,7 @@ def prepare_batch(
         GEMINI_MODEL, IMAGE_CHANGED, HandwritingError, ZoneRequest, _demo_image_matches, ai_instructions,
         asked_zones, recorded_matrices, snapshot_aligner,
     )
+    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
     from src.generic.handwriting_plan import ai_unsure_zones, batch_columns, unsure_columns
     from src.generic.runner import emit, scan_fingerprint
     from src.generic.runstore import load_run, path_key
@@ -211,12 +212,16 @@ def prepare_batch(
         sheet, asked, flagged = item
         key = sheet_key(sheet)
         path = Path(str(sheet["path"]))  # the sheet's key (where it was read)
-        scan = where.path(path)  # its picture now
+        found = where.find(sheet)  # its own picture now, never another file at its place (ADR-057)
+        scan = found[0] if found is not None else None
         entry: Dict[str, Any] = {
             "i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "asked": asked, "flagged": flagged,
-            "fingerprint": where.fingerprint(path),
+            "fingerprint": found[1] if found is not None else "",
         }
-        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
+        if scan is None:
+            entry["error"] = SCAN_NOT_AVAILABLE[:200]
+            return key, entry, None
+        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, scan):
             entry.update(error=IMAGE_CHANGED, imageChanged=True)
             return key, entry, None
         try:
@@ -228,12 +233,12 @@ def prepare_batch(
 
                 image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
                 if image is None:
-                    image = cv2.imread(str(where.path(path)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
+                    image = cv2.imread(str(where.path(sheet)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
                 if image is None:
                     raise HandwritingError("Image could not be opened")
                 crops = aligner.zone_crops(image, saved[1], sheet_zones)
             else:
-                crops = aligner.crops(where.path(path), sheet_zones)
+                crops = aligner.crops(where.path(sheet), sheet_zones)
             line = json.dumps({"key": key, "request": plan.request(crops)}, separators=(",", ":"), ensure_ascii=False)
             if len(line.encode("utf-8")) > REQUEST_BYTES:
                 raise HandwritingError("The sheet's pictures are too large to send in a batch")
@@ -500,7 +505,47 @@ def realtime_answers(
 # --------------------------------------------------------------------------- merging
 
 
-def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, Tuple[Dict[str, str], List[str]]]) -> Dict[str, int]:
+def _row_stream(path: Path):
+    """``handwriting.read_rows`` a row at a time (the same rows: lines as ``str.splitlines`` cuts them, half-written ones
+    left out), without the file's rows held together."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="ignore")
+    except FileNotFoundError:
+        return
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(row, dict) and row.get("path"):
+            yield row
+
+
+def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) -> Dict[str, Dict[str, Any]]:
+    """The wanted sheets (by ``path_key``) as Results shows them now: verified, status, corrected columns. Streamed one
+    sheet at a time (``overlay.iter_sheets``, equal to ``load_run``) so a batch of 1 lakh sheets is never held in the
+    agent (ADR-056 stage 2); ``whole_record``: through ``load_run``, as before (the tests' oracle)."""
+    from src.generic.runstore import load_run, path_key
+
+    if whole_record:
+        sheets: Any = load_run(Path(results_dir))[1]
+    else:
+        from src.generic.overlay import iter_sheets
+
+        sheets = iter_sheets(Path(results_dir))
+    current: Dict[str, Dict[str, Any]] = {}
+    for sheet in sheets:
+        key = path_key(sheet.get("path"))
+        if key in wanted:  # a later sheet of the same place wins, as before
+            # With what the scan resolver needs to prove the scan is the sheet's own (its path, recorded fingerprint,
+            # place in the batch and bytes' hash: sheet_files.Locations.find, ADR-057 review F1).
+            current[key] = {"verified": sheet.get("verified"), "status": sheet.get("status"), "edited": list(sheet.get("edited") or []),
+                            **{field: sheet[field] for field in ("path", "scan", "rel", "sha256") if field in sheet}}
+    return current
+
+
+def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, Tuple[Dict[str, str], List[str]]],
+                  whole_record: bool = False) -> Dict[str, int]:
     """Lay AI's answers over the run's offline readings (``handwriting.jsonl``), as the unsure pass does
     (``handwriting.merge_ai_answer``), with what changed since the sheets were packed: a value
     corrected meanwhile is not replaced, a sheet verified (or that became an error) meanwhile and a
@@ -511,14 +556,20 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
     from src.generic.handwriting_plan import ai_unsure_zones
     from src.generic.runner import scan_fingerprint
-    from src.generic.runstore import load_run, load_template_meta, path_key, run_dir
+    from src.generic.runstore import load_template_meta, path_key, run_dir
 
     record = run_dir(Path(results_dir))
     final_path = record / FINAL_FILE
-    rows = read_rows(final_path)
-    by_path = {path_key(row.get("path")): row for row in rows}
-    _summary, sheets = load_run(Path(results_dir))
-    current = {path_key(sheet.get("path")): sheet for sheet in sheets}
+    wanted = {path_key(entry.get("path")) for key in read for entry in [(manifest.get("sheets") or {}).get(key)] if entry}
+    # Only the answered sheets' rows are kept (the file is copied with them replaced below, a row at a time; ADR-056).
+    by_path: Dict[str, Dict[str, Any]] = {}
+    present: set = set()
+    for row in _row_stream(final_path):
+        key = path_key(row.get("path"))
+        present.add(key)
+        if key in wanted:
+            by_path[key] = row
+    current = _sheet_states(Path(results_dir), wanted, whole_record)
     try:
         meta = load_template_meta(Path(results_dir))[1]
     except (OSError, ValueError):
@@ -538,7 +589,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             continue
         pk = path_key(entry.get("path"))
         sheet = current.get(pk)
-        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(entry["path"]) != entry.get("fingerprint"):
+        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(sheet) != entry.get("fingerprint"):
             counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue
@@ -558,12 +609,13 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         counts["byKey"][key] = len(resolved)
     if not updates:
         return counts
-    merged = [updates.get(path_key(row.get("path")), row) for row in rows]
-    merged.extend(row for key, row in updates.items() if key not in by_path)
     temp = final_path.with_name(f"{final_path.name}.{os.getpid()}.batch.tmp")
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in merged:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        for row in _row_stream(final_path):
+            handle.write(json.dumps(updates.get(path_key(row.get("path")), row), ensure_ascii=False) + "\n")
+        for key, row in updates.items():
+            if key not in present:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     replace_file(temp, final_path)
     # A later Continue or Retry handwriting starts from the checkpoint's rows: they must hold AI's
     # answers too, or a sheet read again would fall back to its offline reading.

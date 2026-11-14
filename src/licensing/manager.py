@@ -484,10 +484,11 @@ class LicenceManager:
                 if data and not data.endswith(b"\n"):
                     # A terminated writer can leave half of its final record.
                     journal.write_bytes(data[:data.rfind(b"\n") + 1])
-            from src.generic.run_folders import swap_in_record
+            from src.generic.run_folders import swap_record
 
-            # Retried while a reader holds a file of the old record open (inspection E3).
-            swap_in_record(staging, record, output / ".crator.prev")
+            # Retried while a reader holds a file of the old record open (inspection E3); under the files lock and
+            # run.json's lock, in that order, as every record swap (review R4-7, batch_lock).
+            swap_record(output, staging, record, output / ".crator.prev")
         summary = read_json(record / "run.json") or {}
         is_this_run = (summary.get("demo") or {}).get("runId") == ticket["runId"]
         records = sheet_records(record) if is_this_run else []
@@ -496,8 +497,12 @@ class LicenceManager:
             for row in records:
                 counts[row.get("status", "error")] = counts.get(row.get("status", "error"), 0) + 1
             if summary.get("counts") != counts:
-                summary["counts"] = counts
-                atomic_json(record / "run.json", summary)
+                from src.generic.runstore import summary_lock
+
+                with summary_lock(output):  # every writer of run.json (ADR-056 C11)
+                    summary = read_json(record / "run.json") or {}
+                    summary["counts"] = counts
+                    atomic_json(record / "run.json", summary)
         digest = sheet_digest(records)
         if len(records) > ticket["granted"]:
             raise LicenceError("demo_batch_invalid")

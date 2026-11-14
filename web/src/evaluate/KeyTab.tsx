@@ -3,6 +3,7 @@ import { Check, DotsThree, DownloadSimple, FileArrowUp, Keyboard, MagnifyingGlas
 import { importKey, keyFromSheet, keyTemplateFile, type AnswerValue, type EvalConfig, type EvalContext, type Override, type QuestionMeta } from "../api/evaluate";
 import { errorMessage } from "../api/http";
 import { runSheets, type SheetRow } from "../api/platform";
+import { listError, ListPreparing, ready } from "../api/resultsList";
 import { GuideLink } from "../guide/GuideLink";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, Dialog, Field, IconButton, Menu, Notice, Panel, ProgressBar, useConfirm } from "../ui";
@@ -827,15 +828,32 @@ function MasterSheetDialog({ open, onClose, dir, onApply }: { open: boolean; onC
 	const [query, setQuery] = useState("");
 	const [rows, setRows] = useState<SheetRow[]>([]);
 	const [busy, setBusy] = useState<string | null>(null);
+	// The batch's list is being prepared on this computer (ADR-056 stage 2): said, and asked again in a moment.
+	const [preparing, setPreparing] = useState(false);
+	const [retry, setRetry] = useState(0);
 	useEffect(() => {
 		if (!open) return;
+		let live = true;
 		const timer = window.setTimeout(() => {
 			runSheets(dir, { q: query, limit: 40 })
-				.then((response) => setRows(response.sheets))
-				.catch(() => setRows([]));
+				.then((response) => {
+					if (!live) return;
+					setRows(ready(response).sheets ?? []);
+					setPreparing(false);
+				})
+				.catch((error) => {
+					if (!live) return;
+					setRows([]);
+					const preparingNow = listError(error) instanceof ListPreparing;
+					setPreparing(preparingNow);
+					if (preparingNow) window.setTimeout(() => live && setRetry((value) => value + 1), 1500);
+				});
 		}, 160);
-		return () => window.clearTimeout(timer);
-	}, [dir, open, query]);
+		return () => {
+			live = false;
+			window.clearTimeout(timer);
+		};
+	}, [dir, open, query, retry]);
 	const pick = async (file: string) => {
 		setBusy(file);
 		try {
@@ -844,7 +862,7 @@ function MasterSheetDialog({ open, onClose, dir, onApply }: { open: boolean; onC
 			onApply(result.answers, `Key taken from ${file}${notes ? ` · ${notes}` : ""}`);
 			onClose();
 		} catch (error) {
-			toast("error", "That sheet could not be used", errorMessage(error));
+			toast("error", "That sheet could not be used", errorMessage(listError(error)));
 		} finally {
 			setBusy(null);
 		}
@@ -863,7 +881,7 @@ function MasterSheetDialog({ open, onClose, dir, onApply }: { open: boolean; onC
 							<span className="muted small">{busy === row.file ? "Reading…" : "Use as key"}</span>
 						</button>
 					))}
-					{!rows.length && <p className="small muted">No sheets match.</p>}
+					{!rows.length && <p className="small muted">{preparing ? "The list of this batch is being prepared on this computer. It shows here in a moment." : "No sheets match."}</p>}
 				</div>
 			</div>
 		</Dialog>

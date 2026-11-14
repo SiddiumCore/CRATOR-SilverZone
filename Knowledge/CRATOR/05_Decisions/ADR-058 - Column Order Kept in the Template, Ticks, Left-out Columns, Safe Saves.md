@@ -56,12 +56,55 @@ What was found (phase 1, on private agents with copies of his template):
    - The drawer sends the revision it read (`baseRevision`). `library.save(..., base_revision)` compares it under the
      library lock; a template saved since answers 409 `template_changed` (`agent/template_saves.py`) and nothing is
      written.
-   - Without `baseRevision` (older pages, the designer, the Results screen) a save writes as before.
+   - Without `baseRevision` (older pages, the designer) a save writes as before.
+   - **A document and its revision come from one read** (review 3, F3). `GET /api/templates/{id}` read the document,
+     then its summary and revision apart; a save in between gave the tab the old document with the new revision, and
+     its next save wrote the old column order back (8 of 300 racing reads). `library.load_with_summary` reads the file
+     once under the library lock and hashes those very bytes; `summary` and the list do the same.
+     - A save answers with the revision of what it wrote, read back under the lock. If another program wrote over the
+       file at once, it answers `written-over-since`, a revision no file has, so the tab's next save is refused and
+       combined.
+     - The Results screen's template save reads with `load_with_summary` and writes only over that revision. If the
+       template was saved at the same moment, the order is saved for the batch and the answer says to save it again
+       for the template.
    - Rejected:
      - a lock on the template: it gets stuck after a crashed tab and blocks Results;
      - "last save wins with a warning": it still loses work;
      - the file's time: a restored backup keeps an old time.
 3. **The drawer combines, or asks** (`web/src/editor/templateSaves.ts`, `web/src/lib/templateMerge.ts`).
+   - **Column names tie the boxes to the column order** (review 3, F4). A rename in one tab (the boxes) merged with
+     an order saved on Results that named the old column: the agent dropped the stale name, and the renamed column was
+     written untitled, at the end. When one side changed the names of the columns its boxes make and the other side
+     changed the column order:
+     - an unambiguous rename (two names swapped too) is carried into that order (`withRenamedColumns`), as the drawer
+       carries its own;
+     - a box added or removed, or a rename that cannot be told apart, is a conflict;
+     - boxes deleted and drawn again under the same names (new ids) against a Layers order arranged on the other side
+       is a conflict too: `layerOrder` names boxes by id.
+
+     A box moved, with no name changed, still merges.
+   - **Groups that refer to each other are combined only as one side saved them** (14 November, the task master's
+     rule after review 3). `LINKED_GROUPS` in `templateMerge.ts`:
+     - **the sheet and the boxes**: the boxes were placed on the sheet as it was. A new page size, alignment step,
+       processing size or picture on one side with ANY change to the boxes on the other is a conflict: a person looks
+       at the boxes on the new sheet;
+     - **the design and the boxes**, **the design and the sheet**: a designed template's boxes and sheet are made from
+       its design (`src/design/compile.py`).
+
+     The rule: what the merge makes of such a pair must be what one of the two sides saved (what the other side changed
+     of the two, this side left alone or changed the same way). The same box change on both sides, with a new sheet on
+     one, still merges.
+   - **A new picture can leave `template.json` as it was**: the rectangle of `reference_full.jpg` is the scan clipped
+     to the page plus a margin, the same for most scans of one sheet. So the summary has `pictureRevision`, a hash of
+     the bytes of `reference.jpg`, `reference_full.jpg` and `omr_marker.jpg` (read again only when a file's size or time
+     changed). The drawer keeps the value it read (`basePicture`), and its own new sheet counts as a change to the
+     sheet. Without the value (an older agent), a new sheet in the tab still counts, and the pictures are not compared.
+   - **The other pairs are independent**, checked in the code:
+     - the reading settings name no box or column: `review` holds the unclear-mark margin, light marks and second mark;
+       `validation` is "standard" or "legacy"; `handwritingInstructions` is free text;
+     - the name and description name nothing (the designer shows `crator.name`, not the design's own);
+     - the column order does not depend on the sheet, the reading settings or the design. A design that makes other
+       columns changes the boxes too, and the column-names rule applies.
    - A tab with **no unsaved changes never writes**: its Save, and coming back to the tab (focus or visibility),
      reload the template as saved when it changed ("Template reloaded"); otherwise Save says "Nothing to save".
    - With unsaved changes, on 409 the tab reads the template again and merges three ways against the document it
@@ -80,8 +123,8 @@ What was found (phase 1, on private agents with copies of his template):
      never merged**.
    - No conflict: the combined template is saved against the revision just read, with "Kept what was changed somewhere
      else meanwhile: …". If it changed once more meanwhile it is combined again, at most three times.
-   - Conflict: nothing is written, and **This template was changed somewhere else** names the part, with three
-     choices:
+   - Conflict: nothing is written, and **This template was changed somewhere else** names the parts ("the same part,
+     or parts that belong together, such as the boxes and the sheet they sit on"), with three choices:
      - **Reload**: this tab's changes are lost;
      - **Save mine anyway**: the dialog names what is lost;
      - **Cancel**.
@@ -92,7 +135,8 @@ What was found (phase 1, on private agents with copies of his template):
    - **Up** and **Down** move each ticked column past the unticked one beside it. The ticked ones keep their order and
      gather at the edge when pressed again.
    - **To top**, **To bottom** and **To row** with a number put the ticked ones together.
-   - Shift-click ticks a range, and **Tick all** ticks everything. Dragging a ticked row drags all ticked rows.
+   - Shift-click ticks a range, and **Tick all** ticks everything. The range starts from the last ticked row where it
+     is now, after a move too (review 3, F13b: `shiftRange`, by key). Dragging a ticked row drags all ticked rows.
      Alt+Up and Alt+Down move the ticked rows, or the focused row when none is ticked.
    - The line under the list says where the columns went (aria-live).
    - Pure functions in `web/src/lib/columnMoves.ts`.
@@ -120,6 +164,13 @@ What was found (phase 1, on private agents with copies of his template):
      - **everything left out**: refused ("Keep at least one column in the result files.", in the dialog and as 400
        from the agent);
      - **File, File Path and Folder all left out**: a warning;
+     - **Handwriting To Check names only columns in the files** (review 3, F10, the task master's ruling): a
+       handwriting or boxed-character value left out cannot be checked there, so it is not named. Status and Review
+       Notes stay as CRATOR has them.
+       - The rows of Column order mark such columns (`toCheck`), and leaving one out says "Its unsure values will then
+         not be listed in Handwriting To Check …".
+       - "In the result files" (`fileColumns.ts`) is in step.
+       - EBDL002 with Email and Mobile left out: 925 rows named one of them before, 0 now.
      - **Error, Handwriting To Check or Correction left out**: allowed with a warning on the row (SilverZone: the team
        finds the sheets to fix by them);
      - **title clashes** are still checked over all columns, so putting one back never breaks Access.
@@ -128,21 +179,40 @@ What was found (phase 1, on private agents with copies of his template):
      (`onExisting=ask`, 409 `template_exists`): **Replace (a backup is kept)**, **Keep both** or **Cancel**.
    - Replace puts the imported template in place of that one and **keeps its id**, so batches and the Process screen
      keep pointing at it.
-     - The previous version is copied first to `template-backups` beside the templates folder (`<id> before import
-       (<date time>)`).
-     - If the new one does not save, the old files are put back.
+   - Replace is **all or nothing** (review 3, F5). Deleting the old files one by one left a template that no longer
+     loaded when one of them was held open, a thumbnail being shown for example. The steps:
+     1. A whole copy of the old one goes to `template-backups` (`<id> before import (<date time>)`); if the copy
+        cannot be made whole, none is left and nothing changes.
+     2. The new template is made complete in `<id>.importing-<n>` beside the old one and proved to load with the
+        reading engine.
+     3. The swap renames the old folder to `<id>.replaced-<n>`. A file held open makes this rename fail, with "“Name”
+        could not be replaced: one of its files is open in another program. Close it and try again; nothing was
+        changed."
+     4. The new folder is renamed to `<id>`; if that fails, the old one is renamed back.
+     5. The old folder is deleted (its copy is the backup).
+   - If CRATOR stops half-way, `library.repair()` puts it right when the agent starts. A `.replaced-` folder goes back
+     to `<id>` when `<id>` is not there (the old template, exactly); otherwise it, and any `.importing-` folder, is
+     deleted.
+   - A normal save that meets a file held open changes none of the template's files and names the file
+     ("… is open in another program. Close it and try again; nothing was changed."), instead of half the files new
+     and a 500.
    - Without `onExisting` the import works as before (a new template, " (2)").
 7. **His order in his template (5.3) is a prepared script, run by the integration step** (owner's ruling): rows 14-50
    are F013-F049 in number order, nothing left out, Final_Template (`mbdl0012332`) only. The script is
    `apply_owner_order.py`, in the WP-C work folder.
+   - **Without School_Name_Printed** (the owner, 14 November 2026: removed from his template, because his ERP knows
+     the school from the barcode): his order is 79 columns, everything else in place.
+   - It works whether the box is removed before or after it runs. Removed after: until then the column is written
+     after Subject_Printed; removing the box then gives exactly the 79.
    - It does what Results' template save does: `columns`, `layerOrder` (`layers_for_columns`), `resultLayout`
      (`for_template`), `resultTitles` (`titles_for`).
-   - It refuses when the template's columns are not exactly the 72 his order names, or when the resulting header is
-     not his 80 titles.
-   - It backs up with `library.backup` and saves only over the revision it read.
-   - Dry run (the default) on the live template, read only: only `columns`, `layerOrder`, `resultLayout`,
-     `resultTitles` change, and the header is his 80 columns. Applied to a copy, an 8-sheet batch wrote exactly that
-     header.
+   - It refuses when the template's columns are not his 71 (with or without School_Name_Printed), or when the
+     resulting header is not his order.
+   - It backs up with `library.backup` and saves only over the revision it read (`load_with_summary`).
+   - Dry run (the default) on the live template, read only: only `columns`, `layerOrder`, `resultLayout` and
+     `resultTitles` change, shown for the template as it is and for it once the box is removed.
+   - Applied to copies, the box removed first and the box removed after: an 8-sheet batch (4 workers) wrote exactly
+     his 79 columns each time.
 
 ## Consequences
 
@@ -208,8 +278,9 @@ What was found (phase 1, on private agents with copies of his template):
     - export / import across two template folders.
   - `tests/test_eval_design_api.py` (+1): the designer keeps `resultHidden`.
 - **Web** (`web/tests`, 72; 48 before):
-  - `TemplateSaves.test.ts` (6): the save flow against a fake agent (combined and saved against the new revision,
-    the conflict with nothing written, the revision a file cannot have, other errors, a clean tab);
+  - `TemplateSaves.test.ts` (11): the save flow against a fake agent (combined and saved against the new revision,
+    the conflict with nothing written, the revision a file cannot have, other errors, a clean tab; a new sheet in the
+    tab or saved elsewhere against moved boxes, and against a column order);
   - `ColumnMoves.test.ts` (7, including 2,000 generated lists);
   - `TemplateMerge.test.ts` (8): the owner's case, overlap, the same change, unclassified keys on either side, agent
     keys, legacy blocks, key order, and **20,000 generated three-way cases**. The invariant: when it merges, every key
@@ -228,6 +299,19 @@ What was found (phase 1, on private agents with copies of his template):
   - import on the office agent: Replace (same id, the order arrives, the old file in template-backups, no "(2)") and
     Keep both.
 - **Compatibility** with the 2.3.3 source (c209e1f, a temporary worktree), both directions: 10 checks.
+- **Review 3** (F3, F4, F5, F10, F13b), each first as a test that failed:
+  - F3: the race through the agent, 300 racing reads on real threads, a save's own answer, the Results save;
+  - F5: a file held open, a hold released half-way, a stop at each step and the repair at the next start (also
+    through the agent), a normal save and a new picture held, a half backup;
+  - F4: the reviewer's cases, and 6,000 generated cases of renames, added, removed and moved boxes against
+    column-order changes;
+  - linked groups: a test for each of the 15 pairs of groups (3 conflicts, 12 independent, both directions), every
+    part of the sheet, a picture-only change, boxes drawn again under a Layers order, and 8,000 generated cases of a
+    sheet change against box changes (always asked) with controls (independent changes, the same box change on both
+    sides: merged as saved). The 20,000-case test now has pictures in half its rounds and checks that a merged linked
+    pair is as one side saved it; `tests/test_template_saves.py` (+3) for `pictureRevision` (a new picture, the agent's answer, a picture landing while the template is read);
+  - F10: Python (three files), web and headless;
+  - F13b: web and headless.
 
 ## For the main CRATOR
 

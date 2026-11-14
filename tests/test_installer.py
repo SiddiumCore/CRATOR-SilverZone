@@ -120,6 +120,26 @@ def test_lab_policy_is_admin_only_and_test_isolated():
     assert "gemini_config.json" not in script
 
 
+def test_uninstall_always_removes_the_results_index_and_nothing_else_local(monkeypatch, tmp_path):
+    """The results index (derived; students' values) goes on every uninstall; the rest of the local data only when the
+    user says yes; nothing deletes there on install or update (ADR-056 stage 2)."""
+    from src.generic import results_index
+
+    if os.name == "nt":  # the folder the line names is the one the agent uses
+        monkeypatch.delenv("CRATOR_LOCAL_DATA", raising=False)
+        monkeypatch.delenv("CRATOR_USER_DATA", raising=False)
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))  # the "real" folder is this test's own: the sandbox may allow it
+        monkeypatch.delenv("CRATOR_TEST_SANDBOX", raising=False)
+        assert results_index.index_root() == tmp_path / "CRATOR" / "results-index"
+    script = SCRIPT.read_text(encoding="utf-8")
+    section = script.split("[UninstallDelete]", 1)[1].split("[Code]", 1)[0]
+    entries = [line for line in section.splitlines() if line.startswith("Type:")]
+    assert entries == ['Type: filesandordirs; Name: "{app}"',
+                       'Type: filesandordirs; Name: "{localappdata}\\CRATOR\\' + results_index.INDEX_FOLDER + '"']
+    assert "[InstallDelete]" not in script
+    assert script.count("DelTree(") == 2 and "and DeleteUserData then" in script
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Inno Setup Windows compiler")
 def test_script_compiles_hidden_with_q(installer_package, tmp_path):
     compiler = Path(os.environ.get("CRATOR_ISCC", Path(os.environ["LOCALAPPDATA"]) / "Programs/Inno Setup 7/ISCC.exe"))

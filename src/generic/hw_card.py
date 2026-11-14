@@ -257,20 +257,28 @@ def record_device(results_folder: Path) -> bool:
     """Results' Read handwriting: the run's handwriting record in ``.crator/run.json`` gets this reading's ``device``
     and the batch's ``devices`` (the run's and each re-read's). False when there is nothing to record."""
     from src.generic.handwriting_plan import record_in_summary
+    from src.generic.runstore import summary_lock
 
     record_dir = Path(results_folder) / ".crator"
     if read_device_file(record_dir) is None:
         return False
     try:
-        summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        # Read, changed and written under run.json's lock (ADR-056 C11): a writer between the read and the write (the
+        # files job's counts, a Google batch, the Intelligence switch) is never overwritten. The lock is the thread's
+        # own inside record_in_summary.
+        with summary_lock(Path(results_folder)):
+            try:
+                summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return False
+            record = summary.get("handwriting") if isinstance(summary, dict) else None
+            if not isinstance(record, dict):
+                return False
+            if not (record_dir / DEVICES_FILE).exists() and isinstance(record.get("device"), dict):
+                _remember_reading(record_dir, record["device"], record["device"].get("reading") or "run")  # an older record's
+            return record_in_summary(Path(results_folder), with_device(record, record_dir, history=Path(results_folder), reading="Results"))
+    except OSError:  # the batch's folder is gone, or the lock was held too long
         return False
-    record = summary.get("handwriting") if isinstance(summary, dict) else None
-    if not isinstance(record, dict):
-        return False
-    if not (record_dir / DEVICES_FILE).exists() and isinstance(record.get("device"), dict):
-        _remember_reading(record_dir, record["device"], record["device"].get("reading") or "run")  # an older record's
-    return record_in_summary(Path(results_folder), with_device(record, record_dir, history=Path(results_folder), reading="Results"))
 
 
 # --------------------------------------------------------------------------------------------- the card process

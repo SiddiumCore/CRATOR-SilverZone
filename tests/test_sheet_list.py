@@ -121,3 +121,49 @@ def test_the_list_handed_to_the_readers_reads_back_the_same(scans, tmp_path):
     (tmp_path / "other.txt").write_text("not a list\n", encoding="utf-8")
     with pytest.raises(ValueError):
         sheet_list.read_sheet_list(tmp_path / "other.txt")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a folder this account cannot read (Windows ACL)")
+def test_a_folder_that_cannot_be_read_is_left_out_everywhere_and_never_answers_500(tmp_path):
+    """Review F6: a drive root holds "System Volume Information", which this account cannot read. The quick plan
+    (the batch's name) raised PermissionError: both of its calls answered 500, the Process screen stayed at "Checking
+    the bundle folders..." and Start stayed off. launch named the batch (os.walk leaves the folder out); so does every
+    listing now, and the plan endpoint answers."""
+    import getpass
+    import subprocess
+
+    from fastapi.testclient import TestClient
+
+    from agent.app import create_app
+    from src.generic import bundles
+    from src.generic.run_hooks import skip_dir_for
+
+    scans = tmp_path / "drive"
+    (scans / "MBDL001").mkdir(parents=True)
+    (scans / "MBDL001" / "MBDL0010001.jpg").write_bytes(b"scan")
+    locked = scans / "System Volume Information"
+    locked.mkdir()
+    (locked / "inside.jpg").write_bytes(b"x")
+    user = getpass.getuser()
+    flags = dict(capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    assert subprocess.run(["icacls", str(locked), "/deny", f"{user}:(OI)(CI)(RD,X)"], **flags).returncode == 0
+    try:
+        with pytest.raises(PermissionError):
+            list(os.scandir(locked))  # the account really cannot read it
+        assert [p.name for p in sheet_list.list_sheets(scans)] == ["MBDL0010001.jpg"] == [p.name for p in launch_listing(scans)]
+        assert not sheet_list.has_sheet(locked)
+        plan = bundles.plan_batch_quick(scans, skip_dir_for(scans))
+        assert (plan.name, plan.problem) == ("M1", None)
+        assert bundles.plan_batch(scans).name == "M1"
+        with TestClient(create_app()) as client:
+            answer = client.get("/api/batches/plan", params={"input": str(scans)}, headers={"Origin": "http://127.0.0.1:5757"})
+        assert answer.status_code == 200 and answer.json()["name"] == "M1", answer.text
+        # The scans folder itself unreadable: said in words, not a 500.
+        assert subprocess.run(["icacls", str(scans), "/deny", f"{user}:(RD)"], **flags).returncode == 0
+        try:
+            unreadable = bundles.plan_batch_quick(scans, skip_dir_for(scans))
+            assert unreadable.name is None and "could not be read" in unreadable.problem
+        finally:
+            subprocess.run(["icacls", str(scans), "/remove:d", user], **flags)
+    finally:
+        subprocess.run(["icacls", str(locked), "/remove:d", user], **flags)

@@ -423,7 +423,7 @@ def test_a_batch_is_read_into_the_shared_folders(client, tmp_path):
     assert not (root / "Access").exists() and not (root / COMPRESSED_FOLDER).exists()
     assert not list(record.glob("*.csv")) and not list(record.glob("*.xlsx"))
     summary = json.loads((record / ".crator" / "run.json").read_text(encoding="utf-8"))
-    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2 and summary["resultName"] == "E2_M5_2"
+    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2 and summary["resultCount"] == 2 and "resultName" not in summary
     assert {Path(item["path"]) for item in status["outputs"]} == {root / "CSV" / "E2_M5_2.csv", root / "Excel" / "E2_M5_2.xlsx"}
     # The Results screen finds the files there and writes them there again.
     files = client.get("/api/runs/summary", params={"dir": str(record)}).json()["files"]
@@ -546,3 +546,33 @@ def test_copies_never_go_into_the_scans_or_take_scans_from_the_copies(client, tm
     response = client.post(f"/session/{_session(client)}/compress/start", headers=ORIGIN,
                            data={"inputDirPath": str(scans), "bundleLayout": "true"})
     assert response.status_code == 400 and response.json()["detail"] == "Choose the output folder first."
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="a directory junction (Windows)")
+def test_a_scans_folder_that_is_a_junction_named_like_a_bundle_is_named_and_read_the_same(client, tmp_path):
+    """Review F8: the scans folder MBDL004 is a junction to a folder named o. The quick plan (the folder as chosen)
+    named it M4 and Start was accepted; the run's own plan (the folder resolved) refused it ("o is not a bundle
+    folder"), so the run ended in error after Start; launch ran it. One rule now: the name of the folder as chosen."""
+    import subprocess
+
+    target = _bundles(tmp_path / "elsewhere" / "o", {"": ["a.jpeg", "b.jpeg"]})
+    scans = tmp_path / "1. Input" / "MBDL004"
+    scans.parent.mkdir(parents=True)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(scans), str(target)], capture_output=True,
+                          creationflags=subprocess.CREATE_NO_WINDOW)
+    assert made.returncode == 0, made.stdout
+    from src.generic.bundles import plan_batch_quick
+    from src.generic.run_hooks import skip_dir_for
+    from src.generic.sheet_list import list_sheets
+
+    resolved = scans.resolve()
+    assert resolved.name == "o"
+    assert plan_batch_quick(scans, skip_dir_for(scans)).name == "M4"
+    root = tmp_path / "2. Output"
+    session_id = _session(client)
+    response = _start(client, session_id, scans, root)
+    assert response.status_code == 200, response.text
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert (root / BATCHES_FOLDER / "M4" / ".crator" / "run.json").is_file()
+    assert plan_batch(resolved, list_sheets(resolved), chosen=scans).name == "M4"

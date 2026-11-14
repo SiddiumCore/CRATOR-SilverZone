@@ -35,7 +35,7 @@ from src.generic.runstore import (
 )
 from src.generic.value_checks import form_issues
 
-__all__ = ["Layers", "HandwritingRows", "overlay_sheet", "BatchChecks", "first_pass", "sheet_rows", "iter_sheets"]
+__all__ = ["Layers", "HandwritingRows", "overlay_sheet", "overlay_base", "apply_edits", "BatchChecks", "first_pass", "sheet_rows", "iter_sheets"]
 
 
 def _lines(path: Path, errors: str = "strict") -> Iterator[Tuple[str, Dict[str, Any]]]:
@@ -97,7 +97,9 @@ class Layers:
     corrections, and the template's lists (identity columns, "Same on every sheet" columns, quiet, checked and printed
     columns)."""
 
-    def __init__(self, output_dir: Path, intelligent: Optional[bool] = None) -> None:
+    def __init__(self, output_dir: Path, intelligent: Optional[bool] = None, handwriting: Any = None, edits: Optional[Dict[str, Any]] = None) -> None:
+        """``handwriting`` / ``edits``: given by the caller (the Results index reads one sheet's rows by their place)
+        instead of read whole here."""
         output_dir = Path(output_dir)
         self.output_dir = output_dir
         folder = run_dir(output_dir)
@@ -121,14 +123,24 @@ class Layers:
         self.quiet = quiet_columns(meta)
         self.checks = checked_columns(meta)
         self.printed = list(summary["printedColumns"])
-        self.handwriting = HandwritingRows(folder / "handwriting.jsonl")
-        self.edits = read_edits(output_dir)
+        self.handwriting = HandwritingRows(folder / "handwriting.jsonl") if handwriting is None else handwriting
+        self.edits = read_edits(output_dir) if edits is None else edits
         self.smart = intelligence_on(summary) if intelligent is None else bool(intelligent) and bool(summary.get("intelligenceColumns"))
 
 
 def overlay_sheet(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
     """One sheet with its own layers applied: the reading shown (Intelligence), handwriting, form checks, corrections,
     verified. Not yet: what depends on other sheets and the final status (``BatchChecks``)."""
+    sheet = overlay_base(row, layers)
+    return apply_edits(sheet, layers.edits.get(sheet.get("rel") or sheet.get("path")) or {})
+
+
+IMAGE_CHANGED = "_imageChanged"  # overlay_base's mark for apply_edits: the scan changed since it was read
+
+
+def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
+    """``overlay_sheet`` before the corrections: the reading shown, handwriting and form checks (the Results index keeps
+    this part, so a correction needs no record line: ``apply_edits``). Carries ``IMAGE_CHANGED`` for ``apply_edits``."""
     sheet = dict(row)
     layer = sheet.pop("ai", None) if layers.smart else None
     sheet.pop("ai", None)
@@ -167,7 +179,14 @@ def overlay_sheet(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
         sheet["printedUnchecked"] = True
     if layers.checks:
         sheet["issues"].extend(form_issues(sheet["values"], layers.checks))
-    sheet_edits = layers.edits.get(sheet.get("rel") or sheet.get("path")) or {}
+    if written and written.get("imageChanged"):
+        sheet[IMAGE_CHANGED] = True
+    return sheet
+
+
+def apply_edits(sheet: Dict[str, Any], sheet_edits: Dict[str, Any]) -> Dict[str, Any]:
+    """The corrections and verified mark of one sheet laid over ``overlay_base`` (in place; returns the sheet)."""
+    image_changed = sheet.pop(IMAGE_CHANGED, False)
     edited_columns = set()
     for column, change in (sheet_edits.get("values") or {}).items():
         if column in sheet["values"]:
@@ -179,7 +198,7 @@ def overlay_sheet(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
         sheet["issues"] = [item for item in sheet["issues"] if item.get("col") not in edited_columns or item.get("code") in INFORMATION]
     if sheet["verified"]:
         sheet["issues"] = [item for item in sheet["issues"] if item.get("code") in INFORMATION]
-    if written and written.get("imageChanged"):
+    if image_changed:
         sheet["issues"].append(issue("", "image_changed"))
     return sheet
 

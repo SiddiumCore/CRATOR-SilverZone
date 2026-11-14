@@ -120,3 +120,25 @@ def test_recent_runs_custom_path_has_no_migration(tmp_path, monkeypatch):
     (roaming / "recent_runs.json").write_bytes(b"[]")
     custom = tmp_path / "custom.json"
     assert RunRegistry(custom).path == custom and not custom.exists()
+
+
+def test_the_suite_never_falls_back_to_the_real_folders(monkeypatch):
+    """tests/conftest.py: a test that lost its data-folder override (a delenv, or monkeypatch.undo(), which undoes the
+    suite's own override too) gets an error, never the user's real CRATOR folders; so does every process it starts."""
+    import subprocess
+
+    real = [Path(os.environ.get("APPDATA", "")) / "CRATOR", Path(os.environ.get("LOCALAPPDATA", "")) / "CRATOR"]
+    assert os.environ.get("CRATOR_TEST_SANDBOX") == "1"
+    monkeypatch.undo()  # what happened on 14 November 2026: the test's own override is gone with it
+    assert os.environ.get("CRATOR_TEST_SANDBOX") == "1"
+    assert all(library.local_data_dir() != folder and library.user_data_dir() != folder for folder in real)  # the session's
+    monkeypatch.delenv("CRATOR_USER_DATA")  # and with no override at all: an error, never the real folders
+    monkeypatch.delenv("CRATOR_LOCAL_DATA", raising=False)
+    with pytest.raises(RuntimeError, match="real CRATOR data folders"):
+        library.local_data_dir()
+    with pytest.raises(RuntimeError, match="real CRATOR data folders"):
+        library.user_data_dir()
+    probe = "from src.generic.library import local_data_dir; local_data_dir()"
+    child = subprocess.run([sys.executable, "-c", probe], cwd=str(Path(__file__).resolve().parents[1]),
+                           capture_output=True, text=True, timeout=120)
+    assert child.returncode != 0 and "real CRATOR data folders" in child.stderr

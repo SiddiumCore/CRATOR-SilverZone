@@ -14,11 +14,13 @@ export type FinishStep = { step: string; index: number; steps: number; done: num
 
 /** How a batch's result files were last written (GET /api/runs/summary "finish"); null for a batch from before. */
 export type FinishState = {
-	state: "running" | "done" | "failed" | "interrupted";
+	state: "running" | "reading" | "done" | "failed" | "interrupted";
 	step: string | null;
 	stepWords?: string;
 	steps?: string[];
 	error?: string | null;
+	/** The run's handwriting is not in the record and its stage is gone (review F2): read it again. */
+	handwritingLost?: { rows?: number | null } | null;
 	ended?: string | null;
 } | null;
 

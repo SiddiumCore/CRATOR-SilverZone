@@ -530,6 +530,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// The revision of the template as this tab read or last saved it: a save says it, so a template saved elsewhere
 	// meanwhile (another tab, the Results screen's Column order) is never written over (owner, 14 November 2026).
 	const baseRevision = useRef<string | null>(null);
+	// And of its sheet's pictures: a new sheet saved elsewhere may leave the file as it was (templateMerge.ts).
+	const basePicture = useRef<string | null | undefined>(undefined);
 	const dirtyRef = useRef(false);
 	dirtyRef.current = dirty;
 	const savedJsonRef = useRef<string | null>(null);
@@ -541,6 +543,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			setDocument(response.document);
 			setSavedJson(JSON.stringify(response.document));
 			baseRevision.current = response.summary.revision ?? null;
+			basePicture.current = response.summary.pictureRevision;
 			setReadOnly(response.summary.builtin);
 			const frameUrl = response.summary.hasReference ? referenceUrl(id, response.summary.updated) : null;
 			const full = response.document.crator.referenceFull;
@@ -1253,7 +1256,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					? { ...ordered, crator: { ...ordered.crator, referenceFull: { file: "reference_full.jpg", rect: sheet.referenceRect } } }
 					: ordered;
 				const base = savedJsonRef.current ? (JSON.parse(savedJsonRef.current) as TemplateDocument) : toSave;
-				const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, base, toSave, baseRevision.current, sheet?.sheetId ?? null);
+				const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, base, toSave, baseRevision.current, sheet?.sheetId ?? null, basePicture.current);
 				if (outcome.kind === "conflict") {
 					setConflict({ conflicts: outcome.conflicts, theirs: outcome.theirs, fresh: outcome.fresh, toSave, sheet, current });
 					return;
@@ -1272,6 +1275,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	 * the two); edits made while saving stay unsaved. */
 	const savedAs = (current: TemplateDocument, toSave: TemplateDocument, outcome: Extract<SaveOutcome, { kind: "saved" }>, sheet: SheetChange | null) => {
 		const id = templateId as string;
+		basePicture.current = outcome.summary.pictureRevision; // the pictures as this save left them
 		if (!outcome.kept.length || docRef.current === current) {
 			// Saved as ordered (auto-named zones by position).
 			if (docRef.current === current) setDocument(outcome.document);
@@ -1340,7 +1344,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		setConflictBusy(true);
 		try {
 			// Written over the template as it was just read; if it changes yet again meanwhile, combined or asked again.
-			const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, conflict.fresh.document, conflict.toSave, conflict.fresh.summary.revision ?? null, conflict.sheet?.sheetId ?? null);
+			const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, conflict.fresh.document, conflict.toSave, conflict.fresh.summary.revision ?? null, conflict.sheet?.sheetId ?? null, conflict.fresh.summary.pictureRevision);
 			if (outcome.kind === "conflict") {
 				setConflict({ ...conflict, conflicts: outcome.conflicts, theirs: outcome.theirs, fresh: outcome.fresh });
 				return;
@@ -1414,8 +1418,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return keys;
 	}, [zones, columnEntries]);
 	const columnRows = useMemo(
-		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles, templateMeta?.resultHidden),
-		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn],
+		() =>
+			layoutRows(
+				templateMeta?.resultLayout,
+				columnEntries.map((entry) => entry.column),
+				hasCheckColumn,
+				templateMeta?.resultTitles,
+				templateMeta?.resultHidden,
+				zones.filter((zone) => zone.kind === "handwriting" || zone.kind === "icr").flatMap((zone) => itemColumns({ zone })),
+			),
+		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn, zones],
 	);
 
 	/** CRATOR's own columns kept after the column they followed when the template's columns change order. */

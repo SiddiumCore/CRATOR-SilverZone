@@ -721,6 +721,9 @@ class GenericRun:
         self.sheet_list = Path(sheet_list) if sheet_list else None
         self.run_id = str(run_id or uuid.uuid4().hex)
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
+        # The handwriting reader's stage (``--hwStage`` is its "boxes" folder): its rows reach the record only in the
+        # finish's first step, so the record says where they wait until then (review F2; set even when the reader stops).
+        self.hw_stage_home = self.hw_stage.parent if self.hw_stage is not None else None
         self.ticket_path = ticket_path
         # "shared": the result files go to the output folder's CSV, Excel and Access folders, the record being
         # <output folder>/Batches/<batch> (SilverZone, 11 November 2026; src/generic/result_files.py).
@@ -753,21 +756,33 @@ class GenericRun:
 
     def _commit_run_dir(self) -> None:
         """Swap the finished record in; the previous one becomes .crator.prev."""
-        from .finish import files_lock
-        from .run_folders import swap_in_record
+        from .run_folders import swap_record
 
         said: List[bool] = []
 
         def waiting() -> None:
             if not said:
                 said.append(True)
-                self.progress("CRATOR_STAGE status=finishing message=Waiting: the result files of this batch are being "
-                              "written by Save result files; the new record is put in place after it")
+                # Every sheet is read: the Process screen says so, and its Stop asks once before throwing it away
+                # (review F11; the stage "waiting_record" is what it looks for).
+                self.progress("CRATOR_STAGE status=waiting_record message=Waiting: every sheet is read; the result files "
+                              "of this batch are being written by Save result files, and this reading is put in place "
+                              "after it. Stop now would throw this reading away")
 
-        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for. A reader
+        if self.hw_stage_home is not None:
+            # The record goes in place with its handwriting still in the reader's stage: it says so, and where, so that
+            # whatever finish comes next (the run's, or Save result files after CRATOR was closed meanwhile) does that
+            # step first, and the handwriting is never lost without a word (review F2).
+            from .finish import FINISH_FILE
+
+            pending = {"state": "pending", "step": "handwriting", "steps": ["handwriting", "check", "files"],
+                       "runId": self.run_id, "handwritingFrom": str(self.hw_stage_home), "handwritingKept": False,
+                       "started": datetime.now(timezone.utc).isoformat()}
+            (self.run_dir / FINISH_FILE).write_text(json.dumps(pending, indent=1, ensure_ascii=False), encoding="utf-8")
+        # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for; and under
+        # run.json's lock (review R4-7: a writer of run.json never puts the old record's over the new one). A reader
         # (review screen, antivirus) may briefly hold a file open: retried (E3).
-        with files_lock(self.output_dir, wait=3600, waiting=waiting):
-            swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
+        swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting)
         self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
@@ -1049,9 +1064,8 @@ class GenericRun:
         if self.result_files:
             summary["resultFiles"] = self.result_files
             # The result files carry the batch's total of sheets, errors included: E2_1928 (owner, 14 November 2026).
-            from src.generic.result_files import name_with_total
-
-            summary["resultName"] = name_with_total(self.output_dir.name, written)
+            # Only the count: the name is the record folder's, so a copied or renamed batch folder writes its own files.
+            summary["resultCount"] = written
         # Which run made this record (ADR-056): a batch processed again gets a new one.
         summary["runId"] = self.run_id
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

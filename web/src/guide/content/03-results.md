@@ -165,7 +165,13 @@ While the files are written the button shows how far it got: **Checking 54,000 /
 
 If a file is open in Excel, Windows does not allow it to be replaced: that file keeps its previous contents, the others are written, and a red message *A result file is open in another program* names it, for example *Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen.* Close the file in Excel and click the button again.
 
-When the result files of a batch were not written whole (the computer was switched off or CRATOR was closed while they were written, or a step failed, for example a full disk), Results says so above the list, with the step, for example *The result files could not be written (writing the result files): The disk is full: free some space, then click Save result files. The sheets are all here. Click Save result files to write them again.* Every sheet is in the list: click **Save result files**.
+When the result files of a batch were not written whole (the computer was switched off or CRATOR was closed while they were written, or a step failed, for example a full disk), Results says so above the list, with the step, for example *The result files could not be written (writing the result files): The disk is full: free some space, then click Save result files. The sheets are all here. Click Save result files to write them again.* Every sheet is in the list: click **Save result files**. When the handwriting read during the run was not yet in the batch, **Save result files** puts it in first.
+
+A batch can be opened in Results while its run is still finishing. While the run still reads the handwriting, Results says *The run is still reading this batch's handwriting; the result files are written when it ends.*; while the files are written, it names the step. Your corrections are kept; a correction made while the files are being written may not be in them, and Results then says so.
+
+When a change you made is kept but the result files do not show it yet (the **Intelligence** switch, a column order, a handwriting reading, AI's answers of a Google batch, or corrections made while the files were being written), Results says so above the list, for example *The result files do not yet show the Intelligence switch (now off). Click Save result files to write them.* The change itself is never lost: if the files are being written elsewhere (the run's finish, another CRATOR window), CRATOR waits for that and writes them after it. Click **Save result files** when the message asks for it.
+
+If the handwriting read during the run could not be kept (its working folder is gone, for example after the batch was opened on another computer), Results says *The handwriting read during the run of N sheets was not kept ... Read it again with Read handwriting*; until then those boxes are blank in the result files.
 
 An Access file is only written when Microsoft Access or its database engine is installed (see [Access database was not created](guide:troubleshooting-access)). When the Access file cannot be written, the other files are still updated and a red message *Access database was not created* gives the reason and the files that were written, for example *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again. CSV and Excel now include every correction; the Access database in the folder is the older one.* Close the database in Access and click **Save result files** again.
 
@@ -190,7 +196,7 @@ The result files list the template's columns in the order of the drawer's **Laye
 
 **A batch made before its template's order changed** keeps its own order. When the two differ, the dialog says "The template “Name” has another column order now (or other titles, or other columns left out). This batch keeps its own until you save." with **Use the template's order**: it puts the template's order, titles and left-out columns in the dialog, and **Save order** writes them into this batch's files. CRATOR never rewrites a batch's files by itself.
 
-**Error, Handwriting To Check and Correction** can be left out like any column, but the team uses them to find the sheets to fix; the row then says so (for example "The team finds the sheets to fix by this column (Error 1). The result files will not have it."). If `File`, `File Path` and `Folder` are all left out, the dialog warns that no column in the files says which scan a row comes from.
+**Error, Handwriting To Check and Correction** can be left out like any column, but the team uses them to find the sheets to fix; the row then says so (for example "The team finds the sheets to fix by this column (Error 1). The result files will not have it."). **Handwriting To Check** names only columns the files have: when a handwriting or boxed-character column is left out, its unsure values are no longer listed there (the row says so: "Its unsure values will then not be listed in Handwriting To Check, which names only columns the files have."); Status and Review Notes stay as they are. If `File`, `File Path` and `Folder` are all left out, the dialog warns that no column in the files says which scan a row comes from.
 
 A new title changes only the header of the result files, and a column left out is left out of the files only: inside CRATOR (the sheet table, corrections, Read with AI, grading, the template's fields) the column keeps its own name and its values. In Excel, `Error` stays a number and `Status` keeps its colour wherever they stand. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, **Columns** at the top of the **Layers** panel opens the same dialog for the template (see [The layers list](guide:drawer-layers)). If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
 
@@ -365,9 +371,9 @@ With AI, the number of requests sent at once follows **AI requests at once** in 
 ## Where the scans are: Processed_files and Error_files {#results-scans-moved}
 <!-- keywords: processed_files, error_files, scans moved, try again, move now, scans after reading, file path, where is the scan -->
 
-Under the top bar, a batch whose scans were moved after processing (see [Scans after reading](guide:process-scans-after)) shows where they went: "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files.", with buttons that open each folder, or "Moving the scans: 40,312 of 100,000" while it goes on. Scans that stayed in the scanned sheets folder are listed with their reasons and **Try again** moves them. A batch processed with the switch off says "The scans of this batch are still in the scanned sheets folder." with **Move now** (to the folders chosen on the Process screen, or those inside the scans folder).
+Under the top bar, a batch whose scans were moved after processing (see [Scans after reading](guide:process-scans-after)) shows where they went: "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files.", with buttons that open each folder, or "Moving the scans: 40,312 of 100,000" while it goes on. Scans that stayed in the scanned sheets folder are listed with their reasons and **Try again** moves them. A batch processed with the switch off says "The scans of this batch are still in the scanned sheets folder." with **Move now** (to the folders chosen on the Process screen, or those inside the scans folder). **Move now** and **Try again** wait while a run or JPG copies use that scans folder, or while the batch is processed again. When another batch that read the same scans (**Keep both**) took them with its move, the line says "The scans of this batch were moved with batch E2 (2) ..." instead, and its pictures are found where that move put them.
 
-The sheet viewer, handwriting, AI and grading find each picture where it is now. The result files, the **File Path** and **Folder** columns and the sheet's file name above the viewer keep showing where the sheet was scanned. An error sheet you correct here stays in **Error_files**.
+The sheet viewer, handwriting, AI and grading find each picture where it is now, and only the sheet's own scan: where a move put it, a file is taken for it only when it has the size and time the run recorded for it (or its very bytes), and a scan scanned later under the same name into the folder a move emptied is never taken for it. When its scan is nowhere (removed or renamed), the sheet says "The scan of this sheet is not available ...". The result files, the **File Path** and **Folder** columns and the sheet's file name above the viewer keep showing where the sheet was scanned. An error sheet you correct here stays in **Error_files**.
 
 ## Search {#results-search}
 <!-- keywords: search, find sheet, roll number, file name, find student, search box -->
@@ -500,15 +506,17 @@ Ticking sheets lets you act on all of them at once. Opening a sheet (clicking a 
 | Click a row's checkbox | Ticks or unticks that sheet. |
 | [[Ctrl]]+click a row ([[Cmd]] on a Mac) | Ticks or unticks it without opening it. |
 | [[Shift]]+click a checkbox or row | Ticks (or unticks) every sheet between the last one you clicked and this one. |
-| Header checkbox | Ticks every sheet in the list, or clears the ticks. |
+| Header checkbox | Ticks every sheet in the list (also those further down, not drawn yet), or clears the ticks. |
 | [[Ctrl+A]] in the table | Ticks every sheet in the list. |
 | [[X]] | Ticks or unticks the sheet that is open. |
 | [[Esc]] | Clears the ticks. |
 
-### Select all matching {#results-select-all-matching}
-<!-- keywords: select all matching, all sheets, more than 400, whole filter -->
+### Select every sheet of the list {#results-select-all-matching}
+<!-- keywords: select all matching, all sheets, whole filter, every sheet, ctrl+a -->
 
-When every sheet in the list is ticked and the filter has more sheets than the 400 shown, the bulk bar offers **Select all 1,289 matching**. Click it and the bulk action applies to **every sheet that matches the current filter and search**, including the ones further down that are not loaded. The bar then says *All 1,289 selected*.
+The header checkbox and [[Ctrl+A]] tick **every sheet of the list as it is at that moment**, also the ones further down that are not drawn yet: the bar says how many, for example *1,289 selected*. A sheet that leaves the list afterwards (you verified it, or its problem was put right) leaves the selection too.
+
+A [[Shift]]+click range, the header checkbox and [[Ctrl+A]] always tick the sheets of the list **you see**. If the list changed in the meantime (another window or computer corrected a sheet of this batch, or a handwriting reading was added to it), nothing is ticked, the list is read again and a line under it says *The list changed while you were selecting. Select the sheets again.*
 
 ### When the ticks are cleared {#results-selection-cleared}
 <!-- keywords: selection cleared, unselected, list changed -->
@@ -715,6 +723,21 @@ With a sheet open and the cursor not in a box (click the scan or the table first
 
 [[Enter]] follows the order of the **Needs review because** list, left to right and top to bottom. A problem you put right drops out of the list; from a problem you put right, [[Enter]] goes to the first problem still left (one you skipped), and from the last problem left to the next sheet. An answer's key acts on bubble answers with one-character options (A to D, 1 to 4, T/F …); on a field that has an answer with the same letter as a shortcut (a class written **V** or **X**), the answer wins. For free text (a name, a barcode) click the value box and type.
 
+## A list of any size {#results-large-lists}
+<!-- keywords: preparing the list, large batch, lakh, slow, placeholder, try again, fetched -->
+
+CRATOR keeps each batch's list on this computer, so a batch of a lakh of sheets opens, filters and searches in about a second.
+
+- **The first time a batch is opened on this computer** (also a batch from an older CRATOR, or a batch processed again), the list is prepared once: *Preparing the list: 34,000 of 1,09,080 sheets*. The buttons above it work meanwhile. Leaving the screen stops it; it starts again the next time the batch is opened. A batch processed on this computer is prepared right after its sheets are read, so it opens at once.
+- **After the Intelligence switch** the list is prepared again in the other reading, and **after a handwriting reading** (or a Google batch's answers) the sheets whose handwriting changed are updated: *Updating the list with the handwriting read*.
+- **Only the rows on the screen are fetched**, a few hundred at a time, as you scroll. A row not fetched yet shows a faint line for a moment; it cannot be opened or ticked. [[J]] and [[K]] wait for the next row rather than skip it. If a part of the list cannot be fetched, its place says *These sheets could not be loaded* with **Try again**.
+- The counts on the filters, the list and *n of m* above the open sheet always come from the same moment: after every save, verify or bulk action the list and its counts are read again together.
+- **A correction, a bulk action or its Undo made while a handwriting reading or a bulk action is being added to the list is saved at once**; the list then shows it a moment later. While the list is being prepared (the first time, after the Intelligence switch) they wait for it and are then done, and so does Export selected: the bar shows that it is busy meanwhile. If the list is still not ready after a long time, nothing is changed and CRATOR says *The list of this batch is being prepared. Try again in a moment.* **Copy file names** does not wait: it says the same words, and you can copy them a moment later.
+- A bulk action on many thousands of sheets is saved at once; the list then shows *Updating the list with the changes: n of m sheets* while it follows. The counts and the rows come back together when it is done.
+- When this computer's disk is full or the folder that keeps the lists cannot be written, the list is kept in memory while CRATOR runs (about 400 MB for a lakh of sheets), and a note above it says so. A batch too big to keep in memory is not shown until there is room on the disk: Results says so. A correction is never lost to it: what you typed is saved in the batch's record first.
+- If the list kept on this computer is found damaged (after a power cut, for example), it is prepared again by itself, with the same progress line.
+- If the batch's folder cannot be read (a network folder or USB drive that is not connected), Results says so; it tries again when the folder is back.
+
 ## Act on several sheets at once {#results-bulk}
 <!-- keywords: bulk, bulk actions, many sheets, batch edit, select several, mass verify -->
 
@@ -726,7 +749,6 @@ Tick one or more sheets and the top bar becomes the bulk-action bar. The filters
 |---|---|
 | **x** (*Clear selection*) | Clears the ticks. Key [[Esc]]. |
 | *25 selected* | How many sheets the action will cover, and the filter and search they come from (*in Multiple marks, “room-3”*). |
-| **Select all N matching** | Extends the selection to every matching sheet (see [Select all matching](guide:results-select-all-matching)). |
 | **Mark verified** | Verifies every selected sheet. |
 | **Mark not verified** | Removes the verified mark. |
 | **Set value…** | Writes one value into one column on every selected sheet. |
@@ -776,7 +798,7 @@ The full result files are not changed, and an existing file is never overwritten
 ### Copy file names {#results-bulk-copy}
 <!-- keywords: copy file names, list of files, clipboard, paste file names -->
 
-**⋯ > Copy file names** copies the file names of the selected sheets to the clipboard, one per line, ready to paste into an e-mail or a spreadsheet. With **Select all matching** on, it copies the names of every matching sheet, not only the 400 shown.
+**⋯ > Copy file names** copies the file names of the selected sheets to the clipboard, one per line, ready to paste into an e-mail or a spreadsheet. It copies the names of every ticked sheet, also those not drawn yet.
 
 ### Undo {#results-bulk-undo}
 <!-- keywords: undo, undo bulk, mistake, revert bulk action -->
@@ -794,7 +816,7 @@ CRATOR remembers the last 20 bulk actions until it is closed. After the message 
 1. Open the batch and click **Needs attention**.
 2. The first sheet opens, zoomed to its first problem. Read the reason in the Status column or the reasons list.
 3. If the value is wrong, correct it (click the right bubble or type the right value) and press [[Enter]] in the value box. If it is right, press [[V]]. The cursor stays in the value box after [[Enter]], where [[V]] would type a letter: click the scan or the table first. For bubble answers the keyboard is quicker: press the right answer's key, or [[Enter]] to keep it, problem after problem (see [Review with the keyboard](guide:results-keyboard-review)).
-4. The fixed sheet leaves the list and the next one opens. Repeat until the list says *Nothing needs attention*.
+4. As soon as the change is saved, a sheet with nothing left leaves the list, and the counts on the filters change with it. The sheet stays open (its header says *Not in this list*); [[Enter]], [[J]] or [[V]] opens the next one. Repeat until the list says *Nothing needs attention*.
 5. Click **Save result files**.
 
 > [!TIP]
@@ -811,7 +833,7 @@ CRATOR remembers the last 20 bulk actions until it is closed. After the message 
 <!-- keywords: share list, send to colleague, rescan list, problem sheets list -->
 
 1. Click **Errors** (or another filter).
-2. Tick the header checkbox (and **Select all matching** if offered).
+2. Tick the header checkbox: every sheet of the list is ticked.
 3. Choose **⋯ > Copy file names** for a plain list, or **Export selected** for CSV and Excel files with the values and review notes.
 
 ## Links into Results {#results-deep-links}

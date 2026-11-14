@@ -155,6 +155,8 @@ export type TemplateSummary = {
 	secondMark: SecondMark;
 	/** The template file's revision: a save from the drawer says which one it was read from (older agents: missing). */
 	revision?: string;
+	/** The revision of the sheet's pictures (null: none); a new sheet may leave the file as it was. */
+	pictureRevision?: string | null;
 	/** An import that replaced a template of the same name: the folder the previous version was kept in. */
 	replaced?: boolean;
 	backup?: string;
@@ -413,13 +415,28 @@ export type RunSummary = {
 	files: Record<string, string>;
 	/** How its result files were last written: a failed or interrupted finish names its step (ADR-056; older agents: missing). */
 	finish?: FinishState;
+	/** What the batch's result files do not show yet (review F1): Save result files writes them. */
+	filesBehind?: { what: string[]; since?: string | null } | null;
 	evaluation: { updated: number } | null;
+	/** The batch's list is being prepared on this computer (ADR-056 stage 2): how far it got; the counts are null meanwhile. */
+	preparing?: import("./resultsList").ListProgress | null;
+	/** The version of the list the counts are from (null while it is prepared). */
+	version?: number | null;
+	/** Sheets in the batch's list. */
+	total?: number;
+	/** Every column's longest value in the batch, and per kind of status cell the sheet with the most issues (column widths). */
+	widths?: Record<string, number>;
+	sizers?: SheetRow[];
+	/** The list could not be kept on this computer's disk (full, read-only): said once. */
+	indexNote?: string | null;
 };
 
 /** A column of the result files: a template column (``fixed`` null) or one of CRATOR's own, by key
  * ("file", "error", "status", "notes", "folder", "path", "check"; src/generic/result_layout.py). ``name``: its own
  * name (CRATOR's: the usual title); ``title``: what the files call it (another title when it was renamed). */
-export type ResultColumn = { name: string; title?: string; fixed: string | null; hidden?: boolean };
+export type ResultColumn = { name: string; title?: string; fixed: string | null; hidden?: boolean; toCheck?: boolean };
+/* ``toCheck``: a handwriting or boxed-character column, whose unsure values Handwriting To Check lists (when the column
+ * is in the files). */
 /** Columns left out of the result files: template columns by name, CRATOR's by key (src/generic/result_layout.py). */
 export type ResultHidden = { columns?: string[]; fixed?: string[] };
 /** How the agent takes a column in a saved order: a template column by name, one of CRATOR's as {fixed}. */
@@ -552,7 +569,9 @@ export const sheetImageUrl = (dir: string, i: number, width = 1240, aligned = tr
 
 /** Counts the review screen shows; every edit answer carries them (no summary reload per edit). */
 export type RunCounts = { statusCounts: RunSummary["statusCounts"]; issueCounts: Record<string, number>; reviewedCount: number };
-export type SheetEditResult = RunCounts & { ok: boolean; sheet: SheetRow };
+/** `sheet` null (`listChanged`): the correction IS saved, but the list was not updated with it in the answer (the agent
+ * folds it in or prepares the list again): the screen reads the sheet and the list again. */
+export type SheetEditResult = Partial<RunCounts> & { ok: boolean; sheet: SheetRow | null; listChanged?: boolean };
 export const editSheet = (dir: string, i: number, values: Record<string, string>, verified?: boolean) =>
 	sendJson<SheetEditResult>("/api/runs/sheet/edit", { dir, i, values, verified });
 
@@ -609,8 +628,10 @@ export const runTemplateColumns = (dir: string) =>
 	getJson<{ template: { id: string; name: string } | null; reason?: string; rows: ResultColumn[]; differs: boolean }>("/api/runs/template-columns", { dir });
 /** The Results screen's Intelligence switch (in-house): which reading the review, the status, grading and
  * the result files use. The files are written again; ``fileWarnings`` names one open in another program. */
+/** The Intelligence switch; the result files in the reading chosen are written by a job with progress (`job`, followed
+ * with lib/finishJob.ts followFilesJob, as Save order; ADR-056). An older agent writes them in the request (`files`). */
 export const setRunIntelligence = (dir: string, on: boolean) =>
-	sendJson<{ ok: boolean; on: boolean; files: Record<string, unknown>; fileWarnings: string[] } & OutputNotes>("/api/runs/intelligence", { dir, on });
+	sendJson<{ ok: boolean; on: boolean; job?: { id: string }; files?: Record<string, unknown>; fileWarnings?: string[] } & Partial<OutputNotes>>("/api/runs/intelligence", { dir, on, background: true });
 export type Reading = "intelligent" | "standard";
 /** "Save readings" (in-house): the whole batch in the readings and file types ticked, as new files in the results folder. */
 export const exportRunReadings = (dir: string, readings: Reading[], formats: Array<"xlsx" | "csv">) =>

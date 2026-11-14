@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import deque
+import contextlib
 import shutil
 import os
 import time
@@ -462,6 +463,28 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 	from src.generic.finish import FilesBusy
+	from agent.results_indexes import Failed as ListFailed, Preparing as ListPreparing
+	from src.generic.results_index import ListChanged, Stale as ListStale
+
+	@app.exception_handler(ListPreparing)
+	async def results_list_preparing(request: Request, exc: ListPreparing):
+		# The batch's list is being prepared (ADR-056 stage 2): how far it got; the screen shows it and asks again. Never
+		# a success status: nothing was done (a 2xx was taken for "done" by callers that did not know it; review 4, F1).
+		return JSONResponse(status_code=409, content={"code": "list_preparing", "message": str(exc), "detail": str(exc), "preparing": exc.progress})
+
+	@app.exception_handler(ListChanged)
+	async def results_list_changed(request: Request, exc: ListChanged):
+		# Asked about a list (by its version) that has changed since: nothing is resolved against the newer list.
+		return JSONResponse(status_code=409, content={"code": "list_changed", "message": str(exc), "detail": str(exc)})
+
+	@app.exception_handler(ListFailed)
+	async def results_list_failed(request: Request, exc: ListFailed):
+		return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+	@app.exception_handler(ListStale)
+	async def results_list_stale(request: Request, exc: ListStale):
+		# The record changed while it was read: the next request finds it changed and folds it in.
+		return JSONResponse(status_code=409, content={"detail": "The batch changed while it was read. Try again.", "changed": True})
 
 	@app.exception_handler(FilesBusy)
 	async def result_files_busy(request: Request, exc: FilesBusy):
@@ -919,6 +942,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	app.state.run_registry = run_registry
 	processes: Dict[str, Dict[str, Any]] = {}
 	processes_lock = threading.Lock()
+	# A run that ended done, from the moment its session is let go until its move is asked for: its scans folder is
+	# held (session id -> (scans folder, batch name)), so no Start slips in between (ADR-057). Under processes_lock.
+	moves_pending: Dict[str, Any] = {}
 	compress_jobs: Dict[str, Dict[str, Any]] = {}
 	compress_jobs_lock = threading.Lock()
 	progress_cache: Dict[str, Dict[str, Any]] = {}
@@ -2143,6 +2169,54 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return "These scans are being read in another CRATOR window. Start again when that is done."
 		return None
 
+	def batch_run_elsewhere(outputs_dir: Path) -> Optional[str]:
+		"""Another run (this CRATOR, another window or another computer) holds this batch's folder (batch_lock.run_lock,
+		review F9). A look: it never disturbs that run."""
+		from src.generic.batch_lock import RUN_BUSY_WORDS, run_busy
+
+		try:
+			return RUN_BUSY_WORDS if outputs_dir.is_dir() and run_busy(outputs_dir) else None
+		except OSError:
+			return None
+
+	def scans_held(inputs_dir: Path, session_id: Optional[str], batch_dir: Optional[Path] = None) -> Optional[str]:
+		"""Why a run cannot start on these scans now: another window reads them, a run that just ended is about to move
+		them out, or a move takes them out (of this folder, or of this batch). The caller holds ``processes_lock``; Move
+		now asks for its move under it too, so the two never both go ahead."""
+		found = scans_read_elsewhere(inputs_dir, session_id or "")
+		if found:
+			return found
+		for other_id, (scans, name) in list(moves_pending.items()):
+			if other_id != session_id and same_scans(scans, inputs_dir):
+				return f"CRATOR is still moving the scans of batch {name} out of this folder. Start again when that is done."
+		return file_moves.busy_scans(inputs_dir) or (file_moves.busy_batch(batch_dir) if batch_dir is not None else None)
+
+	def move_guard(batch_dir: Path, scans: Path, action: Callable[[], Any]) -> Any:
+		"""Move now / Try again (agent/file_moves.py): asked for only while no run in any window reads that scans folder
+		or is about to move it, no JPG copies are made of it and the batch is not being processed again; checked and
+		asked for under the locks a Start and JPG copies register under, so neither slips in between."""
+		with processes_lock:
+			for proc_info in processes.values():
+				if not process_record_is_active(proc_info):
+					continue
+				if same_scans(proc_info.get("input_dir"), scans):
+					raise HTTPException(status_code=409, detail="These scans are being read in another CRATOR window. Start again when that is done.")
+				if proc_info.get("outputs_dir") and os.path.normcase(os.path.abspath(str(proc_info["outputs_dir"]))) == os.path.normcase(os.path.abspath(str(batch_dir))):
+					raise HTTPException(status_code=409, detail="This batch is being processed again in a CRATOR window. Try again when that is done.")
+			# A run of another CRATOR or another computer holds the batch (batch_lock.run_lock: a look, never waited
+			# for, so these agent locks never wait on a batch lock; review F9 with ADR-057's F2).
+			elsewhere = batch_run_elsewhere(Path(batch_dir))
+			if elsewhere:
+				raise HTTPException(status_code=409, detail=elsewhere)
+			for pending_scans, name in list(moves_pending.values()):
+				if same_scans(pending_scans, scans):
+					raise HTTPException(status_code=409, detail=f"CRATOR is still moving the scans of batch {name} out of this folder. Start again when that is done.")
+			with compress_jobs_lock:
+				for job in compress_jobs.values():
+					if job.get("state") in {"queued", "running", "stopping"} and same_scans(job.get("inputPath"), scans):
+						raise HTTPException(status_code=409, detail="JPG copies of these scans are being made in another CRATOR window. Start again when that is done.")
+				return action()
+
 	def scans_in_use(inputs_dir: Path, session_id: str) -> Optional[str]:
 		"""Why these scans cannot be read now: another window (session) reads them or makes their JPG copies.
 		Two windows reading one folder made two batches of the same sheets (and moving them, a conflict)."""
@@ -2182,6 +2256,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		with compress_jobs_lock:
 			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
+			# A move out of this scans folder asked for meanwhile (Move now registers under this lock too; ADR-057).
+			moving = file_moves.busy_scans(Path(inputs_dir))
+			if moving:
+				raise HTTPException(status_code=409, detail=moving)
 			stop_event = threading.Event()
 			job = {
 				"state": "queued",
@@ -2551,6 +2629,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		bundle_root: Optional[Path] = None
 		bundle_name: Optional[str] = None
 		bundle_plan = None
+		replaced_names: set = set()  # Replace: the result files the replaced record named (result_files.record_names)
 		if compressJpg and not bundleLayout:
 			raise HTTPException(status_code=400, detail="JPG copies are saved with the bundle layout only (bundleLayout).")
 		if bundleLayout:
@@ -2581,6 +2660,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			bundle_root = outputs_dir
 			outputs_dir = batch_folder(bundle_root, bundle_name)
 			result_files = SHARED
+			# Replace: the files the replaced record itself named are the only ones removed after this run (ADR-057).
+			from src.generic.result_files import record_names
+
+			replaced_names = set(record_names(outputs_dir))
 			if compressJpg:
 				refuse_compression_folders(inputs_dir, compressed_folder(bundle_root))
 				with compress_jobs_lock:
@@ -2610,8 +2693,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")] + batch_files(bundle_root, outputs_dir.name)))  # type: ignore[arg-type]
 
 		def drop_replaced_files() -> List[str]:
-			"""Replace, with another count of sheets: the replaced batch's files (E2_1900.*, or E2.* from before the
-			counts) go once this run's own are written; one open in another program is named instead."""
+			"""Replace, with another count of sheets: the files the replaced record itself named (E2_1900.*, or the plain
+			E2.* of a record from before the counts) go once this run's own are written; one open in another program is
+			named instead. Any other file of that pattern (one the owner saved, E2_1.csv) is left in place and named."""
 			from src.generic.result_files import batch_files, result_paths
 
 			current = result_paths(outputs_dir)
@@ -2620,13 +2704,19 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			mine = {os.path.normcase(str(path)) for path in current.values()}
 			mine.add(os.path.normcase(str(current["accdb"].with_name(f"{current['accdb'].stem}_ACCESS_EXPORT_WARNING.txt"))))
 			notes: List[str] = []
+			left: List[str] = []
 			for path in batch_files(bundle_root, outputs_dir.name):  # type: ignore[arg-type]
-				if os.path.normcase(str(path)) in mine or os.path.normcase(str(path.resolve())) not in run_start_artifacts:
+				if os.path.normcase(str(path)) in mine:
+					continue
+				if path.name.casefold() not in replaced_names or os.path.normcase(str(path.resolve())) not in run_start_artifacts:
+					left.append(path.name)
 					continue
 				try:
 					path.unlink()
 				except OSError:
 					notes.append(f"{path.name} belongs to the batch this run replaced and is open in another program: close it, then delete it.")
+			if left:
+				notes.append(f"{', '.join(sorted(left))}: not CRATOR's files for this batch, left in place.")
 			return notes
 
 		def under_files_lock(work: Callable[[], Any], warnings: List[str]) -> None:
@@ -2814,7 +2904,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			folder_was_there = outputs_dir.exists() and dated_base is None
 			if listed is not None:
 				# A batch counted against a demo ticket: its output folder is made ready here too, so a folder that
-				# cannot be one refuses the start and gives the scans back (inspection A2), as before.
+				# cannot be one refuses the start and gives the scans back (inspection A2), as before. Never a batch
+				# another run holds (review F9).
+				held = batch_run_elsewhere(outputs_dir)
+				if held:
+					raise HTTPException(status_code=409, detail=held)
 				try:
 					outputs_dir.mkdir(parents=True, exist_ok=True)
 					cleanup_previous_run_artifacts(outputs_dir)
@@ -2889,8 +2983,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if existing and existing.get("reservation") is not reservation and process_record_is_active(existing):
 				refund_demo_ticket()
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
-			# Two windows that pressed Start on one scans folder at the same moment: the second is refused here (ADR-057).
-			read_elsewhere = scans_read_elsewhere(inputs_dir, session_id)
+			# Two windows that pressed Start on one scans folder at the same moment, or Start and Move now: the second is
+			# refused here, under the lock the move is asked for under (ADR-057). Two runs into one batch folder (two
+			# windows that chose Replace, two PCs on one output folder): the run that holds the folder keeps it
+			# (batch_lock.run_lock, review F9); the run itself takes it before it writes.
+			read_elsewhere = scans_held(inputs_dir, session_id, outputs_dir if bundle_root is not None else None) or batch_run_elsewhere(outputs_dir)
 			if read_elsewhere:
 				refund_demo_ticket()
 				if dated_base is not None:
@@ -2909,8 +3006,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
 				refund_demo_ticket()
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
-			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056).
-			processes[session_id] = {
+			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056). The watcher
+			# knows its own run by this entry (``run_entry``), never by a process that may not have been put in it (a
+			# reader that could not be started; review F12).
+			run_hold = contextlib.ExitStack()  # holds the batch's folder for this run (batch_lock.run_lock), in the watcher
+			run_entry = processes[session_id] = {
 				"state": "preparing",
 				"proc": None,
 				"contact_proc": None,
@@ -2991,7 +3091,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				from src.generic.bundles import plan_batch
 				from src.generic.result_files import same_batch_or_copy
 
-				full = plan_batch(sheets_root, sheets)
+				# Named after the scans folder as chosen (the quick plan's rule; review F8), its sheets listed resolved.
+				full = plan_batch(sheets_root, sheets, chosen=inputs_dir)
 				if full.problem or not full.name:
 					return {"state": "error", "omrState": "error", "error": full.problem or "The batch could not be named after its bundles."}
 				if not same_batch_or_copy(outputs_dir.name, full.name):
@@ -3007,8 +3108,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				api_router.ai_batches.supersede(outputs_dir)  # type: ignore[attr-defined]
 			except Exception:
 				logging.getLogger(__name__).exception("A waiting AI batch of this folder could not be cancelled")
+			from src.generic.batch_lock import RunBusy, run_lock
+
 			try:
 				outputs_dir.mkdir(parents=True, exist_ok=True)
+				# The batch's folder is this run's from now until its record is in place or thrown away and its finish
+				# has ended (review F9): a second run into it (another window, another computer) is refused, before
+				# either touches anything; never waited for (batch_lock: RUN, then FILES, then SUMMARY).
+				try:
+					run_hold.enter_context(run_lock(outputs_dir))
+				except RunBusy as busy:
+					return {"state": "error", "omrState": "error", "error": str(busy)}
 				cleanup_previous_run_artifacts(outputs_dir)
 			except Exception as e:
 				return {"state": "error", "omrState": "error", "error": f"Failed to prepare the output folder: {e}"}
@@ -3165,9 +3275,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			from src.generic.export import result_stem
 
 			stem = result_stem(outputs_dir)
-			# A shared batch: every file of the batch's name, whatever its count of sheets (E2_1900 before E2_1928).
+			# A shared batch: the files the replaced record named (E2_1900 before E2_1928), never another of that pattern.
 			olds = [outputs_dir / f"{stem}.{kind}" for kind in ("csv", "xlsx", "accdb")] if bundle_root is None else [
-				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".accdb")]
+				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".accdb")
+				and path.name.casefold() in replaced_names]
 			for old in olds:
 				if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
 					try:
@@ -3206,7 +3317,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			rc = proc.wait()
 			with processes_lock:
 				current_info = processes.get(session_id, {})
-				if current_info.get("proc") is proc:
+				if current_info is run_entry:
 					current_info["state"] = "finalizing"
 				stop_requested = bool(current_info.get("stop_requested"))
 				contact_cancelled = bool(current_info.get("contact_stop_requested"))
@@ -3248,6 +3359,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						run_registry.add(outputs_dir)
 					except Exception:
 						pass
+					try:
+						# Its list on this computer, built now so Results opens at once (ADR-056 stage 2); the old one goes.
+						api_router.results_indexes.prebuild(outputs_dir.resolve())  # type: ignore[attr-defined]
+					except Exception:
+						logging.getLogger(__name__).exception("The batch's list could not be started")
 				with processes_lock:
 					current_info = processes.get(session_id)
 					if current_info is not None:
@@ -3331,18 +3447,46 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			return state
 
 		def leave_nothing_behind() -> None:
-			"""A run stopped before its record was in place: no staging record, and no batch folder it made itself."""
+			"""A run stopped before its record was in place: no staging record, and no batch folder it made itself. The
+			staging record goes while the run still holds the folder (another run never loses its own); then the folder
+			is let go, and one this run made holds only its lock file, which goes with it."""
 			try:
 				shutil.rmtree(outputs_dir / ".crator.new", ignore_errors=True)
-				if not folder_was_there and outputs_dir.is_dir() and not any(outputs_dir.iterdir()):
-					outputs_dir.rmdir()
 			except OSError:
 				pass
+			run_hold.close()
+			try:
+				if not folder_was_there and outputs_dir.is_dir():
+					if [entry.name for entry in outputs_dir.iterdir()] == [".crator.lock"]:
+						(outputs_dir / ".crator.lock").unlink()
+					if not any(outputs_dir.iterdir()):
+						outputs_dir.rmdir()
+			except OSError:
+				pass
+
+		stage_kept_aside = [False]
+
+		def keep_pending_stage() -> None:
+			"""The reader's stage whose rows are not in the record yet (the finish failed, was stopped or never began): kept
+			out of this window's folder (its next run empties it) until a finish has done that step from it (review F2);
+			never deleted with them. While the run still holds the batch's folder."""
+			if not combined_mode or not handwriting_stage.exists() or not runstore_has_run(outputs_dir):
+				return
+			from src.generic.finish import KEPT_STAGES, keep_stage_until_kept, pending_handwriting
+
+			try:
+				pending = pending_handwriting(outputs_dir)
+				if pending is not None and os.path.normcase(os.path.abspath(pending["from"])) == os.path.normcase(os.path.abspath(handwriting_stage)):
+					keep_stage_until_kept(handwriting_stage, outputs_dir, local_data_dir() / KEPT_STAGES)
+					stage_kept_aside[0] = True
+			except Exception:
+				logging.getLogger(__name__).exception("The handwriting of %s could not be kept for its finish", outputs_dir)
+				stage_kept_aside[0] = True  # left where it is rather than deleted
 
 		def put_stage_away() -> None:
 			"""The handwriting reader's working folder (one small file a sheet when it was stopped): renamed at once and
 			deleted in the background, so the next run of this window starts with an empty one."""
-			if not handwriting_stage.exists():
+			if not handwriting_stage.exists() or stage_kept_aside[0]:
 				return
 			old = handwriting_stage.with_name(f"handwriting_stage.old-{_uuid.uuid4().hex[:8]}")
 			try:
@@ -3399,9 +3543,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							handle.close()
 					except Exception:
 						pass
+				keep_pending_stage()
 				with processes_lock:
 					current = processes.get(session_id)
-					if current and current.get("proc") is proc:
+					if current is run_entry:  # this run's entry (its reader may never have been put in it)
 						if current.get("stop_requested") and not current.get("committed"):
 							final_state = {
 								"state": "stopped",
@@ -3414,11 +3559,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							final_state["progress"] = read_run_progress(log_file)
 						if final_state.get("state") == "stopped":
 							leave_nothing_behind()
+						run_hold.close()  # the batch's folder is let go before anyone is told the run ended (review F9)
 						try:
 							status_file.write_text(json.dumps(final_state), encoding="utf-8")
 						except Exception:
 							pass
 						processes.pop(session_id, None)
+						if move_choice and final_state.get("state") == "done" and not final_state.get("finishError"):
+							moves_pending[session_id] = (str(inputs_dir), outputs_dir.name)  # until its move is asked for
+				run_hold.close()
 				if metrics.recorder:
 					counts = read_run_counts(outputs_dir) if final_state["state"] == "done" else {
 						"counts": {"total": (final_state.get("progress") or {}).get("processed", 0)},
@@ -3437,7 +3586,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					with compress_jobs_lock:
 						return not compression_active(session_id)
 
-				run_end.after_run(outputs_dir, run_id, inputs_dir, move_choice, outcome, wait_for=copies_done)
+				try:
+					run_end.after_run(outputs_dir, run_id, inputs_dir, move_choice, outcome, wait_for=copies_done)
+				finally:
+					with processes_lock:
+						moves_pending.pop(session_id, None)
 
 		compression: Optional[Dict[str, Any]] = None
 		compress_error: Optional[str] = None
@@ -3467,7 +3620,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:
 			current = processes.get(session_id)
-			if current and current.get("proc") is None:
+			if current is run_entry:
 				current["watcher"] = watcher_thread
 		try:
 			watcher_thread.start()
@@ -3477,7 +3630,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			terminate_child(contact_proc, wait_for_exit=False)
 			with processes_lock:
 				current = processes.get(session_id)
-				if current and current.get("proc") is proc:
+				if current is run_entry:
 					processes.pop(session_id, None)
 			for handle in (log_fh, contact_log_fh):
 				if handle:
@@ -3723,10 +3876,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	file_moves = FileMoves(jobs=jobs, index_path=local_data_dir() / "file_moves.json",
 	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)),  # type: ignore[attr-defined]
 	                       # The Process screen's count of the scans folder is taken again once its scans moved out.
-	                       scans_changed=lambda folder: api_router.sheet_counts.forget(Path(folder)))  # type: ignore[attr-defined]
+	                       scans_changed=lambda folder: api_router.sheet_counts.forget(Path(folder)),  # type: ignore[attr-defined]
+	                       # A move cut short of a batch the list of moves lost (a power cut) still goes on at start.
+	                       known_batches=run_registry.dirs)
+	# Move now / Try again never while a run or JPG copies use that scans folder, or the batch is processed again.
+	file_moves.guard = move_guard
 	api_context.file_moves = file_moves
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	api_context.results_indexes = api_router.results_indexes  # type: ignore[attr-defined]  # Evaluate's previews read the index too
 	app.state.file_moves = file_moves
 	# The run's last act (agent/run_end.py) asks for the move: only a run that ended "done", with this run's own record.
 	run_end.set_after_run(file_moves.after_run)
@@ -3737,6 +3895,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	app.state.ai_batches = api_router.ai_batches  # type: ignore[attr-defined]
 	app.router.add_event_handler("startup", api_router.ai_batches.start_thread)  # type: ignore[attr-defined]
 	app.router.add_event_handler("shutdown", api_router.ai_batches.stop_thread)  # type: ignore[attr-defined]
+	# After the runs' watchers were stopped (stop_all_work_for_shutdown, registered first): the Results indexes' work is
+	# stopped and nothing is built from now on, so no index is ever built after the agent has gone.
+	app.router.add_event_handler("shutdown", api_router.results_indexes.close)  # type: ignore[attr-defined]
 	app.include_router(api_router)
 	app.include_router(build_drawer_router(api_context))
 	app.include_router(build_eval_router(api_context))

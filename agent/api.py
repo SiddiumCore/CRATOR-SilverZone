@@ -12,7 +12,9 @@ from agent.usage_events import exported, handwriting_counts
 from agent.folder_window import FolderWindowOpen
 from agent.api_drawer import forget_sheet, staged_sheet
 from agent.sheet_counts import SheetCounts
-from src.generic.finish import finish_state
+from src.generic.finish import files_behind, finish_state
+from src.generic import results_index as ri
+from agent.results_indexes import ACTION_WAIT_S, Indexes
 
 import base64
 import json
@@ -26,7 +28,7 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -213,32 +215,42 @@ def select_sheets(bundle: Dict[str, Any], status: str = "", issue: str = "", q: 
 def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     router = APIRouter(prefix="/api")
     library: TemplateLibrary = ctx.library
+    try:
+        library.repair()  # an import's Replace stopped half-way when CRATOR stopped (ADR-058, review finding F5)
+    except Exception:
+        pass
     registry = ctx.registry
     jobs = ctx.jobs
-    cache = RunCache()
+    cache = RunCache()  # Evaluate's previews still read the whole batch (ADR-056 stage 2 moves them to the index)
+    # The Results screen's answers come from the batch's index (src/generic/results_index.py, ADR-056 stage 2).
+    indexes: Indexes = getattr(ctx, "results_indexes", None) or Indexes()
 
     # ------------------------------------------------------------------ helpers
 
     # ------------------------------------------------------------ Google batches
 
     def scans_reachable(folder: Path) -> bool:
-        """Whether a processed batch's scans can be found, where they were read or where they were moved to. Cheap for
-        1 lakh sheets: the scans folder looked at, else a sample of the move's plan; the record is not loaded."""
-        from src.generic.sheet_files import moved_scans_found
+        """Whether a processed batch's scans can be found: a sample of its sheets, each recognised by its own
+        fingerprint where it was read or wherever a move put it (also another batch's move of the same scans). A
+        scans folder still there counts (each sheet then says where it is, or that it is not available); the record
+        is streamed for the sample, never loaded."""
+        from src.generic.sheet_files import batch_scans_found
 
         summary = runstore.read_summary(folder)
-        return Path(str(summary.get("inputDir") or "")).is_dir() or moved_scans_found(folder)
+        return Path(str(summary.get("inputDir") or "")).is_dir() or batch_scans_found(folder)
 
     def handwriting_running(folder: Path) -> bool:
         key = f"hw:{Path(folder).resolve()}"
         return any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("handwriting"))
 
-    def batch_outputs(folder: Path, formats: List[str]) -> Dict[str, Any]:
+    def batch_outputs(folder: Path, formats: List[str], waiting: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
+        """A Google batch's result files once AI's answers are in: another writer of the files is waited for (review F1)."""
+        from agent.finish_jobs import WAIT_FOR_FILES
         from src.generic.export import build_outputs
 
         chosen = [str(kind).lower() for kind in formats or ["csv", "xlsx"]]
         present = present_kinds(folder, exclude=chosen)
-        return build_outputs(folder, formats=chosen + present)
+        return build_outputs(folder, formats=chosen + present, keep_locked=True, wait=WAIT_FOR_FILES, waiting=waiting)
 
     from agent.ai_batches import AiBatches, BatchBusy
     from src.generic.library import local_data_dir
@@ -322,12 +334,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def get_template(template_id: str):
         template_or_404(template_id)
         try:
-            document = library.load(template_id)
+            # One read: the revision is of the very bytes the document comes from (review finding F3).
+            document, summary = library.load_with_summary(template_id)
         except TemplateLocked:
             raise
         except Exception as exc:
             raise _error(400, f"Template cannot be read: {exc}") from None
-        return {"document": document, "summary": library.summary(template_id)}
+        return {"document": document, "summary": summary}
 
     @router.get("/templates/{template_id}/thumbnail")
     def template_thumbnail(template_id: str):
@@ -691,61 +704,41 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     # ----------------------------------------------------------------- results
 
-    def sheet_public(sheet: Dict[str, Any], columns: Optional[List[str]] = None) -> Dict[str, Any]:
-        values = sheet.get("values") or {}
-        return {
-            "i": sheet["i"],
-            "file": sheet.get("file"),
-            "rel": sheet.get("rel"),
-            "folder": sheet.get("folder"),
-            "status": sheet.get("status"),
-            "issues": sheet.get("issues", []),
-            "edited": sheet.get("edited", []),
-            "verified": sheet.get("verified", False),
-            "values": values if columns is None else {column: values.get(column, "") for column in columns},
-            # Printed details not checked on this sheet: its Correction is blank (export.correction). Always sent, so a
-            # sheet read later (handwriting read on Results) loses it on screen.
-            "printedUnchecked": bool(sheet.get("printedUnchecked")),
-        }
+    sheet_public = ri.sheet_public
 
-    def handwriting_state(folder: Path, bundle: Dict[str, Any], summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    handwriting_states: Dict[str, Any] = {}
+
+    def handwriting_state(folder: Path, index: ri.Index, summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """What Results needs for handwriting reading and the boxed-fields AI pass.
 
-        Worked out once per loaded run (the summary is asked for often): kept
-        with the run until handwriting.jsonl or sheets.jsonl change, or the
-        checkpoint does (a read that stopped part-way only wrote that).
+        Worked out from the index, and kept until the record or the checkpoint of a reading changes (a read that
+        stopped part-way only wrote that); the unsure boxes are the index's count of each sheet's.
         """
         def with_unsure(state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             if state is None:
                 return None
-            from src.generic.handwriting_plan import ai_unsure_zones, unsure_columns
-
-            zones = ai_unsure_zones(bundle.get("meta"))
-            flagged = {
-                (sheet.get("i"), column)
-                for sheet in bundle.get("sheets") or []
-                for column in unsure_columns(sheet, zones)
-            }
-            if not flagged:
+            boxes, sheets = index.unsure()
+            if not boxes:
                 return state
             result = dict(state)
-            result["unsureBoxes"] = len(flagged)
-            result["unsureSheets"] = len({sheet for sheet, _column in flagged})
+            result["unsureBoxes"] = boxes
+            result["unsureSheets"] = sheets
             return result
 
-        cached = bundle.get("handwriting")
-        if cached is not None and cached[1] is None:
-            return None
         try:
             stat = (folder / ".crator" / runstore.HANDWRITING_CHECKPOINT).stat()
             mark = (stat.st_mtime_ns, stat.st_size)
         except OSError:
             mark = None
-        if cached is not None and cached[0] == mark:
+        # The engine statuses and handwriting rows only: a correction or a name leaves the reading's progress as it was.
+        stored = index.meta("signature") or {}
+        signature = json.dumps([stored.get("sheets.jsonl"), stored.get("handwriting.jsonl")])
+        cached = handwriting_states.get(str(folder))
+        if cached is not None and cached[0] == (mark, signature):
             return with_unsure(cached[1])
         from src.generic.handwriting_plan import ai_boxes, ai_unsure_zones, plan_zones, readers_summary, recorded_engine, zone_name
 
-        meta = bundle["meta"]
+        meta = index.batch().meta
         state = None
         summary = summary if isinstance(summary, dict) else {}
         if ai_unsure_zones(meta):
@@ -758,7 +751,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             gemini, offline, _skipped = plan_zones(meta, engine)
             readers = readers_summary(meta)
             record = summary.get("handwriting") if isinstance(summary.get("handwriting"), dict) else {}
-            progress = runstore.handwriting_progress(folder)
+            progress = ri.handwriting_progress(index)
             state = {
                 "zones": len(gemini) + len(offline),
                 "engines": [name for name, zones in (("local", offline), ("gemini", gemini)) if zones],
@@ -778,8 +771,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "skipped": [item.get("name") for item in record.get("skipped") or [] if isinstance(item, dict)],
                 **progress,
             }
-        bundle["handwriting"] = (mark, state)
+        handwriting_states[str(folder)] = ((mark, signature), state)
         return with_unsure(state)
+
+    def light_summary(folder: Path) -> Dict[str, Any]:
+        """The summary ``load_run`` gives (run.json with the template's answer, handwriting and printed columns),
+        without reading a sheet."""
+        return dict(ri.Batch(folder).summary)
 
     @router.get("/runs")
     def list_runs():
@@ -933,6 +931,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         if body.get("dir"):
             registry.remove(body["dir"])
+            try:
+                indexes.drop(Path(str(body["dir"])).expanduser().resolve())  # its list on this computer goes too
+            except OSError:
+                pass
         return {"ok": True}
 
     def result_columns(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -944,21 +946,18 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         titles = result_layout.clean_titles(summary.get("resultTitles"))
         hidden = result_layout.clean_hidden(summary.get("resultHidden"))  # left out of the files, still listed
+        checked = set(summary.get("handwritingColumns") or [])  # an unsure value is listed in Handwriting To Check
         return [
             {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key,
-             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {})}
+             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {}),
+             **({"toCheck": True} if not key and item in checked else {})}
             for item in file_layout(summary)
             for key in [result_layout.fixed_key(item)]
         ]
 
-    @router.get("/runs/summary")
-    def run_summary(dir: str):
-        folder = known_run(dir)
-        summary, bundle, _ = cache.load(folder)
-        sheets = bundle["sheets"]
-        meta = bundle["meta"]
-        stats = status_stats(sheets)
-        runstore.write_current_counts(folder, sheets)  # the run list shows counts as they are now
+    def summary_answer(folder: Path, summary: Dict[str, Any], batch: Any) -> Dict[str, Any]:
+        """The parts of the summary that read no sheet."""
+        meta = batch.meta
         files = {kind: str(path) for kind, path in result_paths(folder, summary).items() if path.is_file()}
         evaluation = None
         result_path = folder / ".crator" / "evaluation_result.json"
@@ -975,23 +974,19 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "sealPending": not failed and not (folder / ".crator/seal.json").is_file(),
                 "sealFailure": failure.get("code") if failed else None,
             }
+        page = batch.document.get("pageDimensions") or summary.get("pageDimensions")
         return {
             "dir": str(folder),
             "summary": summary,
-            "statusCounts": stats["statusCounts"],
-            "issueCounts": stats["issueCounts"],
-            "reviewedCount": stats["reviewedCount"],
-            "pageDimensions": bundle["document"].get("pageDimensions") or summary.get("pageDimensions"),
+            "pageDimensions": page,
             # What the review shows: the frame plus zones outside it (contact boxes below the markers).
-            "viewExtent": view_extent(meta, bundle["document"].get("pageDimensions") or summary.get("pageDimensions")),
+            "viewExtent": view_extent(meta, page),
             "overlay": overlay_model(meta),
             "questions": question_columns(meta) if meta else [],
             "identityColumns": role_columns(meta, "identity") if meta else [],
             "setColumns": role_columns(meta, "set") if meta else [],
             "infoColumns": role_columns(meta, "info") if meta else [],
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
-            # Read / retry / read again: which handwriting command the screen offers.
-            "handwriting": handwriting_state(folder, bundle, summary),
             # Its Google batch (AI at half price): waiting, finished, or None.
             "aiBatch": ai_batches.state(folder),
             # Every column of the result files in order, CRATOR's own among the template's (Column order).
@@ -999,37 +994,124 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "files": files,
             # How the batch's result files were last written (src/generic/finish.py): a failed or interrupted finish names its step.
             "finish": finish_state(folder),
+            # What the result files do not show yet (a change made while they could not be written; review F1).
+            "filesBehind": files_behind(folder),
             "evaluation": evaluation,
             **seal_status,
         }
 
+    def list_state(index: ri.Index) -> Dict[str, Any]:
+        """The counts and the index's version, sent with every answer that shows sheets: the screen shows a list and
+        its counts from one version (ADR-056)."""
+        return {**index.stats(), "version": index.version}
+
+    @router.get("/runs/summary")
+    def run_summary(dir: str):
+        folder = known_run(dir)
+        try:
+            with indexes.use(folder, verify=True) as index:  # opening the batch: edits.json's bytes compared (F6)
+                batch = index.batch()
+                summary = dict(batch.summary)
+                state = list_state(index)
+                runstore.write_counts(folder, index.counts(state))  # the run list shows counts as they are now
+                answer = summary_answer(folder, summary, batch)
+                answer.update(state)
+                answer["total"] = index.total()
+                # Every column's longest value in the batch and, per kind of status cell, the sheet with the most
+                # issues: the screen keeps column widths steady whichever rows are fetched (C3).
+                answer["widths"] = index.meta("widths") or {}
+                answer["sizers"] = [sheet_public(index.final(i)) for i, _size in (index.meta("sizers") or {}).values() if index.has(i)]
+                answer["handwriting"] = handwriting_state(folder, index, summary)
+                answer["indexNote"] = indexes.note(folder)
+                return answer
+        except Exception as exc:
+            preparing = getattr(exc, "progress", None)
+            if preparing is None:
+                raise
+        # The list is being prepared: everything that reads no sheet, and how far the list got.
+        batch = ri.Batch(folder)
+        summary = dict(batch.summary)
+        answer = summary_answer(folder, summary, batch)
+        answer.update({"preparing": preparing, "statusCounts": None, "issueCounts": None, "reviewedCount": None,
+                       "handwriting": None, "version": None, "indexNote": indexes.note(folder)})
+        return answer
+
+    @router.get("/runs/index")
+    def run_index_progress(dir: str):
+        """How far a batch's list got while it is prepared (null: ready)."""
+        folder = known_run(dir)
+        return {"preparing": indexes.progress(folder)}
+
+    @router.post("/runs/index/cancel")
+    async def run_index_cancel(request: Request):
+        """The screen that waited for a batch's list was left: a build started for it stops (nothing half-built stays)."""
+        body = await json_body(request)
+        indexes.cancel(known_run(body.get("dir")))
+        return {"ok": True}
+
+    def filter_args(status: str = "", issue: str = "", q: str = "") -> Dict[str, str]:
+        return {"status": status or "", "issue": issue or "", "q": q or ""}
+
     @router.get("/runs/sheets")
     def run_sheets(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = 200, columns: str = ""):
         folder = known_run(dir)
-        summary, bundle, _ = cache.load(folder)
-        selected = select_sheets(bundle, status, issue, q)
         limit = max(1, min(2000, int(limit)))
         offset = max(0, int(offset))
         chosen_columns = [column for column in columns.split(",") if column] or None
-        return {
-            "total": len(selected),
-            "offset": offset,
-            "columns": summary.get("columns", []),
-            "sheets": [sheet_public(sheet, chosen_columns) for sheet in selected[offset : offset + limit]],
-        }
+        with indexes.use(folder) as index:
+            where = filter_args(status, issue, q)
+            return {
+                "total": index.count(**where),
+                "offset": offset,
+                "columns": index.batch().summary.get("columns", []),
+                "sheets": [sheet_public(sheet, chosen_columns) for sheet in index.page(**where, offset=offset, limit=limit)],
+                **list_state(index),
+            }
+
+    @router.get("/runs/sheets/ids")
+    def run_sheet_ids(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = -1, version: Optional[int] = None):
+        """The sheet numbers of a list in its order (all of them, or a part): a selection of every sheet of the list is
+        these numbers as they are at the click; a Shift-click range is a part of them. ``version``: the list the user saw;
+        when the list is another one now, nothing is answered (409 list_changed), never other sheets."""
+        folder = known_run(dir)
+        with indexes.use(folder) as index:
+            if version is not None and int(version) != index.version:
+                raise ri.ListChanged("The list changed while you were selecting: select the sheets again.")
+            where = filter_args(status, issue, q)
+            return {"total": index.count(**where), "offset": max(0, int(offset)),
+                    "items": index.ids(**where, offset=max(0, int(offset)), limit=int(limit)), "version": index.version}
+
+    @router.post("/runs/sheets/match")
+    async def run_sheet_match(request: Request):
+        """Which of the selected sheets are still in the list (the rest leave the selection, as a reload did)."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        items = [int(item) for item in body.get("items") or [] if isinstance(item, int) and not isinstance(item, bool)]
+        with indexes.use(folder) as index:
+            where = filter_args(body.get("status") or "", body.get("issue") or "", body.get("q") or "")
+            return {"items": index.matching(items, **where), "version": index.version}
+
+    @router.get("/runs/sheets/position")
+    def run_sheet_position(dir: str, i: int, status: str = "", issue: str = "", q: str = ""):
+        """Where a sheet is in the list ("n of m"; -1: not in it)."""
+        folder = known_run(dir)
+        with indexes.use(folder) as index:
+            where = filter_args(status, issue, q)
+            return {"position": index.position(int(i), **where), "total": index.count(**where), "version": index.version}
 
     @router.get("/runs/sheet")
     def run_sheet(dir: str, i: int):
         folder = known_run(dir)
-        _summary, bundle, _ = cache.load(folder)
-        sheet = bundle["byIndex"].get(int(i))
-        if sheet is None:
-            raise _error(404, "Sheet not found in this run.")
+        with indexes.use(folder) as index:
+            if not index.has(int(i)):
+                raise _error(404, "Sheet not found in this run.")
+            sheet = index.full_sheet(int(i))
+            meta = index.batch().meta
         payload = sheet_public(sheet)
         payload.update(
             {
                 "path": sheet.get("path"),
-                "marked": marked_by_label(sheet, bundle["meta"]),
+                "marked": marked_by_label(sheet, meta),
                 "stats": sheet.get("stats", {}),
                 "zones": sheet.get("zones", {}),
                 "light": sheet.get("light", []),
@@ -1042,17 +1124,22 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     @router.get("/runs/sheet/image")
     def run_sheet_image(dir: str, i: int, w: int = 1240, aligned: int = 1, extent: int = 0):
         folder = known_run(dir)
-        summary, bundle, _ = cache.load(folder)
-        sheet = bundle["byIndex"].get(int(i))
-        if sheet is None:
-            raise _error(404, "Sheet not found in this run.")
-        page = bundle["document"].get("pageDimensions") or summary.get("pageDimensions")
-        from src.generic.sheet_files import current_path
+        with indexes.use(folder) as index:
+            if not index.has(int(i)):
+                raise _error(404, "Sheet not found in this run.")
+            sheet = index.base_row(int(i))  # its scan, where it was read, its fingerprint, how it was straightened
+            batch = index.batch()
+        page = batch.document.get("pageDimensions") or batch.summary.get("pageDimensions")
+        from src.generic.sheet_files import SCAN_NOT_AVAILABLE, locate_scan
 
         # The picture where it is now (Processed_files / Error_files after a move); the record keeps where it was read.
-        located = dict(sheet, path=str(current_path(folder, sheet)))
+        # Only this sheet's own scan is ever shown (its fingerprint), never another file at its place (ADR-057).
+        scan = locate_scan(folder, sheet)
+        if scan is None:
+            raise _error(404, SCAN_NOT_AVAILABLE)
+        located = dict(sheet, path=str(scan))
         try:
-            image = sheet_image(located, page, width=w, aligned=bool(aligned), extent=view_extent(bundle["meta"], page) if extent else None)
+            image = sheet_image(located, page, width=w, aligned=bool(aligned), extent=view_extent(batch.meta, page) if extent else None)
         except FileNotFoundError as exc:
             raise _error(404, str(exc)) from None
         response = Response(content=encode_jpeg(image, 86), media_type="image/jpeg")
@@ -1075,36 +1162,57 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise ValueError("not a sheet number")
         return int(value)
 
+    def corrections_while_written(folder: Path) -> None:
+        """A correction saved while the batch's result files are being written (the run's finish, a files job) may not be
+        in them: noted, so Results says the files do not show it until they are saved again (review F1)."""
+        from src.generic.finish import files_busy, note_files_behind
+
+        if files_busy(folder):
+            note_files_behind(folder, "corrections made while the result files were being written")
+
     @router.post("/runs/sheet/edit")
     async def edit_sheet(request: Request):
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        _summary, bundle, _ = cache.load(folder)
         try:
-            index = sheet_number(body.get("i", -1))
+            index_number = sheet_number(body.get("i", -1))
         except (TypeError, ValueError):
             raise _error(400, "i must be a sheet number.") from None
-        sheet = bundle["byIndex"].get(index)
-        if sheet is None:
-            raise _error(404, "Sheet not found in this run.")
         values = check_values(body.get("values") or {})
         verified = body.get("verified")
         if verified is not None and not isinstance(verified, bool):
             raise _error(400, "verified must be true or false.")
-        before = cache.signature(folder)
+
+        def work() -> Dict[str, Any]:
+            shown: Dict[str, Any] = {}
+            try:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited for.
+                with indexes.for_change(folder) as change:
+                    index = change.index
+                    if not index.has(index_number):
+                        raise _error(404, "Sheet not found in this run.")
+                    shown = index.final(index_number).get("values") or {}
+                    if change.beside:
+                        ri.edit_beside(index, index_number, values, verified, change.places)
+                        return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
+                    result = ri.edit(index, index_number, values, verified)
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))  # keeps the run list (and the sidebar badge) current
+                    corrections = sum(value != shown.get(column) for column, value in values.items())
+                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **state}
+            except ri.Saved:
+                # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
+                return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
+
         try:
-            result = await run_in_threadpool(
-                runstore.save_edit_and_reload, folder, sheet.get("rel") or sheet["path"], values, verified
-            )
+            result = await run_in_threadpool(work)
         except KeyError as exc:
             raise _error(400, key_error_text(exc)) from None
-        sheets = result["sheets"]
-        cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
-        runstore.write_current_counts(folder, sheets)  # keeps the run list (and the sidebar badge) current
-        corrections = sum(value != sheet.get("values", {}).get(column) for column, value in values.items())
-        metrics.count("use.reviewCorrections", corrections)
+        # After the index's lock is let go (run.json's lock is taken for the note: batch_lock's order).
+        await run_in_threadpool(corrections_while_written, folder)
+        metrics.count("use.reviewCorrections", result.pop("corrections"))
         # Counts ride along so the review screen needs no summary reload per edit.
-        return {"ok": True, "sheet": sheet_public(result["sheet"]), **status_stats(sheets)}
+        return {"ok": True, **result}
 
     # ------------------------------------------------- several sheets at once
 
@@ -1115,9 +1223,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def remember_undo(folder: Path, action: str, result: Dict[str, Any], columns: List[str]) -> str:
         """Keep what a bulk action replaced and what it wrote (Undo leaves newer corrections alone)."""
         token = secrets.token_urlsafe(12)
+        packed = ri._pack({"before": result["before"], "after": result["after"]})  # small in memory at any size
         with undo_lock:
-            undo_log[token] = {"dir": str(folder), "action": action, "before": result["before"],
-                               "after": result["after"], "columns": columns}
+            undo_log[token] = {"dir": str(folder), "action": action, "packed": packed, "columns": columns}
             while len(undo_log) > UNDO_KEEP:
                 undo_log.popitem(last=False)
         return token
@@ -1127,9 +1235,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             record = undo_log.get(token)
             if record is None or record["dir"] != str(folder):
                 return None
-            return undo_log.pop(token)
+            undo_log.pop(token)
+        return {**{key: value for key, value in record.items() if key != "packed"}, **ri._unpack(record["packed"]), "stored": record}
 
-    def selected_sheets(body: Dict[str, Any], bundle: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def selected_sheets(body: Dict[str, Any], index: ri.Index) -> List[int]:
         """The sheets a bulk request names: ``items`` (sheet numbers) or ``filter`` (status/issue/q)."""
         items = body.get("items")
         selection_filter = body.get("filter")
@@ -1140,13 +1249,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 indices = list(dict.fromkeys(sheet_number(item) for item in items))
             except (TypeError, ValueError):
                 raise _error(400, "items must be a list of sheet numbers.") from None
-            by_index = bundle["byIndex"]
-            missing = sum(1 for index in indices if index not in by_index)
+            missing = index.missing(indices)
             if missing:
                 raise _error(404, f"{missing} of the selected sheets {'is' if missing == 1 else 'are'} not in these results. Reload the results and try again.")
-            chosen = [by_index[index] for index in indices]
+            chosen = indices
         elif isinstance(selection_filter, dict):
-            chosen = select_sheets(bundle, selection_filter.get("status") or "", selection_filter.get("issue") or "", selection_filter.get("q") or "")
+            chosen = index.ids(**filter_args(selection_filter.get("status") or "", selection_filter.get("issue") or "", selection_filter.get("q") or ""))
         else:
             raise _error(400, "Select at least one sheet.")
         if not chosen:
@@ -1170,27 +1278,48 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             values = check_values(body.get("values"))
             if not values:
                 raise _error(400, "Choose a column and a value to set.")
-        before = cache.signature(folder)
         record = None
         if action == "undo":
             record = take_undo(folder, str(body.get("undo") or ""))
             if record is None:
                 raise _error(410, "This change can no longer be undone.")
-            work = lambda: runstore.undo_bulk_edit(folder, record)  # noqa: E731
-        else:
-            _summary, bundle, _ = cache.load(folder)
-            refs = [sheet.get("rel") or sheet["path"] for sheet in selected_sheets(body, bundle)]
-            work = lambda: runstore.bulk_edit(folder, refs, action, values or None)  # noqa: E731
+
+        def work() -> Dict[str, Any]:
+            try:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited
+                # for while it goes on (never answered "done" without it).
+                with indexes.for_change(folder) as change:
+                    index = change.index
+                    if change.beside:
+                        result = (ri.undo_beside(index, record, change.places) if record is not None
+                                  else ri.bulk_beside(index, selected_sheets(body, index), action, values or None, change.places))
+                    elif record is not None:
+                        result = ri.undo(index, record)
+                    else:
+                        result = ri.bulk(index, selected_sheets(body, index), action, values or None)
+                    if result.get("deferred"):  # many sheets: written; the list is updated in the background
+                        return {**result, "state": {"listChanged": True}}
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))
+                    return {**result, "state": state}
+            except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
+                return {**saved.result, "state": {"listChanged": True}}
+
         try:
             result = await run_in_threadpool(work)
         except (KeyError, ValueError) as exc:
             if record is not None:  # the undo did not happen: keep it available
                 with undo_lock:
-                    undo_log[str(body.get("undo"))] = record
+                    undo_log[str(body.get("undo"))] = record["stored"]
             raise _error(400, key_error_text(exc) if isinstance(exc, KeyError) else str(exc)) from None
-        sheets = result["sheets"]
-        cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
-        runstore.write_current_counts(folder, sheets)
+        except BaseException:
+            if record is not None:
+                with undo_lock:
+                    undo_log[str(body.get("undo"))] = record["stored"]
+            raise
+        await run_in_threadpool(corrections_while_written, folder)  # after the index's lock is let go (batch_lock's order)
+        if result.get("deferred"):
+            indexes.fold_in_later(folder)  # the list follows in the background, with its progress
         metrics.count("use.reviewCorrections", int(result["changed"]))
         token = remember_undo(folder, action, result, list(values)) if action != "undo" and result["changed"] else None
         return {
@@ -1199,29 +1328,43 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "matched": result["matched"],
             "changed": result["changed"],
             "undo": token,
-            **status_stats(sheets),
+            **result["state"],
         }
 
     @router.get("/runs/sheets/files")
     def run_sheet_files(dir: str, status: str = "", issue: str = "", q: str = ""):
         """File names of every sheet matching a filter (copying a large selection)."""
         folder = known_run(dir)
-        _summary, bundle, _ = cache.load(folder)
-        chosen = select_sheets(bundle, status, issue, q)
-        return {"total": len(chosen), "items": [sheet["i"] for sheet in chosen], "files": [sheet.get("file") or "" for sheet in chosen]}
+        with indexes.use(folder) as index:
+            chosen = index.ids(**filter_args(status, issue, q))
+            return {"total": len(chosen), "items": chosen, "files": index.files(chosen)}
+
+    @router.post("/runs/sheets/names")
+    async def run_sheet_names(request: Request):
+        """File names of chosen sheets (copying a selection made of sheet numbers)."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        items = [int(item) for item in body.get("items") or [] if isinstance(item, int) and not isinstance(item, bool)]
+        with indexes.use(folder) as index:
+            return {"items": items, "files": index.files(items)}
 
     @router.post("/runs/export-selected")
     async def export_selected_sheets(request: Request):
         """CSV + Excel of the selected sheets only, saved in the results folder under a new name."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        summary, bundle, _ = cache.load(folder)
-        wanted = {id(sheet) for sheet in selected_sheets(body, bundle)}
-        ordered = [sheet for sheet in bundle["sheets"] if id(sheet) in wanted]  # run order, like the full results
-        from src.generic.export import export_selected
+
+        def chosen() -> Any:
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for work on the list while it goes on
+                return sorted(set(selected_sheets(body, index))), index.total()  # run order, like the full results
+
+        wanted, total = await run_in_threadpool(chosen)
+        ordered = wanted
+        from src.generic.export import export_selected_stream
 
         try:
-            written = await run_in_threadpool(export_selected, folder, summary, ordered, len(bundle["sheets"]))
+            # The chosen sheets one at a time (ADR-056 stage 2): never the whole selection in the agent.
+            written = await run_in_threadpool(export_selected_stream, folder, wanted, total)
         except PermissionError:
             raise _error(409, "The results folder cannot be written to (is a file open in Excel?). Close it and try again.") from None
         except OSError as exc:
@@ -1238,9 +1381,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
         return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
 
-    def start_files_job(folder: Path, formats: List[str], label: str = "") -> Dict[str, Any]:
+    def start_files_job(folder: Path, formats: List[str], label: str = "", wait: bool = False) -> Dict[str, Any]:
         """Write the batch's result files again as a job with progress (agent/finish_jobs.py): Save result files, and
-        any change that rewrites them (Column order, ADR-058). The job's result: ``files`` and the notes."""
+        any change that rewrites them (Column order, ADR-058). The job's result: ``files`` and the notes. ``wait``: after
+        a change the record already holds (review F1): never refused for another writer, the job waits for it."""
         from agent.finish_jobs import start_finish_job
 
         def done(written: Dict[str, Any]) -> Dict[str, Any]:
@@ -1249,12 +1393,42 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             return {"files": written, **output_notes(written), "fileWarnings": written.get("fileWarnings") or []}
 
         try:
-            return start_finish_job(ctx, jobs, folder, formats, done=done, label=label)
+            return start_finish_job(ctx, jobs, folder, formats, done=done, label=label, wait=wait)
         except RuntimeError:  # the run's finish, another job or another window is writing them (finish.files_lock)
             from src.generic.finish import BUSY_WORDS
 
             raise _error(409, BUSY_WORDS) from None
 
+    ANOTHER_FILES_JOB = ("The result files are being written by another job now, which may not show this change. When it "
+                         "ends, Results says what the files do not show; click Save result files then.")
+
+    def files_after_change(folder: Path, formats: List[str], job: Any = None) -> Dict[str, Any]:
+        """The batch's result files written after a change its record already holds (the Intelligence switch, a column
+        order, a handwriting reading; review F1): another writer of the files is waited for (the job says so), and
+        files that still cannot be written never make the change look failed: the answer says why (``filesNotWritten``)
+        and Results keeps saying what the files do not show (``finish.note_files_behind``, noted before the change)."""
+        from agent.finish_jobs import WAIT_FOR_FILES
+        from src.generic.export import build_outputs
+        from src.generic.finish import failure_words
+
+        said: List[bool] = []
+
+        def waiting() -> None:
+            if job is not None and not said:
+                said.append(True)
+                job.message("Waiting: the result files of this batch are being written (the run's finish, Save result "
+                            "files or another CRATOR window); they are written again after that")
+
+        try:
+            # keep_locked: a file another program holds keeps its contents and is named (fileWarnings), the rest written.
+            written = build_outputs(folder, formats=formats, keep_locked=True, wait=WAIT_FOR_FILES, waiting=waiting)
+        except Exception as exc:  # never the change's failure: it is kept, and the files can be saved later
+            reason = failure_words(exc) if isinstance(exc, OSError) else (str(exc).strip() or exc.__class__.__name__)
+            return {"files": None, "filesNotWritten": f"The result files were not written: {reason} Click Save result files to write them."}
+        exported(written)
+        return {"files": written, **output_notes(written), "fileWarnings": written.get("fileWarnings") or []}
+
+    router.results_indexes = indexes  # the run's watcher builds a batch's list as soon as its record is in place
     router.start_files_job = start_files_job  # type: ignore[attr-defined]  # Column order (ADR-058) starts it too
 
     @router.post("/runs/export")
@@ -1283,21 +1457,24 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         4 November 2026); one open in another program keeps its contents and is named in the reply."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
+        from src.generic.finish import note_files_behind
+
         try:
             on = runstore.set_intelligence(folder, bool(body.get("on")))
         except ValueError as exc:
             raise _error(400, str(exc)) from None
+        # Noted at once (review F1): until files that show the switch are written, Results says they do not.
+        note_files_behind(folder, f"the Intelligence switch (now {'on' if on else 'off'})")
         cache.invalidate(folder)
-        from src.generic.export import build_outputs
-
         present = present_kinds(folder) or ["csv"]
         if body.get("background"):
-            # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056).
-            return {"ok": True, "on": on, "job": start_files_job(folder, present)}
+            # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056); it
+            # waits for another writer of the files instead of failing a switch that is made (review F1).
+            job = start_files_job(folder, present, wait=True)
+            return {"ok": True, "on": on, "job": job, **({} if job else {"files": None, "filesNotWritten": ANOTHER_FILES_JOB})}
         # Also writes the run list counts as the screen shows them.
-        written = await run_in_threadpool(build_outputs, folder, formats=present, keep_locked=True)
-        exported(written)
-        return {"ok": True, "on": on, "files": written, "fileWarnings": written.get("fileWarnings") or [], **output_notes(written)}
+        files = await run_in_threadpool(files_after_change, folder, present)
+        return {"ok": True, "on": on, **files}
 
     @router.post("/runs/export-readings")
     async def export_run_readings(request: Request):
@@ -1360,6 +1537,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 ordered = set_column_order(folder, columns)
             except ColumnOrderError as exc:
                 raise _error(400, str(exc)) from None
+        from src.generic.finish import note_files_behind
+
+        note_files_behind(folder, "the new column order")  # until files in that order are written (review F1)
         cache.invalidate(folder)
         template: Dict[str, Any] = {"saved": False}
         if body.get("template"):
@@ -1367,7 +1547,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             try:
                 if not template_id:
                     raise FileNotFoundError(template_id)
-                document = library.load(template_id)
+                document, loaded = library.load_with_summary(template_id)
                 meta = document["crator"]
                 if meta.get("builtin"):
                     template = {"saved": False, "reason": "Built-in templates are read-only: the order was saved for this batch only."}
@@ -1399,31 +1579,26 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                             document["crator"]["resultHidden"] = hidden
                         else:
                             document["crator"].pop("resultHidden", None)
-                    library.save(document, template_id)
+                    library.save(document, template_id, base_revision=loaded["revision"])  # never over a save made meanwhile
                     template = {"saved": True, "name": meta.get("name") or template_id}
             except FileNotFoundError:
                 template = {"saved": False, "reason": "The template of this batch no longer exists: the order was saved for this batch only."}
+            except TemplateChanged:
+                template = {"saved": False, "reason": "The template was saved somewhere else at the same moment: the order was saved for "
+                            "this batch only. Save the order again to put it in the template too."}
             except TemplateLocked:
                 raise
             except Exception as exc:
                 template = {"saved": False, "reason": f"The template could not be saved: {exc}"}
         present = present_kinds(folder) or ["csv"]
         if body.get("background"):
-            # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056).
-            try:
-                job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order")
-            except HTTPException:
-                # The order is saved; the files are being written by another job (Save result files, another tab).
-                return {"ok": True, "columns": ordered, "template": template, "job": None,
-                        "busy": "The order is saved, but this batch's result files are being written already. When that "
-                                "ends, click Save result files to write them in the new order."}
-            return {"ok": True, "columns": ordered, "template": template, "job": job}
-        try:
-            written = await run_in_threadpool(build_outputs, folder, formats=present)
-        except PermissionError:
-            raise _error(409, "The order is saved, but a result file is open in another program (Excel?). Close it and save the result files again.") from None
-        exported(written)
-        return {"ok": True, "columns": ordered, "template": template, "files": written, **output_notes(written)}
+            # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056); it waits
+            # for another writer of the files instead of failing an order that is saved (review F1).
+            job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order", wait=True)
+            return {"ok": True, "columns": ordered, "template": template, "job": job,
+                    **({} if job else {"files": None, "filesNotWritten": ANOTHER_FILES_JOB})}
+        files = await run_in_threadpool(files_after_change, folder, present)
+        return {"ok": True, "columns": ordered, "template": template, **files}
 
     @router.get("/runs/template-columns")
     def run_template_columns(dir: str):
@@ -1432,7 +1607,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         from src.generic.template_order import rows_key, template_rows
 
         folder = known_run(dir)
-        summary, _bundle, _ = cache.load(folder)
+        summary = light_summary(folder)
         current = result_columns(summary)
         template_id = str(summary.get("templateId") or "")
         try:
@@ -1445,7 +1620,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise
         except Exception as exc:
             return {"template": None, "reason": f"The template of this batch cannot be read: {exc}", "rows": [], "differs": False}
-        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]])
+        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]],
+                             summary.get("handwritingColumns") or [])
         return {"template": {"id": template_id, "name": meta.get("name") or template_id}, "rows": rows,
                 "differs": rows_key(rows) != rows_key(current)}
 
@@ -1468,13 +1644,16 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if target is None:
                 raise _error(404, "That file has not been created yet.")
         elif which == "sheet":
-            _summary, bundle, _ = cache.load(folder)
-            sheet = bundle["byIndex"].get(int(body.get("i", -1)))
-            if sheet is None:
-                raise _error(404, "Sheet not found.")
-            from src.generic.sheet_files import current_path
+            with indexes.use(folder) as index:
+                number = int(body.get("i", -1))
+                if not index.has(number):
+                    raise _error(404, "Sheet not found.")
+                sheet = index.base_row(number)
+            from src.generic.sheet_files import SCAN_NOT_AVAILABLE, locate_scan
 
-            target = current_path(folder, sheet)  # where its scan is now
+            target = locate_scan(folder, sheet)  # where its scan is now: this sheet's own, never another file
+            if target is None:
+                raise _error(404, SCAN_NOT_AVAILABLE)
         try:
             ctx.open_path(target)
         except Exception as exc:
@@ -1506,7 +1685,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         require_batch(request, folder, handwriting=True)
         if ai_batches.is_active(folder):
             raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
-        return start_handwriting(folder, body)
+        # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
+        return await run_in_threadpool(start_handwriting, folder, body)
 
     def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
         """Start reading an existing run's handwriting as POST /runs/handwriting describes (``body``
@@ -1560,12 +1740,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if not api_key:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
-            _loaded_summary, loaded_sheets = runstore.load_run(folder)
-            flagged = {
-                (sheet.get("i"), column)
-                for sheet in loaded_sheets
-                for column in unsure_columns(sheet, ai_zones)
-            }
+            # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for a list being built while that goes on (ADR-060)
+                flagged = index.any_sheet(lambda sheet: unsure_columns(sheet, ai_zones))
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
         if offline_zones:
@@ -1622,6 +1799,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                     return {"cancelled": True}
                 if process.returncode != 0:
                     raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+                from src.generic.finish import handwriting_read_again, note_files_behind
+
+                note_files_behind(folder, "the unsure handwriting read with AI")  # until the files show it (review F1)
+                handwriting_read_again(folder)  # the run's handwriting is this reading's now (review F2)
                 try:
                     reading = json.loads(result_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -1635,12 +1816,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 }
                 record_in_summary(folder, updated)
                 cache.invalidate(folder)
-                from src.generic.export import build_outputs
-
+                # The reading is saved: the files follow, waiting for another writer; never a failed reading (review F1).
                 present = present_kinds(folder, exclude=formats)
-                written = build_outputs(folder, formats=formats + present)
-                exported(written)
-                return {"files": written, "kept": 0, "aiUnsure": reading, **output_notes(written)}
+                return {**files_after_change(folder, formats + present, job), "kept": 0, "aiUnsure": reading}
 
             try:
                 return jobs.start("handwriting", work_unsure, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
@@ -1726,6 +1904,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 if job.cancelled:
                     return {"cancelled": True}
                 raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+            from src.generic.finish import handwriting_read_again, note_files_behind
+
+            note_files_behind(folder, "the handwriting read again" if again else "the handwriting read")  # review F1
+            handwriting_read_again(folder)  # what the run's finish could not keep is read now (review F2)
             kept = 0
             if again:
                 # Checkpoint rows first: a sheet's row in handwriting.jsonl (what
@@ -1750,15 +1932,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
             record_device(folder)  # ADR-059: run.json says what read the handwriting (graphics card or processor)
             cache.invalidate(folder)
-            from src.generic.export import build_outputs
-
             # Every result file the batch already has is rebuilt too (as "Save
-            # result files" does), so none is left without the handwriting.
+            # result files" does), so none is left without the handwriting. The reading is saved: the files wait for
+            # another writer and never make it look failed (review F1).
             present = present_kinds(folder, exclude=formats)
-            written = build_outputs(folder, formats=formats + present)
+            files = files_after_change(folder, formats + present, job)
             handwriting_counts(record)
-            exported(written)
-            return {"files": written, "kept": kept, **output_notes(written)}
+            return {**files, "kept": kept}
 
         try:
             return jobs.start("handwriting", work, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
@@ -1776,7 +1956,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
-        return begin_ai_batch(folder, body.get("formats"), body.get("infoThreads"), "results")
+        # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
+        return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results")
 
     def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str) -> Dict[str, Any]:
         """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
@@ -1799,8 +1980,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        _summary, sheets = runstore.load_run(folder)
-        if not any(batch_columns(sheet, zones) for sheet in sheets):
+        # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right after
+        # a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up (ADR-060).
+        with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+            askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
+        if not askable:
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
         chosen = [str(item).lower() for item in formats or ["csv", "xlsx"] if str(item).lower() in ("csv", "xlsx", "accdb")] or ["csv", "xlsx"]
         try:

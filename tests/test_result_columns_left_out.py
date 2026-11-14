@@ -100,11 +100,45 @@ def _subsets():
     return [[json.loads(item) for item in sorted(subset)] for subset in chosen]
 
 
+def _checked(left_out):
+    gone = {item for item in left_out if isinstance(item, str)}
+    return lambda text: ", ".join(name for name in (text or "").split(", ") if name and name not in gone)
+
+
+def _expected_rows(full_layout, left_out, full_csv):
+    """The full CSV rows with ``left_out`` taken out; Handwriting To Check no longer names a column left out (F10)."""
+    keep = [index for index, item in enumerate(full_layout) if item not in left_out]
+    check_at = full_layout.index(F("check")) if F("check") in full_layout else None
+    checked = _checked(left_out)
+    return [[(checked(row[index]) if index == check_at and number else row[index]) for index in keep] for number, row in enumerate(full_csv)]
+
+
+def _expected_book(full_layout, left_out, full_book):
+    """The full worksheet's columns with ``left_out`` taken out; a check cell left empty by F10 loses its colour, as an
+    empty one always has."""
+    keep = [index for index, item in enumerate(full_layout) if item not in left_out]
+    check_at = full_layout.index(F("check")) if F("check") in full_layout else None
+    checked = _checked(left_out)
+    book = []
+    for index in keep:
+        title, cells = full_book[index]
+        if index == check_at:
+            cells = [(checked(value) or None, kind if checked(value) else "n", fill if checked(value) else None) for value, kind, fill in cells]
+        book.append((title, cells))
+    return book
+
+def _same_cells(book, expected):
+    """Cells equal, an empty cell however the workbook reader gives it (None or "")."""
+    norm = lambda column: (column[0], [((value if value not in ("", None) else None), kind if value not in ("", None) else "n", fill) for value, kind, fill in column[1]])
+    return [norm(column) for column in book] == [norm(column) for column in expected]
+
+
 def test_every_file_is_the_full_one_without_the_columns_left_out_and_every_role_stays_right(tmp_path):
     """For 92 sets of left-out columns (none, each one, each pair, 25 random larger sets, all but one): the CSV and
     the Excel workbook equal the full ones with exactly those columns taken out, cell by cell (value, number or text,
     colour); so Error and Correction stay numbers, Status and Handwriting To Check keep their colours, an edited or
-    flagged answer keeps its colour, wherever the columns stand and whichever are left out."""
+    flagged answer keeps its colour, wherever the columns stand and whichever are left out. Handwriting To Check names
+    no column left out (F10)."""
     full_layout, full_csv, full_book = _files(tmp_path, None, "full")
     assert [cell for cell, _ in full_book] == full_csv[0]
     error_at = full_layout.index(F("error"))
@@ -112,9 +146,8 @@ def test_every_file_is_the_full_one_without_the_columns_left_out_and_every_role_
     for case, left_out in enumerate(_subsets()):
         hidden = {"columns": [item for item in left_out if isinstance(item, str)], "fixed": [item["fixed"] for item in left_out if not isinstance(item, str)]}
         _, written, book = _files(tmp_path, hidden, f"case{case}")
-        keep = [index for index, item in enumerate(full_layout) if item not in left_out]
-        assert written == [[row[index] for index in keep] for row in full_csv], left_out
-        assert book == [full_book[index] for index in keep], left_out
+        assert written == _expected_rows(full_layout, left_out, full_csv), left_out
+        assert _same_cells(book, _expected_book(full_layout, left_out, full_book)), left_out
 
 
 def test_nothing_left_out_writes_exactly_what_was_written_before(tmp_path):
@@ -341,16 +374,17 @@ def test_the_streaming_writer_leaves_out_the_same_columns_on_every_worksheet(tmp
     runstore.set_result_layout(left, layout, {"fixed": {"path": "FILENM"}}, hidden)
     export.build_outputs(full, formats=["csv", "xlsx"])
     export.build_outputs(left, formats=["csv", "xlsx"])
-    keep = [index for index, item in enumerate(export.file_layout(runstore.load_run(full)[0])) if not result_layout.is_hidden(item, hidden)]
+    full_layout = export.file_layout(runstore.load_run(full)[0])
+    left_out = [item for item in full_layout if result_layout.is_hidden(item, hidden)]
     with (full / f"{full.name}.csv").open(encoding="utf-8-sig", newline="") as handle:
         whole = list(csv.reader(handle))
     with (left / f"{left.name}.csv").open(encoding="utf-8-sig", newline="") as handle:
         written = list(csv.reader(handle))
-    assert written == [[row[index] for index in keep] for row in whole]
     whole_book, book = _sheet_columns(full / f"{full.name}.xlsx"), _sheet_columns(left / f"{left.name}.xlsx")
+    assert written == _expected_rows(full_layout, left_out, whole)
     assert list(book) == list(whole_book) == ["Results", "Results (2)", "Results (3)"]
     for name in book:
-        assert book[name] == [whole_book[name][index] for index in keep], name
+        assert _same_cells(book[name], _expected_book(full_layout, left_out, whole_book[name])), name
     error_at = [item for item in export.file_layout(runstore.load_run(full)[0])].index(F("error"))
     assert all(kind == "n" for _, kind, _ in whole_book["Results"][error_at][1])
 
@@ -395,7 +429,8 @@ def test_save_order_writes_the_files_as_a_job_and_a_failed_job_keeps_the_order(c
 
 def test_an_order_saved_while_the_files_are_being_written_says_so(client, tmp_path):
     """Another job writes this batch's files (Save result files, another tab): the order is saved and the answer says
-    to write the files again when that ends, instead of a 409 that would read as "not saved"."""
+    to write the files again when that ends, instead of a 409 that would read as "not saved"; Results keeps saying
+    what the files do not show (review F1)."""
     import threading
 
     out = _seed_run(tmp_path, zones=())
@@ -407,8 +442,30 @@ def test_an_order_saved_while_the_files_are_being_written_says_so(client, tmp_pa
         answer = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "hidden": {"fixed": ["notes"]}, "background": True}, headers=ORIGIN)
         assert answer.status_code == 200, answer.text
         body = answer.json()
-        assert body["job"] is None and "being written already" in body["busy"] and "Save result files" in body["busy"]
+        assert body["job"] is None and body["files"] is None
+        assert "being written by another job" in body["filesNotWritten"] and "Save result files" in body["filesNotWritten"]
         assert runstore.read_summary(out)["resultHidden"] == {"fixed": ["notes"]}  # the order is saved
     finally:
         release.set()
     assert _job_end(client, holder)["state"] == "done"
+    behind = client.get("/api/runs/summary", params={"dir": run}).json()["filesBehind"]
+    assert behind["what"] == ["the new column order"]  # that job wrote nothing in the new order: still said
+
+
+# ------------------------------------------------- Handwriting To Check names only columns the files have (F10)
+
+
+def test_handwriting_to_check_names_only_columns_written_to_the_files(tmp_path):
+    """Task master's ruling (14 November 2026, review finding F10): a handwriting value left out of the files cannot be
+    checked there, so Handwriting To Check does not name it; Status and Review Notes stay as CRATOR has them."""
+    hidden = {"columns": ["Name"]}
+    header, rows = export.table_rows(_summary_with(hidden), SHEETS)
+    full_header, full_rows = export.table_rows(_summary_with(None), SHEETS)
+    check_at, notes_at, status_at = header.index("Handwriting To Check"), header.index("Review Notes"), header.index("Status")
+    full_check = full_header.index("Handwriting To Check")
+    assert full_rows[1][full_check] == "Name"  # sheet B: Name unclear
+    assert rows[1][check_at] == ""  # Name is not in the files: not named
+    assert "Name: Unclear" in rows[1][notes_at] and rows[1][status_at] == "Needs review"  # the sheet's notes and status stay
+    both = {"columns": ["Q1"]}  # another column left out: Name is still named
+    header2, rows2 = export.table_rows(_summary_with(both), SHEETS)
+    assert rows2[1][header2.index("Handwriting To Check")] == "Name"

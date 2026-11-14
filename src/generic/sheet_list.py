@@ -113,16 +113,19 @@ def has_sheet(folder: object, skip_dir: Optional[SkipDir] = None) -> bool:
     while pending:
         current = pending.pop(0)
         folders = []
-        with os.scandir(current) as entries:
-            for entry in entries:
-                try:
-                    is_dir = entry.is_dir(follow_symlinks=False)  # os.walk does not go into a linked folder either
-                except OSError:
-                    continue
-                if is_dir:
-                    folders.append(entry.name)
-                elif is_sheet_name(entry.name):
-                    return True
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    try:
+                        is_dir = entry.is_dir(follow_symlinks=False)  # os.walk does not go into a linked folder either
+                    except OSError:
+                        continue
+                    if is_dir:
+                        folders.append(entry.name)
+                    elif is_sheet_name(entry.name):
+                        return True
+        except OSError:
+            continue  # a folder this account cannot read is left out, as os.walk (list_sheets) leaves it out
         pending.extend(current / name for name in sorted(folders) if listed_folder(name, current / name, skip_dir))
     return False
 
@@ -135,7 +138,8 @@ def drop_excluded(sheets: Iterable[Path], exclude: Sequence[object] = ()) -> Lis
 
 def top_level(input_dir: object, skip_dir: Optional[SkipDir] = None) -> Tuple[List[str], int]:
     """``(folders, loose)``: the folders directly in ``input_dir`` that are listed (sorted as ``list_sheets`` walks
-    them) and the number of sheets lying directly in it. One listing of one folder."""
+    them) and the number of sheets lying directly in it. One listing of one folder. ``OSError`` when ``input_dir``
+    itself cannot be read (a folder in it that cannot be read is named here and left out by ``has_sheet``)."""
     input_dir = Path(input_dir)
     folders: List[str] = []
     loose = 0

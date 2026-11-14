@@ -4,6 +4,7 @@ that fails."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -236,5 +237,101 @@ def test_the_runs_own_finish_waits_for_another_writer(tmp_path):
     assert result["written"]["csv"] and finish.read_finish(out)["state"] == "done"
 
 
+def test_looking_whether_the_files_are_being_written_never_refuses_a_writer(tmp_path):
+    """Review F13: every GET summary asks files_busy; that look took the lock for a moment, so a writer that does not
+    wait was sometimes told "being written". Looks (a thread here and another process) while writers take the lock
+    without waiting: no writer is refused; and a look still sees a holder, here and in another process."""
+    from src.generic import batch_lock
+
+    out = make_record(tmp_path, 3, 20, "none")
+    stop = threading.Event()
+    looks = {"n": 0}
+
+    def look():
+        while not stop.is_set():
+            finish.files_busy(out)
+            looks["n"] += 1
+
+    looker = threading.Thread(target=look, daemon=True)
+    ready = tmp_path / "looking"
+    other = subprocess.Popen([sys.executable, "-c", (
+        "import sys, time\n"
+        f"sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
+        "from pathlib import Path\n"
+        "from src.generic import finish\n"
+        f"Path({str(ready)!r}).write_text('x')\n"
+        "end = time.monotonic() + 4\n"
+        "while time.monotonic() < end:\n"
+        f"    finish.files_busy({str(out)!r})\n")])
+    looker.start()
+    refused = tries = 0
+    try:
+        deadline = time.monotonic() + 60
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        end = time.monotonic() + 2.5  # while the other process looks
+        while time.monotonic() < end:
+            tries += 1
+            try:
+                with finish.files_lock(out):  # no wait, as Save result files' own check did
+                    pass
+            except finish.FilesBusy:
+                refused += 1
+    finally:
+        stop.set()
+        looker.join(10)
+        other.wait(30)
+    assert looks["n"] > 100 and tries > 100 and refused == 0, (tries, refused)
+    # A look still sees a holder: one in this process, one in another.
+    with finish.files_lock(out):
+        assert finish.files_busy(out)
+        seen = subprocess.run([sys.executable, "-c", (
+            f"import sys; sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
+            f"from src.generic import finish; print(finish.files_busy({str(out)!r}))")], capture_output=True, text=True)
+        assert seen.stdout.strip().splitlines()[-1] == "True"
+    assert not finish.files_busy(out) and batch_lock.flag_of(batch_lock.FILES_AT) != batch_lock.SUMMARY_AT
+
+
 def test_indian_grouping():
     assert [finish.indian(n) for n in (7, 999, 1000, 109080, 1500000, 12345678)] == ["7", "999", "1,000", "1,09,080", "15,00,000", "1,23,45,678"]
+
+
+def test_a_run_json_writer_never_puts_the_old_record_over_the_new_one_when_a_run_swaps_its_record_in(tmp_path, monkeypatch):
+    """Review R4-7: the runner's record swap held only the files lock; a name given at that moment (set_label read the
+    old run.json) was written over the new record's run.json: the old runId, the old counts, no resultName. The swap
+    now holds run.json's lock too (run_folders.swap_record, what GenericRun._commit_run_dir uses)."""
+    from types import SimpleNamespace
+
+    from src.generic import run_folders
+    from src.generic.runner import GenericRun
+
+    out = make_record(tmp_path, 10, 21, "none")
+    old = runstore.read_summary(out)
+    old["runId"] = "old-run"
+    (out / ".crator" / "run.json").write_text(json.dumps(old), encoding="utf-8")
+    staging = out / ".crator.new"
+    shutil.copytree(out / ".crator", staging)
+    new = dict(old, runId="new-run", counts={"total": 11}, resultName="batch_11")
+    (staging / "run.json").write_text(json.dumps(new), encoding="utf-8")
+    runner = SimpleNamespace(output_dir=out, run_dir=staging, final_dir=out / ".crator", progress=lambda line: None,
+                             hw_stage_home=None, run_id="new-run")
+    real = runstore.read_summary
+    swapping = []
+
+    def reading(output_dir):
+        summary = real(output_dir)
+        if not swapping:  # the run's reader puts its record in place while the name is being given
+            thread = threading.Thread(target=GenericRun._commit_run_dir, args=(runner,))
+            swapping.append(thread)
+            thread.start()
+            thread.join(2)
+        return summary
+
+    monkeypatch.setattr(runstore, "read_summary", reading)
+    runstore.set_label(out, "Renamed on Results")
+    monkeypatch.setattr(runstore, "read_summary", real)
+    swapping[0].join(60)
+    now = runstore.read_summary(out)
+    assert (now.get("runId"), now.get("counts"), now.get("resultName")) == ("new-run", {"total": 11}, "batch_11")
+    assert runner.run_dir == out / ".crator" and not staging.exists()
+    assert run_folders.swap_record  # the one swap every record goes through
