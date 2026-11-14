@@ -186,6 +186,92 @@ def test_the_reader_skips_them_at_any_depth(tmp_path):
     assert full.name == "E2_E4" and full.sheets == 2
 
 
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_the_rule_answers_the_same_for_every_spelling_of_the_scans_folder(tmp_path, monkeypatch):
+    """The run lists the scans folder resolved; the JPG walk, the plan and Test samples as the screen gave it (here a
+    junction, and the real folder in upper case). The rule answers the same for each, with the folders resolved once
+    when it is built and never per folder."""
+    import _winapi
+
+    from src.generic.run_hooks import skip_dir_for
+    from src.generic.sheet_list import list_sheets
+
+    real = tmp_path / "Real" / "Scans"
+    for rel in ("EBDL002/a.jpg", "EBDL002/Processed_files/EBDL002/b.jpg", "Error_files/EBDL004/d.jpg", "EBDL004/e.jpg",
+                "Done/EBDL004/f.jpg", "Chosen/EBDL004/g.jpg"):
+        (real / rel).parent.mkdir(parents=True, exist_ok=True)
+        (real / rel).write_bytes(b"x")
+    scan_moves.mark_folder(real / "Done", PROCESSED)
+    via = tmp_path / "Via"
+    _winapi.CreateJunction(str(real), str(via))
+    upper = Path(str(real).upper())
+    spellings = (real, via, upper)
+    for given in spellings:
+        found = sorted(path.relative_to(given).as_posix().casefold() for path in list_sheets(given, skip_dir=skip_dir_for(given)))
+        assert found == ["chosen/ebdl004/g.jpg", "ebdl002/a.jpg", "ebdl004/e.jpg"], given
+    # A chosen place given one way, the scans folder listed another (each listing builds its rule for the folder as it
+    # lists it): the place is left out all the same.
+    calls = []
+    resolve = os.path.realpath
+    monkeypatch.setattr(os.path, "realpath", lambda path, *a, **k: calls.append(path) or resolve(path, *a, **k))
+    for root in spellings:
+        for place in (real / "Chosen", via / "Chosen", Path(str(real / "Chosen").upper())):
+            skip = sheet_files.skip_rule([place], root=root)
+            built = len(calls)
+            assert skip(root / "Chosen") and skip(Path(str(root / "Chosen").upper())), (root, place)
+            assert not skip(root / "EBDL004") and not skip(root / "EBDL002")
+            found = sorted(path.relative_to(root).as_posix().casefold() for path in list_sheets(root, skip_dir=skip))
+            assert found == ["ebdl002/a.jpg", "ebdl004/e.jpg"], (root, place)
+            assert len(calls) == built  # resolved when built, never per folder
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_the_chosen_folders_and_a_move_in_progress_are_checked_on_the_resolved_scans_folder(tmp_path):
+    """The check before the run (the scans folder as the screen gave it) and the move (as the run resolved it) agree;
+    a move out of the folder holds back a run on it however the folder is spelled."""
+    import _winapi
+
+    from agent.file_moves import FileMoves
+    from agent.jobs import JobManager
+
+    real = tmp_path / "Real" / "Scans"
+    (real / "EBDL002").mkdir(parents=True)
+    via = tmp_path / "Via"
+    _winapi.CreateJunction(str(real), str(via))
+    deep = str(real / "EBDL002" / "Done")
+    for given in (real, via, Path(str(real).upper())):
+        assert "directly in" in scan_moves.location_problem(given, deep, None)
+        assert "itself" in scan_moves.location_problem(given, str(via), None)
+        assert scan_moves.location_problem(given, str(via / "Done"), None) is None
+    batch = tmp_path / "Output" / "Batches" / "E2"
+    (batch / ".crator" / "moves").mkdir(parents=True)
+    scan_moves.write_json(batch / ".crator" / "moves" / "state.json", {"state": "moving", "scans": str(real), "total": 4, "moved": {"processed": 1, "errors": 0}})
+    moves = FileMoves(jobs=JobManager(), index_path=tmp_path / "moves.json")
+    moves._add(batch)
+    for given in (real, via, Path(str(real).upper())):
+        assert "still moving the scans of batch E2" in moves.busy_scans(given), given
+
+
+def test_a_files_lock_met_in_a_scans_folder_is_left_alone(tmp_path):
+    """The lock one writer of a batch's result files holds (finish.LOCK_FILE) lies in a batch folder, never in a scans
+    folder; met there all the same, it is not a scan, not moved, and no reason to keep the folder's other files."""
+    from src.generic.finish import LOCK_FILE
+
+    assert scan_moves.FILES_LOCK == LOCK_FILE
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    folder = batch.scans / "EBDL002"
+    (folder / "notes.txt").write_text("the scanner's notes", encoding="utf-8")
+    (folder / LOCK_FILE).write_bytes(b"")
+    old = time.time() - 3600
+    for name in ("notes.txt", LOCK_FILE):
+        os.utime(folder / name, (old, old))
+    batch.request()
+    state = batch.move()
+    assert state["state"] == "done" and state["left"] == 0 and state["otherFiles"]["moved"] == 1, state
+    assert (batch.scans / "Processed_files" / "EBDL002" / "notes.txt").is_file()  # cut whole all the same
+    assert (folder / LOCK_FILE).is_file() and not (batch.scans / "Processed_files" / "EBDL002" / LOCK_FILE).exists()
+
+
 def test_the_jpg_copies_skip_them_too(tmp_path):
     from src.tools.jpg_compressor import get_compression_tasks
 

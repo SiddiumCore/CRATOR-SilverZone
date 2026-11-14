@@ -726,6 +726,178 @@ def test_replace_with_another_count_leaves_only_the_new_files(client, tmp_path):
     assert client.opened[-1] == root / "Excel" / "E2_3.xlsx"
 
 
+# ------------------------------------------------------------------ with WP-A's one writer of a batch's files (finish.files_lock)
+
+
+def _two_then_three(client, tmp_path):
+    """A batch of 2 sheets processed (E2_2.*), then a third scan added: the same bundles with another count."""
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    first = _session(client)
+    assert _start(client, first, scans, root).status_code == 200
+    assert _wait_done(client, first)["state"] == "done"
+    assert (root / "CSV" / "E2_2.csv").is_file()
+    shutil.copy(SAMPLES[0], scans / "EBDL002" / "c.jpeg")
+    return scans, root, root / "Batches" / "E2"
+
+
+def _another_writer_after_the_finish(monkeypatch, batch: Path, seconds: float) -> dict:
+    """Another writer (Save result files from another window) takes the batch's files the moment the run's finish
+    exited, and holds them ``seconds``."""
+    import inspect
+    import threading
+
+    from src.generic import finish
+
+    real = finish.read_finish
+    state = {"armed": True, "released": None}
+    held = threading.Event()
+
+    def holder() -> None:
+        with finish.files_lock(batch):
+            held.set()
+            time.sleep(seconds)
+            state["released"] = time.time()
+
+    def spy(folder, *args, **kwargs):
+        if state["armed"] and inspect.stack()[1].function == "run_finish_process":
+            state["armed"] = False
+            threading.Thread(target=holder, daemon=True).start()
+            assert held.wait(10)
+        return real(folder, *args, **kwargs)
+
+    monkeypatch.setattr(finish, "read_finish", spy)
+    return state
+
+
+def test_replace_removes_the_old_files_only_after_another_writer_let_them_go(client, tmp_path, monkeypatch):
+    scans, root, batch = _two_then_three(client, tmp_path)
+    holding = _another_writer_after_the_finish(monkeypatch, batch, 2.0)
+    removed = []
+    unlink = Path.unlink
+
+    def spy(self, *args, **kwargs):
+        if self.name.startswith("E2_2."):
+            removed.append(time.time())
+        return unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", spy)
+    again = _session(client)
+    assert _start(client, again, scans, root, batchName="E2").status_code == 200  # Replace it
+    assert _wait_done(client, again)["state"] == "done"
+    assert holding["released"] and removed and min(removed) >= holding["released"]
+    assert sorted(path.name for path in (root / "CSV").iterdir()) == ["E2_3.csv"]
+    assert sorted(path.name for path in (root / "Excel").iterdir()) == ["E2_3.xlsx"]
+
+
+def test_replace_leaves_the_old_files_while_another_writer_keeps_them(client, tmp_path, monkeypatch):
+    import agent.app
+
+    monkeypatch.setattr(agent.app, "REPLACED_FILES_WAIT", 0.5)
+    scans, root, batch = _two_then_three(client, tmp_path)
+    _another_writer_after_the_finish(monkeypatch, batch, 4.0)
+    again = _session(client)
+    assert _start(client, again, scans, root, batchName="E2").status_code == 200
+    status = _wait_done(client, again)
+    assert status["state"] == "done" and not status.get("finishError")
+    assert any("were not removed: the result files were being written" in line for line in status.get("warnings") or []), status
+    assert sorted(path.name for path in (root / "CSV").iterdir()) == ["E2_2.csv", "E2_3.csv"]
+
+
+@pytest.mark.parametrize("code", [41, 42])  # the finish failed; the finish was refused (another writer, FINISH_BUSY_EXIT)
+def test_replace_removes_nothing_when_the_finish_did_not_write(client, tmp_path, monkeypatch, code):
+    import subprocess
+
+    scans, root, batch = _two_then_three(client, tmp_path)
+    popen = subprocess.Popen
+
+    def finish_exits(args, *rest, **kwargs):
+        if "--finish" in list(args):
+            args = [sys.executable, "-c", f"raise SystemExit({code})"]
+        return popen(args, *rest, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", finish_exits)
+    again = _session(client)
+    assert _start(client, again, scans, root, batchName="E2", moveScans="true").status_code == 200
+    status = _wait_done(client, again)
+    assert status.get("finishError"), status
+    if code == 42:
+        assert "being written; try again when that is done" in status["finishError"]["error"]
+    assert sorted(path.name for path in (root / "CSV").iterdir()) == ["E2_2.csv"]  # the replaced batch's files stay
+    time.sleep(0.5)
+    assert not (scans / "Processed_files").exists()  # and its scans did not move
+
+
+def test_save_readings_open_excel_and_move_now_while_another_writer_holds_the_files(client, tmp_path):
+    """Neither waits for the files lock nor takes it: Save readings writes files of its own names (with the count),
+    Open Excel opens the file there, Move now moves scans (no result file); the lock file is left as it is."""
+    import threading
+
+    from src.generic import finish
+
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    session_id = _session(client)
+    assert _start(client, session_id, scans, root).status_code == 200  # the switch off
+    assert _wait_done(client, session_id)["state"] == "done"
+    batch = root / "Batches" / "E2"
+    run_json = batch / ".crator" / "run.json"
+    summary = json.loads(run_json.read_text(encoding="utf-8"))
+    summary.update(intelligenceColumns=["Q1"], intelligenceOn=True)  # read both ways, so Save readings has two
+    run_json.write_text(json.dumps(summary), encoding="utf-8")
+    release, held = threading.Event(), threading.Event()
+
+    def hold() -> None:
+        with finish.files_lock(batch):
+            held.set()
+            release.wait(60)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    assert held.wait(10)
+    try:
+        assert finish.files_busy(batch)
+        saved = client.post("/api/runs/export-readings", headers=ORIGIN,
+                            json={"dir": str(batch), "readings": ["intelligent"], "formats": ["csv"]})
+        assert saved.status_code == 200, saved.text
+        assert [Path(path).name.split(" - ")[:2] for path in saved.json()["files"]] == [["E2_2", "Intelligent"]]
+        opened = client.post("/api/runs/open-path", json={"dir": str(batch), "which": "xlsx"}, headers=ORIGIN)
+        assert opened.status_code == 200, opened.text
+        assert client.opened[-1] == root / "Excel" / "E2_2.xlsx"
+        moved = client.post("/api/runs/moves/retry", json={"dir": str(batch)}, headers=ORIGIN)  # Move now
+        assert moved.status_code == 200, moved.text
+        assert _moved(client, str(batch))["state"] == "done"
+        assert (scans / "Processed_files" / "EBDL002" / "a.jpeg").is_file()
+        assert finish.files_busy(batch)  # still the other writer's
+    finally:
+        release.set()
+        holder.join()
+    assert (batch / finish.LOCK_FILE).is_file()
+    assert not any(path.name == finish.LOCK_FILE for path in scans.rglob("*"))
+
+
+def test_the_count_of_a_scans_folder_is_taken_again_once_its_scans_moved(client, tmp_path):
+    """ADR-056's count of a scans folder is reused for 30 s; a move out of it drops it, so the Process screen's line
+    (and the result files' name) says what the folder holds now."""
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+
+    def counted() -> dict:
+        for _ in range(200):
+            answer = client.get("/api/batches/count", params={"input": str(scans)}).json()
+            if answer["state"] != "counting":
+                return answer
+            time.sleep(0.05)
+        raise AssertionError(answer)
+
+    assert counted()["sheets"] == 2
+    session_id = _session(client)
+    response = _start(client, session_id, scans, tmp_path / "Output", moveScans="true")
+    assert response.status_code == 200, response.text
+    assert _wait_done(client, session_id)["state"] == "done"
+    assert _moved(client, response.json()["runDir"])["state"] == "done"
+    assert counted()["sheets"] == 0  # not the 2 counted before the move
+
+
 def test_files_with_a_count_still_mark_the_batch_as_there(tmp_path):
     from src.generic.result_files import batch_files, batch_taken, free_batch_name
 

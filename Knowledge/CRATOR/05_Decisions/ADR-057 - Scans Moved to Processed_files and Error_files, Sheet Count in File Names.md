@@ -49,7 +49,11 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    start with a letter); `batch_taken` and `free_batch_name` use it, so the same-batch question still finds a batch whose
    count changed. **Replace** with another count removes the replaced batch's files only after the finish process
    (ADR-056) wrote the new ones and exited 0 (one open in another program is named instead); a stopped Replace, or a
-   finish that failed, removes nothing. The Google-batch wait removes them by any count too. Save readings:
+   finish that failed or was refused (another writer, exit 42), removes nothing. The removal holds ADR-056's lock of
+   the batch's result files (`finish.files_lock`, `<batch>/.crator.lock`): another writer that holds them is waited for
+   30 s, then the old files are left and the finished panel names them. The Google-batch wait removes them by
+   any count too, under the same lock. Save readings (files of their own names), Open Excel and the move (no result
+   file) neither take the lock nor wait for it; the lock file is never a scan, moved or a reason to keep a folder. Save readings:
    `E2_1928 - Intelligent - <time>`; Export selected: `E2 - 50 selected - <time>`. The Process screen names the files
    from the batch's name and ADR-056's count of its sheets (`GET /api/batches/count`): `name_with_total`.
 2. **Identity stays, location is looked up.** `sheets.jsonl` is never rewritten: `path`, `rel`, `file`, `folder` stay
@@ -118,7 +122,12 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
 8. **Listing.** ADR-056's one listing of a scans folder (the run's, the quick plan, the count, the JPG walk, Test
    samples) takes `run_hooks.skip_dir_for`, which answers `sheet_files.skip_rule()`: folders named `Processed_files` /
    `Error_files` (any case, any depth) and folders holding the marker are left out, with one look for the marker per
-   folder and none per file; a scans folder chosen inside one is read and nothing of it moves (`off`, with the line "This folder is inside “Processed_files”: its scans are read, and stay where
+   folder and none per file. The run lists the scans folder resolved, the JPG walk, the plan and Test samples as the
+   screen gave it: the rule answers the same for both (chosen places are compared as resolved, case-folded paths
+   worked out once when the rule is built), and the checks of the chosen folders, a move in progress and the count
+   compare the resolved folder too (a junction, a subst drive, another case). A move from a scans folder drops
+   ADR-056's count of it when it starts and when it ends, and the Process screen asks again once the move ended (its
+   count, the result files' name, Start). A scans folder chosen inside one of them is read and nothing of it moves (`off`, with the line "This folder is inside “Processed_files”: its scans are read, and stay where
    they are.").
 9. **Screens.** Process, Sheets panel: **Scans after reading** with the switch **Move the scans out when the batch is
    done** (on by default), **Processed_files folder** and **Error_files folder** (empty: inside the scans folder;

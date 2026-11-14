@@ -63,3 +63,21 @@ class SheetCounts:
             for other in [k for k, c in self._counts.items() if c.ended is not None and time.monotonic() - c.ended > 10 * COUNT_KEPT]:
                 self._counts.pop(other, None)
             return count.answer()
+
+    def forget(self, folder: Path) -> None:
+        """Drop the counts of ``folder``, of folders in it and of folders holding it, however each was spelled (a
+        junction, another case): its contents changed (the scans moved out of it, ADR-057), so the next ask counts again."""
+
+        def real(path: object) -> str:
+            try:
+                return os.path.normcase(os.path.realpath(os.path.abspath(str(path))))
+            except (OSError, ValueError):
+                return os.path.normcase(os.path.abspath(str(path)))
+
+        def related(one: str, other: str) -> bool:
+            return one == other or one.startswith(other.rstrip("\\/") + os.sep) or other.startswith(one.rstrip("\\/") + os.sep)
+
+        changed = real(folder)
+        with self._lock:
+            for key in [key for key, count in self._counts.items() if related(real(count.folder), changed)]:
+                self._counts.pop(key, None)

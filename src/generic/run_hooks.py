@@ -15,7 +15,8 @@ SkipDir = Callable[[Path], bool]
 
 def skip_dir_for(scans_dir: object) -> Optional[SkipDir]:
     """The ``skip_dir`` predicate for listing ``scans_dir``: no look at the disk per file, one look for the marker per
-    folder (``sheet_files.skip_rule``)."""
+    folder (``sheet_files.skip_rule``). The same answer for the folder resolved (the run's listing) and as the screen
+    gave it (the JPG walk, the plan, Test samples)."""
     from src.generic.sheet_files import skip_rule
 
-    return skip_rule()
+    return skip_rule(root=scans_dir)

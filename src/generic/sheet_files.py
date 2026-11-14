@@ -49,16 +49,40 @@ def skip_dir(name: str, path: PathLike) -> bool:
         return False
 
 
-def skip_rule(places: Iterable[PathLike] = ()) -> "Callable[[PathLike], bool]":
-    """``skip_dir(path) -> bool`` for a listing of a scans folder (``run_hooks.skip_dir_for``, ADR-056's one listing):
-    a folder named Processed_files / Error_files, one holding the marker, or one of ``places`` is left out. Cheap: no
-    look at the disk for a name or a place; one ``isfile`` of the marker per folder, never per file."""
-    chosen = frozenset(path_text_key(os.path.abspath(os.fspath(place))) for place in places if place)
+def _folded(path: PathLike) -> str:
+    return path_text_key(os.path.abspath(os.fspath(path))).casefold()
+
+
+def skip_rule(places: Iterable[PathLike] = (), root: Optional[PathLike] = None) -> "Callable[[PathLike], bool]":
+    """``skip_dir(path) -> bool`` for a listing of the scans folder ``root`` (``run_hooks.skip_dir_for``, ADR-056's one
+    listing): a folder named Processed_files / Error_files, one holding the marker, or one of ``places`` is left out.
+
+    The same answer whichever way the scans folder is spelled: the run lists it resolved, the JPG walk, the plan and
+    Test samples as the screen gave it (a junction, another case, a subst drive). Names and the marker do not depend on
+    the spelling; the places are compared as resolved, case-folded paths below ``root``, both worked out once here.
+    Cheap: no look at the disk for a name or a place; one ``isfile`` of the marker per folder, never per file."""
+    wanted = [place for place in places if place]
+    roots: set = set()
+    if root is not None:
+        roots = {_folded(root), _folded(os.path.realpath(os.fspath(root)))}
+    absolute: set = set()
+    below: set = set()
+    for place in wanted:
+        for form in {_folded(place), _folded(os.path.realpath(os.fspath(place)))}:
+            absolute.add(form)
+            for base in roots:
+                if form.startswith(base.rstrip("\\/") + os.sep):
+                    below.add(form[len(base.rstrip("\\/")) + 1:])
 
     def skip(path: PathLike) -> bool:
         text = os.fspath(path)
-        if chosen and path_text_key(os.path.abspath(text)) in chosen:
-            return True
+        if absolute:
+            key = _folded(text)
+            if key in absolute:
+                return True
+            for base in roots:
+                if below and key.startswith(base.rstrip("\\/") + os.sep) and key[len(base.rstrip("\\/")) + 1:] in below:
+                    return True
         return skip_dir(os.path.basename(text.rstrip("\\/")), text)
 
     return skip
@@ -71,6 +95,15 @@ def crator_folder_of(folder: PathLike) -> Optional[Path]:
     for candidate in (current, *current.parents):
         if candidate.name and skip_dir(candidate.name, candidate):
             return candidate
+    # Spelled another way (a junction, a subst drive): the folder as it resolves.
+    try:
+        real = Path(os.path.realpath(os.fspath(current)))
+    except (OSError, ValueError):
+        return None
+    if path_text_key(real) != path_text_key(current):
+        for candidate in (real, *real.parents):
+            if candidate.name and skip_dir(candidate.name, candidate):
+                return candidate
     return None
 
 

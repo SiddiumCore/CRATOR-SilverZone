@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import Any, Callable, Dict, List, Optional
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import deque
 import shutil
@@ -280,6 +280,9 @@ RECENT_LOG_DEFAULT_LINES = 20
 RECENT_LOG_MAX_LINES = 20
 RECENT_LOG_SCAN_BYTES = 128 * 1024
 COMPRESS_LOG_HISTORY_LINES = 200
+# Replace: the replaced batch's files are removed under the batch's files lock (finish.files_lock); another writer
+# (Save result files started meanwhile) is waited for this long, then they are left and named (ADR-057).
+REPLACED_FILES_WAIT = 30.0
 
 
 def read_recent_text_lines(
@@ -2603,6 +2606,20 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					notes.append(f"{path.name} belongs to the batch this run replaced and is open in another program: close it, then delete it.")
 			return notes
 
+		def under_files_lock(work: Callable[[], Any], warnings: List[str]) -> None:
+			"""The replaced batch's files are removed holding the batch's files lock (finish.files_lock, ADR-056), so never
+			while another writer (Save result files started meanwhile, another window) writes; it is waited for a while,
+			after that they are left and the finished panel says so."""
+			from src.generic.finish import FilesBusy, files_lock
+
+			try:
+				with files_lock(outputs_dir, wait=REPLACED_FILES_WAIT):
+					work()
+			except FilesBusy:
+				warnings.append("The result files of the batch this run replaced were not removed: the result files were being "
+								"written at that moment. Delete those with the old number of sheets in the output folder's CSV, "
+								"Excel and Access folders.")
+
 		if newFolderPerRun and not bundleLayout:
 			# "New dated folder for each run": <results folder>/<scans folder name> YYYY-MM-DD HH.MM,
 			# so earlier results are never replaced. Every check below applies to this folder;
@@ -3218,11 +3235,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if combined_mode and (contact_rc != 0 or contact_cancelled) and not finished.get("handwritingStoppedNote"):
 					warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
 				if after_choice == "batch" and finished.get("exit") == 0:
-					remove_replaced_files(warnings)
+					under_files_lock(lambda: remove_replaced_files(warnings), warnings)
 				elif bundle_root is not None and finished.get("exit") == 0:
 					# Replace with another count of sheets: the replaced batch's files (E2_1900.*) go only once the finish
-					# wrote this run's (E2_1928.*); never when it failed (ADR-057).
-					warnings.extend(drop_replaced_files())
+					# wrote this run's (E2_1928.*); never when it failed or was refused (another writer, exit 42; ADR-057).
+					under_files_lock(lambda: warnings.extend(drop_replaced_files()), warnings)
 				failed = int(finished.get("handwritingFailed") or 0)
 				if failed:
 					warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
@@ -3672,7 +3689,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	from src.generic.library import local_data_dir
 
 	file_moves = FileMoves(jobs=jobs, index_path=local_data_dir() / "file_moves.json",
-	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)))  # type: ignore[attr-defined]
+	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)),  # type: ignore[attr-defined]
+	                       # The Process screen's count of the scans folder is taken again once its scans moved out.
+	                       scans_changed=lambda folder: api_router.sheet_counts.forget(Path(folder)))  # type: ignore[attr-defined]
 	api_context.file_moves = file_moves
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]

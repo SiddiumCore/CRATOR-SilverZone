@@ -917,6 +917,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return answer
 
     sheet_counts = SheetCounts()
+    router.sheet_counts = sheet_counts  # type: ignore[attr-defined]  # the scans move drops a folder's count (ADR-057)
 
     @router.get("/batches/count")
     def count_batch_sheets(input: str):

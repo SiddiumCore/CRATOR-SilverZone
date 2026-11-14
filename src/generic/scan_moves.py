@@ -64,6 +64,9 @@ SYSTEM_FILES = frozenset({"thumbs.db", "desktop.ini", ".ds_store", "ehthumbs.db"
 RECENT_SLACK = 5.0
 MAX_PATH = 259
 TEMP_SUFFIX = ".crator-part"
+# The lock one writer of a batch's result files holds (finish.LOCK_FILE, ADR-056): it lies in a batch folder, never a
+# scans folder; met there all the same, it is left alone and changes nothing about the folder.
+FILES_LOCK = ".crator.lock"
 CHUNK = 1024 * 1024
 FLUSH_EVERY = 1000
 FLUSH_SECONDS = 0.5
@@ -282,18 +285,29 @@ def inside(path: Path, parent: Path) -> bool:
     return child == base or child.startswith(base.rstrip("\\/") + os.sep)
 
 
+def _real(path: Any) -> Path:
+    """The folder as it resolves (a junction, a subst drive, another case), without needing it to exist."""
+    try:
+        return Path(os.path.realpath(os.path.abspath(path)))
+    except (OSError, ValueError):
+        return Path(os.path.abspath(path))
+
+
 def location_problem(scans: Path, processed: Optional[str], errors: Optional[str], output_root: Optional[Path] = None) -> Optional[str]:
     """Why the scans cannot be moved to these folders (None when they can). Checked before a run starts."""
     from src.generic.result_files import output_folder_problem
 
-    scans = Path(os.path.abspath(scans))
+    # Resolved, so the check before the run (the scans folder as the screen gave it) and the move (as the run
+    # resolved it, run.json inputDir) answer the same for a junction, a subst drive or another case.
+    scans = _real(scans)
     roots = chosen_roots(scans, processed, errors)
     names = {PROCESSED: "Processed_files folder", ERRORS: "Error_files folder"}
+    resolved: Dict[str, Path] = {}
     for kind, root in roots.items():
         chosen = (processed if kind == PROCESSED else errors) or ""
         if chosen and not Path(chosen).is_absolute():
             return f"Choose the {names[kind]} again: a full path is needed."
-        root = Path(os.path.abspath(root))
+        root = resolved[kind] = _real(root)
         if path_text_key(root) == path_text_key(scans):
             return f"The {names[kind]} cannot be the scanned sheets folder itself."
         if inside(scans, root):
@@ -305,7 +319,7 @@ def location_problem(scans: Path, processed: Optional[str], errors: Optional[str
         problem = output_folder_problem(root)
         if problem:
             return f"The {names[kind]}: {problem}"
-        if output_root is not None and inside(Path(output_root), root):
+        if output_root is not None and inside(_real(output_root), root):
             return f"The {names[kind]} cannot be the output folder or hold it."
         if chosen and inside(root, scans) and root.is_dir() and not (root / MARKER).exists() and root.name.casefold() not in SKIPPED_NAMES:
             try:
@@ -319,9 +333,9 @@ def location_problem(scans: Path, processed: Optional[str], errors: Optional[str
             anchor = anchor.parent
         if not anchor.exists():
             return f"The {names[kind]} is on a drive that is not available ({root.anchor or root})."
-    if path_text_key(roots[PROCESSED]) == path_text_key(roots[ERRORS]):
+    if path_text_key(resolved[PROCESSED]) == path_text_key(resolved[ERRORS]):
         return "The Processed_files and Error_files folders must be two different folders."
-    if inside(roots[PROCESSED], roots[ERRORS]) or inside(roots[ERRORS], roots[PROCESSED]):
+    if inside(resolved[PROCESSED], resolved[ERRORS]) or inside(resolved[ERRORS], resolved[PROCESSED]):
         return "The Processed_files and Error_files folders cannot be one inside the other."
     return None
 
@@ -1209,6 +1223,8 @@ class Mover:
             if not kept and not names and here_key != scans_key:
                 empty.add(here_key)
             for name in names:
+                if name.lower() == FILES_LOCK:
+                    continue  # CRATOR's own lock of a batch's result files: never a scan, moved, nor a reason to keep
                 full = here / name
                 suffix = os.path.splitext(name)[1].lower()
                 try:

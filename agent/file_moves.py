@@ -51,12 +51,16 @@ def this_run(summary: Dict[str, Any], run_id: Any) -> bool:
 
 class FileMoves:
     """``jobs``: the agent's JobManager (a move is a job of kind ``move``: the updater waits for it and a stop of
-    CRATOR stops it between two files). ``invalidate``: forget a batch's cached readings (where its scans are)."""
+    CRATOR stops it between two files). ``invalidate``: forget a batch's cached readings (where its scans are).
+    ``scans_changed``: forget what is known of a scans folder's contents (ADR-056's count of its sheets), told when a
+    move from it starts and when it ends."""
 
-    def __init__(self, *, jobs: Any, index_path: Path, invalidate: Callable[[Path], None] = lambda folder: None) -> None:
+    def __init__(self, *, jobs: Any, index_path: Path, invalidate: Callable[[Path], None] = lambda folder: None,
+                 scans_changed: Callable[[Path], None] = lambda folder: None) -> None:
         self.jobs = jobs
         self.index_path = Path(index_path)
         self.invalidate = invalidate
+        self.scans_changed = scans_changed
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------ the list of moves not finished
@@ -140,7 +144,11 @@ class FileMoves:
                 total["n"] = int(state.get("total") or total["n"])
                 job.progress(done, total["n"], "Moving the scans")
 
-            state = scan_moves.Mover(batch_dir, stop=job.cancel_event, on_state=told).run()
+            self._told_scans(batch_dir)
+            try:
+                state = scan_moves.Mover(batch_dir, stop=job.cancel_event, on_state=told).run()
+            finally:
+                self._told_scans(batch_dir)
             self.invalidate(batch_dir)
             if state.get("state") in ("off", "failed", "none") or (state.get("state") == "done" and not state.get("left")):
                 self._drop(batch_dir)  # kept while scans of it are left behind: the Process screen says so
@@ -154,6 +162,14 @@ class FileMoves:
             return self.jobs.start("move", work, label=f"Moving the scans of {batch_dir.name}", key=f"move:{path_text_key(batch_dir)}")
         except RuntimeError:
             return None
+
+    def _told_scans(self, batch_dir: Path) -> None:
+        scans = str((scan_moves.read_state(batch_dir) or {}).get("scans") or "")
+        if scans:
+            try:
+                self.scans_changed(Path(scans))
+            except Exception:
+                log.exception("The count of %s could not be dropped", scans)
 
     def resume(self) -> None:
         """At start: every move not finished goes on (a stop of CRATOR, a crash, an update cut it short)."""
@@ -203,8 +219,11 @@ class FileMoves:
         return brief
 
     def _same_scans(self, state: Dict[str, Any], scans: Path) -> bool:
-        key = path_text_key(os.path.abspath(scans))
-        moving = path_text_key(os.path.abspath(str(state.get("scans") or "")))
+        # Resolved: the move knows the scans folder as the run resolved it, the screen may give it another way.
+        if not state.get("scans"):
+            return False
+        key = path_text_key(os.path.realpath(os.path.abspath(scans)))
+        moving = path_text_key(os.path.realpath(os.path.abspath(str(state.get("scans") or ""))))
         return moving == key or moving.startswith(key.rstrip("\\/") + os.sep) or key.startswith(moving.rstrip("\\/") + os.sep)
 
     def busy_scans(self, scans: Path) -> Optional[str]:

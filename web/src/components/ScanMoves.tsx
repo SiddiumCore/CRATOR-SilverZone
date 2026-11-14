@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowClockwise, FolderOpen } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import { pickFolder } from "../api/platform";
@@ -65,23 +65,27 @@ function leftReasons(moves: ScanMoves): string {
 }
 
 /** What happened to the scans of a batch: progress, where they went, what stayed and why (``panel``: in a panel of
- * its own, shown only when there is something to say; ``offerMove``: a batch never moved offers Move now). */
-export function ScanMovesStatus({ dir, offerMove = false, panel = false }: { dir: string; offerMove?: boolean; panel?: boolean }) {
-	const body = useScanMovesBody(dir, offerMove);
+ * its own, shown only when there is something to say; ``offerMove``: a batch never moved offers Move now;
+ * ``onSettled``: called once a move has ended, so the page can look at the scans folder again). The finished panel
+ * asks for a few seconds while no move is there yet: the run's last act asks for it just after the run ends. */
+export function ScanMovesStatus({ dir, offerMove = false, panel = false, onSettled }: { dir: string; offerMove?: boolean; panel?: boolean; onSettled?: () => void }) {
+	const body = useScanMovesBody(dir, offerMove, panel, onSettled);
 	if (!body) return null;
 	return panel ? <Panel title="Scans after reading">{body}</Panel> : body;
 }
 
-function useScanMovesBody(dir: string, offerMove: boolean): JSX.Element | null {
+function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean, onSettled?: () => void): JSX.Element | null {
 	const { toast, prefs } = useApp();
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
 	const [loaded, setLoaded] = useState(false);
 	const [asking, setAsking] = useState(false);
+	const [misses, setMisses] = useState(0);
 	const load = async () => {
 		try {
 			const answer = await getScanMoves(dir);
 			setMoves(answer.moves);
+			if (!answer.moves) setMisses((count) => count + 1);
 			setCanMove(Boolean(answer.canMove));
 		} catch {
 			/* an older agent, or the batch is gone: nothing to show */
@@ -92,10 +96,19 @@ function useScanMovesBody(dir: string, offerMove: boolean): JSX.Element | null {
 	useEffect(() => {
 		setMoves(null);
 		setLoaded(false);
+		setMisses(0);
 		void load();
 	}, [dir]); // eslint-disable-line react-hooks/exhaustive-deps
 	const active = Boolean(moves && (ACTIVE.has(moves.state) || moves.running));
-	usePolling(load, 1000, active);
+	usePolling(load, 1000, active || (waitForStart && !moves && misses < 15));
+	const settled = useRef("");
+	useEffect(() => {
+		if (!moves || active) return;
+		const mark = `${dir}|${moves.finished ?? moves.state}`;
+		if (settled.current === mark) return;
+		settled.current = mark;
+		onSettled?.();
+	}, [moves, active]); // eslint-disable-line react-hooks/exhaustive-deps
 	const again = async () => {
 		setAsking(true);
 		try {

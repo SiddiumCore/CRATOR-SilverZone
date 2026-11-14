@@ -677,7 +677,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									</Field>
 								)}
 								{bundleLayout && readSheets && prefs.inputDir && (
-									<BatchLine plan={plan} input={prefs.inputDir} resultCount={agentResultCount} />
+									<BatchLine key={planTick} plan={plan} input={prefs.inputDir} resultCount={agentResultCount} />
 								)}
 								{agentMoves && bundleLayout && (readSheets ? (
 									<Field label="Scans after reading">
@@ -960,7 +960,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							}
 						/>
 						)}
-						{agentMoves && status?.state === "done" && status.runDir && <ScanMovesStatus dir={status.runDir} panel />}
+						{/* When the scans have moved out, the scans folder is looked at again: its count, and Start (it waited for the move). */}
+						{agentMoves && status?.state === "done" && status.runDir && <ScanMovesStatus dir={status.runDir} panel onSettled={() => setPlanTick((tick) => tick + 1)} />}
 						{!running && (
 							<Panel
 								title="Recent results"

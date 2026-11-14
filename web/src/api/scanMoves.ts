@@ -22,6 +22,9 @@ export type ScanMoves = {
 	renamed?: number | null;
 	roots?: { processed: string; errors: string } | null;
 	scans?: string | null;
+	/** When the move was asked for and when it ended (ISO times). */
+	started?: string | null;
+	finished?: string | null;
 	/** A move job runs now (here or in another CRATOR). */
 	running: boolean;
 };
