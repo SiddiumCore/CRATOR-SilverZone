@@ -112,6 +112,10 @@ What was found (phase 1, on private agents with copies of his template):
      CSV) and by the Excel writer, which takes each column's role from that same list. Error stays a number,
      Correction stays a number or blank, Status and Handwriting To Check keep their colours. Export selected and Save
      readings go through `table_rows` too.
+   - It is a function of the batch record only (its columns, layout and left-out columns), never of its sheets.
+     ADR-056's writer (`finish.write_result_files`, which streams the sheets in chunks through `table_rows`) works it
+     out **once per write** and passes it to every chunk (`table_rows(summary, sheets, layout)`). Its Excel
+     continuation sheets ("Results (2)", ...) carry the same header, so the filter holds on every worksheet.
    - Guard rails:
      - **everything left out**: refused ("Keep at least one column in the result files.", in the dialog and as 400
        from the agent);
@@ -157,14 +161,25 @@ What was found (phase 1, on private agents with copies of his template):
     a drawn template like his is not affected.
 - The office PCs need this version for left-out columns; for the order and titles, 2.3.3 is enough. 2.3.2 has neither.
 - A drawer save from a tab that has no unsaved changes no longer writes; it used to re-save the same document.
-- No telemetry change; no licence check (nothing here reads sheets). Saving the order still rewrites the batch's files
-  inside the request (about 45 to 50 s of Excel at 1 lakh sheets, measured on synthetic data). Writing in the
-  background with progress is WP-A's (ADR-056).
+- No telemetry change; no licence check (nothing here reads sheets).
+- **Save order is a job (after ADR-056).** Results sends `/api/runs/columns` with `background: true`.
+  - The order (batch, and the template when the box is ticked) is saved in the request. The answer carries ADR-056's
+    files job (`start_files_job`; its label is "Result files of <batch> in the new column order").
+  - The dialog closes, and the files are written by the finish process with progress on **Save result files**
+    ("Writing 54,000 / 1,09,080"). The screen follows the job with `lib/finishJob.ts` `followFilesJob`, the same
+    follower Save result files uses.
+  - A job that fails leaves the saved order in place and says so: "Column order saved; the result files were not
+    written: <reason> The new order is kept: click Save result files to write the files in it." The summary's
+    `finish` says failed.
+  - When this batch's files are being written already (another window), the order is saved and the answer says
+    `busy` ("... When that ends, click Save result files to write them in the new order."), not a 409 that would read
+    as "not saved". **Column order** waits while this window writes the files.
+  - Without `background` the request writes the files itself, as before (older pages, the tests).
 
 ## Verification
 
 - **Python** (all pass):
-  - `tests/test_result_columns_left_out.py` (12):
+  - `tests/test_result_columns_left_out.py` (18):
     - the rules;
     - a template keeps only its own columns;
     - **92 sets of left-out columns**: the CSV and the Excel workbook equal the full ones with exactly those columns
@@ -174,7 +189,13 @@ What was found (phase 1, on private agents with copies of his template):
     - Export selected;
     - the real Access table (built and read in its own process);
     - the template; Use the template's order; a template that is gone;
-    - a real processed batch takes its template's left-out columns.
+    - a real processed batch takes its template's left-out columns;
+    - **ADR-056's streaming writer**, four sets of left-out columns on a moved layout, past Excel's row limit (three
+      Results worksheets): the CSV and every worksheet equal the full ones with exactly those columns taken out, cell
+      by cell;
+    - Save order as a job: the files are written with the columns left out; a job that fails keeps the saved order
+      (the summary's `finish` says failed) and Save result files writes the files;
+    - an order saved while another job writes the files says `busy`.
   - `tests/test_template_saves.py` (12):
     - the revision;
     - a stale copy refused with nothing written;
@@ -225,8 +246,11 @@ Port, in this order:
    The main CRATOR's drawer has the same bug (it has the same Save and the same Results template save). Same tests.
 2. **Ticks and group moves** (`web/src/lib/columnMoves.ts`, `ColumnOrder.tsx`): shared code.
 3. **Left-out columns.** `result_layout` gets `clean_hidden`, `hidden_for`, `is_hidden` and `visible`. Then:
-   - `export.visible_layout` in `table_rows` and `write_xlsx`. The main CRATOR's `write_xlsx` still finds Status by
-     position (item 32): take roles from `visible_layout`.
+   - `export.visible_layout` in `table_rows` and `write_xlsx`, worked out once per write by the streaming writer
+     when ADR-056 is ported. The main CRATOR's `write_xlsx` still finds Status by position (item 32): take roles from
+     `visible_layout`.
+   - Save order as ADR-056's files job (`background`, `busy`, `followFilesJob`) once that is ported; before, inside
+     the request.
    - `runstore.set_result_layout(..., hidden)` and `check_hidden`;
    - `normalize_crator`, the runner, `api_design`, `/runs/columns` `hidden`, and `resultColumns` `hidden`;
    - the web: `layoutRows`, `hiddenOf`, `cleanHidden`, `withRenamedColumns`, `fileColumns`, the Results header mark
