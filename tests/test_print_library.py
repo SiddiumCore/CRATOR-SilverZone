@@ -120,16 +120,18 @@ def test_a_box_read_meanwhile_does_not_make_the_same_print_twice():
     assert len(lib.prints[SERIAL]) == 1 and sum(lib.prints[SERIAL][0].reads.values()) == 8
 
 
-def test_prints_with_an_unchecked_card_reading_are_let_go_when_the_card_is_wrong():
+def test_a_reading_the_card_gave_unchecked_teaches_nothing():
+    """Only readings equal to the processor's teach (task master, after WP-D's review): one the card gave in a batch
+    the processor did not check neither makes a print nor counts for one, nor retires one."""
     lib = pl.PrintLibrary([SERIAL])
+    for seed in range(1, 9):
+        assert lib.learn(SERIAL, box("006", seed), "008", None, unchecked=True) == "ignored"
+    assert lib.prints[SERIAL] == [] and lib.counts[SERIAL]["notTaughtByCard"] == 8
     read_through(lib, SERIAL, "006", range(1, 9))
-    prepared = box("008", 40)
-    lib.learn(SERIAL, prepared, "008", None, unchecked=True)
-    assert lib.forget_unchecked() == 1
-    assert [p.reading()[0] for p in lib.prints[SERIAL]] == ["006"]
-    # a reading from the card that comes back afterwards teaches nothing (its sheet is read again)
-    assert lib.learn(SERIAL, box("008", 41), "008", None, unchecked=True) == "ignored"
-    assert [p.reading()[0] for p in lib.prints[SERIAL]] == ["006"]
+    first = lib.prints[SERIAL][0]
+    assert first.established()
+    assert lib.learn(SERIAL, box("006", 40), "008", first, unchecked=True, audited=True) == "ignored"
+    assert not first.retired and first.reading()[0] == "006"
 
 
 def test_the_library_keeps_at_most_limit_prints(monkeypatch):

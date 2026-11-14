@@ -23,9 +23,13 @@ Measured with these numbers on the owner's three batches (7,117 sheets, simulati
 reused with a letter or digit other than the model's own reading of the box except where the model misread the print
 (a dropped first letter, "1" for "I"); the other changes give back a space the model dropped.
 
-Thread-safe; the comparisons run outside the lock. A print keeps the box's prepared picture (``print_compare.kept``),
-its readings in memory only, and whether any reading came from the graphics card unchecked (``unchecked``: the sheets
-that use it are then read again with the card's other unchecked sheets if the card turns out wrong, ADR-059)."""
+Only readings equal to the processor's teach (task master, 14 November 2026, after WP-D's review): a reading made on
+the processor, or one the graphics card gave in a batch the processor checked (ADR-059). A reading the card gave
+unchecked neither makes a print nor counts for one (``learn(unchecked=True)``), so a value given to many sheets comes
+from readings equal to the processor's whatever the card does; the caller reads audits on the processor.
+
+Thread-safe; the comparisons run outside the lock. A print keeps the box's prepared picture (``print_compare.kept``)
+and its readings, in memory only."""
 
 from __future__ import annotations
 
@@ -56,11 +60,10 @@ def space_free(text: str) -> str:
 class Print:
     """One print of a value: its picture and what the model read on boxes the same as it."""
 
-    def __init__(self, ident: int, prepared: Dict[str, Any], text: str, unchecked: bool = False) -> None:
+    def __init__(self, ident: int, prepared: Dict[str, Any], text: str) -> None:
         self.ident = ident
         self.prepared = print_compare.kept(prepared)
         self.reads: Counter = Counter({text: 1})
-        self.unchecked = bool(unchecked)
         self.retired = False
         self.uses = 0
         self.audits = 0
@@ -87,7 +90,6 @@ class PrintLibrary:
         self.prints: Dict[str, List[Print]] = {str(c): [] for c in columns}
         self.counts: Dict[str, Counter] = {c: Counter() for c in self.prints}
         self._next = 0
-        self.card_wrong = False  # set by forget_unchecked: from then on an unchecked reading teaches nothing
 
     @property
     def columns(self) -> List[str]:
@@ -152,26 +154,28 @@ class PrintLibrary:
     def learn(self, column: str, prepared: Dict[str, Any], text: str, matched: Optional[Print], unchecked: bool = False,
               audited: bool = False) -> str:
         """The model's reading of a box came back (read, or audited): it counts for ``matched``, or for the print the
-        box is the same as now, or makes a new print. Returns what happened (for the counts)."""
+        box is the same as now, or makes a new print. ``unchecked``: the graphics card gave it in a batch the processor
+        did not check: it teaches nothing. Returns what happened (for the counts)."""
+        if unchecked:
+            with self._lock:
+                self.counts[column]["notTaughtByCard"] += 1
+            return "ignored"
         if matched is None:
             matched = self.match(column, prepared)
         with self._lock:
-            if unchecked and self.card_wrong:
-                return "ignored"  # read by a card known to be wrong: the sheet is read again
             if matched is None or matched.retired:
                 if prepared.get("box") is None:
                     return "nothing"
                 self._next += 1
                 found = self.prints[column]
-                found.insert(0, Print(self._next, prepared, text, unchecked))
+                found.insert(0, Print(self._next, prepared, text))
                 del found[LIMIT:]
                 return "new"
-            return self._count(column, matched, text, unchecked, audited)
+            return self._count(column, matched, text, audited)
 
-    def _count(self, column: str, p: Print, text: str, unchecked: bool, audited: bool) -> str:
+    def _count(self, column: str, p: Print, text: str, audited: bool) -> str:
         before = p.established()
         current = p.reading()[0]
-        p.unchecked = p.unchecked or bool(unchecked)
         if text != current and space_free(text) != space_free(current):
             # A letter or digit read otherwise on a box the same as the print: never put down to noise.
             self._retire(column, p)
@@ -198,19 +202,6 @@ class PrintLibrary:
         found = self.prints[column]
         if p in found:
             found.remove(p)
-
-    def forget_unchecked(self) -> int:
-        """The graphics card gave a wrong answer: every print with a reading from it unchecked is let go, and no such
-        reading teaches anything from now on."""
-        with self._lock:
-            self.card_wrong = True
-            dropped = 0
-            for column, found in self.prints.items():
-                for p in [p for p in found if p.unchecked]:
-                    p.retired = True
-                    found.remove(p)
-                    dropped += 1
-            return dropped
 
     # ------------------------------------------------------------------ the record
 

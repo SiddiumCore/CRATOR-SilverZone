@@ -319,16 +319,17 @@ class LocalZoneReader:
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
 
-    def submit(self, crops: List[np.ndarray], skip: Optional[Sequence[bool]] = None) -> "Future[List[Dict[str, Any]]]":
+    def submit(self, crops: List[np.ndarray], skip: Optional[Sequence[bool]] = None, processor: bool = False) -> "Future[List[Dict[str, Any]]]":
         """The rows of one sheet. ``skip[i]``: crop i is not read by the model (ADR-061; its row is a blank
-        placeholder); the values set "Do not read" are always skipped."""
+        placeholder); the values set "Do not read" are always skipped. ``processor``: read on the processor even
+        while the graphics card reads (ADR-061: a sheet with an audit)."""
         scales = crop_scales(crops, [target[1] for target in self.targets])
         skip = self._skip(skip)
         quiet = getattr(self, "quiet", None)
         extra = [quiet, skip] if skip is not None else ([quiet] if quiet else [])
         card = getattr(self, "card", None)
         beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
-        if card is not None and not card.failed:
+        if card is not None and not card.failed and not processor:
             from src.generic.hw_card import processor_beside, processor_slots
 
             # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
@@ -1469,8 +1470,6 @@ def run_handwriting_extraction(
 
             def device_changed(record) -> None:
                 if getattr(record, "wrong", False):
-                    if reuse is not None:
-                        reuse.forget_unchecked()  # ADR-061: nothing the card read unchecked is given any more
                     revocation.card_wrong()  # first: the card's unchecked rows no longer count (ADR-059)
                 emit(f"CRATOR_HW_DEVICE message={device_line(record)}")
                 write_device_file(output_dir, record)
@@ -1586,7 +1585,12 @@ def run_handwriting_extraction(
                 plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
             page = None  # the page is not kept while the sheet is read
             skip = plan.skip if plan is not None and plan.any_skipped() else None
-            local_future = (local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)) if local_reader else None  # type: ignore[arg-type]
+            if local_reader is None:
+                local_future = None
+            elif plan is not None and plan.processor:  # ADR-061: a sheet with an audit is read on the processor
+                local_future = local_reader.submit(local_crops, skip, processor=True)  # type: ignore[arg-type]
+            else:
+                local_future = local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)  # type: ignore[arg-type]
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
@@ -1609,15 +1613,11 @@ def run_handwriting_extraction(
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                     row["crossed"].extend(crossed)
-                    if plan is not None:  # ADR-061
-                        reuse.learned(plan, values, getattr(readings, "card_unchecked", False))  # type: ignore[union-attr]
+                    if plan is not None:  # ADR-061: only readings equal to the processor's teach a print
+                        reuse.learned(plan, values, getattr(readings, "card_unchecked_crops", ()))  # type: ignore[union-attr]
                         if plan.given:
                             row["values"].update(plan.given)
                             row["reused"] = sorted(plan.given)
-                        if plan.unchecked:
-                            from src.generic.print_reuse import UNCHECKED
-
-                            revocation.note(_path_key(path), UNCHECKED)
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:

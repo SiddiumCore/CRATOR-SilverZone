@@ -73,6 +73,7 @@ What it guarantees, measured (the harm measure below, 200,432 tampered boxes of 
 batches, every tampering in seven inks): wherever a reading is given, it has every letter and digit of the model's
 own reading of that very box; the only difference seen is a space, on 5 subject boxes where a hairline was traced
 exactly on a letter's edge (the model's reading of the marked box dropped a space; the text given is the print's own).
+The reading given is the print's, made from readings equal to the processor's (step 4), never that box's own.
 
 `admission(name, kind, reference)`: names are never read once; a print with letters under 30 px only as a line of 3
 words or more. On the owner's template: class, section, serial (34 px) and the subject (a line of words) are admitted;
@@ -103,11 +104,21 @@ on, prints, established, retired and why; the values ticked and refused, with wh
 
 ### Step 4: the graphics card
 
-The lines given never go to the card. A print with a reading the card gave unchecked marks the sheets given its
-reading as read by the card unchecked (`Revocation.note`): when the card is caught wrong those prints are let go, no
-reading from it teaches anything afterwards, and those sheets are read again on the processor with the card's other
-unchecked sheets. With the card a reading keeps about 270 sheets in flight (64 on the processor), so prints are
-established later in a batch: a batch's first few hundred sheets are read in full.
+The lines given never go to the card. Only readings equal to the processor's teach a print (task master, 14 November
+2026, after WP-D's review): a reading made on the processor (the reader processes beside the card, a dropped card's
+sheets, the guard's re-reads) or one the card gave in a batch the processor checked (ADR-059: every batch shape's
+first, then one in 20). A reading the card gave unchecked neither makes a print nor counts for one, nor retires one
+(`CardRows.card_unchecked_crops`; counted as `notTaughtByCard` in the record). A sheet holding an audit is read on the
+processor (`LocalZoneReader.submit(processor=True)`), so every audit is a reading equal to the processor's. So a value
+given to many sheets comes from readings equal to the processor's, whatever the card does: a card wrong only on
+batches never checked, and never caught, still cannot decide a value given to other sheets. (Before this rule a print
+learned from any reading, and was let go if the card was caught; WP-D showed a card never caught could teach it.)
+
+Its cost, measured (the first 800 sheets of MBDL001 and EBDL004, the RTX 4060, 4 readers): values given 1,795 ->
+1,369 and 1,583 -> 1,063; the subject from the same sheet as before (#81, #69), the class, section and serial 50 to 220
+sheets later (class #92 -> #313 and #100 -> #241, serial #217 -> #265 and #132 -> #261); 115 and 114 of the 800 sheets
+read on the processor for an audit; the same reading time (36-37 s). With the card a reading also keeps about 270
+sheets in flight (64 on the processor), so prints are established later in a batch than on the processor alone.
 
 ### The owner's paper-type box
 
@@ -152,10 +163,12 @@ barcode handles priority. So yes, the taller box is fine." The check's left-out 
   "." once, an "I" printed to look like "!" once): the print's text given; 4 sections where launch read "1" and the
   barcode says "I": the print's text given; 25 paper types from the taller box (22 better by the barcode,
   MBDL0012144 worse as accepted, 2 wrong both ways, both with Correction 1). Correction and Error: 0 differences.
-- The graphics card (RTX 4060, 4 readers, the first 400 sheets of MBDL001 and EBDL004): the card read, never dropped
-  (largest difference 8.1e-4); values given 647 / 632; differences against launch 5 / 24, all of the kinds above. A
-  card caught giving wrong answers after prints were learned from it (tests/fake_card.py): the prints let go, 26
-  sheets read again on the processor, every value as the processor reads it.
+- The graphics card (RTX 4060, 4 readers, the first 800 sheets of MBDL001 and EBDL004, prints learned only from
+  readings equal to the processor's): the card read, never dropped (largest difference 8.1e-4); values given 1,369 /
+  1,063; differences against launch 8 / 65, all of the kinds above (subject spaces, the taller paper box). With a fake
+  card (tests/fake_card.py) wrong on every batch it is not checked on and never caught, no value given differs from the
+  processor's in a letter or digit; with one caught later (on time, and with the checks 3 s late), the sheets read
+  again are exactly those it read unchecked and every value ends as the processor reads it.
 - The scanner-streak fix (MBDL001's scanner draws faint streaks down the page): subject read once on 1,640 of 2,627
   sheets of MBDL001 (734 before), the other batches unchanged; a first version that left out all faint ink in streak
   columns let pale strokes beside a character pass on 18 class, 2 section, 36 serial and 89 more subject boxes (none

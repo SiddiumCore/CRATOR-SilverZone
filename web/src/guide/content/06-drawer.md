@@ -537,7 +537,7 @@ The first two sheets after that, and every 20th one, are read anyway, as a check
 
 What it cannot see: a hair-thin line drawn exactly along the edge of a printed letter, changing no letter. Two scans of the same sheet differ by that much. Every cut, overwrite, word written over or beside the print, whitener and sticker is seen, and that sheet is read.
 
-Reading printed values once is on wherever a value is ticked. **Settings** has a switch that turns it off for every template. Each batch starts with nothing read yet: stopping, continuing or reading a batch again from the Results screen starts again from the first sheets. With the graphics card the first few hundred sheets of a batch are read in full before the first print is given. The batch's `.crator` folder keeps a count of what was read once (`handwriting.reuse.json`).
+Reading printed values once is on wherever a value is ticked. **Settings** has a switch that turns it off for every template. Each batch starts with nothing read yet: stopping, continuing or reading a batch again from the Results screen starts again from the first sheets. With the graphics card, a print learns only from readings made on the processor or checked against it, and its checks are read on the processor: a batch's first few hundred sheets are read in full before most prints are given. The batch's `.crator` folder keeps a count of what was read once (`handwriting.reuse.json`).
 
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->

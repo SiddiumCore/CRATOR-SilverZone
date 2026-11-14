@@ -11,16 +11,18 @@ A printed value is read once and reused only when all of these hold:
 Per sheet (``decide``, in the sheet's thread, never the main thread): the page's scanner streaks, each box made ready
 and compared with the library; the boxes reused are skipped by the model (``skip``, ADR-061 step 1: every other value
 reads exactly as without them) and given their print's reading. Once the readings are back (``learned``) the boxes the
-model read count for their print or become new prints."""
+model read count for their print or become new prints, when their reading is equal to the processor's (not a value the
+graphics card gave in a batch the processor did not check: ``card_unchecked_crops``). A sheet with an audit is read on
+the processor (``SheetPlan.processor``), so every audit counts."""
 
 from __future__ import annotations
 
 import json
 import os
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -28,9 +30,6 @@ from src.generic import print_compare
 from src.generic.print_library import AUDIT, REUSE, PrintLibrary
 
 RECORD_FILE = "handwriting.reuse.json"
-# A sheet given a print's reading learned from the graphics card unchecked counts as read by the card unchecked
-# (hw_runloop.Revocation.note): read again on the processor if the card turns out wrong.
-UNCHECKED = SimpleNamespace(card_unchecked=True)
 
 
 def read_once(output: Any) -> bool:
@@ -45,10 +44,15 @@ class SheetPlan:
     skip: List[bool]
     given: Dict[str, str] = field(default_factory=dict)
     pending: List[Tuple[str, Dict[str, Any], Any, bool]] = field(default_factory=list)
-    unchecked: bool = False  # a print given here learned from the card unchecked (ADR-059)
 
     def any_skipped(self) -> bool:
         return any(self.skip)
+
+    @property
+    def processor(self) -> bool:
+        """The sheet holds an audit: it is read on the processor (an audit the card read unchecked would teach
+        nothing)."""
+        return any(audited for _column, _prepared, _matched, audited in self.pending)
 
 
 class PrintReuse:
@@ -62,6 +66,8 @@ class PrintReuse:
         self.rects = {column: targets[index[column]][1] for column in self.columns}
         self.count = len(targets)
         self.library = PrintLibrary(self.columns)
+        self._lock = threading.Lock()
+        self.sheets_audited = 0  # sheets read on the processor for an audit
 
     @classmethod
     def for_reading(cls, meta: Optional[Dict[str, Any]], targets: Sequence[Tuple[str, Any, str]], printed: Sequence[str],
@@ -143,28 +149,31 @@ class PrintReuse:
             if how == REUSE:
                 plan.skip[i] = True
                 plan.given[column] = str(text)
-                plan.unchecked = plan.unchecked or bool(matched.unchecked)
             else:
                 plan.pending.append((column, prepared, matched, how == AUDIT))
+        if plan.processor:
+            with self._lock:
+                self.sheets_audited += 1
         return plan
 
-    def learned(self, plan: SheetPlan, values: Dict[str, Any], unchecked: bool = False) -> None:
-        """The model's readings of the sheet came back: the boxes it read count for their prints (or become new ones)."""
+    def learned(self, plan: SheetPlan, values: Dict[str, Any], unchecked_crops: Iterable[int] = ()) -> None:
+        """The model's readings of the sheet came back: the boxes it read count for their prints (or become new ones),
+        except those the graphics card gave unchecked (``unchecked_crops``, crop indices: ``hw_card.CardRows``)."""
+        unchecked = set(unchecked_crops)
         for column, prepared, matched, audited in plan.pending:
-            self.library.learn(column, prepared, str(values.get(column, "") or ""), matched, unchecked, audited)
-
-    def forget_unchecked(self) -> int:
-        return self.library.forget_unchecked()
+            self.library.learn(column, prepared, str(values.get(column, "") or ""), matched, self.index[column] in unchecked, audited)
 
     def summary(self) -> Dict[str, Any]:
-        return {"values": self.library.summary()}
+        return {"values": self.library.summary(), "sheetsAuditedOnProcessor": self.sheets_audited}
 
 
 def write_record(output_dir: Path, reuse: Optional[PrintReuse], refused: Dict[str, str]) -> Path:
     """What reading printed values once did in this reading (per value: boxes reused, audited, read, blank, written
     on; prints kept and established; prints retired, and why) and the values set so that were not read once, with
     why: ``handwriting.reuse.json`` beside ``handwriting.jsonl``. Counts only."""
-    record = {"version": 1, "readOnce": reuse.summary()["values"] if reuse is not None else {}, "refused": dict(refused)}
+    summary = reuse.summary() if reuse is not None else {"values": {}, "sheetsAuditedOnProcessor": 0}
+    record = {"version": 1, "readOnce": summary["values"], "sheetsAuditedOnProcessor": summary["sheetsAuditedOnProcessor"],
+              "refused": dict(refused)}
     path = Path(output_dir) / RECORD_FILE
     temp = path.with_suffix(".json.tmp")
     temp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")

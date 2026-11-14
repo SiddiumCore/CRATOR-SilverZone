@@ -260,6 +260,26 @@ def test_a_dropped_card_reads_the_rest_on_the_processor_still_without_the_values
     finally:
         card.close()
     assert record.dropped and record.sheetsReread > 0
+    # Only sheets with a line for the model are read again (WP-D's review, point 3).
+    assert record.sheetsReread <= sum(1 for _crops, skip in cases if not all(skip))
+    for (crops, skip), got in zip(cases, rows):
+        assert [_strip(r) for r in got] == [_strip(r) for r in reader.read(crops, CHARSETS, skip=skip)]
+
+
+@needs_reader
+def test_the_guard_counts_only_the_lines_for_the_model_it_reads_again(reader, sheets, monkeypatch):
+    """WP-D's review, point 3: with every line near a decision every batch holding a line for the model is read again
+    on the processor; linesReread counts the lines for the model in them (as many as the card read), not the given
+    batch mates read with them, so linesReread / lines stays the share of the card's lines read again (ADR-059)."""
+    monkeypatch.setattr(hw_card, "EPS", 2.0)
+    card, record = _card(reader)
+    assert card.start()
+    try:
+        cases = [(crops, SKIPS[s % len(SKIPS)]) for s, crops in enumerate(sheets * 2)]
+        rows = [f.result(timeout=120) for f in [card.submit(crops, None, skip) for crops, skip in cases]]
+    finally:
+        card.close()
+    assert record.lines > 0 and record.linesReread == record.lines, (record.linesReread, record.lines)
     for (crops, skip), got in zip(cases, rows):
         assert [_strip(r) for r in got] == [_strip(r) for r in reader.read(crops, CHARSETS, skip=skip)]
 

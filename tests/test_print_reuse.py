@@ -191,29 +191,96 @@ def _same_as_read(once, plain):
                 assert row["values"][column] == value, (name, column)
 
 
-@needs_reader
-def test_a_card_caught_giving_wrong_answers_leaves_no_print_learned_from_it(tmp_path, monkeypatch):
-    """The card (tests/fake_card.py) is right on each batch shape's first, checked, batch and wrong after it, until an
-    answer that is not a number catches it. Prints learned from what it read unchecked are let go, the sheets given
-    their readings are read again on the processor with the card's other unchecked sheets: every value ends as the
-    processor reads it."""
-    from src.generic import hw_card
-    from tests.test_hw_reader import _fake
+def _small_card_reading(monkeypatch):
+    """A few sheets in flight (a reading of a few hundred has some 270 with the card), small batches of the same shapes
+    again and again, no random checks: only every batch shape's first batch is checked."""
+    from src.generic import hw_card, hw_runloop
 
-    from src.generic import hw_runloop
-
-    scans = _sheets(tmp_path / "many", 60)
-    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
     window = hw_runloop.completed_in_window
-    # A few sheets in flight (a reading of a few hundred has some 270 with the card): prints are learned early, the
-    # card reads small batches of the same shapes again and again.
     monkeypatch.setattr(hw_runloop, "completed_in_window", lambda executor, work, items, _window: window(executor, work, items, 6))
     monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
     monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
-    _fake(monkeypatch, bad_after=0, bad_noise=0.9, bad_seen_only=True, nan_at=30)
+
+
+def _noted(monkeypatch):
+    """The sheets the reading notes as read by the card unchecked (hw_runloop.Revocation.note)."""
+    from src.generic import hw_runloop
+
+    noted = set()
+    note = hw_runloop.Revocation.note
+
+    def noting(self, key, readings):
+        if getattr(readings, "card_unchecked", False):
+            noted.add(key)
+        return note(self, key, readings)
+
+    monkeypatch.setattr(hw_runloop.Revocation, "note", noting)
+    return noted
+
+
+@needs_reader
+def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monkeypatch):
+    """WP-D's review, point 1: a card right on every batch shape's first (checked) batch and wrong after it (its wrong
+    answers change the text), never caught. Nothing it read unchecked teaches a print, so every value given equals the
+    processor's reading of that sheet in every letter and digit (the values the card itself read unchecked are
+    ADR-059's bound, not this layer's)."""
+    from src.generic import hw_card
+    from tests.test_hw_reader import _fake
+
+    scans = _sheets(tmp_path / "many", 60)
+    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
+    _small_card_reading(monkeypatch)
+    _fake(monkeypatch, bad_after=0, bad_shift=0.6, bad_seen_only=True)
     once, record, _ = _read(tmp_path, scans, "card", _zone(), monkeypatch, local_processes=2, info_threads=2, device="auto")
     device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
-    assert device["wrong"] and device["sheetsRevoked"] > 0, device
+    assert device["used"] == "card" and not device["wrong"], device
+    counts = record["readOnce"]
+    assert sum(v.get("notTaughtByCard", 0) for v in counts.values()) > 0  # the card did read boxes unchecked
+    for name, row in once.items():
+        for column in row.get("reused") or []:
+            assert row["values"][column].replace(" ", "") == plain[name]["values"][column].replace(" ", ""), (name, column)
+
+
+@needs_reader
+@pytest.mark.parametrize("late", [0.0, 3.0])
+def test_a_card_caught_giving_wrong_answers_leaves_every_value_as_the_processor_reads_it(tmp_path, monkeypatch, late):
+    """A card right on each batch shape's first, checked, batch and wrong after it (its wrong answers change the text),
+    until an answer that is not a number catches it; once more with the processor's checks 3 s late (a busy machine).
+    Whatever the timing: the sheets read again are exactly the sheets the card read unchecked, and every value ends as
+    the processor reads it (a value given differs in spaces at most)."""
+    import threading
+    import time
+    from concurrent.futures import Future
+
+    from src.generic import hw_card
+    from tests.test_hw_reader import _fake
+
+    scans = _sheets(tmp_path / "many", 60)
+    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
+    _small_card_reading(monkeypatch)
+    _fake(monkeypatch, bad_after=0, bad_shift=0.6, bad_seen_only=True, nan_at=30)
+    if late:
+        audit = handwriting.LocalZoneReader._card_audit
+
+        def late_check(self, packed, widths, rows, cols):
+            inner, outer = audit(self, packed, widths, rows, cols), Future()
+
+            def back():
+                time.sleep(late)
+                try:
+                    outer.set_result(inner.result())
+                except BaseException as exc:
+                    outer.set_exception(exc)
+
+            threading.Thread(target=back, daemon=True).start()
+            return outer
+
+        monkeypatch.setattr(handwriting.LocalZoneReader, "_card_audit", late_check)
+    noted = _noted(monkeypatch)
+    once, record, _ = _read(tmp_path, scans, "card", _zone(), monkeypatch, local_processes=2, info_threads=2, device="auto")
+    device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
+    assert device["wrong"], device
+    assert device["sheetsRevoked"] == len(noted), (device["sheetsRevoked"], len(noted))
     _same_as_read(once, plain)
 
 
@@ -234,3 +301,28 @@ def test_the_page_streak_map_made_only_when_needed_gives_the_same_decisions():
         always.learned(a, values)
         needed.learned(b, values)
     assert always.summary() == needed.summary() and always.summary()["values"]["Subject_Printed"].get("reused", 0) > 0
+
+
+def test_readings_the_card_gave_unchecked_never_teach_a_print():
+    """WP-D's review, point 1, at the layer: a card wrong the same way on every sheet in batches the processor did not
+    check (it agrees with itself) cannot establish a print, so nothing is ever given from it; readings equal to the
+    processor's then teach the print as usual."""
+    targets = [("Class_Printed", CLASS, "text"), ("Subject_Printed", SUBJECT, "text")]
+    reuse = PrintReuse(targets, ["Class_Printed", "Subject_Printed"])
+    wrong = {"Class_Printed": "008", "Subject_Printed": "ZOLVIC-BRANDEL OLYMPIAD OF TRIALS"}
+    for k in range(12):
+        page = _page(k + 1)
+        crops = handwriting.offline_target_crops(page, np.eye(3), targets)
+        plan = reuse.decide(crops, np.eye(3), None, [], True, page=page)
+        assert not plan.given, k
+        reuse.learned(plan, wrong, [0, 1])  # both values from the card, unchecked
+    assert all(not prints for prints in reuse.library.prints.values())
+    right = {"Class_Printed": "006", "Subject_Printed": TITLE_TEXT}
+    given = []
+    for k in range(12, 24):
+        page = _page(k + 1)
+        crops = handwriting.offline_target_crops(page, np.eye(3), targets)
+        plan = reuse.decide(crops, np.eye(3), None, [], True, page=page)
+        given += list(plan.given.values())
+        reuse.learned(plan, right, ())  # read on the processor
+    assert given and set(given) <= set(right.values())

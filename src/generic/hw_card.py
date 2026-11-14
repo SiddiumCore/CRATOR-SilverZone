@@ -132,7 +132,8 @@ class DeviceRecord:
     detail: str = ""  # the card's own error text, for run.json only (never on screen)
     lines: int = 0  # lines whose values came from the card
     linesNear: int = 0  # of those, lines with a decision within EPS (the guard read them again on the processor)
-    linesReread: int = 0  # lines read again on the processor by the guard: the near lines and their batch mates
+    linesReread: int = 0  # lines read again on the processor by the guard: the near lines and their batch mates (lines
+    # for the model only: a batch mate given by the caller, ADR-061, is read with them but not counted)
     sheetsReread: int = 0  # whole sheets read on the processor after the card was dropped
     sheetsRevoked: int = 0  # sheets read on the card and read again on the processor after a wrong answer
     sheetsProcessor: int = 0  # whole sheets read by the reader processes beside the card while it was the limit
@@ -498,9 +499,12 @@ class ProcessLink:
 
 class CardRows(list):
     """A sheet's rows as ``LocalTextReader.read`` gives them; ``card_unchecked``: some value came from the card in a
-    batch the processor did not check itself (read again on the processor if the card later gives a wrong answer)."""
+    batch the processor did not check itself (read again on the processor if the card later gives a wrong answer);
+    ``card_unchecked_crops``: the crops (values) with such a line, the others being equal to the processor's (read on
+    it, or in a checked batch). A value read once learns only from the others (ADR-061)."""
 
     card_unchecked = False
+    card_unchecked_crops: Tuple[int, ...] = ()
 
 
 @dataclass(eq=False)  # one per sheet, kept in a set by identity
@@ -1077,7 +1081,8 @@ class CardReader:
                 if near and gi not in sheet.reread_done:
                     sheet.reread_done.add(gi)
                     sheet.rereads.add(gi)
-                    self.record.linesReread += len(sheet.prep["groups"][gi][1])
+                    for_model = set(lines_for_the_model(sheet.prep))
+                    self.record.linesReread += sum(1 for j in sheet.prep["groups"][gi][1] if j in for_model)
                     rereads.append((sheet, gi))
                 if sheet.left == 0 and not sheet.rereads:
                     finished.append(sheet)
@@ -1140,10 +1145,10 @@ class CardReader:
         # the model does not read alone are not needed).
         for_model = set(lines_for_the_model(sheet.prep))
         sheet.rereads = {gi for gi, (_width, members) in enumerate(sheet.prep["groups"]) if any(i in for_model for i in members)}
-        self.record.sheetsReread += 1
-        if not sheet.rereads:
+        if not sheet.rereads:  # nothing to read again (every line given by the caller, ADR-061): not counted
             threading.Thread(target=self._finish, args=(sheet,), daemon=True).start()
             return
+        self.record.sheetsReread += 1
         self._reread(sheet, sorted(sheet.rereads))
 
     def _finish(self, sheet: _Sheet) -> None:
@@ -1156,11 +1161,13 @@ class CardReader:
             sheet.done = True
             self._sheets.discard(sheet)
             self._wake.notify_all()
-            unchecked = not sheet.whole_cpu and any(i not in sheet.cpu for i in sheet.unchecked)
+            lines = [] if sheet.whole_cpu else [i for i in sheet.unchecked if i not in sheet.cpu]
+            unchecked = bool(lines)
         try:
             decoded = [sheet.cpu.get(i, result) for i, result in enumerate(sheet.results)]
             rows = CardRows(self._assemble(sheet.prep, decoded))
             rows.card_unchecked = unchecked
+            rows.card_unchecked_crops = tuple(sorted({sheet.prep["owners"][i] for i in lines}))
             sheet.future.set_result(rows)
         except BaseException as exc:
             if not sheet.future.done():
