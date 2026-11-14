@@ -484,3 +484,21 @@ def test_a_card_with_more_than_it_can_read_is_the_limit(reader, monkeypatch):
         card.close()
     assert any(seen) and not card.saturated()
     assert not hw_card.processor_beside(card, 0, 16)  # closed: never the limit
+
+
+def test_sheets_are_read_beside_the_card_only_while_it_keeps_its_speed(reader):
+    card, record, _ = _card(reader)
+    shape = (8, 320)
+    for _ in range(hw_card.QUIET_RUNS):
+        card._pace(shape, 0.010)  # the shape's quiet times
+    assert card.beside_allowed == 0
+    for _ in range(3 * hw_card.PACE_WINDOW):
+        card._pace(shape, 0.0105)  # 5 % slower: calm
+    assert card.beside_allowed == 3 and record.besideMost == 3
+    for _ in range(hw_card.PACE_WINDOW):
+        card._pace(shape, 0.0140)  # 40 % slower: the readers beside it take what the card process needs
+    assert card.beside_allowed == 1
+    assert not hw_card.processor_beside(card, 1, 16)  # one already beside it: no more
+    for _ in range(hw_card.PACE_WINDOW):
+        card._pace(shape, 0.0115)  # between: as it is
+    assert card.beside_allowed == 1

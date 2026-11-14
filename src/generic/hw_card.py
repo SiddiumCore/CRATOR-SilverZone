@@ -55,11 +55,21 @@ IN_FLIGHT = 4  # batches sent to the card and not yet answered (one running, the
 SELF_CHECKS = 8  # the first batches: the card's column output must be bit for bit its full output's columns
 BESIDE_SHARE = 0.25  # of the reader processes kept for the card's preparation and re-reads (the hybrid)
 SATURATED_LINES = 256  # lines waiting for the card (with all its batches taken) that make it "the limit"
+# The hybrid's pace: sheets are read beside the card only while the card keeps its own speed. Each batch shape's quiet
+# time is the median of its first QUIET_RUNS (after the first, which includes DirectML preparing the shape); every
+# PACE_WINDOW batches the median of (time / quiet time) gives one more reader beside the card (<= CALM) or half as many
+# (> BUSY). Measured on the test PC: 12 readers beside the card slowed it from 1.50 to 2.0 ms a line, more than they read.
+QUIET_RUNS = 3
+PACE_WINDOW = 40
+CALM = 1.10
+BUSY = 1.20
+BESIDE_MOST = 32
 START_TIMEOUT = 180.0
 FIRST_SHAPE_TIMEOUT = 120.0  # DirectML prepares each new batch shape once
 BATCH_TIMEOUT = 20.0
 SLOW_FACTOR = 15.0  # this many times slower than the card's best: spilling into system memory
 SLOW_STRIKES = 3
+SLOW_MIN_SECONDS = 0.5  # a batch this quick is never "much slower" (a busy moment, not a card spilling)
 MIN_SHEETS = 40  # fewer sheets than this: starting the card costs more than it saves
 DEVICE_FILE = "handwriting.device.json"
 
@@ -92,6 +102,7 @@ class DeviceRecord:
     linesReread: int = 0  # read again on the processor by the near-tie guard
     sheetsReread: int = 0  # whole sheets read on the processor after the card was dropped
     sheetsProcessor: int = 0  # whole sheets read by the reader processes beside the card while it was the limit
+    besideMost: int = 0  # the most sheets the pace allowed beside the card at once
     largestDrift: float = 0.0  # largest difference seen by the self-check and the audits
     audits: int = 0
     dropped: bool = False
@@ -104,7 +115,7 @@ class DeviceRecord:
         if self.detail:
             out["detail"] = self.detail
         if self.used == "card" or self.dropped:
-            out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread, sheetsProcessor=self.sheetsProcessor,
+            out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread, sheetsProcessor=self.sheetsProcessor, besideMost=self.besideMost,
                        largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, dropped=self.dropped,
                        cardSeconds=round(self.cardSeconds, 1))
             if self.output:
@@ -196,7 +207,20 @@ def _card_lock(luid: str):
     return None
 
 
-def _session(source, providers, threads: int = 1):
+def _above_normal() -> None:
+    """This process above normal priority (Windows): it needs at most a core, and the card waits whenever it waits."""
+    if sys.platform != "win32":
+        return
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00008000)  # ABOVE_NORMAL_PRIORITY_CLASS
+    except Exception:
+        pass
+
+
+def _session(source, providers, threads: int = 1, arena: bool = True):
     import onnxruntime as ort
 
     options = ort.SessionOptions()
@@ -204,6 +228,7 @@ def _session(source, providers, threads: int = 1):
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     options.log_severity_level = 3
+    options.enable_cpu_mem_arena = arena
     first = providers[0] if isinstance(providers[0], str) else providers[0][0]
     if first == PROVIDER:
         options.enable_mem_pattern = False  # DirectML's requirement
@@ -246,6 +271,7 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
         from src.utils.power import keep_full_speed
 
         keep_full_speed()
+        _above_normal()  # the card is the limit: its process must not wait behind the reader processes for a core
         lock = _card_lock(setup.get("luid", ""))
         if lock is None:
             conn.send(("busy", "the graphics card is in use by another reading"))
@@ -272,7 +298,8 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
         if isinstance(full.shape[-1], int) and setup.get("classes") and full.shape[-1] != setup["classes"]:
             conn.send(("error", "the recogniser's classes do not match its dictionary"))
             return
-        cpu = _session(model, ["CPUExecutionProvider"])
+        # The audits' processor session keeps no memory arena: a lakh-long reading held ~1 GB for one batch in 50.
+        cpu = _session(model, ["CPUExecutionProvider"], arena=False)
         name = card.get_inputs()[0].name
 
         def receive() -> None:
@@ -465,8 +492,10 @@ class CardReader:
         self._sheets: set = set()
         self._next_batch = 0
         self._sent = 0
-        self._best_rate = 0.0
-        self._timed = 0
+        self._best: Dict[Tuple[int, int], float] = {}  # each batch shape's fastest time on the card
+        self._quiet: Dict[Tuple[int, int], List[float]] = {}  # each shape's first times (the hybrid's pace)
+        self._paced: List[float] = []
+        self.beside_allowed = 0  # sheets the reader processes may read beside the card at once (paced)
         self._strikes = 0
         self._shapes: set = set()
         self.failed = False
@@ -723,15 +752,15 @@ class CardReader:
                 return
             rows, width = batch.shape
             self.record.cardSeconds += max(0.0, float(seconds))
-            if batch.shape in self._shapes and seconds > 0:
-                rate = rows * width / seconds
-                self._timed += 1
-                if rate > self._best_rate:
-                    self._best_rate = rate
-                if self._timed > 4 and rate * SLOW_FACTOR < self._best_rate:
+            if batch.shape in self._shapes and seconds > 0:  # a shape's first batch includes DirectML preparing it
+                # Against the same shape's best: a small batch is always slower per column than a large one.
+                best = self._best.get(batch.shape)
+                if best is not None and seconds > max(SLOW_FACTOR * best, SLOW_MIN_SECONDS):
                     self._strikes += 1
                 else:
                     self._strikes = 0
+                self._best[batch.shape] = seconds if best is None else min(best, seconds)
+                self._pace(batch.shape, float(seconds))
             self._shapes.add(batch.shape)
         if self._strikes >= SLOW_STRIKES:
             self._fail("the graphics card became much slower than it was")
@@ -773,6 +802,24 @@ class CardReader:
             self._reread(sheet, [gi])
         for sheet in finished:
             self._finish(sheet)
+
+    def _pace(self, shape: Tuple[int, int], seconds: float) -> None:
+        """The hybrid's pace (under the lock): one more sheet read beside the card while the card keeps its speed, half
+        as many when it slows down (the reader processes' work takes the processor time the card process needs)."""
+        quiet = self._quiet.setdefault(shape, [])
+        if len(quiet) < QUIET_RUNS:
+            quiet.append(seconds)
+            return
+        self._paced.append(seconds / max(1e-6, sorted(quiet)[len(quiet) // 2]))
+        if len(self._paced) < PACE_WINDOW:
+            return
+        ratio = sorted(self._paced)[len(self._paced) // 2]
+        self._paced = []
+        if ratio <= CALM:
+            self.beside_allowed = min(BESIDE_MOST, self.beside_allowed + 1)
+        elif ratio > BUSY:
+            self.beside_allowed //= 2
+        self.record.besideMost = max(self.record.besideMost, self.beside_allowed)
 
     # -- the processor's part
 
@@ -889,7 +936,8 @@ def processor_beside(card: "CardReader", beside: int, processes: int) -> bool:
     """The hybrid (ADR-059): while the card is the limit, the next sheet is read whole by a free reader process, as it
     is read without the card (the processor's reading is the reference: nothing changes). ``beside``: sheets read so
     already in progress."""
-    return beside < processor_slots(processes) and card.saturated()
+    allowed = min(processor_slots(processes), getattr(card, "beside_allowed", processes))
+    return beside < allowed and card.saturated()
 
 
 def decide(choice: str, pending: int) -> Tuple[Optional[Dict[str, Any]], DeviceRecord]:
