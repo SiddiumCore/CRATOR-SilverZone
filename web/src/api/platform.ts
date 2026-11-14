@@ -1,4 +1,5 @@
 import { storedCardChoice } from "../lib/handwritingCard";
+import { storedReadOnceChoice } from "../lib/printedReadOnce";
 import { ApiError, deleteJson, getJson, sendForm, sendJson, url } from "./http";
 import type { FinishState } from "./largeRuns";
 import { oneFolderWindow } from "../lib/folderWindow";
@@ -73,7 +74,8 @@ export type Zone = {
 };
 
 /** ``label``: printed details, a label printed before the value in its box ("Parent:"), left out of the reading. */
-export type ZoneOutput = { name: string; hint?: string; rect?: [number, number, number, number]; charset?: string; check?: boolean; label?: string };
+/** ``doNotRead`` / ``readOnce``: "Do not read this value" and "The same print on many sheets: read it once" (ADR-061). */
+export type ZoneOutput = { name: string; hint?: string; rect?: [number, number, number, number]; charset?: string; check?: boolean; label?: string; doNotRead?: boolean; readOnce?: boolean };
 
 /**
  * "full": every box filled (e.g. a mobile number); date-*: a real calendar date in that order (8 boxes, or 6 with a
@@ -387,6 +389,8 @@ export type RunSummary = {
 		handwritingColumns?: string[];
 		/** The printed-details columns (with any, the result files have a Correction column). */
 		printedColumns?: string[];
+		/** Values set "Do not read this value" in the template: blank on every sheet, shown as not read (ADR-061). */
+		notReadColumns?: string[];
 		/** In-house: the questions read both the ordinary way and by the marking rules (Second mark "Decide"). */
 		intelligenceColumns?: string[];
 		/** The Intelligence switch: the review, the status and grading use the rules' answers. */
@@ -644,7 +648,7 @@ export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "acc
 /** `engine`: read offline or with AI (it becomes the batch's reader); omitted = the batch's reader. */
 /** `engine`: "template" reads each box as set in the template (the boxes set to AI with AI), "local" everything offline; none = the batch's reader. */
 export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template" | "ai-unsure") =>
-	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}), handwritingDevice: storedCardChoice() });
+	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}), handwritingDevice: storedCardChoice(), printedReadOnce: storedReadOnceChoice() });
 /** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
 export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });
 /** `result` of a finished handwriting job. `kept`: sheets that kept their earlier values because reading them again failed. */

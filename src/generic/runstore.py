@@ -462,6 +462,10 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     from src.generic.handwriting_plan import printed_columns
 
     summary["printedColumns"] = printed_columns(meta)
+    # Values set "Do not read" (ADR-061): blank on every sheet; Results says so instead of showing an empty value.
+    from src.generic.handwriting_plan import not_read_columns
+
+    summary["notReadColumns"] = not_read_columns(meta)
 
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)

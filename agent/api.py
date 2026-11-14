@@ -1768,6 +1768,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "--hwRecord", str(folder / ".crator" / "sheets.jsonl"),
             # ADR-059: offline handwriting on the graphics card unless Settings turned it off.
             "--hwDevice", "off" if str(body.get("handwritingDevice") or "").lower() == "off" else "auto",
+            # ADR-061: printed values set "read it once" are, unless Settings turned it off.
+            "--hwReadOnce", "off" if str(body.get("printedReadOnce") or "").lower() == "off" else "on",
         ]
 
         record = folder / ".crator"
@@ -1932,6 +1934,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             from src.generic.hw_card import record_device
 
             record_device(folder)  # ADR-059: run.json says what read the handwriting (graphics card or processor)
+            from src.generic.print_reuse import record_read_once
+
+            record_read_once(folder)  # ADR-061: what this reading read once
             cache.invalidate(folder)
             # Every result file the batch already has is rebuilt too (as "Save
             # result files" does), so none is left without the handwriting. The reading is saved: the files wait for

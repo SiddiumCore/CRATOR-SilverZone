@@ -188,9 +188,11 @@ def _local_init(codec=None) -> None:
 
 
 def _local_read(crops: List[np.ndarray], charsets: List[str], scales: Optional[List[float]] = None,
-                quiet: Optional[List[bool]] = None) -> List[Dict[str, Any]]:
+                quiet: Optional[List[bool]] = None, skip: Optional[List[bool]] = None) -> List[Dict[str, Any]]:
     if _LOCAL_READER is None:
         _local_init(registered_codec())
+    if skip is not None:  # ADR-061: crops the model does not read
+        return _LOCAL_READER.read(crops, charsets, scales, quiet=quiet, skip=skip)  # type: ignore[union-attr]
     if quiet is None:
         return _LOCAL_READER.read(crops, charsets, scales)  # type: ignore[union-attr]
     return _LOCAL_READER.read(crops, charsets, scales, quiet=quiet)  # type: ignore[union-attr]
@@ -226,6 +228,13 @@ class LocalZoneReader:
         # Values whose unclear / crossed-out flags the caller drops (printed details): their text only (ADR-059).
         quiet = [target[0] in set(quiet_columns) for target in self.targets]
         self.quiet: Optional[List[bool]] = quiet if any(quiet) else None
+        # Values set "Do not read this value" (ADR-061): cut and analysed as before, so that every other value's
+        # lines are batched as before, but never read by the model; blank, never flagged.
+        from src.generic.handwriting_plan import not_read_columns
+
+        not_read = set(not_read_columns({"zones": list(zones)}))
+        self.not_read_columns = [target[0] for target in self.targets if target[0] in not_read]
+        self.not_read: Optional[List[bool]] = [target[0] in not_read for target in self.targets] if not_read else None
         self.processes = max(0, int(processes))
         # One pool, and a second one once the bubble reading of the same run is done (grow).
         self._pools: List[ProcessPoolExecutor] = []
@@ -265,10 +274,20 @@ class LocalZoneReader:
         future.add_done_callback(answered)
         return future
 
-    def _card_prepare(self, crops: List[np.ndarray], scales: List[float]) -> "Future[Any]":
+    def _card_prepare(self, crops: List[np.ndarray], scales: List[float], skip: Optional[List[bool]] = None) -> "Future[Any]":
         from src.generic.hw_card import prepare_in_worker
 
-        return self._pool_submit(prepare_in_worker, crops, self.charsets, scales, getattr(self, "quiet", None))
+        if skip is None:
+            return self._pool_submit(prepare_in_worker, crops, self.charsets, scales, getattr(self, "quiet", None))
+        return self._pool_submit(prepare_in_worker, crops, self.charsets, scales, getattr(self, "quiet", None), skip)
+
+    def _skip(self, skip: Optional[Sequence[bool]]) -> Optional[List[bool]]:
+        """The crops of one sheet the model does not read: the values set "Do not read" and the caller's ``skip``."""
+        base = getattr(self, "not_read", None)
+        if not skip and not base:
+            return None
+        combined = [bool((base[i] if base else False) or (skip[i] if skip else False)) for i in range(len(self.targets))]
+        return combined if any(combined) else None
 
     def _card_groups(self, prep: Dict[str, Any], groups: List[Any]) -> "Future[Any]":
         from src.generic.hw_card import read_groups_in_worker
@@ -306,11 +325,17 @@ class LocalZoneReader:
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
 
-    def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
+    def submit(self, crops: List[np.ndarray], skip: Optional[Sequence[bool]] = None, processor: bool = False) -> "Future[List[Dict[str, Any]]]":
+        """The rows of one sheet. ``skip[i]``: crop i is not read by the model (ADR-061; its row is a blank
+        placeholder); the values set "Do not read" are always skipped. ``processor``: read on the processor even
+        while the graphics card reads (ADR-061: a sheet with an audit)."""
         scales = crop_scales(crops, [target[1] for target in self.targets])
+        skip = self._skip(skip)
+        quiet = getattr(self, "quiet", None)
+        extra = [quiet, skip] if skip is not None else ([quiet] if quiet else [])
         card = getattr(self, "card", None)
         beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
-        if card is not None and not card.failed:
+        if card is not None and not card.failed and not processor:
             from src.generic.hw_card import processor_beside, processor_slots
 
             # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
@@ -321,14 +346,13 @@ class LocalZoneReader:
                         self._beside = getattr(self, "_beside", 0) + 1
                         self.device.sheetsProcessor += 1
             if not beside:
-                return card.submit(crops, scales)
+                return card.submit(crops, scales) if skip is None else card.submit(crops, scales, skip)
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
                 index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
                 self._load[index] += 1
-                quiet = getattr(self, "quiet", None)
-                future = self._pools[index].submit(_local_read, crops, self.charsets, scales, *([quiet] if quiet else []))
+                future = self._pools[index].submit(_local_read, crops, self.charsets, scales, *extra)
 
             def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index, beside: bool = beside) -> None:
                 with self._lock:
@@ -341,8 +365,7 @@ class LocalZoneReader:
         future: "Future[List[Dict[str, Any]]]" = Future()
         try:
             with self._lock:
-                quiet = getattr(self, "quiet", None)
-                future.set_result(_local_read(crops, self.charsets, scales, *([quiet] if quiet else [])))
+                future.set_result(_local_read(crops, self.charsets, scales, *extra))
         except Exception as exc:
             future.set_exception(exc)
         return future
@@ -1221,7 +1244,10 @@ def _run_ai_unsure_extraction(
     mobile = mobile_columns(document.get("crator"))
     from src.generic.name_hint import hint_columns
 
-    hints = hint_columns(document.get("crator"))  # ADR-062
+    from src.generic.handwriting_plan import not_read_columns
+
+    hints = {column: lender for column, lender in hint_columns(document.get("crator")).items()
+             if column not in set(not_read_columns(document.get("crator")))}  # ADR-062; never a value not read (ADR-061)
     from src.generic.fields import email_columns
 
     emails = email_columns(document.get("crator"))
@@ -1355,6 +1381,7 @@ def run_handwriting_extraction(
     device: Optional[str] = None,  # ADR-059: "auto" (the graphics card when it can read) or "off"; None: as before
     batch_dir: Optional[Path] = None,
     sheet_list: Optional[Path] = None,
+    read_once: bool = True,  # ADR-061: printed values set "read it once" are (the Settings switch turns it off)
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring). ``sheet_list``: the sheets the agent listed
     when the run started (src/generic/sheet_list.py, ADR-056), read instead of listing the folder again.
@@ -1415,9 +1442,10 @@ def run_handwriting_extraction(
 
         return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes)
     cv2.setNumThreads(1)  # this process's OpenCV work is many small pieces in many threads (ADR-059: 28 threads cost a core)
-    from src.generic.handwriting_plan import plan_zones
+    from src.generic.handwriting_plan import not_read_columns, plan_zones
 
     zones, offline, skipped = plan_zones(document.get("crator"), engine)
+    not_read = not_read_columns(document.get("crator"))  # ADR-061: never read (offline or AI), blank and marked
     from src.build_info import licensing_enforced
 
     reading_counts_enabled = licensing_enforced()
@@ -1438,7 +1466,7 @@ def run_handwriting_extraction(
     # reading does not read keep the values the run has (written into each new
     # row, so the checkpoint keeps them for a later retry too).
     planned = planned_columns(zones + offline)
-    carried = carried_values(final_path, planned)
+    carried = carried_values(final_path, planned | set(not_read))  # a value not read keeps no earlier value or flag
 
     if zones and extractor is None:
         extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones, instructions=ai_instructions(document.get("crator")))
@@ -1477,6 +1505,8 @@ def run_handwriting_extraction(
                 done.pop(_path_key(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
+    reuse = None  # ADR-061: printed values read once (src/generic/print_reuse.py), set below
+    refused: Dict[str, str] = {}  # ... and the values set so that are not, with why
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
     final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
@@ -1507,7 +1537,7 @@ def run_handwriting_extraction(
         from src.generic.name_hint import hint_columns
 
         reader_args = dict(card_args)
-        hinted_values = sorted(hint_columns(document.get("crator")))
+        hinted_values = sorted(set(hint_columns(document.get("crator"))) - set(not_read))  # ADR-061: not a value not read
         if hinted_values:  # ADR-062: the e-mail values that take a hint, whose lines keep their doubtful letters
             reader_args["hinted"] = hinted_values
         local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **reader_args)
@@ -1558,11 +1588,12 @@ def run_handwriting_extraction(
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
-    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
+    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         local_crops = local_reader.crops(image, page_to_original) if local_reader else None
-        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original
+        page = image if reuse is not None else None  # ADR-061: its scanner streaks are found when a box needs them
+        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original, page
 
-    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
+    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         if page_to_original is None:
             return boxes(*aligner.align(path))
         # Straightened by the bubble reading: only open the scan (as align() does) and cut.
@@ -1578,10 +1609,18 @@ def run_handwriting_extraction(
     printed_check = PrintedCheck(document, template_path.parent)
     printed_names = set(printed_check.columns())
     printed_labels = printed_check.labels()
-    # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062).
+    if local_reader is not None and printed_names:
+        from src.generic.print_reuse import PrintReuse
+
+        reuse, refused = PrintReuse.for_reading(document.get("crator"), local_reader.targets, sorted(printed_names),
+                                                printed_check.reference, enabled=read_once)
+        if reuse is not None:
+            emit(f"CRATOR_STAGE status=extracting_contact_info message=Printed values read once per print: {', '.join(reuse.columns)}")
+    # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062). A value
+    # set "Do not read" (ADR-061) has none: its hint is not taken.
     from src.generic.name_hint import hint_columns, offline_doubts
 
-    hinted = set(hint_columns(document.get("crator")))
+    hinted = set(hint_columns(document.get("crator"))) - set(not_read)
     from src.generic.fields import email_columns
 
     ai_emails = email_columns(document.get("crator"))
@@ -1609,10 +1648,26 @@ def run_handwriting_extraction(
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
-            crops, local_crops, page_to_original = align_pool.submit(prepare, scan, matrix).result()
+            crops, local_crops, page_to_original, page = align_pool.submit(prepare, scan, matrix).result()
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
-            local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
+            plan, early = None, None
+            if reuse is not None and local_crops is not None:
+                # ADR-061: the check first (a sheet written on is read whole), then each read-once box compared here,
+                # in this sheet's thread; the boxes given their print's reading are not read by the model.
+                try:
+                    early = align_pool.submit(printed_check.marked, scan, page_to_original).result()
+                except Exception:
+                    early = None
+                plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
+            page = None  # the page is not kept while the sheet is read
+            skip = plan.skip if plan is not None and plan.any_skipped() else None
+            if local_reader is None:
+                local_future = None
+            elif plan is not None and plan.processor:  # ADR-061: a sheet with an audit is read on the processor
+                local_future = local_reader.submit(local_crops, skip, processor=True)  # type: ignore[arg-type]
+            else:
+                local_future = local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)  # type: ignore[arg-type]
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
@@ -1640,11 +1695,16 @@ def run_handwriting_extraction(
                     doubts = offline_doubts(local_reader.targets, readings, hinted) if hinted else None  # ADR-062
                     if doubts:
                         row["doubts"] = doubts
+                    if plan is not None:  # ADR-061: only readings equal to the processor's teach a print
+                        reuse.learned(plan, values, getattr(readings, "card_unchecked_crops", ()))  # type: ignore[union-attr]
+                        if plan.given:
+                            row["values"].update(plan.given)
+                            row["reused"] = sorted(plan.given)
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:
                 try:
-                    marked = align_pool.submit(printed_check.marked, scan, page_to_original).result()
+                    marked = early if early is not None else align_pool.submit(printed_check.marked, scan, page_to_original).result()
                     if marked:
                         row["marked"] = marked
                 except Exception:
@@ -1657,6 +1717,9 @@ def run_handwriting_extraction(
             errors.append("Unexpected handwriting extraction failure")
         row["error"] = "; ".join(errors)[:200]
         keep = carried.get(_path_key(path))
+        if not_read:  # ADR-061: blank because not read, not because empty (an earlier reading's value is not kept)
+            row["values"].update({column: "" for column in not_read})
+            row["notRead"] = list(not_read)
         if keep:
             for column, value in keep["values"].items():
                 row["values"].setdefault(column, value)
@@ -1759,6 +1822,12 @@ def run_handwriting_extraction(
 
     # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
     write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
+    from src.generic.print_reuse import RECORD_FILE, write_record
+
+    if reuse is not None or refused:
+        write_record(output_dir, reuse, refused)
+    else:
+        (output_dir / RECORD_FILE).unlink(missing_ok=True)  # an earlier reading's is not this one's
     if reading_counts_enabled:
         from src.licensing.store import atomic_json
 

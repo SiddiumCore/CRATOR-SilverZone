@@ -12,6 +12,7 @@ import { GuideLink } from "../guide/GuideLink";
 import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } from "../lib/aiRate";
 import { handwritingOptions } from "../lib/handwriting";
 import { CARD_OPTIONS } from "../lib/handwritingCard";
+import { READ_ONCE_OPTIONS } from "../lib/printedReadOnce";
 import { formatNumber, useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
@@ -95,11 +96,11 @@ export function SettingsPage() {
 	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
 	const handwriting = prefs.handwriting;
-	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard;
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard && prefs.printedReadOnce === PROCESSING_DEFAULTS.printedReadOnce;
 	const restoreProcessing = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, workersMode: prefs.workersMode, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, printedReadOnce: prefs.printedReadOnce, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, printedReadOnce: PROCESSING_DEFAULTS.printedReadOnce, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
 			() => setPrefs(previous),
 		);
 	};
@@ -171,6 +172,12 @@ export function SettingsPage() {
 							help="Automatic reads offline handwriting on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise; the Process screen says which. The readings are the same either way: only the speed differs."
 						>
 							<Segmented ariaLabel="Read handwriting on the graphics card" value={prefs.handwritingCard} onChange={(value) => setPrefs({ handwritingCard: value })} options={CARD_OPTIONS} />
+						</Field>
+						<Field
+							label="Printed values read once"
+							help="For printed details ticked “The same print on many sheets: read it once” in their template (a subject, a class): each print is read once and its reading given to every other sheet with exactly the same print and nothing written on it. Off reads every value on every sheet. The readings are the same either way: only the speed differs."
+						>
+							<Segmented ariaLabel="Printed values read once" value={prefs.printedReadOnce} onChange={(value) => setPrefs({ printedReadOnce: value })} options={READ_ONCE_OPTIONS} />
 						</Field>
 						<Field
 							label="Processing performance"

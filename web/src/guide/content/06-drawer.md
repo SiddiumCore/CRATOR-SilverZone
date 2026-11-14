@@ -539,6 +539,25 @@ Draw the zone higher than the printed values: students often write the right val
 
 Give each value's box room around its print, about 10 pixels below it: the print sits a few pixels higher or lower from sheet to sheet, and a box that cuts the print gives wrong values and counts the cut print as writing. But end it before a label printed under the value (*CLASS*, *SECTION*): the box is what is read, and a label inside it can end up in the value (`PIHUL MALKANISERIALNO`). Start each box close to where its text starts. Keep the zone clear of marks printed on every sheet near the edge of the page (a black dot or square by a corner): they count as writing on every sheet. If the Test lists sheets nobody wrote on as **Written on**, one of these is the reason.
 
+### A value not read, and printed values read once {#drawer-read-once}
+<!-- keywords: do not read, not read, skip value, school name not needed, read once, same print, printed subject, faster handwriting, reuse, notRead, reused -->
+
+Two choices under each value of a zone make the handwriting reading faster without changing what is read.
+
+**Do not read this value.** For a value you do not need (for example a school's name printed on every sheet). Its box stays where it is, so every other value is read exactly as before, and the printed-details check still looks at the whole zone; only this value is never read, on this computer or with AI. Its column is blank on every sheet, never flagged and never in `Handwriting To Check`; the Results screen shows it as *not read*. Leave the column out of the result files with **Column order** (see [Column order](guide:results-column-order)). A batch read again after you tick it has the value blank too.
+
+**The same print on many sheets: read it once.** For a printed detail that is the same on many sheets of a batch (a subject's title, a class, a section, a serial number). CRATOR reads each different print a few times, and once it has read a print the same way five times it gives that reading to every other sheet with exactly the same print, instead of reading it again. It is only done when all of these hold:
+
+- the value is in a zone with **Printed details: check for corrections** ticked, and the check finds nothing written on that sheet's printed details (a sheet a student wrote on is read in full);
+- the print in the value's box is the same as one already read: nothing added anywhere in the box (pen, pencil, red pen, even faint), nothing missing (whitener, a sticker, a cut), no letter changed, no two letters joined by a stroke;
+- the value's print can be compared safely. Names are never read once (they differ from sheet to sheet). Small print is read once only as a line of words: a short code in small print (a 6 and an 8 differ by a few dots) is always read, and the line under the tick says why.
+
+The first two sheets after that, and every 20th one, are read anyway, as a check. If a check, or any sheet, reads one letter or digit of that print otherwise, CRATOR stops giving that reading at once and reads those sheets again from then on. A reading that differs only in a space counts as the same: the reading given is the one most sheets got, so it puts back a space the reader sometimes drops between two words.
+
+What it cannot see: a hair-thin line drawn exactly along the edge of a printed letter, changing no letter. Two scans of the same sheet differ by that much. Every cut, overwrite, word written over or beside the print, whitener and sticker is seen, and that sheet is read.
+
+Reading printed values once is on wherever a value is ticked. **Settings** has a switch that turns it off for every template. Each batch starts with nothing read yet: stopping, continuing or reading a batch again from the Results screen starts again from the first sheets. With the graphics card, a print learns only from readings made on the processor or checked against it, and its checks are read on the processor: a batch's first few hundred sheets are read in full before most prints are given. The batch's `.crator` folder keeps a count of what was read once (`handwriting.reuse.json`).
+
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->
 

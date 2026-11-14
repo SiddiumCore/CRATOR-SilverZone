@@ -463,7 +463,7 @@ One row per sheet, in the order the scans were read (folder by folder, file name
 
 After a **Column order** was saved for the batch (see [Column order](guide:results-column-order)) the table shows every column in that order instead.
 
-A blank value shows as a small dot `·`. Hover over a column heading to read a long name. The first three columns stay in place while you scroll sideways.
+A blank value shows as a small dot `·`. A value set **Do not read this value** in the template shows *not read* instead, and its heading says so when you hover over it (see [A value not read, and printed values read once](guide:drawer-read-once)). Hover over a column heading to read a long name. The first three columns stay in place while you scroll sideways.
 
 ### Status and reasons {#results-status}
 <!-- keywords: status, why needs review, reasons, verified badge, error badge, tooltip -->

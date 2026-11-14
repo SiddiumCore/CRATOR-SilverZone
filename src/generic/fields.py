@@ -464,6 +464,14 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             label = " ".join(str(output.get("label") or "").split())[:LABEL_LIMIT]
             if label:
                 item["label"] = label
+            # "Do not read this value" (ADR-061): the box stays (the other values are read and checked as before), the
+            # value is never read, by the offline reader or by AI. Stored only when on.
+            if output.get("doNotRead") is True:
+                item["doNotRead"] = True
+            # "The same print on many sheets: read it once" (ADR-061, SilverZone): a printed value whose print is read
+            # once per print and reused (src/generic/print_reuse.py says when). Stored only when on.
+            if output.get("readOnce") is True:
+                item["readOnce"] = True
             cleaned.append(item)
         # An e-mail value whose doubtful letter another value of the zone may settle (ADR-062, src/generic/name_hint.py).
         from src.generic.name_hint import keep_hint_from
