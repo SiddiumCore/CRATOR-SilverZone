@@ -156,15 +156,18 @@ class Revocation:
             return True
 
     def card_wrong(self) -> None:
+        # All under the lock: no row is written between the snapshot and the revoke line, and again() (so the re-reads)
+        # waits until the line is on disk. The lock is taken before the writer's here as in add(); the writer's fsync
+        # callback takes only _counted.
         with self._lock:
             if self.wrong:
                 return
             self.wrong = True  # from now on add() holds such rows back: every row written before is in _written
             keys = [key for _item, key in self._written]
-        with self._counted:
-            self._revoked.update(keys)
-        if self.writer is not None and keys:
-            self.writer.revoke(keys)
+            with self._counted:
+                self._revoked.update(keys)
+            if self.writer is not None and keys:
+                self.writer.revoke(keys)
 
     def counted_before(self, key: str) -> bool:
         """True once for a revoked sheet's new row: that sheet was already counted as read (the progress)."""

@@ -254,3 +254,35 @@ def test_a_whole_reading_keeps_no_rows_in_memory_and_writes_the_same_file(tmp_pa
     by_path = {row["path"]: row for row in held}
     assert sorted(order) == sorted(by_path) and len(order) == len(list(scans.iterdir()))
     assert (out / handwriting.FINAL_FILE).read_bytes() == _old_final([by_path[path] for path in order])
+
+
+def test_the_revoke_line_is_on_disk_before_any_sheet_is_read_again(tmp_path):
+    """The card is caught wrong in one thread while the reading's main loop ends in another: the re-reads must come
+    after the line that takes back the earlier rows (else the line would take back the re-reads too)."""
+    order = []
+    started = threading.Event()
+
+    class Writer:
+        def add(self, row):
+            order.append(("row", row["path"]))
+
+        def revoke(self, keys):
+            started.set()
+            time.sleep(0.3)  # a slow disk
+            order.append(("revoke", tuple(keys)))
+
+    revocation = hw_runloop.Revocation()
+    revocation.writer = Writer()
+    for k in range(3):
+        revocation.note(f"k{k}", type("Rows", (list,), {"card_unchecked": True})())
+        assert revocation.add(revocation.writer, f"p{k}", f"k{k}", {"path": f"p{k}"})
+    caught = threading.Thread(target=revocation.card_wrong)
+    caught.start()
+    started.wait(5)
+    held, revoked = revocation.again()  # waits for the line
+    for path in held + revoked:
+        revocation.writer.add({"path": path + "-again"})
+    caught.join()
+    assert order.index(("revoke", ("k0", "k1", "k2"))) < order.index(("row", "p0-again"))
+    assert revoked == ["p0", "p1", "p2"] and held == []
+    assert revocation.counted_before("k1") and not revocation.counted_before("k1")  # counted once

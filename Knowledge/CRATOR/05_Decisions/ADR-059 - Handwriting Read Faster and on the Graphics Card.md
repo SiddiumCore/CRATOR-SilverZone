@@ -106,7 +106,13 @@ through these parts.
 17. **One reading per card**: a named lock (`Local\CRATOR-handwriting-card-<LUID>`, released when the process ends);
    a second reading at the same time reads on the processor and says so.
 18. **Plain onnxruntime** (no DirectML provider): the processor, no error and nothing that looks like a fault.
-19. **Small readings** (under 40 sheets) read on the processor: starting the card costs more than it saves.
+19. **Small readings** (under 300 sheets since review 2; 40 before) read on the processor, and say so: "Reading
+   handwriting on the processor (150 sheets: the graphics card pays off from about 300 sheets)". With every batch shape
+   checked before its first use, the card's start and those checks cost more than the card saves on a few hundred
+   sheets. Measured (wall time of the whole reading, the card against the processor): with 4 reader processes 75 sheets
+   9.9 s against 8.1 s, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s, 600 sheets 33.8 s against 52.5 s;
+   with 2 reader processes 75 sheets 12.5 s against 13.7 s, 300 sheets 27.7 s against 51.0 s. A re-read of a few sheets
+   from Results and the drawer's Test (which never asks for the card) never wait for it.
 20. **What the user sees.** Settings > Processing defaults: **Read handwriting on the graphics card**: **Automatic**
    (default) / **Off**; it is sent with every run and with Results' **Read handwriting**. Under the Process screen's
    handwriting bar, the reader's latest `CRATOR_HW_DEVICE` line: "Reading handwriting on the graphics card (NVIDIA

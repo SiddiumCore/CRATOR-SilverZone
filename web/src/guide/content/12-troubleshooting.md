@@ -321,7 +321,8 @@ The line under the handwriting bar on the Process screen says why, in brackets:
 | "(the graphics card reader did not start)" | The part of CRATOR that drives the card did not start in time. Process again; if it repeats, set **Read handwriting on the graphics card** to **Off**. |
 | "The graphics card stopped (...); reading continues on the processor" | The words in brackets say why: the card or its driver failed, stopped answering, became much slower (for example out of memory), or was not faster than the processor (graphics built into the processor often is not). Update the graphics driver; close programs that use the card (games, video editors) during a run. |
 | "The graphics card gave a wrong answer (...); what it read is read again on the processor, and reading continues on the processor" | The card computed wrongly (its answer was not numbers that add up, or differed from the processor's on a batch checked). CRATOR stopped using it for this reading and read again on the processor every sheet it had read without a check. Update the graphics driver; if it happens again, set **Off**. |
-| "Reading handwriting on the processor" with nothing in brackets | The reading has fewer than 40 sheets, or this installation reads on the processor only. |
+| "(150 sheets: the graphics card pays off from about 300 sheets)" | A small reading: on so few sheets the card's start and its checks take longer than it saves. Nothing to do. |
+| "Reading handwriting on the processor" with nothing in brackets | This installation reads on the processor only (it has no graphics card part). |
 
 The readings are the same either way; only the time changes.
 

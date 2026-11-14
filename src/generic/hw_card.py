@@ -88,7 +88,10 @@ FLOOR = 1.25
 FLOOR_WINDOW = 30.0
 FLOOR_WARMUP = 60.0
 FLOOR_STRIKES = 2
-MIN_SHEETS = 40  # fewer sheets than this: starting the card costs more than it saves
+# Fewer sheets than this are read on the processor: the card's start (5-6 s) and the check of every batch shape's
+# first batch before use cost more than the card saves. Measured with 4 reader processes (review 2): 75 sheets 9.9 s on
+# the card against 8.1 s on the processor, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s.
+MIN_SHEETS = 300
 DEVICE_FILE = "handwriting.device.json"
 DEVICES_FILE = "handwriting.devices.jsonl"  # in a batch's record: what each reading of it used (the run, each re-read)
 
@@ -678,12 +681,16 @@ class CardReader:
         return False
 
     def close(self) -> None:
+        """Stop the card reader (again: nothing); after it no answer of the card is taken."""
         with self._lock:
+            if self._closed and not self._threads:
+                return
             self._closed = True
             self._wake.notify_all()
+            threads, self._threads = self._threads, []
         if self._link is not None and not self.failed:
             self._link.stop()
-        for thread in self._threads:
+        for thread in threads:
             thread.join(timeout=5.0)
 
     # -- sheets in
@@ -1193,8 +1200,6 @@ def decide(choice: str, pending: int) -> Tuple[Optional[Dict[str, Any]], DeviceR
     if choice != "auto":
         record.reason = "turned off in Settings"
         return None, record
-    if pending < MIN_SHEETS:
-        return None, record  # starting the card costs more than it saves
     if not provider_available():
         return None, record  # plain onnxruntime: the processor, nothing to say
     from src.generic.hw_adapters import choose, list_adapters
@@ -1202,6 +1207,9 @@ def decide(choice: str, pending: int) -> Tuple[Optional[Dict[str, Any]], DeviceR
     adapter, why = choose(list_adapters())
     if adapter is None:
         record.reason = why
+        return None, record
+    if pending < MIN_SHEETS:  # a re-read of a few sheets, a small batch: never waits for the card's start and checks
+        record.reason = f"{pending} sheet{'s' if pending != 1 else ''}: the graphics card pays off from about {MIN_SHEETS} sheets"
         return None, record
     record.name = adapter.name
     return {"device_id": adapter.index, "luid": adapter.luid}, record

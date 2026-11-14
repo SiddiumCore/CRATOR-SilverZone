@@ -677,3 +677,70 @@ def test_a_check_that_never_comes_back_does_not_leave_sheets_waiting(reader, she
     card.close()
     assert _strip(rows) == _strip(expected)
     assert record.dropped and "did not come back" in record.reason and not record.wrong
+
+
+# ---------------------------------------------------------------------------------------- the diff read again
+
+
+def test_a_check_whose_reader_process_died_drops_the_card_and_leaves_no_sheet_waiting(reader, sheets, expected):
+    """The reader process running a check killed (its future fails, as a broken process pool's does)."""
+    card, record, _ = _card(reader)
+
+    def dead(packed, widths, rows):
+        future = Future()
+        future.set_exception(RuntimeError("A process in the process pool was terminated abruptly"))
+        return future
+
+    card._audit = dead
+    assert card.start()
+    rows = _read_all(card, sheets, timeout=60)
+    card.close()
+    card.close()  # twice: nothing
+    assert _strip(rows) == _strip(expected)
+    assert record.dropped and "could not check" in record.reason and not record.wrong
+
+
+def test_the_card_cannot_tell_a_checked_batch_from_another(reader, sheets, monkeypatch):
+    """What the card is sent has no flag; whether a batch is checked is drawn after it answered, from a generator seeded
+    by the operating system (two readings draw differently)."""
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)  # every batch of a known shape checked too: all look the same
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    sent = []
+    card, record, _ = _card(reader)
+    original = card._link_factory
+
+    def recording(setup):
+        link = original(setup)
+        send = link.send
+
+        def spy(message):
+            sent.append(message)
+            send(message)
+
+        link.send = spy
+        return link
+
+    card._link_factory = recording
+    assert card.start()
+    for crops in sheets * 3:  # one sheet at a time: the same batch shapes again and again
+        card.submit(crops, None).result(timeout=60)
+    card.close()
+    batches = [m for m in sent if m[0] == "batch"]
+    assert batches and all(len(m) == 5 for m in batches)  # ("batch", id, packed, widths, rows): nothing else
+    assert record.audits > record.shapes  # random checks beyond each shape's first happened
+    other, _r, _c = _card(reader)
+    assert [card._random.random() for _ in range(8)] != [other._random.random() for _ in range(8)]
+
+
+def test_a_small_reading_is_read_on_the_processor_and_says_from_when_the_card_pays_off(monkeypatch):
+    """Review 2 (small runs): with every batch shape checked before its first use, a reading of a few hundred sheets
+    gains nothing from the card; a re-read of a few sheets from Results must never wait for it."""
+    monkeypatch.setattr(hw_card, "provider_available", lambda: True)
+    monkeypatch.setattr(hw_adapters, "list_adapters", lambda: [_adapter(0, "NVIDIA GeForce RTX 4060", 0x10DE, 8)])
+    setup, record = hw_card.decide("auto", 12)
+    assert setup is None and record.used == "processor"
+    assert hw_card.device_line(record) == f"Reading handwriting on the processor (12 sheets: the graphics card pays off from about {hw_card.MIN_SHEETS} sheets)"
+    setup, record = hw_card.decide("auto", hw_card.MIN_SHEETS)
+    assert setup is not None and record.name == "NVIDIA GeForce RTX 4060"
+    monkeypatch.setattr(hw_card, "provider_available", lambda: False)  # no card part installed: nothing to explain
+    assert hw_card.decide("auto", 12)[1].reason == ""

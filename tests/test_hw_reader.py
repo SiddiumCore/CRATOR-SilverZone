@@ -255,3 +255,30 @@ def test_revoked_rows_do_not_count_after_a_crash_on_continue_or_in_a_partial_kee
     assert "Wrongly read" not in (tmp_path / "partial" / handwriting.FINAL_FILE).read_text(encoding="utf-8")
     handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
     assert (out / handwriting.FINAL_FILE).read_bytes() == baseline
+
+
+def test_a_continue_reads_each_revoked_sheet_exactly_once(scans, template, baseline, tmp_path, monkeypatch):
+    """A checkpoint with a revoke line and, after it, the processor's row of one of the revoked sheets (a crash in the
+    middle of the re-reads): the continue reads the other revoked sheets, each once, and nothing else."""
+    from src.generic.runstore import path_key
+
+    out = tmp_path / "continue"
+    out.mkdir()
+    good = [json.loads(line) for line in baseline.decode("utf-8").splitlines()]
+    wrong = [dict(row, values={k: "Wrongly read" for k in row["values"]}) for row in good[:3]]
+    with (out / handwriting.CHECKPOINT_FILE).open("w", encoding="utf-8") as handle:
+        for row in wrong + good[3:]:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.write(json.dumps({"crator": "revoked", "keys": [path_key(row["path"]) for row in wrong]}) + "\n")
+        handle.write(json.dumps(good[1], ensure_ascii=False) + "\n")  # read again before the crash
+    read = []
+    original = handwriting.LocalZoneReader.submit
+
+    def counting(self, crops):
+        read.append(len(crops))
+        return original(self, crops)
+
+    monkeypatch.setattr(handwriting.LocalZoneReader, "submit", counting)
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
+    assert len(read) == 2  # good[0] and good[2]: each once
+    assert (out / handwriting.FINAL_FILE).read_bytes() == baseline

@@ -1648,6 +1648,8 @@ def run_handwriting_extraction(
                 if revocation.add(writer, path, _path_key(path), row):
                     for name in read_counts:
                         read_counts[name] += (row.get("reading") or {}).get(name, 0)
+            if getattr(local_reader, "card", None) is not None:
+                local_reader.card.close()  # no answer after this: a wrong one is known before the re-reads below
             held, revoked = revocation.again()  # the card gave a wrong answer: its unchecked sheets on the processor
             if held or revoked:
                 local_reader.device.sheetsRevoked = len(held) + len(revoked)  # type: ignore[union-attr]
