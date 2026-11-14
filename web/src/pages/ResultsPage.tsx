@@ -810,7 +810,7 @@ function ReviewView({
 	/** After a save: the list as it is now, rows and counts together, without moving the open sheet. */
 	const quietRefresh = () => {
 		window.clearTimeout(quietTimer.current);
-		quietTimer.current = window.setTimeout(() => void queueRef.current?.idle().then(() => loadRowsRef.current(false)), 120);
+		quietTimer.current = window.setTimeout(() => void queueRef.current?.idle().then(() => loadRowsRef.current?.(false)), 120);
 	};
 
 	const showSheet = useCallback((sheet: SheetRow) => {
@@ -893,10 +893,22 @@ function ReviewView({
 
 	// ------------------------------------------------------------- loading
 
+	// (set below, once the list's state exists: the summary keeps the counts of the list on screen)
+	const listStateRef = useRef<{ version: number | null } | null>(null);
+	const loadRowsRef = useRef<((follow?: boolean) => Promise<void>) | null>(null);
+
 	const reload = useCallback(async (): Promise<RunSummary | null> => {
 		try {
 			const next = await runSummary(dir);
-			setSummary(next);
+			// The chips show the counts of the list on screen: a summary of another version of the list keeps them
+			// until the list itself is read again (rows and counts together, ADR-056).
+			const shownVersion = listStateRef.current?.version ?? null;
+			setSummary((current) =>
+				current && shownVersion !== null && next.version !== shownVersion && current.statusCounts
+					? { ...next, statusCounts: current.statusCounts, issueCounts: current.issueCounts, reviewedCount: current.reviewedCount }
+					: next,
+			);
+			if (shownVersion !== null && next.version != null && next.version !== shownVersion) void loadRowsRef.current?.(false);
 			setPreparing(next.preparing ?? null);
 			setLoadError(null);
 			refreshReviewCount();
@@ -915,6 +927,7 @@ function ReviewView({
 	// a page at a time as rows come into view. Rows, total and counts are taken from one version of the list, and a page
 	// from another version (a save, a bulk action, a reading folded in meanwhile) reads the list again whole.
 	const listState = useRef({ seq: 0, key: "", version: null as number | null, loaded: new Set<number>(), loading: new Set<number>() });
+	listStateRef.current = listState.current;
 	const [failedPages, setFailedPages] = useState<ReadonlySet<number>>(new Set<number>());
 	const shownRef = useRef({ first: 0, last: 0 });
 	/** A move (J/K, Next) onto a row not fetched yet: opened when its page comes, never skipped. */
@@ -1037,10 +1050,9 @@ function ReviewView({
 		[dir, filter, query, summaryReady, toast, freshen, listFilter, listPreparing],
 	);
 
-	const loadRowsRef = useRef(loadRows);
 	loadRowsRef.current = loadRows;
 	/** Ask the agent for the list again (sheets that no longer match the filter leave it). */
-	const refreshRows = useCallback(() => void loadRowsRef.current(true), []);
+	const refreshRows = useCallback(() => void loadRowsRef.current?.(true), []);
 
 	/** One page of the list, put in its slots; from another version of the list, the list is read again whole. */
 	const fetchPage = useCallback(
@@ -1065,7 +1077,7 @@ function ReviewView({
 				const answer = await listPage(dir, listFilterRef.current(), page * PAGE_ROWS, PAGE_ROWS);
 				if (seq !== state.seq) return;
 				if (answer.version !== state.version) {
-					void loadRowsRef.current(false);
+					void loadRowsRef.current?.(false);
 					return;
 				}
 				state.loaded.add(page);
@@ -1117,7 +1129,7 @@ function ReviewView({
 					if (answer.preparing) setPreparing(answer.preparing);
 					else {
 						setPreparing(null);
-						void reload().then(() => void loadRowsRef.current(true));
+						void reload().then(() => void loadRowsRef.current?.(true));
 					}
 				})
 				.catch(() => void 0);
