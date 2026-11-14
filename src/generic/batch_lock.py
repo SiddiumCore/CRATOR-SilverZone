@@ -20,7 +20,10 @@ run is refused while its batch's scans are being moved, and the move starts only
 own locks (``processes_lock``, then ``compress_jobs_lock``: Start, Move now / Try again and JPG copies check and register
 under them, ADR-057 review F2) are held for looks and registrations only: under them a batch lock is only looked at
 (``run_busy``), never waited for; so a holder of a batch lock may take them (the run's watcher, holding RUN, does):
-their holders never wait for a batch lock. Nothing waits in a circle, so these locks cannot deadlock.
+their holders never wait for a batch lock. The Results index's lock of a batch (``agent/results_indexes.py``, in the
+agent) comes after RUN (the run's watcher builds the batch's list while it holds RUN) and no lock of this file is asked
+for while it is held (a request takes the note that the files do not show a correction, under SUMMARY, after it let the
+index go). Nothing waits in a circle, so these locks cannot deadlock.
 
 Across processes (a second CRATOR, the finish, a files job) by the system's lock on the byte; within one process by a
 lock per batch and byte as well (on macOS a process's record locks do not exclude its own threads). A thread already

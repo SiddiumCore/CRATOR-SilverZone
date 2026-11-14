@@ -118,7 +118,8 @@ def test_the_list_is_prepared_with_its_progress_and_a_left_screen_stops_it(clien
     progress = client.get("/api/runs/index", params={"dir": run}).json()["preparing"]
     assert progress["total"] > 0 and progress["done"] > 0
     page = client.get("/api/runs/sheets", params={"dir": run})
-    assert page.status_code == 202 and page.json()["preparing"]["done"] > 0
+    # Never a success status while nothing was done (review 4, F1): 409 with its own code and the progress.
+    assert page.status_code == 409 and page.json()["code"] == "list_preparing" and page.json()["preparing"]["done"] > 0
     # The screen is left: the build stops and no index is left that could read as complete.
     client.post("/api/runs/index/cancel", json={"dir": run}, headers=ORIGIN)
     release.set()

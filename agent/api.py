@@ -14,7 +14,7 @@ from agent.api_drawer import forget_sheet, staged_sheet
 from agent.sheet_counts import SheetCounts
 from src.generic.finish import files_behind, finish_state
 from src.generic import results_index as ri
-from agent.results_indexes import Indexes
+from agent.results_indexes import ACTION_WAIT_S, Indexes
 
 import base64
 import json
@@ -1009,7 +1009,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def run_summary(dir: str):
         folder = known_run(dir)
         try:
-            with indexes.use(folder) as index:
+            with indexes.use(folder, verify=True) as index:  # opening the batch: edits.json's bytes compared (F6)
                 batch = index.batch()
                 summary = dict(batch.summary)
                 runstore.write_current_counts(folder, index.statuses())  # the run list shows counts as they are now
@@ -1068,11 +1068,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             }
 
     @router.get("/runs/sheets/ids")
-    def run_sheet_ids(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = -1):
+    def run_sheet_ids(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = -1, version: Optional[int] = None):
         """The sheet numbers of a list in its order (all of them, or a part): a selection of every sheet of the list is
-        these numbers as they are at the click; a Shift-click range is a part of them."""
+        these numbers as they are at the click; a Shift-click range is a part of them. ``version``: the list the user saw;
+        when the list is another one now, nothing is answered (409 list_changed), never other sheets."""
         folder = known_run(dir)
         with indexes.use(folder) as index:
+            if version is not None and int(version) != index.version:
+                raise ri.ListChanged("The list changed while you were selecting: select the sheets again.")
             where = filter_args(status, issue, q)
             return {"total": index.count(**where), "offset": max(0, int(offset)),
                     "items": index.ids(**where, offset=max(0, int(offset)), limit=int(limit)), "version": index.version}
@@ -1180,23 +1183,34 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "verified must be true or false.")
 
         def work() -> Dict[str, Any]:
-            with indexes.use(folder, wait=120.0) as index:  # a correction waits for a reading being folded in
-                if not index.has(index_number):
-                    raise _error(404, "Sheet not found in this run.")
-                shown = index.final(index_number).get("values") or {}
-                result = ri.edit(index, index_number, values, verified)
-                runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
-                corrections_while_written(folder)
-                corrections = sum(value != shown.get(column) for column, value in values.items())
-                return {"sheet": result["sheet"], "corrections": corrections, **list_state(index)}
+            shown: Dict[str, Any] = {}
+            try:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited for.
+                with indexes.for_change(folder) as change:
+                    index = change.index
+                    if not index.has(index_number):
+                        raise _error(404, "Sheet not found in this run.")
+                    shown = index.final(index_number).get("values") or {}
+                    if change.beside:
+                        ri.edit_beside(index, index_number, values, verified, change.places)
+                        return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
+                    result = ri.edit(index, index_number, values, verified)
+                    runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
+                    corrections = sum(value != shown.get(column) for column, value in values.items())
+                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **list_state(index)}
+            except ri.Saved:
+                # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
+                return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
 
         try:
             result = await run_in_threadpool(work)
         except KeyError as exc:
             raise _error(400, key_error_text(exc)) from None
+        # After the index's lock is let go (run.json's lock is taken for the note: batch_lock's order).
+        await run_in_threadpool(corrections_while_written, folder)
         metrics.count("use.reviewCorrections", result.pop("corrections"))
         # Counts ride along so the review screen needs no summary reload per edit.
-        return {"ok": True, "sheet": sheet_public(result.pop("sheet")), **result}
+        return {"ok": True, **result}
 
     # ------------------------------------------------- several sheets at once
 
@@ -1207,9 +1221,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def remember_undo(folder: Path, action: str, result: Dict[str, Any], columns: List[str]) -> str:
         """Keep what a bulk action replaced and what it wrote (Undo leaves newer corrections alone)."""
         token = secrets.token_urlsafe(12)
+        packed = ri._pack({"before": result["before"], "after": result["after"]})  # small in memory at any size
         with undo_lock:
-            undo_log[token] = {"dir": str(folder), "action": action, "before": result["before"],
-                               "after": result["after"], "columns": columns}
+            undo_log[token] = {"dir": str(folder), "action": action, "packed": packed, "columns": columns}
             while len(undo_log) > UNDO_KEEP:
                 undo_log.popitem(last=False)
         return token
@@ -1219,7 +1233,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             record = undo_log.get(token)
             if record is None or record["dir"] != str(folder):
                 return None
-            return undo_log.pop(token)
+            undo_log.pop(token)
+        return {**{key: value for key, value in record.items() if key != "packed"}, **ri._unpack(record["packed"]), "stored": record}
 
     def selected_sheets(body: Dict[str, Any], index: ri.Index) -> List[int]:
         """The sheets a bulk request names: ``items`` (sheet numbers) or ``filter`` (status/issue/q)."""
@@ -1232,7 +1247,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 indices = list(dict.fromkeys(sheet_number(item) for item in items))
             except (TypeError, ValueError):
                 raise _error(400, "items must be a list of sheet numbers.") from None
-            missing = sum(1 for number in indices if not index.has(number))
+            missing = index.missing(indices)
             if missing:
                 raise _error(404, f"{missing} of the selected sheets {'is' if missing == 1 else 'are'} not in these results. Reload the results and try again.")
             chosen = indices
@@ -1268,27 +1283,40 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(410, "This change can no longer be undone.")
 
         def work() -> Dict[str, Any]:
-            with indexes.use(folder, wait=120.0) as index:
-                if record is not None:
-                    result = ri.undo(index, record)
-                else:
-                    result = ri.bulk(index, selected_sheets(body, index), action, values or None)
-                runstore.write_current_counts(folder, index.statuses())
-                corrections_while_written(folder)
-                return {**result, "state": list_state(index)}
+            try:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited
+                # for while it goes on (never answered "done" without it).
+                with indexes.for_change(folder) as change:
+                    index = change.index
+                    if change.beside:
+                        result = (ri.undo_beside(index, record, change.places) if record is not None
+                                  else ri.bulk_beside(index, selected_sheets(body, index), action, values or None, change.places))
+                    elif record is not None:
+                        result = ri.undo(index, record)
+                    else:
+                        result = ri.bulk(index, selected_sheets(body, index), action, values or None)
+                    if result.get("deferred"):  # many sheets: written; the list is updated in the background
+                        return {**result, "state": {"listChanged": True}}
+                    runstore.write_current_counts(folder, index.statuses())
+                    return {**result, "state": list_state(index)}
+            except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
+                return {**saved.result, "state": {"listChanged": True}}
 
         try:
             result = await run_in_threadpool(work)
         except (KeyError, ValueError) as exc:
             if record is not None:  # the undo did not happen: keep it available
                 with undo_lock:
-                    undo_log[str(body.get("undo"))] = record
+                    undo_log[str(body.get("undo"))] = record["stored"]
             raise _error(400, key_error_text(exc) if isinstance(exc, KeyError) else str(exc)) from None
         except BaseException:
             if record is not None:
                 with undo_lock:
-                    undo_log[str(body.get("undo"))] = record
+                    undo_log[str(body.get("undo"))] = record["stored"]
             raise
+        await run_in_threadpool(corrections_while_written, folder)  # after the index's lock is let go (batch_lock's order)
+        if result.get("deferred"):
+            indexes.fold_in_later(folder)  # the list follows in the background, with its progress
         metrics.count("use.reviewCorrections", int(result["changed"]))
         token = remember_undo(folder, action, result, list(values)) if action != "undo" and result["changed"] else None
         return {
@@ -1324,7 +1352,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         folder = known_run(body.get("dir"))
 
         def chosen() -> Any:
-            with indexes.use(folder) as index:
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for work on the list while it goes on
                 return sorted(set(selected_sheets(body, index))), index.total()  # run order, like the full results
 
         wanted, total = await run_in_threadpool(chosen)
@@ -1349,6 +1377,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # read-only): say so instead of the system message with two paths.
             reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
         return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
+
+    # How long the AI starts wait for the batch's list (its index): asked from Results, a moment (then 409 "being
+    # prepared ... try again", review 4); right after a run (the Process screen's choice), until the list is built.
+    LIST_WAIT_ASKED = 15.0
+    LIST_WAIT_AFTER_RUN = 900.0
 
     def start_files_job(folder: Path, formats: List[str], label: str = "", wait: bool = False) -> Dict[str, Any]:
         """Write the batch's result files again as a job with progress (agent/finish_jobs.py): Save result files, and
@@ -1654,9 +1687,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         require_batch(request, folder, handwriting=True)
         if ai_batches.is_active(folder):
             raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
-        return start_handwriting(folder, body)
+        # Off the event loop: the start may wait a moment for the batch's list (its index) to be ready.
+        return await run_in_threadpool(start_handwriting, folder, body, LIST_WAIT_ASKED)
 
-    def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
+    def start_handwriting(folder: Path, body: Dict[str, Any], list_wait: float = LIST_WAIT_AFTER_RUN) -> Dict[str, Any]:
         """Start reading an existing run's handwriting as POST /runs/handwriting describes (``body``
         without ``dir``); the agent also calls it after a batch read offline whose unsure boxes are
         to be sent to AI automatically (the Process screen's choice, owner, 1 November 2026)."""
@@ -1709,7 +1743,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
             # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
-            with indexes.use(folder, wait=120.0) as index:
+            with indexes.use(folder, wait=list_wait) as index:
                 flagged = index.any_sheet(lambda sheet: unsure_columns(sheet, ai_zones))
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
@@ -1924,9 +1958,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
-        return begin_ai_batch(folder, body.get("formats"), body.get("infoThreads"), "results")
+        return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results", LIST_WAIT_ASKED)
 
-    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str) -> Dict[str, Any]:
+    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str, list_wait: float = LIST_WAIT_AFTER_RUN) -> Dict[str, Any]:
         """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
         "Google batch" choice when a batch is done); raises an HTTP error when it cannot start."""
         from src.generic.fields import compile_template
@@ -1947,7 +1981,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        with indexes.use(folder, wait=120.0) as index:  # from the index, stopping at the first (ADR-056 stage 2)
+        with indexes.use(folder, wait=list_wait) as index:  # from the index, stopping at the first (ADR-056 stage 2)
             askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
         if not askable:
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
