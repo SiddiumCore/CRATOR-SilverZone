@@ -49,8 +49,20 @@ def this_run(summary: Dict[str, Any], run_id: Any) -> bool:
     return made is not None and made >= float(run_id) - 5.0
 
 
+def _moving(state: Optional[Dict[str, Any]]) -> bool:
+    """Whether a batch's move is not over yet, by its own state (``moves/state.json``): asked for and waiting, or moving
+    (here, or in another CRATOR)."""
+    return bool(state) and state.get("state") in ("waiting", "moving")
+
+
 class FileMoves:
-    """``jobs``: the agent's JobManager (a move is a job of kind ``move``: the updater waits for it and a stop of
+    """One truth: each batch's own move state (``<batch>/.crator/moves/state.json``, written by ``scan_moves``). Every
+    answer (a run or JPG copies refused, the plan's busy and left lines, the screens' "running", what goes on at start)
+    is read from it. The list of moves (``file_moves.json``) only says which batches to look at: a batch is put on it
+    before its state says "waiting" and taken off after its state is final, so it holds every move not over, and for a
+    moment perhaps one that is (never read as busy; dropped at the next start, or kept while scans were left behind).
+
+    ``jobs``: the agent's JobManager (a move is a job of kind ``move``: the updater waits for it and a stop of
     CRATOR stops it between two files). ``invalidate``: forget a batch's cached readings (where its scans are).
     ``scans_changed``: forget what is known of a scans folder's contents (ADR-056's count of its sheets), told when a
     move from it starts and when it ends."""
@@ -123,8 +135,8 @@ class FileMoves:
         if not isinstance(started, (int, float)):
             started = run_id if isinstance(run_id, (int, float)) else _epoch(summary.get("created"))
         scans = Path(str(summary.get("inputDir") or scans_dir))
+        self._add(batch_dir)  # listed before its state says "waiting" (the list holds every move not over)
         state = scan_moves.request_move(batch_dir, scans, choice.get("processed"), choice.get("errors"), str(summary.get("created") or ""), started)
-        self._add(batch_dir)
         self.start(batch_dir, wait_for)
         return state
 
@@ -158,9 +170,18 @@ class FileMoves:
                     threading.Thread(target=self.start, args=(batch_dir,), daemon=True).start()
             return state
 
-        try:
+        def begin() -> Dict[str, Any]:
             return self.jobs.start("move", work, label=f"Moving the scans of {batch_dir.name}", key=f"move:{path_text_key(batch_dir)}")
+
+        try:
+            return begin()
         except RuntimeError:
+            # One job per batch. A job whose move is over may still be ending: a move asked for again waits for it.
+            if _moving(scan_moves.read_state(batch_dir)) and self.wait_ended(batch_dir, 5.0):
+                try:
+                    return begin()
+                except RuntimeError:
+                    pass
             return None
 
     def _told_scans(self, batch_dir: Path) -> None:
@@ -184,10 +205,12 @@ class FileMoves:
                 self._drop(folder)
 
     def retry(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
+        if scan_moves.read_state(batch_dir) is None:
+            return None
+        self._add(batch_dir)  # listed before its state says "waiting" again
         state = scan_moves.retry(batch_dir)
         if state is None:
             return None
-        self._add(batch_dir)
         self.start(batch_dir)
         return state
 
@@ -195,8 +218,8 @@ class FileMoves:
         """Move the scans of a batch processed earlier (Results, Move now): its record says where they were read."""
         summary = runstore.read_summary(batch_dir)
         scans = Path(str(summary.get("inputDir") or ""))
+        self._add(batch_dir)  # listed before its state says "waiting"
         state = scan_moves.request_move(batch_dir, scans, processed, errors, str(summary.get("created") or ""), None)
-        self._add(batch_dir)
         self.start(batch_dir)
         return state
 
@@ -206,6 +229,15 @@ class FileMoves:
         key = f"move:{path_text_key(batch_dir)}"
         return any(job.get("key") == key and job["state"] in ("queued", "running") for job in self.jobs.list("move"))
 
+    def wait_ended(self, batch_dir: Path, seconds: float) -> bool:
+        """Wait up to ``seconds`` for the batch's move job to end (True when none runs)."""
+        deadline = time.monotonic() + seconds
+        while self.running(batch_dir):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.02)
+        return True
+
     def brief(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
         state = scan_moves.read_state(batch_dir)
         if not state:
@@ -213,9 +245,8 @@ class FileMoves:
         keys = ("state", "message", "total", "moved", "left", "keptReasons", "keptSamples", "otherFiles", "renamed",
                 "foldersRemoved", "roots", "scans", "started", "finished")
         brief = {key: state.get(key) for key in keys}
-        brief["running"] = self.running(batch_dir)
-        if brief["state"] in ("waiting", "moving") and not brief["running"] and scan_moves.locked(batch_dir):
-            brief["running"] = True  # another CRATOR moves them
+        # From the state, as every answer here: a job still ending after its state said "done" is not running.
+        brief["running"] = bool(_moving(state) and (self.running(batch_dir) or scan_moves.locked(batch_dir)))
         return brief
 
     def _same_scans(self, state: Dict[str, Any], scans: Path) -> bool:
@@ -234,7 +265,7 @@ class FileMoves:
             state = scan_moves.read_state(folder)
             if not state or not self._same_scans(state, scans):
                 continue
-            if state.get("state") in ("waiting", "moving") or self.running(folder):
+            if _moving(state):
                 moved = state.get("moved") or {}
                 done = int(moved.get("processed") or 0) + int(moved.get("errors") or 0)
                 total = int(state.get("total") or 0)
@@ -260,7 +291,7 @@ class FileMoves:
 
     def busy_batch(self, batch_dir: Path) -> Optional[str]:
         state = scan_moves.read_state(batch_dir)
-        if (state and state.get("state") in ("waiting", "moving")) or self.running(batch_dir):
+        if _moving(state):
             return f"The scans of batch {Path(batch_dir).name} are still being moved. Start again when that is done."
         return None
 
@@ -316,9 +347,11 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
         folder = known(body.get("dir"))
+        state = scan_moves.read_state(folder)
+        if not _moving(state):
+            moves.wait_ended(folder, 5.0)  # a move just over: its job is still ending (one job per batch)
         if moves.running(folder) or scan_moves.locked(folder):
             raise HTTPException(status_code=409, detail="The scans of this batch are being moved now.")
-        state = scan_moves.read_state(folder)
         if state and state.get("state") != "failed":
             moves.retry(folder)
         else:

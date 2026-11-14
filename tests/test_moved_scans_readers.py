@@ -634,7 +634,63 @@ def test_after_run_moves_only_this_runs_record_and_only_after_done(tmp_path):
     while (scan_moves.read_state(out) or {}).get("state") != "done" and time.time() < deadline:
         time.sleep(0.05)
     assert scan_moves.read_state(out)["state"] == "done"
+    # The state is the truth and says "done" first; the job then takes the batch off the list of moves, and ends.
+    assert moves.busy_scans(scans) is None and moves.busy_batch(out) is None and not moves.brief(out)["running"]
+    assert moves.wait_ended(out, 30)
     assert json.loads((tmp_path / "moves.json").read_text(encoding="utf-8")) == []
+
+
+def test_between_the_move_saying_done_and_the_list_of_moves_every_observer_reads_done(client, tmp_path):
+    """The job is held after the move's state says "done" and before it takes the batch off the list of moves (the
+    moment a crash could also leave it there). Every observer reads the state: the screens see it done and not
+    running, the plan neither busy nor left, a run on the same scans folder starts, and an agent starting now (a new
+    FileMoves on the same list) starts no move and drops the entry."""
+    import threading
+
+    from agent.file_moves import FileMoves
+    from agent.jobs import JobManager
+
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    moves = client.app.state.file_moves
+    paused, release = threading.Event(), threading.Event()
+    real_drop = moves._drop
+
+    def held_drop(folder):
+        paused.set()
+        assert release.wait(60)
+        real_drop(folder)
+
+    moves._drop = held_drop
+    try:
+        session_id = _session(client)
+        response = _start(client, session_id, scans, tmp_path / "Output", moveScans="true")
+        assert response.status_code == 200, response.text
+        run = Path(response.json()["runDir"])
+        assert _wait_done(client, session_id)["state"] == "done"
+        assert paused.wait(60)
+        assert scan_moves.read_state(run)["state"] == "done"
+        assert [Path(item) for item in moves._index()] == [run] and moves.running(run)  # the instant itself
+
+        brief = client.get("/api/runs/moves", params={"dir": str(run)}).json()["moves"]
+        assert brief["state"] == "done" and brief["running"] is False
+        plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(tmp_path / "Output2")}).json()
+        assert plan["scansBusy"] is None and plan["scansLeft"] is None
+        (scans / "EBDL002").mkdir()  # the bundle folder was cut whole: new scans for it in the same scans folder
+        shutil.copy(SAMPLES[0], scans / "EBDL002" / "c.jpeg")
+        again = _session(client)
+        started = _start(client, again, scans, tmp_path / "Output2")
+        assert started.status_code == 200, started.text
+
+        fresh = FileMoves(jobs=JobManager(), index_path=moves.index_path)  # the agent started again just now
+        fresh.resume()
+        assert fresh.jobs.list("move") == [] and scan_moves.read_state(run)["state"] == "done"
+        assert fresh._index() == []
+    finally:
+        release.set()
+        moves._drop = real_drop
+    assert moves.wait_ended(run, 30) and moves._index() == []
+    assert _wait_done(client, again)["state"] == "done"
+    assert (scans / "Processed_files" / "EBDL002" / "a.jpeg").is_file() and (scans / "EBDL002" / "c.jpeg").is_file()
 
 
 def test_a_run_waits_while_the_last_batchs_scans_are_moved_out(client, tmp_path):
