@@ -299,13 +299,15 @@ class LocalZoneReader:
         card = getattr(self, "card", None)
         beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
         if card is not None and not card.failed:
-            from src.generic.hw_card import processor_beside
+            from src.generic.hw_card import processor_beside, processor_slots
 
-            with self._lock:
-                beside = processor_beside(card, getattr(self, "_beside", 0), self.processes)
-                if beside:
-                    self._beside = getattr(self, "_beside", 0) + 1
-                    self.device.sheetsProcessor += 1
+            # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
+            if processor_beside(card, getattr(self, "_beside", 0), self.processes):
+                with self._lock:
+                    beside = getattr(self, "_beside", 0) < processor_slots(self.processes)
+                    if beside:
+                        self._beside = getattr(self, "_beside", 0) + 1
+                        self.device.sheetsProcessor += 1
             if not beside:
                 return card.submit(crops, scales)
         if self._pools:

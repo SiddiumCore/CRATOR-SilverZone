@@ -115,6 +115,63 @@ def test_sheets_read_beside_a_busy_card_change_nothing_and_are_counted(scans, te
     assert max(turns) <= hw_card.processor_slots(2)
 
 
+def test_asking_the_card_whether_it_is_the_limit_never_waits_under_the_readers_lock():
+    """The card hands sheets to the reader pools while it holds its own lock (when it is dropped); the hybrid asks the
+    card whether it is the limit. Asked under the reader's lock, the two would wait for each other for ever."""
+    import threading
+    from concurrent.futures import Future
+
+    import numpy as np
+
+    card_lock = threading.Lock()
+    asked = threading.Event()
+
+    class Card:
+        failed = False
+
+        def saturated(self):
+            asked.set()
+            with card_lock:  # the card's lock, held below while it hands a sheet to the pools
+                return False
+
+        def submit(self, crops, scales):
+            future = Future()
+            future.set_result([{"text": "", "low": False, "blank": True, "crossed": False}])
+            return future
+
+    class Pool:
+        def submit(self, fn, *args):
+            future = Future()
+            future.set_result(None)
+            return future
+
+    reader = handwriting.LocalZoneReader.__new__(handwriting.LocalZoneReader)
+    reader.targets = [("Name", [0, 0, 100, 20], "text")]
+    reader.charsets = ["text"]
+    reader.quiet = None
+    reader.processes = 4
+    reader._pools, reader._sizes, reader._load = [Pool()], [4], [0]
+    reader._lock = threading.Lock()
+    reader._closed = False
+    reader.card = Card()
+    reader.device = hw_card.DeviceRecord()
+    handed = threading.Event()
+
+    def card_drops_and_hands_a_sheet_back():
+        with card_lock:
+            asked.wait(5.0)
+            reader._pool_submit(len, [])  # what the card's fallback does through LocalZoneReader._card_groups
+            handed.set()
+
+    dropping = threading.Thread(target=card_drops_and_hands_a_sheet_back, daemon=True)
+    dropping.start()
+    submitting = threading.Thread(target=reader.submit, args=([np.zeros((20, 100), np.uint8)],), daemon=True)
+    submitting.start()
+    dropping.join(10.0)
+    submitting.join(10.0)
+    assert handed.is_set() and not dropping.is_alive() and not submitting.is_alive()
+
+
 def test_results_read_handwriting_records_what_read_it_in_run_json(tmp_path):
     record_dir = tmp_path / ".crator"
     record_dir.mkdir()
