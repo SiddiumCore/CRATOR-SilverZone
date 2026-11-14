@@ -8,28 +8,33 @@ import { changedSince, saveWithoutOverwriting, type TemplateApi } from "../src/e
 // 2026). A fake agent: a file with a revision, a save that checks it as the real one does (409 template_changed).
 
 type Doc = { crator: Record<string, unknown> } & Record<string, unknown>;
-const summary = (revision: string) => ({ id: "t", name: "T", revision }) as unknown as TemplateSummary;
+const summary = (revision: string, pictureRevision?: string) => ({ id: "t", name: "T", revision, pictureRevision }) as unknown as TemplateSummary;
 
-function fakeAgent(initial: Doc) {
+/** ``pictures``: the agent says the revision of the sheet's pictures (``p1`` at first), as the agent of this edition does. */
+function fakeAgent(initial: Doc, pictures = false) {
 	let stored = JSON.parse(JSON.stringify(initial)) as Doc;
 	let revision = 1;
-	const saves: Array<{ document: Doc; base: string | null }> = [];
+	let picture = 1;
+	const said = () => (pictures ? `p${picture}` : undefined);
+	const saves: Array<{ document: Doc; base: string | null; sheet: string | null }> = [];
 	const api: TemplateApi = {
-		save: async (document, _id, _sheet, base) => {
+		save: async (document, _id, sheet, base) => {
 			if (base !== null && base !== `r${revision}`) throw new ApiError("changed", 409, "template_changed", { revision: `r${revision}` });
-			saves.push({ document: document as unknown as Doc, base });
+			saves.push({ document: document as unknown as Doc, base, sheet });
 			stored = JSON.parse(JSON.stringify(document));
 			revision++;
-			return { template: summary(`r${revision}`) };
+			if (sheet) picture++;
+			return { template: summary(`r${revision}`, said()) };
 		},
-		load: async () => ({ document: JSON.parse(JSON.stringify(stored)) as TemplateDocument, summary: summary(`r${revision}`) }),
+		load: async () => ({ document: JSON.parse(JSON.stringify(stored)) as TemplateDocument, summary: summary(`r${revision}`, said()) }),
 	};
 	return {
 		api,
 		saves,
-		elsewhere: (change: (doc: Doc) => void) => {
+		elsewhere: (change: (doc: Doc) => void, newPicture = false) => {
 			change(stored);
 			revision++;
+			if (newPicture) picture++;
 		},
 		stored: () => stored,
 	};
@@ -107,4 +112,53 @@ test("a tab with no unsaved changes: the template as saved now only when it chan
 	const fresh = await changedSince(agent.api, "t", "r1");
 	assert.equal(fresh?.summary.revision, "r2");
 	assert.equal(await changedSince(agent.api, "t", null), null); // an older agent: no revision, nothing to compare
+});
+
+// A new sheet picture may leave the template's file as it was (the same page and rectangle): the agent says the
+// pictures' revision, and the boxes moved on one side are never combined with a new sheet on the other.
+
+test("a new sheet saved with this tab, the boxes moved elsewhere: asked, nothing written", async () => {
+	const agent = fakeAgent(BASE, true);
+	agent.elsewhere((stored) => ((stored.crator.zones as Array<{ rect: number[] }>)[0].rect = [3, 3, 3, 3]));
+	const outcome = await saveWithoutOverwriting(agent.api, "t", doc(BASE), doc(clone(BASE)), "r1", "sheet-1", "p1");
+	assert.equal(outcome.kind, "conflict");
+	if (outcome.kind === "conflict") assert.deepEqual([...outcome.conflicts].sort(), ["the bubble blocks and boxes", "the sheet and its picture"]);
+	assert.deepEqual(agent.saves, []);
+});
+
+test("a new sheet saved elsewhere (the file otherwise as it was), boxes moved in this tab: asked", async () => {
+	const agent = fakeAgent(BASE, true);
+	agent.elsewhere(() => void 0, true);
+	const mine = clone(BASE);
+	(mine.crator.zones as Array<{ rect: number[] }>)[0].rect = [2, 2, 2, 2];
+	const outcome = await saveWithoutOverwriting(agent.api, "t", doc(BASE), doc(mine), "r1", null, "p1");
+	assert.equal(outcome.kind, "conflict");
+	assert.deepEqual(agent.saves, []);
+});
+
+test("a new sheet saved elsewhere, the column order in this tab: combined, the picture left as saved", async () => {
+	const agent = fakeAgent(BASE, true);
+	agent.elsewhere(() => void 0, true);
+	const mine = clone(BASE);
+	mine.crator.resultLayout = [{ fixed: "path" }];
+	const outcome = await saveWithoutOverwriting(agent.api, "t", doc(BASE), doc(mine), "r1", null, "p1");
+	assert.equal(outcome.kind, "saved");
+	assert.deepEqual(agent.saves.map((save) => [save.base, save.sheet]), [["r2", null]]);
+	assert.equal(outcome.kind === "saved" && outcome.summary.pictureRevision, "p2");
+});
+
+test("a new sheet in this tab, the column order elsewhere: combined and saved with the new sheet", async () => {
+	const agent = fakeAgent(BASE, true);
+	agent.elsewhere((stored) => (stored.crator.resultLayout = [{ fixed: "path" }]));
+	const outcome = await saveWithoutOverwriting(agent.api, "t", doc(BASE), doc(clone(BASE)), "r1", "sheet-1", "p1");
+	assert.equal(outcome.kind, "saved");
+	assert.deepEqual(agent.saves.map((save) => [save.base, save.sheet]), [["r2", "sheet-1"]]);
+	assert.deepEqual(agent.stored().crator.resultLayout, [{ fixed: "path" }]);
+});
+
+test("pictures not known (an agent that does not say them): a new sheet in this tab still counts", async () => {
+	const agent = fakeAgent(BASE);
+	agent.elsewhere((stored) => ((stored.crator.zones as Array<{ rect: number[] }>)[0].rect = [3, 3, 3, 3]));
+	const outcome = await saveWithoutOverwriting(agent.api, "t", doc(BASE), doc(clone(BASE)), "r1", "sheet-1");
+	assert.equal(outcome.kind, "conflict");
 });

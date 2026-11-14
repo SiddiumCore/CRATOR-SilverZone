@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, TemplateLocked, read_template, template_file, write_template
 from src.generic.fields import (
+    REFERENCE_FULL_FILE,
     SCHEMA_VERSION,
     TemplateModelError,
     compile_template,
@@ -99,6 +100,38 @@ def bytes_revision(data: bytes) -> str:
 
 def file_revision(path: Path) -> str:
     return bytes_revision(Path(path).read_bytes())
+
+
+# The pictures of a template's sheet. A new picture may leave template.json as it was (the same page and rectangle),
+# so the drawer is told their revision too: boxes moved in one tab are not combined with a sheet changed in another.
+SHEET_PICTURES = (REFERENCE_FILE, REFERENCE_FULL_FILE, MARKER_FILE)
+_PICTURE_DIGESTS: Dict[Tuple[str, int, int], str] = {}
+
+
+def picture_revision(folder: Path) -> Optional[str]:
+    """The revision of the sheet's pictures (``SHEET_PICTURES``), of their bytes: None when there are none. A picture
+    is read again only when its size or time changed (the template list asks for every template)."""
+    digest = hashlib.sha256()
+    found = False
+    for name in SHEET_PICTURES:
+        path = Path(folder) / name
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        key = (str(path), stat.st_size, stat.st_mtime_ns)
+        part = _PICTURE_DIGESTS.get(key)
+        if part is None:
+            try:
+                part = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                continue
+            if len(_PICTURE_DIGESTS) > 512:
+                _PICTURE_DIGESTS.clear()
+            _PICTURE_DIGESTS[key] = part
+        digest.update(f"{name}:{part};".encode())
+        found = True
+    return digest.hexdigest()[:16] if found else None
 
 
 # What an import's Replace leaves when CRATOR stops half-way (TemplateLibrary._replace, repair).
@@ -208,10 +241,13 @@ class TemplateLibrary:
 
     def load_with_summary(self, template_id: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """The document and its summary from one read: the summary's ``revision`` is of the very bytes the document was
-        parsed from (GET /api/templates/{id}: what the drawer saves against)."""
-        folder, path, data = self._read(template_id)
+        parsed from (GET /api/templates/{id}: what the drawer saves against), and its ``pictureRevision`` of the pictures
+        read with them, under the lock (a save in this process is never half seen; the rest is made outside it)."""
+        with _LOCK:
+            folder, path, data = self._read(template_id)
+            pictures = picture_revision(folder)
         document = self._document(template_id, folder, path, data)
-        return document, self._summary(template_id, folder, path, data, document)
+        return document, dict(self._summary(template_id, folder, path, data, document), pictureRevision=pictures)
 
     def summary(self, template_id: str) -> Dict[str, Any]:
         folder, path, data = self._read(template_id)
@@ -259,6 +295,8 @@ class TemplateLibrary:
             "secondMark": second_mark(meta),
             # What a save checks it is writing over (``save``'s ``base_revision``): of the bytes this summary was made from.
             "revision": bytes_revision(data),
+            # And of the sheet's pictures, which a new sheet changes without changing the file (templateMerge.ts).
+            "pictureRevision": picture_revision(folder),
             **({"locked": True} if path.name == LOCKED_NAME else {}),
         }
 
