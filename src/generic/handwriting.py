@@ -1321,6 +1321,7 @@ def run_handwriting_extraction(
     device: Optional[str] = None,  # ADR-059: "auto" (the graphics card when it can read) or "off"; None: as before
     batch_dir: Optional[Path] = None,
     sheet_list: Optional[Path] = None,
+    read_once: bool = True,  # ADR-061: printed values set "read it once" are (the Settings switch turns it off)
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring). ``sheet_list``: the sheets the agent listed
     when the run started (src/generic/sheet_list.py, ADR-056), read instead of listing the folder again.
@@ -1444,6 +1445,8 @@ def run_handwriting_extraction(
                 done.pop(_path_key(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
+    reuse = None  # ADR-061: printed values read once (src/generic/print_reuse.py), set below
+    refused: Dict[str, str] = {}  # ... and the values set so that are not, with why
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
     final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
@@ -1466,6 +1469,8 @@ def run_handwriting_extraction(
 
             def device_changed(record) -> None:
                 if getattr(record, "wrong", False):
+                    if reuse is not None:
+                        reuse.forget_unchecked()  # ADR-061: nothing the card read unchecked is given any more
                     revocation.card_wrong()  # first: the card's unchecked rows no longer count (ADR-059)
                 emit(f"CRATOR_HW_DEVICE message={device_line(record)}")
                 write_device_file(output_dir, record)
@@ -1519,11 +1524,12 @@ def run_handwriting_extraction(
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
-    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
+    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         local_crops = local_reader.crops(image, page_to_original) if local_reader else None
-        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original
+        streaks = reuse.page(image) if reuse is not None else None  # ADR-061: the page's scanner streaks
+        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original, streaks
 
-    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
+    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         if page_to_original is None:
             return boxes(*aligner.align(path))
         # Straightened by the bubble reading: only open the scan (as align() does) and cut.
@@ -1539,6 +1545,13 @@ def run_handwriting_extraction(
     printed_check = PrintedCheck(document, template_path.parent)
     printed_names = set(printed_check.columns())
     printed_labels = printed_check.labels()
+    if local_reader is not None and printed_names:
+        from src.generic.print_reuse import PrintReuse
+
+        reuse, refused = PrintReuse.for_reading(document.get("crator"), local_reader.targets, sorted(printed_names),
+                                                printed_check.reference, enabled=read_once)
+        if reuse is not None:
+            emit(f"CRATOR_STAGE status=extracting_contact_info message=Printed values read once per print: {', '.join(reuse.columns)}")
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1559,10 +1572,20 @@ def run_handwriting_extraction(
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
-            crops, local_crops, page_to_original = align_pool.submit(prepare, scan, matrix).result()
+            crops, local_crops, page_to_original, streaks = align_pool.submit(prepare, scan, matrix).result()
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
-            local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
+            plan, early = None, None
+            if reuse is not None and local_crops is not None:
+                # ADR-061: the check first (a sheet written on is read whole), then each read-once box compared here,
+                # in this sheet's thread; the boxes given their print's reading are not read by the model.
+                try:
+                    early = align_pool.submit(printed_check.marked, scan, page_to_original).result()
+                except Exception:
+                    early = None
+                plan = reuse.decide(local_crops, page_to_original, streaks, early or [], early is not None)
+            skip = plan.skip if plan is not None and plan.any_skipped() else None
+            local_future = (local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)) if local_reader else None  # type: ignore[arg-type]
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
@@ -1585,11 +1608,20 @@ def run_handwriting_extraction(
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                     row["crossed"].extend(crossed)
+                    if plan is not None:  # ADR-061
+                        reuse.learned(plan, values, getattr(readings, "card_unchecked", False))  # type: ignore[union-attr]
+                        if plan.given:
+                            row["values"].update(plan.given)
+                            row["reused"] = sorted(plan.given)
+                        if plan.unchecked:
+                            from src.generic.print_reuse import UNCHECKED
+
+                            revocation.note(_path_key(path), UNCHECKED)
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:
                 try:
-                    marked = align_pool.submit(printed_check.marked, scan, page_to_original).result()
+                    marked = early if early is not None else align_pool.submit(printed_check.marked, scan, page_to_original).result()
                     if marked:
                         row["marked"] = marked
                 except Exception:
@@ -1705,6 +1737,10 @@ def run_handwriting_extraction(
 
     # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
     write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
+    if reuse is not None or refused:
+        from src.generic.print_reuse import write_record
+
+        write_record(output_dir, reuse, refused)
     if reading_counts_enabled:
         from src.licensing.store import atomic_json
 

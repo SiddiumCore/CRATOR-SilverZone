@@ -465,6 +465,10 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             # value is never read, by the offline reader or by AI. Stored only when on.
             if output.get("doNotRead") is True:
                 item["doNotRead"] = True
+            # "The same print on many sheets: read it once" (ADR-061, SilverZone): a printed value whose print is read
+            # once per print and reused (src/generic/print_reuse.py says when). Stored only when on.
+            if output.get("readOnce") is True:
+                item["readOnce"] = True
             cleaned.append(item)
         zone["outputs"] = cleaned
         # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,
