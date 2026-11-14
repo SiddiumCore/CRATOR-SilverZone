@@ -369,17 +369,19 @@ def test_two_runs_into_one_batch_folder_the_second_is_refused_with_words_and_tou
         # Move now while another computer's run holds the batch: refused the same way (ADR-057's move guard).
         moved = client.post("/api/runs/moves/retry", json={"dir": str(batch)}, headers=ORIGIN)
         assert moved.status_code == 409 and moved.json()["detail"] == batch_lock.RUN_BUSY_WORDS, moved.text
-        # The two pressed Start at the same moment: the look found nothing; the run itself is refused.
-        monkeypatch.setattr(batch_lock, "run_busy", lambda _folder: False)
-        session_id = _session(client)
-        assert _start(client, session_id, scans, root).status_code == 200
-        ended = _wait_done(client, session_id)
+        # The two pressed Start at the same moment: the look found nothing; the run itself is refused. (A context of its
+        # own: monkeypatch.undo() would also undo this test's data folder, and the next run's list was then built in the
+        # real %LOCALAPPDATA%\CRATOR.)
+        with monkeypatch.context() as patched:
+            patched.setattr(batch_lock, "run_busy", lambda _folder: False)
+            session_id = _session(client)
+            assert _start(client, session_id, scans, root).status_code == 200
+            ended = _wait_done(client, session_id)
         assert ended["state"] == "error" and ended["error"] == batch_lock.RUN_BUSY_WORDS, ended
         assert record() == before and not (batch / ".crator.new").exists()
     finally:
         other.kill()
         other.wait(30)
-    monkeypatch.undo()
     session_id = _session(client)
     assert _start(client, session_id, scans, root).status_code == 200  # let go: the batch is processed again
     assert _wait_done(client, session_id)["state"] == "done"

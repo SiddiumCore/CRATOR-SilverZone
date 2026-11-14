@@ -128,7 +128,8 @@ def test_uninstall_always_removes_the_results_index_and_nothing_else_local(monke
     if os.name == "nt":  # the folder the line names is the one the agent uses
         monkeypatch.delenv("CRATOR_LOCAL_DATA", raising=False)
         monkeypatch.delenv("CRATOR_USER_DATA", raising=False)
-        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))  # the "real" folder is this test's own: the sandbox may allow it
+        monkeypatch.delenv("CRATOR_TEST_SANDBOX", raising=False)
         assert results_index.index_root() == tmp_path / "CRATOR" / "results-index"
     script = SCRIPT.read_text(encoding="utf-8")
     section = script.split("[UninstallDelete]", 1)[1].split("[Code]", 1)[0]
