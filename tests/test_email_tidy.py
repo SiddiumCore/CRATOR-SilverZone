@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from src.generic.value_checks import keep_ai_reading, tidy_email, tidy_emails
+from src.generic.value_checks import GMAIL, PROVIDERS, gmail_domain, is_email, keep_ai_reading, tidy_email, tidy_emails
 
 
 # ---------------------------------------------------------------- spaces
@@ -47,18 +47,49 @@ def test_otherwise_the_value_stays_exactly_as_ai_gave_it(value):
     assert tidy_email(value) == value
 
 
+# ---------------------------------------------------------------- gmail.com
+
+
+@pytest.mark.parametrize("domain", [
+    "gamil.com", "gmial.com", "gimal.com", "gmal.com", "g-mail.com", "g.mail.com", "gmail.comm", "gmai.com",
+    "gimail.com", "gamail.com", "gmeil.com", "gomil.com", "gmail.con", "GAMIL.COM", "G.Mail.com",
+])
+def test_a_misspelt_gmail_is_written_gmail_com(domain):
+    assert gmail_domain(domain)
+    assert tidy_email(f"Velmora88@{domain}") == f"Velmora88@{GMAIL}"
+
+
+@pytest.mark.parametrize("domain", [
+    "gmail.com", "GMAIL.COM",                                  # already gmail.com (its capitals are left)
+    "email.com", "mail.com", "ymail.com", "gmx.com",           # real providers one or two letters away
+    "yahoo.co.uk", "yahoo.co.in", "yahoo.in", "yahoo.com", "hotmail.com", "hotmial.com", "outlook.con", "rediffmail.com",
+    "80gmail.com", "gmail80.com", "g2mail.com",                # digits: they belong to the name, or it is not gmail
+    "quintavel-school.edu.in", "dorsk.org", "gm.com",          # a school's own domain, other domains
+    "gmail", "gmail.co.in",
+])
+def test_no_other_domain_is_ever_changed(domain):
+    assert not gmail_domain(domain)
+    assert tidy_email(f"velmora@{domain}") == f"velmora@{domain}"
+
+
+def test_the_providers_are_the_offline_readers():
+    hl = pytest.importorskip("src.generic.handwriting_local")
+    assert PROVIDERS == hl.KNOWN_DOMAINS
+
+
+
 # ---------------------------------------------------------------- AI's own reading is kept
 
 
 def test_ai_reading_is_kept_beside_the_tidied_value_and_dropped_when_asked_again_unchanged():
     row = {}
-    answer = {"Email_ID": "velmora quist@gmail.com", "Mobile_Number": "9123 450 987", "Parent_Name": "Velmora Quist"}
+    answer = {"Email_ID": "velmora quist@gamil.com", "Mobile_Number": "9123 450 987", "Parent_Name": "Velmora Quist"}
     values = tidy_emails(answer, ["Email_ID"])
     assert values == {**answer, "Email_ID": "velmoraquist@gmail.com"}  # only the e-mail value: never a mobile number
     keep_ai_reading(row, answer, values, list(answer))
-    assert row["aiRead"] == {"Email_ID": "velmora quist@gmail.com"}
+    assert row["aiRead"] == {"Email_ID": "velmora quist@gamil.com"}
     keep_ai_reading(row, {"Parent_Name": "Velmora Quist"}, {"Parent_Name": "Velmora Quist"}, ["Parent_Name"])
-    assert row["aiRead"] == {"Email_ID": "velmora quist@gmail.com"}  # not asked: kept
+    assert row["aiRead"] == {"Email_ID": "velmora quist@gamil.com"}  # not asked: kept
     keep_ai_reading(row, {"Email_ID": "velmora@gmail.com"}, {"Email_ID": "velmora@gmail.com"}, ["Email_ID"])
     assert "aiRead" not in row
 
@@ -68,11 +99,11 @@ def test_the_merge_tidies_only_asked_e_mail_values_and_twice_gives_the_same():
 
     row = {"path": "S0.jpg", "values": {"Email_ID": "velnora", "Mobile_Number": "912345", "Parent_Name": "Velmora"},
            "uncertain": ["Email_ID"], "crossed": [], "error": ""}
-    answer = {"Email_ID": "velmora quist@gmail.com", "Mobile_Number": "9123 450 987", "Parent_Name": "Velmora Quist"}
+    answer = {"Email_ID": "velmora quist@gamil.com", "Mobile_Number": "9123 450 987", "Parent_Name": "Velmora Quist"}
     merge_ai_answer(row, dict(answer), [], list(answer), {"Email_ID"}, (), ["Mobile_Number"], None, ["Email_ID"])
     first = json.loads(json.dumps(row))
     assert row["values"] == {"Email_ID": "velmoraquist@gmail.com", "Mobile_Number": "9123 450 987", "Parent_Name": "Velmora Quist"}
-    assert row["aiRead"] == {"Email_ID": "velmora quist@gmail.com"}
+    assert row["aiRead"] == {"Email_ID": "velmora quist@gamil.com"}
     merge_ai_answer(row, dict(answer), [], list(answer), {"Email_ID"}, (), ["Mobile_Number"], None, ["Email_ID"])
     assert row == first
     # A template whose e-mail value has no kind of text E-mail address: AI's reading as it came.
@@ -86,9 +117,9 @@ def test_the_record_shows_ai_reading_on_the_sheet(tmp_path):
     from test_name_hint import _seed
 
     out = _seed(tmp_path, [{"values": {"Parent_Name": "Velmora Quist", "Mobile_Number": "9123450987", "Email_ID": "velmoraquist@gmail.com"},
-                            "aiRead": {"Email_ID": "velmora quist@gmail.com"}}])
+                            "aiRead": {"Email_ID": "velmora quist@gamil.com"}}])
     _summary, sheets = runstore.load_run(out)
-    assert sheets[0]["aiRead"] == {"Email_ID": "velmora quist@gmail.com"} and sheets[0]["issues"] == [] and sheets[0]["status"] == "ok"
+    assert sheets[0]["aiRead"] == {"Email_ID": "velmora quist@gamil.com"} and sheets[0]["issues"] == [] and sheets[0]["status"] == "ok"
     assert list(overlay.iter_sheets(out))[0]["aiRead"] == sheets[0]["aiRead"]
 
 
@@ -96,7 +127,7 @@ def test_the_record_shows_ai_reading_on_the_sheet(tmp_path):
 
 
 class FakeAI:
-    answer = {"Parent_Name": "Velmora Quist", "Mobile_No": "9123450987", "Email": "velmora quist 88 @ gmail.com", "Whatsapp_Username": ""}
+    answer = {"Parent_Name": "Velmora Quist", "Mobile_No": "9123450987", "Email": "velmora quist 88 @ gamil.com", "Whatsapp_Username": ""}
 
     def extract(self, crops):
         return dict(self.answer), []

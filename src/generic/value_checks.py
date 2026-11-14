@@ -114,13 +114,48 @@ def form_problem(kind: str, value: Optional[str]) -> Optional[str]:
 # ---------------------------------------------------------------- an e-mail address as AI gave it, tidied (ADR-062)
 #
 # Owner, 14 November 2026 ("Yes remove spaces, you can also clean the data. yes write gmail.com"), limited to what was
-# measured on 1,507 real AI answers to make no address wrong: spaces taken out when one address in form remains. Not done, measured wrong or undecidable: a
+# measured on 1,507 real AI answers to make no address wrong: spaces taken out when one address in form remains; a
+# misspelt gmail domain written gmail.com. Not done, measured wrong or undecidable: a
 # comma read as a dot, only the last @ kept, an @ put before a known domain, other domains snapped. The value as AI gave
 # it is kept beside the tidied one (``keep_ai_reading``: the row's ``aiRead``), so no change is silent.
 
+GMAIL = "gmail.com"
+# The offline reader's providers (handwriting_local.KNOWN_DOMAINS, kept equal by a test): a domain nearer one of the
+# others, or one of them, is never written gmail.com.
+PROVIDERS = (
+    "gmail.com", "yahoo.com", "yahoo.co.in", "yahoo.in", "hotmail.com", "outlook.com", "live.com",
+    "rediffmail.com", "icloud.com", "protonmail.com", "aol.com", "msn.com", "ymail.com", "zoho.com",
+)
+# Real providers one or two letters from gmail.com: never taken for it.
+NOT_GMAIL = frozenset({"email.com", "mail.com", "gmx.com"})
+
+
+def _distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def gmail_domain(domain: str) -> bool:
+    """Whether a domain is a misspelt gmail.com: the offline reader's repair (``handwriting_local.fix_email``: the nearest
+    known provider within max(1, its length / 4) edits) when that provider is gmail.com, and only then; never a domain
+    with a digit, gmail.com itself, a known provider, or ``NOT_GMAIL``."""
+    d = str(domain or "").strip().lower()
+    if not d or d == GMAIL or d in PROVIDERS or d in NOT_GMAIL or any(ch.isdigit() for ch in d):
+        return False
+    distances = {provider: _distance(d, provider) for provider in PROVIDERS}
+    nearest = min(distances.values())
+    return distances[GMAIL] == nearest and nearest <= max(1, len(GMAIL) // 4) and list(distances.values()).count(nearest) == 1
+
+
 def tidy_email(value: str) -> str:
     """An e-mail address as AI gave it, tidied: spaces taken out only when one address in form with exactly one @
-    remains (otherwise the value is returned exactly as given). A blank, a dash or NA is returned as it is."""
+    remains (otherwise the value is returned exactly as given); a misspelt gmail domain written gmail.com
+    (``gmail_domain``). A blank, a dash or NA is returned as it is."""
     text = str(value or "")
     if not text.strip() or says_none(text):
         return text
@@ -130,6 +165,10 @@ def tidy_email(value: str) -> str:
         if joined.count("@") != 1 or not is_email(joined):
             return text  # several addresses, an address and a note, words: as AI gave it (the check lists it)
         trimmed = joined
+    if trimmed.count("@") == 1:
+        local, domain = trimmed.split("@")
+        if gmail_domain(domain):
+            trimmed = f"{local}@{GMAIL}"
     return trimmed or text
 
 
