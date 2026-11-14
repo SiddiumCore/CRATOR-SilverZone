@@ -461,7 +461,11 @@ def handwriting_progress(output_dir: Path) -> Dict[str, Any]:
     checkpoint = run_dir(output_dir) / HANDWRITING_CHECKPOINT
     # Rows in file order, so the last attempt at a sheet wins. A running reading
     # may be appending a row right now (lenient decoding).
-    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")).bind({str(row.get("path", "")) for row in rows}) if checkpoint.is_file() else None
+    # (a row a later line revoked, the graphics card caught wrong, is not an attempt: ADR-059)
+    from src.generic.handwriting import checkpoint_attempts
+
+    flags = checkpoint_attempts(checkpoint, lambda row: str(row.get("error") or ""))
+    attempts = _Handwriting([{"path": written, "error": error} for written, error in flags.items()]).bind({str(row.get("path", "")) for row in rows}) if checkpoint.is_file() else None
     done = failed = missing = unsaved = 0
     for row in rows:
         if row.get("status") == "error":

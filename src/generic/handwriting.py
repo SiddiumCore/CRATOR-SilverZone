@@ -43,7 +43,7 @@ import unicodedata
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -626,6 +626,33 @@ def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
             _drop_revoked(latest, row)
     return {key: row for key, row in latest.items() if not str(row.get("error") or "").strip()}
 
+
+def checkpoint_attempts(path: Path, project: Callable[[Dict[str, Any]], Any] = lambda row: row) -> Dict[str, Any]:
+    """Each sheet's last attempt in a reading's checkpoint as ``project(row)``, keyed by its path as written (failed
+    attempts too), for the progress Results shows and the count of a kept stage. A row a later line revoked (ADR-059:
+    the graphics card was caught giving wrong answers; its sheets are read again) is left out unless a row of that
+    sheet came after it, as the reader's continue, the finish's keep and ``write_in_order`` leave it out. Only a
+    checkpoint with such a line costs a resolved path a row."""
+    from src.generic.hw_runloop import revoked_keys
+
+    latest: Dict[str, Tuple[int, Any]] = {}
+    revoked_at: Dict[str, int] = {}
+    if not Path(path).is_file():
+        return {}
+    with Path(path).open("r", encoding="utf-8", errors="ignore") as handle:
+        for seq, line in enumerate(handle):
+            try:
+                row = json.loads(line)
+            except (TypeError, json.JSONDecodeError):
+                continue  # a half-written last line
+            if isinstance(row, dict) and row.get("path"):
+                latest[str(row["path"])] = (seq, project(row))
+            else:
+                for key in revoked_keys(row) or ():
+                    revoked_at[key] = seq
+    if revoked_at:
+        latest = {written: kept for written, kept in latest.items() if revoked_at.get(_path_key(written), -1) < kept[0]}
+    return {written: kept[1] for written, kept in latest.items()}
 
 def _drop_revoked(latest: Dict[str, Any], line: Any) -> None:
     """A checkpoint line that takes back earlier rows (a graphics card's wrong answer, ADR-059): drop them."""

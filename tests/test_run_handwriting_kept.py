@@ -167,3 +167,52 @@ def test_while_the_run_still_holds_the_batch_its_handwriting_step_is_left_to_its
     assert finish.finish_state(out)["state"] == "interrupted"
     export.build_outputs(out, formats=["csv"])
     assert record_rows(out) == expected and finish.finish_state(out)["state"] == "done"
+
+
+@pytest.mark.parametrize("read_again", [False, True])
+def test_a_row_the_card_was_caught_wrong_on_never_reaches_the_record_or_the_index(tmp_path, read_again):
+    """WP-D review 2: a graphics card caught giving a wrong answer revokes, in the reader's checkpoint, the rows it gave
+    before the catch (a line {"crator": "revoked", "keys": [...]}); those sheets are read again on the processor.
+    Killed between the revoke and the re-read (no handwriting.jsonl yet): the finish keeps the other rows and never
+    the revoked one, the index shows no value from it, Results counts the sheet as still to read, a kept stage counts
+    it out, and Save result files does the same. Read again before the kill: the new row is the one kept."""
+    from src.generic import results_index as ri
+    from src.generic.handwriting import _path_key
+    from src.generic.hw_runloop import REVOKED
+
+    out, stage = batch_with_stage(tmp_path)
+    (stage / "handwriting.jsonl").unlink()  # killed before write_in_order
+    checkpoint = stage / CHECKPOINT_FILE
+    rows = [json.loads(line) for line in checkpoint.read_text(encoding="utf-8").splitlines()]
+    read_sheets = {sheet["path"]: sheet["status"] for sheet in (json.loads(line) for line in (out / ".crator" / "sheets.jsonl").read_text(encoding="utf-8").splitlines())}
+    wrong = next(row for row in rows if row["values"].get("Mobile") and not row.get("error") and read_sheets[row["path"]] != "error")
+    with checkpoint.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"crator": REVOKED, "keys": [_path_key(wrong["path"])]}) + "\n")
+        if read_again:
+            again = dict(wrong, values=dict(wrong["values"], Mobile="9000000001"))
+            handle.write(json.dumps(again) + "\n")
+    assert finish.stage_rows(stage) == len(rows) - (0 if read_again else 1)
+    kept_stage = finish.keep_stage_until_kept(stage, out, tmp_path / "local" / finish.KEPT_STAGES) if not read_again else stage
+    if not read_again:
+        finish.write_finish_state(out, dict(finish.read_finish(out), state="failed", step="handwriting"))
+        done = files_job(out)  # Save result files does the waiting step from the kept stage
+        assert done.returncode == 0, done.stdout[-2000:]
+    else:
+        finish.run_finish(out, ["csv"], handwriting_from=kept_stage, run_id="r1")
+    kept = {row["path"]: row for row in (json.loads(line) for line in record_rows(out).decode("utf-8").splitlines())}
+    if read_again:
+        assert kept[wrong["path"]]["values"]["Mobile"] == "9000000001" and len(kept) == len(rows)
+    else:
+        assert wrong["path"] not in kept and len(kept) == len(rows) - 1
+    target = tmp_path / "index.sqlite"
+    ri.build(out, target)
+    index = ri.Index(out, ri.connect(target))
+    sheets = runstore.load_run(out)[1]
+    number = next(sheet["i"] for sheet in sheets if sheet.get("path") == wrong["path"] or sheet.get("file") == Path(wrong["path"]).name)
+    shown = index.final(number)["values"]["Mobile"]
+    assert shown == ("9000000001" if read_again else "") and shown == sheets[number]["values"]["Mobile"]
+    progress, oracle = ri.handwriting_progress(index), runstore.handwriting_progress(out)
+    assert progress == oracle
+    if not read_again:
+        assert progress["missing"] >= 1  # still to read: Continue reading handwriting reads it
+    index.conn.close()

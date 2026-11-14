@@ -365,10 +365,16 @@ def pending_handwriting(output_dir: Path, state: Optional[Dict[str, Any]] = None
 
 
 def stage_rows(stage_dir: Path) -> Optional[int]:
-    """How many sheets a reader's stage holds handwriting of (its handwriting.jsonl, else its checkpoint), or None."""
-    from src.generic.handwriting import CHECKPOINT_FILE
+    """How many sheets a reader's stage holds handwriting of (its handwriting.jsonl, else its checkpoint without the rows
+    a later line revoked: ADR-059), or None."""
+    from src.generic.handwriting import CHECKPOINT_FILE, checkpoint_attempts
 
-    for name in ("handwriting.jsonl", CHECKPOINT_FILE):
+    if not (Path(stage_dir) / "handwriting.jsonl").is_file() and (Path(stage_dir) / CHECKPOINT_FILE).is_file():
+        try:
+            return len(checkpoint_attempts(Path(stage_dir) / CHECKPOINT_FILE, lambda row: None))
+        except OSError:
+            return None
+    for name in ("handwriting.jsonl",):
         path = Path(stage_dir) / name
         if path.is_file():
             seen = set()
