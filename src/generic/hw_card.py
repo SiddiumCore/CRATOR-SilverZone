@@ -23,7 +23,8 @@ cross-out tests, resizing, decoding, the printed-details check) is done exactly 
   over ``AUDIT_LIMIT`` is a WRONG answer.
 * **A wrong answer** drops the card and every sheet whose values came from the card without their own batch having
   been checked is read again on the processor (``wrong``; ``handwriting.run_handwriting_extraction`` revokes their rows
-  in the checkpoint so the processor's row counts, also after a crash and a continue).
+  in the checkpoint so the processor's row counts, also after a crash and a continue). A check under way when the card
+  is dropped for another reason still counts (``close`` waits for it before the reading takes the sheets to read again).
 * **Watchdog.** A batch not answered in time, a card that becomes ``SLOW_FACTOR`` times slower on a batch shape than
   it was, or a card not clearly faster than the reader processes would be (``FLOOR``) is dropped like a failed card.
 * **Fallback.** On any error the card process is ended and every sheet not yet answered is read again on the
@@ -615,6 +616,7 @@ class CardReader:
         self.failed = False
         self.wrong = False
         self._closed = False
+        self._settled = False  # close() has waited for the checks under way
         self._threads: List[threading.Thread] = []
 
     # -- start / stop
@@ -700,6 +702,16 @@ class CardReader:
             self._link.stop()
         for thread in threads:
             thread.join(timeout=5.0)
+        with self._lock:
+            # A check under way when the card was dropped for another reason may still find it wrong: wait for it (up
+            # to CHECK_TIMEOUT from its start), so that the reading knows before it takes the sheets to read again.
+            # (A card not dropped has no check under way here: every checked batch's sheets wait for their check.)
+            while self.failed and not self.wrong and self._checks:
+                left = max(self._checks.values()) + CHECK_TIMEOUT - time.monotonic()
+                if left <= 0:
+                    break
+                self._wake.wait(min(left, 0.5))
+            self._settled = True  # from here no answer and no check changes anything
 
     # -- sheets in
 
@@ -959,21 +971,30 @@ class CardReader:
         try:
             future = self._audit(batch.packed, batch.widths, rows)
         except Exception as exc:
+            self._check_over(batch.bid)
             self._fail(f"the processor could not check the graphics card ({type(exc).__name__})")
             return
 
         def back(done: Future) -> None:
             try:
-                ref, cpu_seconds = done.result()
-            except BaseException as exc:
-                self._fail(f"the processor could not check the graphics card ({type(exc).__name__})")
-                return
-            try:
-                self._checked(batch, cols, ref, float(cpu_seconds))
-            except Exception as exc:
-                self._fail(f"a check could not be used ({type(exc).__name__})")
+                try:
+                    ref, cpu_seconds = done.result()
+                except BaseException as exc:
+                    self._fail(f"the processor could not check the graphics card ({type(exc).__name__})")
+                    return
+                try:
+                    self._checked(batch, cols, ref, float(cpu_seconds))
+                except Exception as exc:
+                    self._fail(f"a check could not be used ({type(exc).__name__})")
+            finally:
+                self._check_over(batch.bid)  # after its verdict: close() waits for it
 
         future.add_done_callback(back)
+
+    def _check_over(self, bid: int) -> None:
+        with self._lock:
+            self._checks.pop(bid, None)
+            self._wake.notify_all()
 
     def _checked(self, batch: _Batch, cols: np.ndarray, ref: np.ndarray, cpu_seconds: float) -> None:
         rows, width = batch.shape
@@ -986,9 +1007,9 @@ class CardReader:
             positions.append((p, s))
         drift = audit_drift(cols, ref, positions)
         with self._lock:
-            self._checks.pop(batch.bid, None)
-            if self.failed:
-                return
+            if self._settled:
+                return  # the reading has already taken the sheets to read again (close() waited for this check)
+            late = self.failed  # dropped meanwhile for another reason: whether the card was right still counts
             self.record.audits += 1
             self.record.auditSeconds += max(0.0, cpu_seconds)
             if cpu_seconds > 0:
@@ -1001,6 +1022,8 @@ class CardReader:
             return
         if not (drift <= AUDIT_LIMIT):
             self._wrong("its results did not match the processor's closely enough")
+            return
+        if late:
             return
         with self._lock:
             if self.failed:
@@ -1104,7 +1127,10 @@ class CardReader:
 
     def _finish(self, sheet: _Sheet) -> None:
         with self._lock:
-            if sheet.done:
+            if sheet.done or sheet.rereads:
+                # Re-reads under way finish the sheet when they are back: the guard's, or the whole sheet's when the
+                # card was dropped after this finish was decided (another thread; the card's values must not be used
+                # as if they were the processor's, and as checked).
                 return
             sheet.done = True
             self._sheets.discard(sheet)
@@ -1153,11 +1179,21 @@ class CardReader:
         """The card gave a wrong answer: drop it; what it read without its own batch checked is read again on the
         processor (the sheets still here at once, the finished ones by the reading: ``wrong``)."""
         with self._lock:
-            if self.failed:
+            if self.wrong or self._settled:
                 return
+            late = self.failed
             self.wrong = True
             self.record.wrong = True
-        self._fail(reason, detail)
+            if late:  # a check under way when the card was dropped for another reason: the worse reason is said
+                self.record.reason = reason
+                self.record.detail = detail[:240]
+        if not late:
+            self._fail(reason, detail)
+            return
+        try:
+            self._on_change(self.record)  # the reading reads what the card read unchecked again
+        except Exception:
+            pass
 
     def _fail(self, reason: str, detail: str = "") -> None:
         """Drop the card for the rest of this reading: end its process, read every sheet not yet answered on the
