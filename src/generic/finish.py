@@ -71,108 +71,23 @@ class FilesBusy(RuntimeError):
         super().__init__(BUSY_WORDS)
 
 
-_held = threading.local()  # the locks this thread holds: a writer inside a writer (run_finish -> write_result_files)
-
-
-def _held_paths() -> set:
-    if not hasattr(_held, "paths"):
-        _held.paths = set()
-    return _held.paths
-
-
-# Windows locks a byte range: one byte far past the end of the (empty) file, so reading or copying the file never meets it.
-_LOCK_AT = 0x7FFFFFF0
-
-
-def _try_lock(handle) -> bool:
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(_LOCK_AT)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except OSError:
-        return False
-
-
-def _unlock(handle) -> None:
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(_LOCK_AT)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    except OSError:
-        pass
-
-
-def _open_lock(path: Path):
-    new = not path.exists()
-    handle = open(path, "a+b")
-    if new and os.name == "nt":
-        try:
-            import ctypes
-
-            ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x2)  # hidden: not one of the batch's files
-        except Exception:
-            pass
-    return handle
-
-
 @contextlib.contextmanager
 def files_lock(output_dir: Path, wait: float = 0.0, waiting: Optional[Callable[[], None]] = None) -> Iterator[None]:
-    """Hold the batch's result files (and its record's place) while they are written: an operating-system lock on
-    ``<batch>/.crator.lock``, across threads, processes and CRATOR windows, released by the system when the holder ends
-    (also killed). Raises ``FilesBusy`` when another writer holds it; with ``wait`` (seconds), waits that long first,
-    calling ``waiting()`` now and then. A thread already holding it (a writer inside a writer) goes on."""
-    path = Path(output_dir) / LOCK_FILE
-    key = os.path.normcase(os.path.abspath(path))
-    if key in _held_paths():
+    """Hold the batch's result files (and its record's place) while they are written: an operating-system lock on a
+    byte of ``<batch>/.crator.lock`` (``batch_lock.FILES_AT``), across threads, processes and CRATOR windows, released by
+    the system when the holder ends (also killed). Raises ``FilesBusy`` when another writer holds it; with ``wait``
+    (seconds), waits that long first, calling ``waiting()`` now and then. A thread already holding it goes on."""
+    from src.generic import batch_lock
+
+    with batch_lock.hold(output_dir, batch_lock.FILES_AT, wait=wait, waiting=waiting, busy=FilesBusy):
         yield
-        return
-    handle = _open_lock(path)
-    try:
-        deadline = time.monotonic() + max(0.0, wait)
-        while not _try_lock(handle):
-            if time.monotonic() >= deadline:
-                raise FilesBusy()
-            if waiting is not None:
-                waiting()
-            time.sleep(0.25)
-        _held_paths().add(key)
-        try:
-            yield
-        finally:
-            _held_paths().discard(key)
-            _unlock(handle)
-    finally:
-        handle.close()
 
 
 def files_busy(output_dir: Path) -> bool:
     """Whether a writer holds the batch's result files now (``files_lock``). Never makes the lock file."""
-    path = Path(output_dir) / LOCK_FILE
-    if os.path.normcase(os.path.abspath(path)) in _held_paths():
-        return True
-    if not path.exists():
-        return False
-    try:
-        with open(path, "a+b") as handle:
-            if _try_lock(handle):
-                _unlock(handle)
-                return False
-            return True
-    except OSError:
-        return False
+    from src.generic import batch_lock
+
+    return batch_lock.held_elsewhere(output_dir, batch_lock.FILES_AT)
 
 
 def indian(number: int) -> str:

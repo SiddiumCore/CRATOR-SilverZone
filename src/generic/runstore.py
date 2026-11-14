@@ -12,6 +12,7 @@ they always agree on the current values.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -19,7 +20,7 @@ import threading
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import INFORMATION, issue, sheet_status
@@ -129,18 +130,34 @@ class ColumnOrderError(ValueError):
     """A column order that does not list each of the batch's columns exactly once."""
 
 
+@contextlib.contextmanager
+def summary_lock(output_dir: Path, wait: float = 15.0) -> Iterator[None]:
+    """Every writer of a batch's ``run.json`` reads, changes and writes it while holding this lock (ADR-056 C11: the
+    name, the column order, the Intelligence switch, the handwriting record, a demo's seal), across threads and
+    processes, so two writers never overwrite each other's change. A lock byte of ``<batch>/.crator.lock``
+    (``batch_lock.SUMMARY_AT``), let go by the system when its holder ends."""
+    from src.generic import batch_lock
+
+    def busy() -> BaseException:
+        return TimeoutError("run.json is being written by another part of CRATOR; try again in a moment.")
+
+    with batch_lock.hold(output_dir, batch_lock.SUMMARY_AT, wait=wait, busy=busy):
+        yield
+
+
 def set_column_order(output_dir: Path, columns: Sequence[str]) -> List[str]:
     """Store a new order of the batch's result columns in run.json (the same columns, each once), so
     every result file written from now on lists them in that order (Results, "Column order"; owner,
     1 November 2026). ``columnsOrdered`` tells the review grid to show them in that order too."""
-    summary = read_summary(output_dir)
-    current = [str(column) for column in summary.get("columns") or []]
-    ordered = [str(column) for column in columns]
-    if len(set(ordered)) != len(ordered) or sorted(ordered) != sorted(current):
-        raise ColumnOrderError("The new order must list each of this batch's columns once.")
-    summary["columns"] = ordered
-    summary["columnsOrdered"] = True
-    _write_json_atomic(run_dir(output_dir) / "run.json", summary)
+    with summary_lock(output_dir):
+        summary = read_summary(output_dir)
+        current = [str(column) for column in summary.get("columns") or []]
+        ordered = [str(column) for column in columns]
+        if len(set(ordered)) != len(ordered) or sorted(ordered) != sorted(current):
+            raise ColumnOrderError("The new order must list each of this batch's columns once.")
+        summary["columns"] = ordered
+        summary["columnsOrdered"] = True
+        _write_json_atomic(run_dir(output_dir) / "run.json", summary)
     return ordered
 
 
@@ -197,11 +214,14 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
     Returns the layout the result files now follow."""
     from src.generic import result_layout
 
-    check = optional_columns(load_run(output_dir)[0])
+    # The summary load_run gives (run.json with the template's columns), without reading a sheet (ADR-056 stage 2).
+    from src.generic.overlay import Layers
+
+    check = optional_columns(Layers(output_dir, handwriting=_Handwriting([]), edits={}).summary)
     cleaned = result_layout.clean_layout(list(layout or []))
     names = [item for item in cleaned if isinstance(item, str)]
     keys = [result_layout.fixed_key(item) for item in cleaned if not isinstance(item, str)]
-    with _SUMMARY_LOCK:
+    with _SUMMARY_LOCK, summary_lock(output_dir):
         summary = read_summary(output_dir)
         current = [str(column) for column in summary.get("columns") or []]
         if len(cleaned) != len(list(layout or [])) or sorted(names) != sorted(current) or sorted(keys) != sorted(result_layout.fixed_keys(check)):
@@ -270,7 +290,7 @@ def set_label(output_dir: Path, label: Any) -> str:
     keep a tab on what's done"): stored in run.json as ``label``; "" removes it. The folder and the
     result files keep their names. Returns the name stored."""
     text = clean_label(label)
-    with _SUMMARY_LOCK:
+    with _SUMMARY_LOCK, summary_lock(output_dir):
         summary = read_summary(output_dir)
         if text:
             summary["label"] = text
@@ -478,11 +498,12 @@ def intelligence_on(summary: Dict[str, Any]) -> bool:
 def set_intelligence(output_dir: Path, on: bool) -> bool:
     """The Results screen's Intelligence switch (in-house; owner, 1 November 2026): which reading
     of the questions Decide answers the review, the status and grading use. Stored in run.json."""
-    summary = read_summary(output_dir)
-    if not summary.get("intelligenceColumns"):
-        raise ValueError("This batch was read before the intelligence switch: process it again to see both readings.")
-    summary["intelligenceOn"] = bool(on)
-    _write_json_atomic(run_dir(output_dir) / "run.json", summary)
+    with summary_lock(output_dir):
+        summary = read_summary(output_dir)
+        if not summary.get("intelligenceColumns"):
+            raise ValueError("This batch was read before the intelligence switch: process it again to see both readings.")
+        summary["intelligenceOn"] = bool(on)
+        _write_json_atomic(run_dir(output_dir) / "run.json", summary)
     return bool(on)
 
 
@@ -812,8 +833,12 @@ def save_edit_and_reload(
     values: Optional[Dict[str, str]] = None,
     verified: Optional[bool] = None,
     user: str = "reviewer",
+    base: Any = None,
+    reload: bool = True,
 ) -> Dict[str, Any]:
-    """``save_edit`` that also returns the reloaded run.
+    """``save_edit`` that also returns the reloaded run (``reload``=False: no reload, the Results index updates the
+    sheets it changed, ADR-056; ``base``: where the sheet's engine and handwriting values come from, by default the
+    whole record through ``_BaseView``).
 
     Returns ``{"sheet", "summary", "sheets", "changed", "editsStat"}``; the run
     is reloaded inside the edit lock, so ``editsStat`` (mtime_ns, size of
@@ -821,7 +846,7 @@ def save_edit_and_reload(
     """
     output_dir = Path(output_dir)
     folder = run_dir(output_dir)
-    base = _BaseView(output_dir)
+    base = base or _BaseView(output_dir)
     row = base.find(sheet_ref)
     if row is None:
         raise KeyError(f"Sheet not found in this run: {sheet_ref}")
@@ -836,6 +861,8 @@ def save_edit_and_reload(
             audit_rows += _record_verified(entry, key, verified, now, user)
         changed = _store_entry(edits, key, entry)
         stat = _commit_edits(folder, edits, audit_rows) if changed else _edits_stat(folder)
+        if not reload:
+            return {"sheet": None, "summary": None, "sheets": None, "changed": changed, "editsStat": stat, "edits": edits, "keys": [key]}
         summary, sheets = load_run(output_dir)
     sheet = next(item for item in sheets if _sheet_key(item) == key)
     return {"sheet": sheet, "summary": summary, "sheets": sheets, "changed": changed, "editsStat": stat}
@@ -847,8 +874,10 @@ def bulk_edit(
     action: str,
     values: Optional[Dict[str, Any]] = None,
     user: str = "reviewer",
+    base: Any = None,
+    reload: bool = True,
 ) -> Dict[str, Any]:
-    """Apply one action to many sheets with ONE write of edits.json.
+    """Apply one action to many sheets with ONE write of edits.json (``base``, ``reload``: as ``save_edit_and_reload``).
 
     ``action`` is ``verify``, ``unverify``, ``set`` (``values`` = column ->
     value, validated exactly like ``save_edit``) or ``revert`` (drop every
@@ -866,7 +895,7 @@ def bulk_edit(
         raise ValueError(f"Unknown action '{action}'. Use one of: {', '.join(BULK_ACTIONS)}.")
     if action == "set" and (not isinstance(values, dict) or not values):
         raise ValueError("Choose a column and a value to set.")
-    base = _BaseView(output_dir)
+    base = base or _BaseView(output_dir)
     targets: Dict[str, Dict[str, Any]] = {}
     for ref in sheet_refs:
         row = base.find(ref)
@@ -899,8 +928,9 @@ def bulk_edit(
                 after[key] = copy.deepcopy(edits.get(key) or {})
                 audit_rows.extend(sheet_audit)
         stat = _commit_edits(folder, edits, audit_rows) if before else _edits_stat(folder)
-        summary, sheets = load_run(output_dir)
+        summary, sheets = load_run(output_dir) if reload else (None, None)
     return {
+        "edits": edits,
         "summary": summary,
         "sheets": sheets,
         "matched": len(targets),
@@ -955,7 +985,7 @@ def _undo_target(
     return target
 
 
-def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "reviewer") -> Dict[str, Any]:
+def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "reviewer", base: Any = None, reload: bool = True) -> Dict[str, Any]:
     """Put back what one ``bulk_edit`` changed, with ONE write and an audit line per change.
 
     ``record`` is ``{"action", "before", "after", "columns"}`` from that
@@ -971,7 +1001,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     before: Dict[str, Optional[Dict[str, Any]]] = record.get("before") or {}
     after: Optional[Dict[str, Dict[str, Any]]] = record.get("after")
     columns = [str(column) for column in record.get("columns") or []]
-    base = _BaseView(output_dir)
+    base = base or _BaseView(output_dir)
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
         edits = read_edits(output_dir)
@@ -988,8 +1018,9 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
                 changed_keys.append(key)
                 audit_rows.extend(sheet_audit)
         stat = _commit_edits(folder, edits, audit_rows) if changed_keys else _edits_stat(folder)
-        summary, sheets = load_run(output_dir)
+        summary, sheets = load_run(output_dir) if reload else (None, None)
     return {
+        "edits": edits,
         "summary": summary,
         "sheets": sheets,
         "matched": len(before),

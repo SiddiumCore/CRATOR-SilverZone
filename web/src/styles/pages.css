@@ -873,6 +873,23 @@
 	height: 36px;
 }
 
+/* A row of the list not fetched yet (ADR-056 stage 2): a row's height, a faint bar meanwhile; never opened or ticked. */
+.grid-table tbody tr.placeholder {
+	height: 36px;
+}
+.grid-table tbody tr.placeholder td,
+.grid-table tbody tr.placeholder:hover td {
+	background: transparent;
+	cursor: default;
+}
+.placeholder-line {
+	display: block;
+	width: min(320px, 40%);
+	height: 10px;
+	border-radius: var(--radius-sm);
+	background: var(--surface-2);
+}
+
 .grid-table tr.spacer td,
 .grid-table tbody tr.spacer:hover td {
 	padding: 0;

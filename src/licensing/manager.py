@@ -496,8 +496,12 @@ class LicenceManager:
             for row in records:
                 counts[row.get("status", "error")] = counts.get(row.get("status", "error"), 0) + 1
             if summary.get("counts") != counts:
-                summary["counts"] = counts
-                atomic_json(record / "run.json", summary)
+                from src.generic.runstore import summary_lock
+
+                with summary_lock(output):  # every writer of run.json (ADR-056 C11)
+                    summary = read_json(record / "run.json") or {}
+                    summary["counts"] = counts
+                    atomic_json(record / "run.json", summary)
         digest = sheet_digest(records)
         if len(records) > ticket["granted"]:
             raise LicenceError("demo_batch_invalid")

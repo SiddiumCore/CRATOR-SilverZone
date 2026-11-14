@@ -327,8 +327,19 @@ def recorded_engine(summary: Optional[Dict[str, Any]]) -> str:
 def record_in_summary(output_dir: Path, record: Dict[str, Any]) -> bool:
     """Write ``record`` as ``handwriting`` into ``<output>/.crator/run.json`` (atomically).
 
-    Returns False when the run has no summary (a failed run) or it cannot be written.
+    Returns False when the run has no summary (a failed run) or it cannot be written. Read, changed and written under
+    ``runstore.summary_lock`` (every writer of run.json does so: ADR-056 C11).
     """
+    from src.generic.runstore import summary_lock
+
+    try:
+        with summary_lock(output_dir):
+            return _record_in_summary(output_dir, record)
+    except TimeoutError:
+        return False
+
+
+def _record_in_summary(output_dir: Path, record: Dict[str, Any]) -> bool:
     path = Path(output_dir) / ".crator" / "run.json"
     try:
         summary = json.loads(path.read_text(encoding="utf-8"))

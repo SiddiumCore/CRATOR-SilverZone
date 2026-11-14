@@ -92,6 +92,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
 import { finishNotice, followFilesJob, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
+import { cancelList, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
@@ -361,6 +362,12 @@ function sentence(text: string): string {
  */
 const FIRST_ROWS = 400;
 const MORE_ROWS = 2000;
+/** The list comes from the agent's index in pages of this many rows, as they come into view (ADR-056 stage 2). */
+const PAGE_ROWS = 200;
+/** Rows fetched beyond each edge of the view (and ahead of J/K), so walking the list never waits on a page in view. */
+const PREFETCH_ROWS = 400;
+void FIRST_ROWS;
+void MORE_ROWS;
 /** A typed value saves itself this long after the last key press. */
 const AUTOSAVE_MS = 500;
 /** "Saving…" only shows when a save takes longer than this (no flicker on fast saves). */
@@ -643,8 +650,12 @@ function rowOf(sheet: SheetRow): SheetRow {
 	return { i, file, rel, folder, status, issues, edited, verified, values, printedUnchecked: Boolean(printedUnchecked) };
 }
 
-function replaceRow(rows: SheetRow[], row: SheetRow): SheetRow[] {
-	return rows.some((item) => item.i === row.i) ? rows.map((item) => (item.i === row.i ? row : item)) : rows;
+function replaceRow(rows: Array<SheetRow | undefined>, row: SheetRow): Array<SheetRow | undefined> {
+	const at = rows.findIndex((item) => item?.i === row.i);
+	if (at < 0) return rows;
+	const next = rows.slice();
+	next[at] = row;
+	return next;
 }
 
 /** Drop ticked sheets the list no longer shows, so no hidden sheet stays selected. */
@@ -696,8 +707,14 @@ function ReviewView({
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [filter, setFilter] = useState<FilterKey>(initialFilter);
 	const [query, setQuery] = useState(initialQuery);
-	const [rows, setRows] = useState<SheetRow[]>([]);
+	// One slot per sheet of the list (`total`), filled page by page as rows come into view (ADR-056 stage 2).
+	const [rows, setRows] = useState<Array<SheetRow | undefined>>([]);
 	const [total, setTotal] = useState(0);
+	// The batch's list is being prepared (first open on this computer, the Intelligence switch, a new template, a big
+	// handwriting reading folded in): how far it got.
+	const [preparing, setPreparing] = useState<ListProgress | null>(null);
+	const preparingRef = useRef(preparing);
+	preparingRef.current = preparing;
 	const [loadingRows, setLoadingRows] = useState(false);
 	const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 	const [detail, setDetail] = useState<SheetDetail | null>(null);
@@ -770,7 +787,7 @@ function ReviewView({
 	dirRef.current = dir;
 	if (!queueRef.current) {
 		queueRef.current = new SheetSaveQueue<SheetEditResult>({
-			send: (i, patch) => editSheet(dirRef.current, i, patch.values, patch.verified),
+			send: async (i, patch) => ready(await editSheet(dirRef.current, i, patch.values, patch.verified)),
 			onSaved: (i, result) => queueHandlers.current.onSaved(i, result),
 			onFailed: (i, _patch, error) => queueHandlers.current.onFailed(i, error),
 			onBusyChange: (busy) => queueHandlers.current.onBusyChange(busy),
@@ -789,6 +806,13 @@ function ReviewView({
 		[queue],
 	);
 
+	const quietTimer = useRef<number | undefined>(undefined);
+	/** After a save: the list as it is now, rows and counts together, without moving the open sheet. */
+	const quietRefresh = () => {
+		window.clearTimeout(quietTimer.current);
+		quietTimer.current = window.setTimeout(() => void queueRef.current?.idle().then(() => loadRowsRef.current(false)), 120);
+	};
+
 	const showSheet = useCallback((sheet: SheetRow) => {
 		const row = rowOf(sheet);
 		setRows((current) => replaceRow(current, row));
@@ -800,7 +824,8 @@ function ReviewView({
 			savedLog.current.set(i, { epoch: ++savedEpoch.current, row: rowOf(result.sheet) });
 			const pending = queue.pending(i);
 			showSheet(pending ? withPatch(result.sheet, pending) : result.sheet);
-			setSummary((current) => (current ? withCounts(current, result) : current));
+			// The rows in view and the counts are read again together, from the list as it is after this save.
+			quietRefresh();
 		},
 		onFailed: (i, error) => {
 			saveFailed.current = true;
@@ -832,7 +857,13 @@ function ReviewView({
 
 	const saveSheet = useCallback(
 		(i: number, patch: SheetPatch) => {
-			setRows((current) => current.map((row) => (row.i === i ? withPatch(row, patch) : row)));
+			setRows((current) => {
+				const at = current.findIndex((row) => row?.i === i);
+				if (at < 0) return current;
+				const next = current.slice();
+				next[at] = withPatch(current[at]!, patch);
+				return next;
+			});
 			setDetail((current) => (current && current.i === i ? withPatch(current, patch) : current));
 			queue.enqueue(i, patch);
 		},
@@ -866,6 +897,7 @@ function ReviewView({
 		try {
 			const next = await runSummary(dir);
 			setSummary(next);
+			setPreparing(next.preparing ?? null);
 			setLoadError(null);
 			refreshReviewCount();
 			return next;
@@ -879,70 +911,216 @@ function ReviewView({
 		void reload();
 	}, [reload]);
 
-	const loadRows = useCallback(async () => {
-		if (!summaryReady) return;
-		const seq = ++rowsSeq.current;
-		const since = savedEpoch.current;
-		setLoadingRows(true);
+	// The list (ADR-056 stage 2): the agent's index holds it; `rows` has a slot for every sheet of the list and is filled
+	// a page at a time as rows come into view. Rows, total and counts are taken from one version of the list, and a page
+	// from another version (a save, a bulk action, a reading folded in meanwhile) reads the list again whole.
+	const listState = useRef({ seq: 0, key: "", version: null as number | null, loaded: new Set<number>(), loading: new Set<number>() });
+	const [failedPages, setFailedPages] = useState<ReadonlySet<number>>(new Set<number>());
+	const shownRef = useRef({ first: 0, last: 0 });
+	/** A move (J/K, Next) onto a row not fetched yet: opened when its page comes, never skipped. */
+	const pendingMove = useRef<number | null>(null);
+
+	const listFilter = useCallback((): SheetFilter => {
 		const spec = FILTERS.find((item) => item.key === filter)!;
-		const params = { status: spec.status, issue: spec.issue, q: query };
-		// A new list (another filter or search) shows its first rows at once; the same list read again (after an
-		// edit) is swapped whole when it is in, so the table neither shrinks nor jumps while the rest loads.
-		const listKey = JSON.stringify([filter, query]);
-		const shownAtOnce = listedKey.current !== listKey;
-		const keepOpen = (fresh: SheetRow[], complete: boolean) => {
-			const open = selectedRef.current;
-			const openRow = open === null ? undefined : fresh.find((row) => row.i === open);
-			// Keep the open sheet's panel in step with the table.
-			if (openRow) setDetail((current) => (current && current.i === openRow.i ? { ...current, ...openRow } : current));
-			if (!complete && open !== null && !openRow) return; // the open sheet may be in the rows still to come
-			if (fresh.length && !openRow) {
-				// The fixed sheet left the filtered list: continue with the sheet that
-				// now sits at its position (the next one), not the first row.
-				const at = Math.min(fresh.length - 1, Math.max(0, positionRef.current));
-				setSelectedIndex(fresh[at].i);
-			}
-			if (!fresh.length && complete) setSelectedIndex(null);
-		};
-		try {
-			const response = await runSheets(dir, { ...params, limit: FIRST_ROWS });
-			if (seq !== rowsSeq.current) return; // a newer list request was made meanwhile
-			let fresh = response.sheets.map((row) => freshen(row, since));
-			let count = response.total;
-			if (shownAtOnce && fresh.length < count) {
-				listedKey.current = listKey;
-				setRows(fresh);
-				setTotal(count);
-				keepOpen(fresh, false);
-			}
-			const seen = new Set(fresh.map((row) => row.i));
-			while (fresh.length < count) {
-				const more = await runSheets(dir, { ...params, offset: fresh.length, limit: MORE_ROWS });
-				if (seq !== rowsSeq.current) return;
-				if (!more.sheets.length) break;
-				count = more.total;
-				// A sheet that moved in the list between two blocks (an edit) is listed once.
-				const added = more.sheets.filter((row) => !seen.has(row.i)).map((row) => freshen(row, since));
-				added.forEach((row) => seen.add(row.i));
-				fresh = fresh.concat(added);
-				if (shownAtOnce) setRows(fresh);
-			}
-			listedKey.current = listKey;
-			setRows(fresh);
-			setTotal(Math.max(count, fresh.length));
-			setSelection((current) => pruneSelection(current, fresh, count));
-			keepOpen(fresh, true);
-		} catch (error) {
-			if (seq === rowsSeq.current) toast("error", "Sheets could not be loaded", errorMessage(error));
-		} finally {
-			if (seq === rowsSeq.current) setLoadingRows(false);
+		return { status: spec.status, issue: spec.issue, q: query };
+	}, [filter, query]);
+	const listFilterRef = useRef(listFilter);
+	listFilterRef.current = listFilter;
+
+	/** A list request answered that the list is being prepared: the screen shows how far it got. */
+	const listPreparing = useCallback((error: unknown): boolean => {
+		if (!(error instanceof ListPreparing)) return false;
+		setPreparing(error.progress);
+		return true;
+	}, []);
+
+	const openAt = (at: number) => {
+		const row = rowsRef.current[at];
+		revealRef.current(at);
+		if (row) {
+			pendingMove.current = null;
+			setSelectedIndex(row.i);
+		} else {
+			pendingMove.current = at;
+			void fetchPageRef.current(Math.floor(at / PAGE_ROWS));
 		}
-	}, [dir, filter, query, summaryReady, toast, freshen]);
+	};
+	const openAtRef = useRef(openAt);
+	openAtRef.current = openAt;
+
+	/** After the list was read again: the open sheet stays open; with `follow` (Enter, V, a bulk action), when it left
+	 * the list the sheet now at its place opens (the next one), not the first row. */
+	const keepOpen = (next: Array<SheetRow | undefined>, follow: boolean, count: number) => {
+		const open = selectedRef.current;
+		const at = open === null ? -1 : next.findIndex((row) => row?.i === open);
+		if (at >= 0) {
+			const openRow = next[at]!;
+			setDetail((current) => (current && current.i === openRow.i ? { ...current, ...openRow } : current));
+			return;
+		}
+		if (!count) {
+			if (open !== null && follow) setSelectedIndex(null);
+			return;
+		}
+		if (open === null) {
+			openAtRef.current(Math.min(count - 1, Math.max(0, positionRef.current)));
+			return;
+		}
+		void listPosition(dir, open, listFilterRef.current())
+			.then((answer) => {
+				if (answer.position >= 0) void fetchPageRef.current(Math.floor(answer.position / PAGE_ROWS)); // in the list, on another page
+				else if (follow) openAtRef.current(Math.min(count - 1, Math.max(0, positionRef.current)));
+			})
+			.catch(() => void 0);
+	};
+	const keepOpenRef = useRef(keepOpen);
+	keepOpenRef.current = keepOpen;
+
+	/** Selected sheets no longer in the list leave the selection (silently, as a reload did). */
+	const pruneSelection = (version: number) => {
+		const ids = [...selectionRef.current.ids];
+		if (!ids.length) return;
+		void listMatch(dir, ids, listFilterRef.current())
+			.then((answer) => {
+				if (answer.version !== version || answer.items.length === ids.length) return;
+				const keep = new Set(answer.items);
+				setSelection((current) => ({ all: false, ids: new Set([...current.ids].filter((i) => keep.has(i))) }));
+			})
+			.catch(() => void 0);
+	};
+	const pruneRef = useRef(pruneSelection);
+	pruneRef.current = pruneSelection;
+
+	const loadRows = useCallback(
+		async (follow = false) => {
+			if (!summaryReady || preparingRef.current) return;
+			const state = listState.current;
+			const seq = ++state.seq;
+			const since = savedEpoch.current;
+			const params = listFilter();
+			const key = JSON.stringify([filter, query]);
+			const fresh = state.key !== key;
+			setLoadingRows(true);
+			// The pages in view (a new list starts at its top).
+			const view = fresh ? { first: 0, last: 1 } : shownRef.current;
+			const pages: number[] = [];
+			for (let page = Math.floor(view.first / PAGE_ROWS); page <= Math.floor(Math.max(view.first, view.last - 1) / PAGE_ROWS); page++) pages.push(page);
+			try {
+				let answers: SheetsPage[] = [];
+				for (let attempt = 0; attempt < 3; attempt++) {
+					answers = await Promise.all(pages.map((page) => listPage(dir, params, page * PAGE_ROWS, PAGE_ROWS)));
+					if (seq !== state.seq) return;
+					if (new Set(answers.map((answer) => answer.version)).size === 1) break; // one version of the list
+				}
+				const head = answers[0];
+				const next: Array<SheetRow | undefined> = new Array(head.total);
+				for (const answer of answers) answer.sheets.forEach((row, k) => (next[answer.offset + k] = freshen(row, since)));
+				state.key = key;
+				state.version = head.version;
+				state.loaded = new Set(pages.filter((page) => page * PAGE_ROWS < head.total));
+				state.loading = new Set();
+				setFailedPages(new Set<number>());
+				if (fresh && tableRef.current) tableRef.current.scrollTop = 0;
+				setRows(next);
+				setTotal(head.total);
+				setSummary((current) => (current ? withCounts(current, head) : current));
+				keepOpenRef.current(next, follow, head.total);
+				pruneRef.current(head.version);
+			} catch (error) {
+				if (seq !== state.seq) return;
+				if (!listPreparing(error)) toast("error", "Sheets could not be loaded", errorMessage(error));
+			} finally {
+				if (seq === state.seq) setLoadingRows(false);
+			}
+		},
+		[dir, filter, query, summaryReady, toast, freshen, listFilter, listPreparing],
+	);
 
 	const loadRowsRef = useRef(loadRows);
 	loadRowsRef.current = loadRows;
 	/** Ask the agent for the list again (sheets that no longer match the filter leave it). */
-	const refreshRows = useCallback(() => void loadRowsRef.current(), []);
+	const refreshRows = useCallback(() => void loadRowsRef.current(true), []);
+
+	/** One page of the list, put in its slots; from another version of the list, the list is read again whole. */
+	const fetchPage = useCallback(
+		async (page: number) => {
+			const state = listState.current;
+			if (page < 0 || state.version === null || state.loaded.has(page) || state.loading.has(page)) return;
+			if (page * PAGE_ROWS >= rowsRef.current.length) return;
+			const seq = state.seq;
+			const since = savedEpoch.current;
+			state.loading.add(page);
+			try {
+				const answer = await listPage(dir, listFilterRef.current(), page * PAGE_ROWS, PAGE_ROWS);
+				if (seq !== state.seq) return;
+				if (answer.version !== state.version) {
+					void loadRowsRef.current(false);
+					return;
+				}
+				state.loaded.add(page);
+				setFailedPages((current) => {
+					if (!current.has(page)) return current;
+					const copy = new Set(current);
+					copy.delete(page);
+					return copy;
+				});
+				setRows((current) => {
+					const copy = current.slice();
+					answer.sheets.forEach((row, k) => (copy[answer.offset + k] = freshen(row, since)));
+					return copy;
+				});
+				const target = pendingMove.current;
+				if (target !== null && target >= answer.offset && target < answer.offset + answer.sheets.length) {
+					pendingMove.current = null;
+					setSelectedIndex(answer.sheets[target - answer.offset].i);
+				}
+			} catch (error) {
+				if (seq !== state.seq) return;
+				if (!listPreparing(error)) setFailedPages((current) => new Set(current).add(page));
+			} finally {
+				state.loading.delete(page);
+			}
+		},
+		[dir, freshen, listPreparing],
+	);
+	const fetchPageRef = useRef(fetchPage);
+	fetchPageRef.current = fetchPage;
+	const retryPage = (page: number) => {
+		setFailedPages((current) => {
+			const copy = new Set(current);
+			copy.delete(page);
+			return copy;
+		});
+		void fetchPage(page);
+	};
+
+	// The list is being prepared: how far it got, every half second; then the summary and the list. Leaving the screen
+	// stops a build started for it (the agent keeps nothing half-built).
+	useEffect(() => {
+		if (!preparing) return;
+		let live = true;
+		const timer = window.setInterval(() => {
+			void listProgress(dir)
+				.then((answer) => {
+					if (!live) return;
+					if (answer.preparing) setPreparing(answer.preparing);
+					else {
+						setPreparing(null);
+						void reload().then(() => void loadRowsRef.current(true));
+					}
+				})
+				.catch(() => void 0);
+		}, 500);
+		return () => {
+			live = false;
+			window.clearInterval(timer);
+		};
+	}, [dir, Boolean(preparing), reload]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => {
+		return () => {
+			if (preparingRef.current) void cancelList(dir).catch(() => void 0);
+		};
+	}, [dir]);
 
 	useEffect(() => {
 		const timer = window.setTimeout(() => void loadRows(), query ? 220 : 0);
@@ -957,6 +1135,7 @@ function ReviewView({
 		let cancelled = false;
 		const since = savedEpoch.current;
 		runSheet(dir, selectedIndex)
+			.then((answer) => ready(answer))
 			.then((sheet) => {
 				if (cancelled) return;
 				setDetail(freshen(sheet, since));
@@ -981,11 +1160,11 @@ function ReviewView({
 					setFocus(ok ? { fit: true, nonce: Date.now() } : null);
 				}
 			})
-			.catch((error) => toast("error", "Sheet could not be loaded", errorMessage(error)));
+			.catch((error) => !listPreparing(error) && toast("error", "Sheet could not be loaded", errorMessage(error)));
 		return () => {
 			cancelled = true;
 		};
-	}, [dir, selectedIndex, toast, freshen, sheetVersion]);
+	}, [dir, selectedIndex, toast, freshen, sheetVersion, listPreparing]);
 
 	// Only the rows in view are drawn when the list is long (lib/virtualRows.ts): the scroll position and
 	// the view's height, and the header's and a row's height as drawn (measured below).
@@ -1043,12 +1222,21 @@ function ReviewView({
 		if (virtual) measureRows();
 	});
 	const shown = virtual ? rowWindow(rows.length, view.top, view.height, rowHeight) : { first: 0, last: rows.length, before: 0, after: 0 };
+	shownRef.current = { first: shown.first, last: shown.last };
+	// The pages in view and around them: fetched as they come near (placeholders stand in meanwhile).
+	useEffect(() => {
+		if (!rows.length) return;
+		const first = Math.max(0, shown.first - PREFETCH_ROWS);
+		const last = Math.min(rows.length, shown.last + PREFETCH_ROWS);
+		for (let page = Math.floor(first / PAGE_ROWS); page * PAGE_ROWS < last; page++) void fetchPage(page);
+	}, [shown.first, shown.last, rows.length, fetchPage]);
 	/** Scroll the table so row `index` of the list is in view (drawn or not). */
 	const revealRow = (index: number) => {
 		const box = tableRef.current;
 		if (!box || index < 0 || index >= rows.length) return;
 		if (!virtual) {
-			box.querySelector<HTMLElement>(`[data-sheet="${rows[index].i}"]`)?.scrollIntoView({ block: "nearest" });
+			const row = rows[index];
+			if (row) box.querySelector<HTMLElement>(`[data-sheet="${row.i}"]`)?.scrollIntoView({ block: "nearest" });
 			return;
 		}
 		const top = revealTop(index, box.scrollTop, box.clientHeight, headHeight, rowHeight);
@@ -1056,17 +1244,32 @@ function ReviewView({
 	};
 	const revealRef = useRef(revealRow);
 	revealRef.current = revealRow;
-	const position = rows.findIndex((row) => row.i === selectedIndex);
+	/** Where a sheet is in the list, when its page is fetched (-1 otherwise). */
+	const positionOf = (i: number | null): number => {
+		if (i === null) return -1;
+		for (const page of listState.current.loaded) {
+			const end = Math.min(rows.length, (page + 1) * PAGE_ROWS);
+			for (let at = page * PAGE_ROWS; at < end; at++) if (rows[at]?.i === i) return at;
+		}
+		return -1;
+	};
+	const positionOfRef = useRef(positionOf);
+	positionOfRef.current = positionOf;
+	const position = positionOf(selectedIndex);
 	if (position >= 0) positionRef.current = position;
 
+	/** J/K, the arrows and Next/Previous: the next row of the list (a row not fetched yet is waited for, never
+	 * skipped). With the open sheet no longer in the list, J opens the sheet now at its place, K the one before. */
 	const go = useCallback(
 		(delta: number) => {
-			if (!rows.length) return;
-			const next = Math.min(rows.length - 1, Math.max(0, (position < 0 ? 0 : position) + delta));
-			setSelectedIndex(rows[next].i);
-			revealRef.current(next);
+			const count = rowsRef.current.length;
+			if (!count) return;
+			const from = pendingMove.current ?? (position >= 0 ? position : null);
+			const target = Math.min(count - 1, Math.max(0, from === null ? positionRef.current + (delta > 0 ? 0 : -1) : from + delta));
+			openAtRef.current(target);
+			void fetchPageRef.current(Math.floor(Math.min(count - 1, Math.max(0, target + Math.sign(delta) * (PAGE_ROWS / 2))) / PAGE_ROWS));
 		},
-		[rows, position],
+		[position],
 	);
 
 	// Keyboard review (owner, 1 November 2026): Enter steps through the open sheet's problems, in the order
@@ -1121,13 +1324,16 @@ function ReviewView({
 		setSwitchingIntelligence(true);
 		try {
 			await queue.idle();
-			const result = await setRunIntelligence(dir, on);
-			await reload();
+			const switched = await setRunIntelligence(dir, on);
+			await reload(); // the list is prepared again in the other reading (with its progress)
 			refreshRows();
 			setSheetVersion((version) => version + 1);
+			// The result files in that reading: a job with progress on the Save result files button, as Save order (ADR-056).
+			const result = switched.job ? await writeIntelligenceFiles(switched.job.id) : (switched as unknown as FilesResult);
+			if (!result) return;
 			const names = writtenNames(result.files);
 			const held = on ? "the intelligent answers" : "the standard reading";
-			if (result.fileWarnings.length) toast("error", "A result file was not updated", result.fileWarnings.map(sentence).join(" "));
+			if (result.fileWarnings?.length) toast("error", "A result file was not updated", result.fileWarnings.map(sentence).join(" "));
 			else if (names.length) toast("success", on ? "Intelligence on" : "Intelligence off", `${listWords(names)} now ${names.length === 1 ? "holds" : "hold"} ${held}.`);
 			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
 		} catch (error) {
@@ -1164,39 +1370,60 @@ function ReviewView({
 
 	// ----------------------------------------------------------- selection
 
-	const selectionCount = selection.all ? total : selection.ids.size;
-	const checkedOnPage = selection.all ? rows.length : selection.ids.size;
-	const allOnPageChecked = rows.length > 0 && checkedOnPage >= rows.length;
+	// Every selection is a set of sheet numbers; "every sheet of the list" is the list's numbers at the click (C1).
+	const selectionCount = selection.ids.size;
+	const checkedOnPage = selection.ids.size;
+	const allOnPageChecked = total > 0 && checkedOnPage >= total;
 
 	const clearSelection = useCallback(() => {
 		setSelection(NO_SELECTION);
 		anchorRef.current = null;
 	}, []);
 
+	/** The header box and Ctrl+A: every sheet of the list, as its numbers at this moment. */
 	const selectAllOnPage = useCallback(() => {
-		const current = rowsRef.current;
-		if (current.length) setSelection({ all: false, ids: new Set(current.map((row) => row.i)) });
-	}, []);
+		if (!rowsRef.current.length) return;
+		void listIds(dirRef.current, listFilterRef.current())
+			.then((answer) => setSelection({ all: false, ids: new Set(answer.items) }))
+			.catch((error) => !listPreparing(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
+	}, [toast, listPreparing]);
 
 	/** Click toggles one sheet; Shift+click sets every sheet between the last click and this one. */
-	const toggleRow = useCallback((i: number, range: boolean) => {
-		const current = selectionRef.current;
-		const list = rowsRef.current;
-		const ids = new Set(current.all ? list.map((row) => row.i) : current.ids);
-		const turnOn = !(current.all || current.ids.has(i));
-		const anchor = anchorRef.current;
-		const from = range && anchor !== null ? list.findIndex((row) => row.i === anchor) : -1;
-		const to = from >= 0 ? list.findIndex((row) => row.i === i) : -1;
-		if (from >= 0 && to >= 0) {
-			for (let index = Math.min(from, to); index <= Math.max(from, to); index++) {
-				if (turnOn) ids.add(list[index].i);
-				else ids.delete(list[index].i);
+	const toggleRow = useCallback(
+		(i: number, range: boolean) => {
+			const current = selectionRef.current;
+			const turnOn = !current.ids.has(i);
+			const anchor = anchorRef.current;
+			anchorRef.current = i;
+			const apply = (numbers: number[]) =>
+				setSelection((now) => {
+					const ids = new Set(now.ids);
+					numbers.forEach((number) => (turnOn ? ids.add(number) : ids.delete(number)));
+					return { all: false, ids };
+				});
+			const from = range && anchor !== null ? positionOfRef.current(anchor) : -1;
+			const to = from >= 0 ? positionOfRef.current(i) : -1;
+			if (from < 0 || to < 0) {
+				apply([i]);
+				return;
 			}
-		} else if (turnOn) ids.add(i);
-		else ids.delete(i);
-		anchorRef.current = i;
-		setSelection({ all: false, ids });
-	}, []);
+			const low = Math.min(from, to);
+			const high = Math.max(from, to);
+			const list = rowsRef.current;
+			const known: number[] = [];
+			for (let at = low; at <= high; at++) {
+				const row = list[at];
+				if (!row) break;
+				known.push(row.i);
+			}
+			if (known.length === high - low + 1) apply(known);
+			else
+				void listIds(dirRef.current, listFilterRef.current(), low, high - low + 1)
+					.then((answer) => apply(answer.items))
+					.catch((error) => !listPreparing(error) && toast("error", "Sheets could not be selected", errorMessage(error)));
+		},
+		[toast, listPreparing],
+	);
 
 	const showSelectionNote = (text: string) => {
 		window.clearTimeout(timers.current.note);
@@ -1207,7 +1434,7 @@ function ReviewView({
 	/** A new filter or search shows other sheets: nothing hidden may stay selected. */
 	const dropSelection = () => {
 		const current = selectionRef.current;
-		const count = current.all ? totalRef.current : current.ids.size;
+		const count = current.ids.size;
 		if (!count) return;
 		clearSelection();
 		showSelectionNote(`${plural(count, "sheet")} ${count === 1 ? "was" : "were"} unselected because the list changed.`);
@@ -1237,8 +1464,9 @@ function ReviewView({
 		return { status: spec.status, issue: spec.issue, q: query.trim() || undefined };
 	};
 
-	const selectionPayload = (): SheetSelection =>
-		selection.all ? { filter: currentFilter() } : { items: rows.filter((row) => selection.ids.has(row.i)).map((row) => row.i) };
+	// The selected sheets in the list's order (run order: sheet numbers ascending).
+	const selectionPayload = (): { items: number[] } & SheetSelection => ({ items: [...selection.ids].sort((a, b) => a - b) });
+	void currentFilter;
 
 	// Stable callbacks for the memoised rows (a click on one row re-renders only that row).
 	const rowActionsRef = useRef<RowActions>(null!);
@@ -1266,8 +1494,8 @@ function ReviewView({
 
 	// ---------------------------------------------------------- bulk actions
 
-	const afterBulk = (result: RunCounts) => {
-		setSummary((current) => (current ? withCounts(current, result) : current));
+	const afterBulk = (_result: RunCounts) => {
+		// The counts come back with the list read again (rows and counts from one version).
 		refreshRows();
 		refreshReviewCount();
 	};
@@ -1372,7 +1600,8 @@ function ReviewView({
 		if (!selectionCount || bulkBusy) return;
 		setBulkBusy("copy");
 		try {
-			const names = selection.all ? (await runSheetFiles(dir, currentFilter())).files : rows.filter((row) => selection.ids.has(row.i)).map((row) => row.file);
+			const names = (await listNames(dir, selectionPayload().items)).files;
+			void runSheetFiles;
 			await copyText(names.join("\n"));
 			toast("success", `Copied ${plural(names.length, "file name")}`, "One per line, ready to paste.");
 		} catch (error) {
@@ -1417,6 +1646,20 @@ function ReviewView({
 		} finally {
 			setOrdering(false);
 			void reload();
+		}
+	};
+
+	/** The files in the reading the Intelligence switch chose, written by the job; null (said) when the job failed. */
+	const writeIntelligenceFiles = async (jobId: string) => {
+		setExporting(true);
+		try {
+			return await followFilesJob(jobId, setExportProgress);
+		} catch (error) {
+			toast("error", "Intelligence switched; the result files were not written", `${sentence(errorMessage(error))} Click Save result files to write the files in this reading.`);
+			return null;
+		} finally {
+			setExporting(false);
+			setExportProgress("");
 		}
 	};
 
@@ -1760,7 +2003,7 @@ function ReviewView({
 			} else if (event.key === "v" && detail) {
 				event.preventDefault();
 				toggleVerified();
-			} else if (event.key === "x" && detail && rows.some((row) => row.i === detail.i)) {
+			} else if (event.key === "x" && detail && positionOf(detail.i) >= 0) {
 				event.preventDefault();
 				toggleRow(detail.i, false);
 			}
@@ -1775,9 +2018,17 @@ function ReviewView({
 	// whichever rows are drawn (values are in a fixed-width font, so the longest is the widest).
 	const sizerRows = useMemo<SheetRow[]>(() => {
 		if (!virtual) return [];
-		const values = longestValues(rows, tableColumns);
+		// The whole batch's longest values and widest status cells, kept in the agent's index (C3): columns keep their
+		// widths whichever pages are fetched.
+		const widths = summary?.widths;
+		if (widths && summary?.sizers) {
+			const longest = Object.fromEntries(tableColumns.map((column) => [column, "0".repeat(widths[column] ?? 0)]));
+			return summary.sizers.map((row, index) => ({ ...row, i: -1 - index, file: "", values: longest }));
+		}
+		const loaded = rows.filter((row): row is SheetRow => Boolean(row));
+		const values = longestValues(loaded, tableColumns);
 		const widest = new Map<string, { row: SheetRow; length: number }>();
-		for (const row of rows) {
+		for (const row of loaded) {
 			const reasons = !row.verified && row.status !== "ok" && row.issues.length > 0;
 			const key = row.verified ? "verified" : reasons ? `reasons-${row.status}` : `badge-${row.status}`;
 			const length = reasons ? issueSummary(groupIssues(row.issues, lead)).length : 0;
@@ -1785,7 +2036,7 @@ function ReviewView({
 			if (!best || length > best.length) widest.set(key, { row, length });
 		}
 		return Array.from(widest.values(), ({ row }, index) => ({ ...row, i: -1 - index, file: "", values }));
-	}, [virtual, rows, tableColumns, lead]);
+	}, [virtual, rows, tableColumns, lead, summary?.widths, summary?.sizers]);
 
 	if (loadError) {
 		return (
@@ -1806,13 +2057,15 @@ function ReviewView({
 		);
 	}
 
-	const counts = summary.statusCounts;
+	const counts = summary.statusCounts ?? { ok: 0, review: 0, error: 0 };
+	const counted = Boolean(summary.statusCounts) && !preparing;
 	const filterCount = (key: FilterKey): number | null => {
 		if (key === "all") return summary.summary.counts.total;
+		if (!counted) return null;
 		if (key === "attention") return counts.review + counts.error;
 		if (key === "error") return counts.error;
 		if (key === "edited") return summary.reviewedCount;
-		return summary.issueCounts[key] ?? 0;
+		return summary.issueCounts?.[key] ?? 0;
 	};
 	// The active filter stays visible even when its count drops to zero.
 	const visibleFilters = FILTERS.filter((item) => ["all", "attention", "error", "edited"].includes(item.key) || item.key === filter || (filterCount(item.key) ?? 0) > 0);
@@ -1846,8 +2099,8 @@ function ReviewView({
 				{selecting ? (
 					<BulkBar
 						count={selectionCount}
-						allMatching={selection.all}
-						canSelectAllMatching={!selection.all && allOnPageChecked && total > rows.length}
+						allMatching={false}
+						canSelectAllMatching={false}
 						total={total}
 						filterLabel={filter === "all" && !query.trim() ? null : [filter === "all" ? null : FILTERS.find((item) => item.key === filter)?.label, query.trim() ? `“${query.trim()}”` : null].filter(Boolean).join(", ")}
 						busy={bulkBusy}
@@ -2142,7 +2395,7 @@ function ReviewView({
 										data-tip-side="bottom"
 									>
 										{item.label}
-										<span className="count">{formatNumber(filterCount(item.key) ?? 0)}</span>
+										<span className="count">{filterCount(item.key) === null ? "…" : formatNumber(filterCount(item.key) ?? 0)}</span>
 									</button>
 								);
 							})}
@@ -2153,8 +2406,19 @@ function ReviewView({
 							</div>
 						)}
 					</div>
-					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets" aria-rowcount={rows.length ? rows.length + 1 : undefined} onScroll={virtual ? readView : undefined}>
-						{rows.length ? (
+					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets" aria-rowcount={!preparing && total ? total + 1 : undefined} onScroll={virtual ? readView : undefined}>
+						{summary.indexNote && <Notice tone="info">{summary.indexNote}</Notice>}
+						{preparing ? (
+							<div className="col gap-3 list-preparing" style={{ padding: 24 }} role="status" aria-live="polite">
+								<strong>{preparingText(preparing, formatNumber)}</strong>
+								<ProgressBar value={preparing.done} max={Math.max(1, preparing.total)} indeterminate={!preparing.total} label="List progress" />
+								<span className="small muted">
+									{preparing.kind === "handwriting"
+										? "The handwriting read meanwhile is added to the list. The list shows again in a moment."
+										: "CRATOR prepares the list of a batch once on this computer; after that it opens at once. The buttons above work meanwhile."}
+								</span>
+							</div>
+						) : rows.length ? (
 							<table className={`table grid-table selectable${virtual ? " virtual" : ""}`}>
 								<thead>
 									<tr>
@@ -2185,9 +2449,23 @@ function ReviewView({
 											<td colSpan={tableColumns.length + 3} style={{ height: shown.before }} />
 										</tr>
 									)}
-									{rows.slice(shown.first, shown.last).map((row) => (
-										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={row.i === selectedIndex} checked={selection.all || selection.ids.has(row.i)} lead={lead} actions={rowActions} />
-									))}
+									{Array.from({ length: Math.max(0, shown.last - shown.first) }, (_unused, k) => {
+										const at = shown.first + k;
+										const row = rows[at];
+										const page = Math.floor(at / PAGE_ROWS);
+										return row ? (
+											<SheetTableRow key={row.i} row={row} position={at} columns={tableColumns} current={row.i === selectedIndex} checked={selection.ids.has(row.i)} lead={lead} actions={rowActions} />
+										) : (
+											<PlaceholderRow
+												key={`placeholder-${at}`}
+												position={at}
+												span={tableColumns.length + 3}
+												failed={failedPages.has(page)}
+												first={at === shown.first || at % PAGE_ROWS === 0}
+												onRetry={() => retryPage(page)}
+											/>
+										);
+									})}
 									{shown.after > 0 && (
 										<tr className="spacer" aria-hidden="true">
 											<td colSpan={tableColumns.length + 3} style={{ height: shown.after }} />
@@ -2205,11 +2483,6 @@ function ReviewView({
 								{filter === "attention" ? "Every sheet read cleanly. Save the result files or grade the batch." : "Try another filter or search."}
 							</EmptyState>
 						)}
-						{total > rows.length && (
-							<div className="table-more small muted">
-								{loadingRows ? `Loading the list: ${formatNumber(rows.length)} of ${formatNumber(total)} sheets…` : `Showing ${formatNumber(rows.length)} of ${formatNumber(total)} sheets: the rest could not be loaded. Change the filter or search to load the list again.`}
-							</div>
-						)}
 					</div>
 				</section>
 				<section className="review-sheet-pane" ref={sheetPaneRef}>
@@ -2217,10 +2490,10 @@ function ReviewView({
 						<>
 							<div className="sheet-head">
 								<div className="row grow">
-									<IconButton label="Previous sheet" data-tip-key="K" size="sm" onClick={() => go(-1)} disabled={position <= 0}>
+									<IconButton label="Previous sheet" data-tip-key="K" size="sm" onClick={() => go(-1)} disabled={!rows.length || position === 0 || (position < 0 && positionRef.current <= 0)}>
 										<ArrowUp size={15} />
 									</IconButton>
-									<IconButton label="Next sheet" data-tip-key="J" size="sm" onClick={() => go(1)} disabled={position < 0 || position >= rows.length - 1}>
+									<IconButton label="Next sheet" data-tip-key="J" size="sm" onClick={() => go(1)} disabled={!rows.length || position >= rows.length - 1}>
 										<ArrowDown size={15} />
 									</IconButton>
 									<div className="col grow" style={{ gap: 0 }}>
@@ -2228,7 +2501,7 @@ function ReviewView({
 											{detail.file}
 										</strong>
 										<span className="xsmall muted">
-											{position + 1} of {formatNumber(total)} · {detail.folder}
+											{position >= 0 ? `${formatNumber(position + 1)} of ${formatNumber(total)}` : `Not in this list (${formatNumber(total)} sheets)`} · {detail.folder}
 										</span>
 									</div>
 								</div>
@@ -2292,8 +2565,30 @@ function ReviewView({
 }
 
 /** One table row. Memoised: ticking or opening a sheet re-renders that row only, even with 400 rows of 60 columns. */
+/** A row of the list not fetched yet (or whose page could not be fetched: "Try again" in its place). It cannot be
+ * opened, ticked or edited; a move onto it waits for it. */
+const PlaceholderRow = memo(function PlaceholderRow({ position, span, failed, first, onRetry }: { position: number; span: number; failed: boolean; first: boolean; onRetry: () => void }) {
+	return (
+		<tr className="placeholder" aria-rowindex={position + 2} aria-busy={!failed || undefined}>
+			<td colSpan={span}>
+				{failed && first ? (
+					<span className="small muted">
+						These sheets could not be loaded.{" "}
+						<button type="button" className="link" onClick={onRetry}>
+							Try again
+						</button>
+					</span>
+				) : (
+					<span className="placeholder-line" aria-hidden="true" />
+				)}
+			</td>
+		</tr>
+	);
+});
+
 const SheetTableRow = memo(function SheetTableRow({
 	row,
+	position,
 	columns,
 	current,
 	checked,
@@ -2302,6 +2597,8 @@ const SheetTableRow = memo(function SheetTableRow({
 	sizer = false,
 }: {
 	row: SheetRow;
+	/** Its place in the list (aria-rowindex). */
+	position?: number;
 	columns: string[];
 	current: boolean;
 	checked: boolean;
@@ -2319,6 +2616,7 @@ const SheetTableRow = memo(function SheetTableRow({
 		<tr
 			data-sheet={sizer ? undefined : row.i}
 			aria-hidden={sizer || undefined}
+			aria-rowindex={sizer || position === undefined ? undefined : position + 2}
 			className={sizer ? "sizer" : `${current ? "selected" : ""}${checked ? " checked" : ""}`}
 			// Shift+click must not select the text between two clicks.
 			onMouseDown={(event) => event.shiftKey && event.preventDefault()}
