@@ -184,6 +184,51 @@ def test_results_read_handwriting_records_what_read_it_in_run_json(tmp_path):
     assert summary["handwriting"]["engine"] == "local" and summary["handwriting"]["device"] == device.as_dict()
 
 
+def test_results_device_record_waits_for_another_writer_of_run_json_and_keeps_its_change(tmp_path):
+    """record_device reads, changes and writes run.json under runstore.summary_lock (ADR-056 C11): another process that
+    holds the lock and changes run.json meanwhile (a files job's counts, another reading's record) keeps its change."""
+    import subprocess
+    import sys
+    import threading
+    import time
+
+    record_dir = tmp_path / ".crator"
+    record_dir.mkdir()
+    (record_dir / "run.json").write_text(json.dumps({"handwriting": {"engine": "local"}}), encoding="utf-8")
+    hw_card.write_device_file(record_dir, hw_card.DeviceRecord(used="card", name="Test Card 8GB", lines=3))
+    held = tmp_path / "held"
+    writer = subprocess.Popen([sys.executable, "-c", (
+        "import json, sys, time\n"
+        f"sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
+        "from pathlib import Path\n"
+        "from src.generic.runstore import summary_lock\n"
+        f"folder = Path({str(tmp_path)!r})\n"
+        "with summary_lock(folder):\n"
+        f"    Path({str(held)!r}).write_text('x')\n"
+        "    time.sleep(1.5)\n"
+        "    path = folder / '.crator' / 'run.json'\n"
+        "    summary = json.loads(path.read_text(encoding='utf-8'))\n"
+        "    summary['counts'] = {'total': 7}\n"
+        "    summary['handwriting']['engine'] = 'ai-unsure'\n"
+        "    path.write_text(json.dumps(summary), encoding='utf-8')\n")])
+    try:
+        deadline = time.monotonic() + 30
+        while not held.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        answer = []
+        recording = threading.Thread(target=lambda: answer.append(hw_card.record_device(tmp_path)))
+        recording.start()
+        time.sleep(0.5)
+        assert recording.is_alive()  # waits for the other writer
+        recording.join(30)
+        assert answer == [True]
+    finally:
+        writer.wait(30)
+    summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
+    assert summary["counts"] == {"total": 7} and summary["handwriting"]["engine"] == "ai-unsure"
+    assert summary["handwriting"]["device"]["name"] == "Test Card 8GB"
+
+
 def test_an_earlier_readings_device_record_is_not_taken_for_this_one(scans, template, tmp_path, monkeypatch, capsys):
     out = tmp_path / "again"
     out.mkdir()
