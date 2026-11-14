@@ -195,18 +195,50 @@ def not_print(ink: np.ndarray, printed_height: Optional[float] = None, gap: int 
     return out
 
 
+def template_part(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects: Sequence[Rect]) -> Optional[Dict[str, object]]:
+    """What ``marks`` takes from the template's picture of a zone, the same for every sheet (ADR-059: computed once
+    per zone instead of on every sheet): its print widened (``grown``), its blank paper (``paper``) and each value's
+    printed letter height (``heights``, in ``value_rects`` order); None without a picture."""
+    if reference is None or not reference.size:
+        return None
+    ref = reference if reference.ndim == 2 else cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
+    if ref.shape != shape:
+        ref = cv2.resize(ref, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
+    printed = ref < DARK_MAX
+    any_print = ref < PAPER_MIN
+    if reference.ndim == 3:  # the template's own red labels are not print to keep
+        rb, rg, rr, _ = _channels(reference if reference.shape[:2] == shape else cv2.resize(reference, (shape[1], shape[0])))
+        ref_red = (rr - np.maximum(rg, rb)) > RED_EXCESS
+        printed &= ~ref_red
+        any_print = (np.maximum(np.maximum(rr, rg), rb) < PAPER_MIN) | ref_red
+    grow = 2 * REFERENCE_GROW + 1
+    kernel = np.ones((grow, grow), np.uint8)
+    heights = []
+    for rect in value_rects:
+        x0, y0, x1, y1 = _box(rect, shape)
+        heights.append(print_height(printed[y0:y1, x0:x1]))
+    return {
+        "grown": cv2.dilate(printed.astype(np.uint8), kernel) > 0,
+        # Blank paper on every sheet: where the template's picture has no print of any colour, widened the same way.
+        "paper": ~(cv2.dilate(any_print.astype(np.uint8), kernel) > 0),
+        "heights": heights,
+    }
+
+
 def marks(
     crop: np.ndarray,
     value_rects: Sequence[Rect],
     ignore_rects: Sequence[Rect] = (),
     reference: Optional[np.ndarray] = None,
+    prepared: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """Writing on a printed-details zone: ``{"pen": pixels, "dark": pixels, "marked": bool}``.
 
     ``crop``: the zone (colour, one pixel per template unit); ``value_rects``: the values' boxes and
     ``ignore_rects``: other zones (barcodes, other boxes) inside it, both relative to the crop; ``reference``:
     the same area of the template's own picture (grey or colour), whose print every sheet has. ``dark`` counts red
-    ink on blank paper too."""
+    ink on blank paper too. ``prepared``: ``template_part(reference, crop's shape, value_rects)`` made once by the
+    caller (the reference is then not needed)."""
     b, g, r, saturation = _channels(crop)
     hi = np.maximum(np.maximum(r, g), b)
     red = (r - np.maximum(g, b)) > RED_EXCESS
@@ -229,24 +261,11 @@ def marks(
     for rect in value_rects:
         x0, y0, x1, y1 = _box(rect, shape)
         expected[y0:y1, x0:x1] = True
-    printed = None
+    part = prepared if prepared is not None else template_part(reference, shape, value_rects)
     paper = None
-    if reference is not None and reference.size:
-        ref = reference if reference.ndim == 2 else cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
-        if ref.shape != shape:
-            ref = cv2.resize(ref, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
-        printed = ref < DARK_MAX
-        any_print = ref < PAPER_MIN
-        if reference.ndim == 3:  # the template's own red labels are not print to keep
-            rb, rg, rr, _ = _channels(reference if reference.shape[:2] == shape else cv2.resize(reference, (shape[1], shape[0])))
-            ref_red = (rr - np.maximum(rg, rb)) > RED_EXCESS
-            printed &= ~ref_red
-            any_print = (np.maximum(np.maximum(rr, rg), rb) < PAPER_MIN) | ref_red
-        grow = 2 * REFERENCE_GROW + 1
-        kernel = np.ones((grow, grow), np.uint8)
-        expected |= cv2.dilate(printed.astype(np.uint8), kernel) > 0
-        # Blank paper on every sheet: where the template's picture has no print of any colour, widened the same way.
-        paper = ~(cv2.dilate(any_print.astype(np.uint8), kernel) > 0)
+    if part is not None:
+        expected |= part["grown"]
+        paper = part["paper"]
     outside = dark & ~expected
     if paper is not None:
         # Red ink on blank paper is writing (a teacher's red pen), counted like dark ink; the sheet's red labels are
@@ -256,9 +275,9 @@ def marks(
     # In a value's box too, other zones and areas left out are not looked at (a value box drawn inside one, as the
     # owner's printed paper type: a speck beside its print made the print "after a gap"; 12 November 2026).
     looked = dark & ~elsewhere
-    for rect in value_rects:
+    for k, rect in enumerate(value_rects):
         x0, y0, x1, y1 = _box(rect, shape)
-        height = print_height(printed[y0:y1, x0:x1]) if printed is not None else None
+        height = part["heights"][k] if part is not None else None
         outside[y0:y1, x0:x1] |= not_print(looked[y0:y1, x0:x1], height)
     written = _pieces_total(outside, DARK_PIECE)
     return {"pen": pen, "dark": written, "marked": pen >= PEN_TOTAL or written >= DARK_TOTAL}

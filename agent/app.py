@@ -31,7 +31,8 @@ from .api_drawer import build_drawer_router
 from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
 from .folder_window import FolderWindowOpen, OneFolderWindow
-from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
+from .cpu_budget import calculate_cpu_budget, clamp_omr_threads, handwriting_processes_final
+from src.generic.hw_card import HW_DEVICE_PATTERN, with_device
 from .jobs import JobManager
 from . import run_end
 from .log_follow import LastMatch
@@ -60,6 +61,16 @@ CONTACT_PROGRESS_PATTERN = re.compile(
 	r"(?:[^\r\n]*\r?\n\s*)?\s*failed=(\d+)"
 	r"(?: status=([^\s]+))?(?: file=(.*))?"
 )
+
+JPG_DONE = "jpg.done"  # in the run's handwriting stage when its JPG copies are done (ADR-059)
+
+
+def mark_done(path: Path) -> None:
+	"""Leave a marker file (a reader waiting for it carries on); nothing when its folder is gone."""
+	try:
+		Path(path).write_bytes(b"done")
+	except OSError:
+		pass
 
 def decode_credential_blob(blob: Any) -> str:
 	"""The text of a Credential Manager secret.
@@ -1195,6 +1206,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	)
 	contact_progress_pattern = CONTACT_PROGRESS_PATTERN
 	contact_progress = LastMatch(CONTACT_PROGRESS_PATTERN)  # the last progress line of a growing log, read as it grows
+	hw_device = LastMatch(HW_DEVICE_PATTERN)  # where the offline handwriting is read (ADR-059), followed the same way
 	finish_pattern = re.compile(r"CRATOR_FINISH step=(\S+) index=(\d+) steps=(\d+) done=(\d+) total=(\d+)")
 	progress_total_pattern = re.compile(r"CRATOR_PROGRESS_TOTAL total=(\d+)")
 	stage_pattern = re.compile(r"CRATOR_STAGE status=([^\s]+)(?: message=(.*))?")
@@ -1521,6 +1533,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			else 0,
 			"failed": contact_failed,
 			"status": contact_status,
+			"device": ((hw_device.last(progress_source) or ("",))[0] or "").strip(),
 		}
 		return status
 
@@ -2176,10 +2189,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
 		start: bool = True,
+		done_marker: Optional[Path] = None,
 	) -> Dict[str, Any]:
 		"""Start this session's JPG compression job (409 while one is going); ``start=False``: made (queued), started later
 		with its ``thread`` (a run starts it once its sheets are listed, ADR-056). ``loose_into`` / ``under``: where the
-		copies go in Compressed Files (``bundles.copies_layout``)."""
+		copies go in Compressed Files (``bundles.copies_layout``). ``done_marker``: written when the job ends, however
+		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059)."""
 		with compress_jobs_lock:
 			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
@@ -2197,8 +2212,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			}
 			compress_jobs[session_id] = job
 
+		def compress_then_mark(*args) -> None:
+			try:
+				run_compressor_job(*args)
+			finally:
+				if done_marker is not None:
+					mark_done(done_marker)
+
 		thread = threading.Thread(
-			target=run_compressor_job,
+			target=compress_then_mark,
 			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under),
 			daemon=True,
 		)
@@ -2464,6 +2486,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		moveScans: Optional[str] = Form(default=None),
 		processedDir: Optional[str] = Form(default=None),
 		errorDir: Optional[str] = Form(default=None),
+		handwritingDevice: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
 		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
@@ -3055,6 +3078,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
 						"--hwEngine", hw_engine or "template",
+						# ADR-059: offline handwriting on the graphics card unless Settings turned it off (Automatic by default).
+						"--hwDevice", "off" if str(handwritingDevice or "").lower() == "off" else "auto",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 						# Once the bubble workers are done their share of the CPU reads handwriting too (owner,
@@ -3062,7 +3087,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						"--hwProcessesAfter", str(max(cpu_budget.offline_handwriting_reserve, min(16, cpu_budget.offline_handwriting_reserve + num_threads, cpu_budget.logical_processors - 1))),
 						"--hwCropsFrom", str(handwriting_boxes),
 						"--sheetList", str(sheet_list_file),
-					] + config_args + ticket_args
+						# ADR-059: once the JPG copies are done as well, the reader takes every processor but one or two.
+						"--hwProcessesFinal", str(handwriting_processes_final(cpu_budget, num_threads)),
+					] + (["--hwWaitFor", str(handwriting_stage / JPG_DONE)] if compressJpg and bundle_root is not None else []) + config_args + ticket_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key
 					contact_log_fh = contact_log_file.open("ab", buffering=0)
@@ -3229,7 +3256,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				contact_state = ("stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error")) if combined_mode else None
 				# The sheets are read and their record is in place: the batch is in Results from now on, also when its
 				# result files are not written yet or cannot be (ADR-056).
-				record_in_summary(outputs_dir, handwriting_record)
+				record_in_summary(outputs_dir, with_device(handwriting_record, handwriting_stage))  # ADR-059: what read it
 				if runstore_has_run(outputs_dir):
 					try:
 						run_registry.add(outputs_dir)
@@ -3445,14 +3472,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
 					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
 					start=False,  # started once the sheets are listed (prepare)
+					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
 				)
 				compression_job["job"] = job
 				compression = public_compress_status(job, include_logs=False)
 			except HTTPException as exc:
 				compress_error = str(exc.detail)
+				mark_done(handwriting_stage / JPG_DONE)
 			except Exception as exc:
 				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
 				compress_error = f"JPG compression could not start: {exc}"
+				mark_done(handwriting_stage / JPG_DONE)
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:
 			current = processes.get(session_id)

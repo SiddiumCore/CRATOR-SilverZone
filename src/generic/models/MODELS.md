@@ -246,6 +246,17 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
   `conf` = minimum per-character probability; `low` when `conf < 0.90` or the
   crop has ink but no text.
 
+* **On the graphics card (ADR-059):** the card process (`src/generic/hw_card.py`) reads this same model with one
+  node added **in memory** (`src/generic/hw_columns.py`): a `Gather` of the 96 classes any field's charset uses,
+  after the final softmax, as a **second** output. Nothing before it changes and the first output stays, so the model
+  computes what it computed; only the 96 columns come back from the card instead of all 18,710 (48-383 MB a batch,
+  which took about as long as the model: 63.9 s -> 40.5 s of card time on 1,986 sheets). No second file is
+  shipped or kept in step: the node is appended to the decrypted bytes at start-up (protobuf fields, no `onnx`
+  package). The processor (the reader processes, the audits, the guard's re-reads) reads the file as shipped. The
+  first 8 batches of every reading are also read for the full output on the card, and the columns must be bit for
+  bit its columns; otherwise, or when the card does not take the added node, the card reads the full output, and
+  when it cannot read at all the processor reads. The SHA-256 above is of the shipped file, which is unchanged.
+
 ### Speed (separate process, onnxruntime 1.23.2, `intra_op_num_threads=1`)
 
 * one text line: ~17-23 ms on one core (lines are batched by width);

@@ -75,6 +75,8 @@ export async function startRun(
 		moveScans?: boolean;
 		processedDir?: string | null;
 		errorDir?: string | null;
+		/** Offline handwriting on the graphics card: "auto" (Automatic) or "off" (Settings, ADR-059). */
+		handwritingDevice?: "auto" | "off";
 	},
 ): Promise<{
 	started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord;
@@ -106,6 +108,7 @@ export async function startRun(
 		if (opts.processedDir) fd.append("processedDir", opts.processedDir);
 		if (opts.errorDir) fd.append("errorDir", opts.errorDir);
 	}
+	if (opts.handwritingDevice) fd.append("handwritingDevice", opts.handwritingDevice);
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -118,7 +121,8 @@ export async function startRun(
 }
 
 export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string; finish?: FinishStep | null };
-export type ContactProgress = RunProgress & { enabled: boolean; failed: number };
+/** ``device``: where the offline handwriting is being read, in the Process screen's words (ADR-059). */
+export type ContactProgress = RunProgress & { enabled: boolean; failed: number; device?: string };
 export type Status = {
 	state: "idle" | "queued" | "running" | "finalizing" | "stopping" | "done" | "error" | "stopped";
 	mode?: "omr" | "contact_only" | "combined";

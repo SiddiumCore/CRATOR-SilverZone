@@ -54,6 +54,23 @@ How handwriting boxes are read when a template has them: **As set in the templat
 - All three choices are always listed here, because they apply to every template (the Process screen shows only **As set in the template** and **Off** for a template with no box set to AI, where the first two read the same).
 - The choice stays as it is when the AI key is removed or added later: with **As set in the template**, the boxes set to AI are read offline until AI is set up again, and with AI from then on.
 
+### Read handwriting on the graphics card {#settings-handwriting-card}
+<!-- keywords: graphics card, GPU, video card, NVIDIA, AMD, DirectML, faster handwriting, offline reader speed, processor, automatic -->
+
+Where handwriting read **offline** is read: **Automatic** (the default) or **Off**.
+
+| Option | What it does |
+|---|---|
+| **Automatic** | Offline handwriting is read on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise. |
+| **Off** | Offline handwriting is always read on the processor. |
+
+- The readings are the same either way: only the speed differs. While the graphics card reads, every value it was not completely sure of (two letters almost equally likely, or a letter close to the "unclear" limit) is read again on the processor, and the processor's reading is the one kept.
+- **Automatic** uses a graphics card with its own memory (for example an NVIDIA GeForce or AMD Radeon card). Graphics built into the processor and virtual displays (a USB monitor, a headset) are not used. Small readings (fewer than 40 sheets) are read on the processor: starting the card would take longer than it saves.
+- The Process screen says where the handwriting is being read; see [Handwriting progress and Stop handwriting only](guide:process-progress-handwriting).
+- If the graphics card stops working during a run (its driver resets, it runs out of memory, or it suddenly becomes much slower), CRATOR reads the rest on the processor. No sheet is lost and no reading changes.
+- One reading at a time uses the card: a second reading started at the same time reads on the processor.
+- It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
+
 ### Processing performance {#settings-workers}
 <!-- keywords: workers, threads, CPU, logical processors, speed, cores, balanced, maximum, custom, processing performance -->
 
@@ -71,7 +88,7 @@ How many sheets are read at the same time (workers):
 ### Use defaults for processing {#settings-processing-defaults}
 <!-- keywords: use defaults, reset processing -->
 
-**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template** and **Processing performance** to **Balanced**, with **Undo**.
+**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template**, **Read handwriting on the graphics card** to **Automatic** and **Processing performance** to **Balanced**, with **Undo**.
 
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->

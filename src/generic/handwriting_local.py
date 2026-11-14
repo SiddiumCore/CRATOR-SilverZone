@@ -575,13 +575,22 @@ def _charset_table(vocab: Sequence[str], charset: str) -> Tuple[np.ndarray, np.n
     return np.asarray(idx)[order], np.asarray(grp)[order], outputs
 
 
+def merge_groups(probs: np.ndarray, table) -> np.ndarray:
+    """(T, groups): each charset group's probability, its look-alikes' mass summed (``probs``: (T, C) of one line)."""
+    idx, grp, _outputs = table
+    starts = np.flatnonzero(np.r_[True, grp[1:] != grp[:-1]])
+    return np.add.reduceat(probs[:, idx], starts, axis=1)
+
+
 def ctc_decode(probs: np.ndarray, table) -> Tuple[str, List[float]]:
     """Greedy CTC over charset groups. ``probs``: (T, C) softmax output of one line."""
-    idx, grp, outputs = table
-    sub = probs[:, idx]
-    starts = np.flatnonzero(np.r_[True, grp[1:] != grp[:-1]])
-    group_ids = grp[starts]
-    merged = np.add.reduceat(sub, starts, axis=1)  # (T, groups) summed look-alike mass
+    return decode_merged(merge_groups(probs, table), table)
+
+
+def decode_merged(merged: np.ndarray, table) -> Tuple[str, List[float]]:
+    """Greedy CTC on ``merge_groups``'s output: the text and each character's probability."""
+    _idx, grp, outputs = table
+    group_ids = grp[np.flatnonzero(np.r_[True, grp[1:] != grp[:-1]])]
     best = merged.argmax(axis=1)
     best_p = merged[np.arange(len(best)), best]
     chars: List[str] = []
@@ -596,6 +605,18 @@ def ctc_decode(probs: np.ndarray, table) -> Tuple[str, List[float]]:
             char_p[-1] = max(char_p[-1], p)
         prev = g
     return "".join(chars), char_p
+
+
+def near_decision(merged: np.ndarray, char_probs: Sequence[float], eps: float) -> bool:
+    """True when a decision of this line lies within ``eps``: the two best groups of a frame (which character, or
+    none, the frame reads) or a character's probability against LOW_CONFIDENCE (unclear or not). A line read on
+    another device whose probabilities differ by less than eps / 2 decides exactly as here everywhere else
+    (src/generic/hw_card.py, ADR-059)."""
+    if merged.shape[1] > 1:
+        two = np.partition(merged, merged.shape[1] - 2, axis=1)[:, -2:]
+        if float((two[:, 1] - two[:, 0]).min()) < eps:
+            return True
+    return any(abs(p - LOW_CONFIDENCE) < eps for p in char_probs)
 
 
 # ---------------------------------------------------------------------------
@@ -688,26 +709,13 @@ class LocalTextReader:
     def load(cls, model_dir: Optional[os.PathLike] = None) -> "LocalTextReader":
         import onnxruntime as ort
 
-        onnx_path, dict_path = _model_paths(model_dir)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.log_severity_level = 3
-        from src.generic.model_assets import encrypted_path, load_model_bytes
-
-        source = str(onnx_path)
-        if encrypted_path(onnx_path).is_file():
-            source = load_model_bytes(onnx_path, relative_name="ppocr/" + onnx_path.name)
-        session = ort.InferenceSession(source, options, providers=["CPUExecutionProvider"])
-        chars = dict_path.read_text(encoding="utf-8").split("\n")
-        if chars and chars[-1] == "":
-            chars = chars[:-1]
-        vocab = ["<blank>"] + chars + [" "]
-        classes = session.get_outputs()[0].shape[-1]
-        if isinstance(classes, int) and classes != len(vocab):
-            vocab = (vocab + ["<unk>"] * classes)[:classes]
-        return cls(session, vocab)
+        session = ort.InferenceSession(model_source(model_dir), options, providers=["CPUExecutionProvider"])
+        return cls(session, vocabulary(session.get_outputs()[0].shape[-1], model_dir))
 
     def _table(self, charset: str):
         table = self._tables.get(charset)
@@ -718,83 +726,172 @@ class LocalTextReader:
 
     @staticmethod
     def _prepare(line: np.ndarray) -> np.ndarray:
-        h, w = line.shape[:2]
-        new_w = int(min(MAX_WIDTH, max(8, math.ceil(REC_HEIGHT * w / max(1, h)))))
-        interp = cv2.INTER_AREA if h > REC_HEIGHT else cv2.INTER_CUBIC
-        img = cv2.resize(line, (new_w, REC_HEIGHT), interpolation=interp).astype(np.float32)
-        return img * (2.0 / 255.0) - 1.0  # PaddleOCR: (x/255 - 0.5) / 0.5
+        return normalise(resize_line(line))
 
     def recognise_lines(self, lines: Sequence[np.ndarray], charsets: Sequence[str]) -> List[Tuple[str, List[float]]]:
-        """Batch text lines by width (one onnxruntime run per width bucket)."""
-        prepared = [self._prepare(line) for line in lines]
-        order = sorted(range(len(prepared)), key=lambda i: prepared[i].shape[1])
-        results: List[Optional[Tuple[str, List[float]]]] = [None] * len(prepared)
-        k = 0
-        while k < len(order):
-            group = [order[k]]
-            base = prepared[order[k]].shape[1]
-            k += 1
-            # same bucket while the padding stays under ~30 % and the batch small
-            while k < len(order) and len(group) < 8 and prepared[order[k]].shape[1] <= max(MIN_WIDTH, base) * 1.3:
-                group.append(order[k])
-                k += 1
-            width = max(MIN_WIDTH, max(prepared[i].shape[1] for i in group))
-            width = int(math.ceil(width / 32.0) * 32)
+        """Batch text lines by width (one onnxruntime run per width bucket, ``batch_plan``)."""
+        resized = [resize_line(line) for line in lines]
+        decoded = self.read_groups(dict(enumerate(resized)), batch_plan([r.shape[1] for r in resized]), dict(enumerate(charsets)))
+        return [decoded.get(i, ("", [])) for i in range(len(resized))]
+
+    def read_groups(self, lines: Dict[int, np.ndarray], groups: Sequence[Tuple[int, Sequence[int]]], charsets: Dict[int, str]) -> Dict[int, Tuple[str, List[float]]]:
+        """Each ``(padded width, line numbers)`` batch exactly as production runs it (``resize_line``'s lines, zero
+        padding, the model, ``ctc_decode``): ``{line number: (text, character probabilities)}``."""
+        decoded: Dict[int, Tuple[str, List[float]]] = {}
+        for width, group in groups:
             batch = np.zeros((len(group), 3, REC_HEIGHT, width), np.float32)  # pad value 0 = PaddleOCR's
             for j, i in enumerate(group):
-                img = prepared[i]
+                img = normalise(lines[i])
                 batch[j, :, :, : img.shape[1]] = img[None]
             probs = self.session.run(None, {self.input_name: batch})[0]
             for j, i in enumerate(group):
-                results[i] = ctc_decode(probs[j], self._table(charsets[i]))
-        return [r if r is not None else ("", []) for r in results]
+                decoded[i] = ctc_decode(probs[j], self._table(charsets[i]))
+        return decoded
 
-    def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
+    def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None,
+             quiet: Optional[Sequence[bool]] = None) -> List[Dict[str, Any]]:
         """Read handwriting crops. ``charsets[i]`` in text|name|digits|mobile|email|alnum.
 
         ``scales[i]``: crop pixels per page pixel (the scan's resolution against the template's),
         which sizes the ink an empty printed box may hold (``empty_box``); 1 when not given.
+        ``quiet[i]``: the caller keeps only this value's text (printed details: their unclear and crossed-out flags
+        are dropped, handwriting.py), so the cross-out and empty-box tests, which change only those flags, are
+        skipped for it. The text is the same either way.
         """
-        charsets = [c if c in CHARSETS else "text" for c in charsets]
-        jobs: List[Tuple[int, np.ndarray]] = []
-        inked: List[bool] = []
-        crossed: List[bool] = []
-        dashes: List[bool] = []
-        for i, crop in enumerate(crops):
-            array = np.asarray(crop)
-            lines, has_ink = clean_crop(array)
-            dashes.append(has_ink and lone_dash(array, scales[i] if scales else 1.0))
-            inked.append(has_ink)
-            crossed.append(crossed_out(array) if has_ink and not dashes[i] else False)
-            if dashes[i]:
-                continue  # a dash needs no reading
-            for line in lines:
-                jobs.append((i, line))
-        decoded = self.recognise_lines([j[1] for j in jobs], [charsets[j[0]] for j in jobs]) if jobs else []
-        texts: List[List[str]] = [[] for _ in crops]
-        probs: List[List[float]] = [[] for _ in crops]
-        for (i, _), (text, p) in zip(jobs, decoded):
-            if text.strip():
-                texts[i].append(text.strip())
-                skip = SEPARATORS.get(charsets[i], _SPACE_ONLY)
-                probs[i].extend(prob for ch, prob in zip(text, p) if ch not in skip)
-        out = []
-        for i, cs in enumerate(charsets):
-            if dashes[i]:
-                out.append({"text": DASH, "conf": 1.0, "low": False, "blank": False, "crossed": False})
-                continue
-            raw = " ".join(texts[i])
-            if inked[i] and not raw and empty_box(np.asarray(crops[i]), scales[i] if scales else 1.0):
-                inked[i] = crossed[i] = False  # the "ink" was the box's own sides: blank, not unclear
-            text = postfix(raw, cs)
-            conf = float(min(probs[i])) if probs[i] else (0.0 if inked[i] else 1.0)
-            out.append(
-                {
-                    "text": text,
-                    "conf": round(conf, 4),
-                    "low": bool(crossed[i] or conf < LOW_CONFIDENCE or (inked[i] and not text)),
-                    "blank": not inked[i],
-                    "crossed": crossed[i],
-                }
-            )
-        return out
+        prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty=False)
+        decoded = self.recognise_lines([line for _i, line in jobs], [prep["charsets"][i] for i, _line in jobs]) if jobs else []
+        return assemble_rows(prep, decoded, crops, scales)
+
+
+def model_source(model_dir: Optional[os.PathLike] = None):
+    """The recogniser for onnxruntime: its file's path, or its bytes when the file ships encrypted."""
+    onnx_path, _dict_path = _model_paths(model_dir)
+    from src.generic.model_assets import encrypted_path, load_model_bytes
+
+    if encrypted_path(onnx_path).is_file():
+        return load_model_bytes(onnx_path, relative_name="ppocr/" + onnx_path.name)
+    return str(onnx_path)
+
+
+def vocabulary(classes: Any = None, model_dir: Optional[os.PathLike] = None) -> List[str]:
+    """The model's classes: CTC blank, the dictionary, space (sized to ``classes`` when the model says)."""
+    _onnx_path, dict_path = _model_paths(model_dir)
+    chars = dict_path.read_text(encoding="utf-8").split("\n")
+    if chars and chars[-1] == "":
+        chars = chars[:-1]
+    vocab = ["<blank>"] + chars + [" "]
+    if isinstance(classes, int) and classes != len(vocab):
+        vocab = (vocab + ["<unk>"] * classes)[:classes]
+    return vocab
+
+
+def card_columns(vocab: Sequence[str]) -> List[int]:
+    """The model's output columns any charset reads (96 of 18,710): all the graphics card has to send back."""
+    return sorted({int(i) for charset in CHARSETS for i in _charset_table(vocab, charset)[0]})
+
+
+def resize_line(line: np.ndarray) -> np.ndarray:
+    """A text line at the recogniser's height (uint8, as cut)."""
+    h, w = line.shape[:2]
+    new_w = int(min(MAX_WIDTH, max(8, math.ceil(REC_HEIGHT * w / max(1, h)))))
+    interp = cv2.INTER_AREA if h > REC_HEIGHT else cv2.INTER_CUBIC
+    return cv2.resize(line, (new_w, REC_HEIGHT), interpolation=interp)
+
+
+def normalise(resized: np.ndarray) -> np.ndarray:
+    """PaddleOCR's normalisation: (x/255 - 0.5) / 0.5."""
+    return resized.astype(np.float32) * (2.0 / 255.0) - 1.0
+
+
+def batch_plan(widths: Sequence[int]) -> List[Tuple[int, List[int]]]:
+    """How production batches one sheet's lines: by width, while the padding stays under ~30 % and the batch small;
+    ``(padded width, line numbers)``. Each line's result depends on its batch's padded width, so a reading on any
+    device keeps this width (src/generic/hw_card.py)."""
+    order = sorted(range(len(widths)), key=lambda i: widths[i])
+    groups: List[Tuple[int, List[int]]] = []
+    k = 0
+    while k < len(order):
+        group = [order[k]]
+        base = widths[order[k]]
+        k += 1
+        while k < len(order) and len(group) < 8 and widths[order[k]] <= max(MIN_WIDTH, base) * 1.3:
+            group.append(order[k])
+            k += 1
+        width = max(MIN_WIDTH, max(widths[i] for i in group))
+        groups.append((int(math.ceil(width / 32.0) * 32), group))
+    return groups
+
+
+def _analyse(crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]], quiet: Optional[Sequence[bool]],
+             eager_empty: bool) -> Tuple[Dict[str, Any], List[Tuple[int, np.ndarray]]]:
+    """Everything a sheet's reading needs before the recogniser: per crop whether it holds ink, a dash, a strike
+    (one ink analysis shared by the three tests), and its text lines in reading order."""
+    charsets = [c if c in CHARSETS else "text" for c in charsets]
+    meta: List[Dict[str, Any]] = []
+    jobs: List[Tuple[int, np.ndarray]] = []
+    for i, crop in enumerate(crops):
+        array = np.asarray(crop)
+        scale = scales[i] if scales else 1.0
+        still = bool(quiet[i]) if quiet else False
+        found = _ink_analysis(array)
+        lines, has_ink = clean_crop(array, found)
+        dash = has_ink and lone_dash(array, scale, found)
+        crossed = crossed_out(array, found) if has_ink and not dash and not still else False
+        empty = None
+        if eager_empty and has_ink and not dash and not still:
+            empty = bool(empty_box(array, scale))
+        meta.append({"inked": bool(has_ink), "dash": bool(dash), "crossed": bool(crossed), "empty": empty, "quiet": still})
+        if dash:
+            continue  # a dash needs no reading
+        for line in lines:
+            jobs.append((i, line))
+    return {"crops": meta, "charsets": charsets, "owners": [i for i, _line in jobs]}, jobs
+
+
+def analyse_crops(crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None,
+                  quiet: Optional[Sequence[bool]] = None, eager_empty: bool = True) -> Dict[str, Any]:
+    """A sheet made ready for a recogniser elsewhere (the graphics card): ``_analyse``'s answers, the lines at the
+    recogniser's height (``lines``, uint8) and production's batches of them (``groups``). ``eager_empty``: the
+    empty-box test made now for every box that may need it (the crops do not travel)."""
+    prep, jobs = _analyse(crops, charsets, scales, quiet, eager_empty)
+    prep["lines"] = [resize_line(line) for _i, line in jobs]
+    prep["groups"] = batch_plan([line.shape[1] for line in prep["lines"]])
+    return prep
+
+
+def assemble_rows(prep: Dict[str, Any], decoded: Sequence[Tuple[str, List[float]]], crops: Optional[Sequence[np.ndarray]] = None,
+                  scales: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
+    """The rows ``LocalTextReader.read`` returns, from ``_analyse``'s answers and each line's decoded text."""
+    charsets, meta = prep["charsets"], prep["crops"]
+    texts: List[List[str]] = [[] for _ in meta]
+    probs: List[List[float]] = [[] for _ in meta]
+    for i, (text, p) in zip(prep["owners"], decoded):
+        if text.strip():
+            texts[i].append(text.strip())
+            skip = SEPARATORS.get(charsets[i], _SPACE_ONLY)
+            probs[i].extend(prob for ch, prob in zip(text, p) if ch not in skip)
+    out = []
+    for i, cs in enumerate(charsets):
+        if meta[i]["dash"]:
+            out.append({"text": DASH, "conf": 1.0, "low": False, "blank": False, "crossed": False})
+            continue
+        inked, crossed = meta[i]["inked"], meta[i]["crossed"]
+        raw = " ".join(texts[i])
+        if inked and not raw and not meta[i]["quiet"]:
+            empty = meta[i]["empty"]
+            if empty is None:
+                empty = empty_box(np.asarray(crops[i]), scales[i] if scales else 1.0)
+            if empty:
+                inked = crossed = False  # the "ink" was the box's own sides: blank, not unclear
+        text = postfix(raw, cs)
+        conf = float(min(probs[i])) if probs[i] else (0.0 if inked else 1.0)
+        out.append(
+            {
+                "text": text,
+                "conf": round(conf, 4),
+                "low": bool(crossed or conf < LOW_CONFIDENCE or (inked and not text)),
+                "blank": not inked,
+                "crossed": crossed,
+            }
+        )
+    return out

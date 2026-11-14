@@ -183,10 +183,13 @@ def _local_init(codec=None) -> None:
     _LOCAL_READER = LocalTextReader.load()
 
 
-def _local_read(crops: List[np.ndarray], charsets: List[str], scales: Optional[List[float]] = None) -> List[Dict[str, Any]]:
+def _local_read(crops: List[np.ndarray], charsets: List[str], scales: Optional[List[float]] = None,
+                quiet: Optional[List[bool]] = None) -> List[Dict[str, Any]]:
     if _LOCAL_READER is None:
         _local_init(registered_codec())
-    return _LOCAL_READER.read(crops, charsets, scales)  # type: ignore[union-attr]
+    if quiet is None:
+        return _LOCAL_READER.read(crops, charsets, scales)  # type: ignore[union-attr]
+    return _LOCAL_READER.read(crops, charsets, scales, quiet=quiet)  # type: ignore[union-attr]
 
 
 def crop_scales(crops: Sequence[np.ndarray], rects: Sequence[Sequence[float]]) -> List[float]:
@@ -201,7 +204,8 @@ class LocalZoneReader:
     then shared by the sheet threads behind a lock (one onnxruntime session).
     """
 
-    def __init__(self, zones: Sequence[Dict[str, Any]], processes: int) -> None:
+    def __init__(self, zones: Sequence[Dict[str, Any]], processes: int, quiet_columns: Sequence[str] = (),
+                 device: Optional[str] = None, pending: int = 0, on_device=None) -> None:
         from src.generic.handwriting_local import available
         from src.generic.model_assets import validate_encrypted_models
 
@@ -213,6 +217,9 @@ class LocalZoneReader:
             )
         self.targets = [target for zone in zones for target in local_text_targets(zone)]
         self.charsets = [target[2] for target in self.targets]
+        # Values whose unclear / crossed-out flags the caller drops (printed details): their text only (ADR-059).
+        quiet = [target[0] in set(quiet_columns) for target in self.targets]
+        self.quiet: Optional[List[bool]] = quiet if any(quiet) else None
         self.processes = max(0, int(processes))
         # One pool, and a second one once the bubble reading of the same run is done (grow).
         self._pools: List[ProcessPoolExecutor] = []
@@ -224,6 +231,44 @@ class LocalZoneReader:
             self._add_pool(self.processes)
         else:
             _local_init(registered_codec())
+        # ADR-059: the graphics card, when the run asks for it (device "auto") and it can read (src/generic/hw_card.py).
+        self.card = None
+        self.device = None
+        if device is not None:
+            from src.generic import hw_card
+
+            setup, self.device = hw_card.decide(device, pending)
+            if setup is not None and self._pools:
+                self.card = hw_card.start_card(setup, self.device, prepare=self._card_prepare, read_groups=self._card_groups,
+                                               on_change=on_device or (lambda _record: None))
+            if on_device is not None:
+                on_device(self.device)
+
+    def _pool_submit(self, fn, *args) -> "Future[Any]":
+        """``fn(*args)`` in the pool with the least work per process."""
+        with self._lock:
+            index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
+            self._load[index] += 1
+            future = self._pools[index].submit(fn, *args)
+
+        def answered(_future: "Future[Any]", index: int = index) -> None:
+            with self._lock:
+                self._load[index] -= 1
+
+        future.add_done_callback(answered)
+        return future
+
+    def _card_prepare(self, crops: List[np.ndarray], scales: List[float]) -> "Future[Any]":
+        from src.generic.hw_card import prepare_in_worker
+
+        return self._pool_submit(prepare_in_worker, crops, self.charsets, scales, getattr(self, "quiet", None))
+
+    def _card_groups(self, prep: Dict[str, Any], groups: List[Any]) -> "Future[Any]":
+        from src.generic.hw_card import read_groups_in_worker
+
+        lines = {i: prep["lines"][i] for _width, members in groups for i in members}
+        charsets = {i: prep["charsets"][prep["owners"][i]] for i in lines}
+        return self._pool_submit(read_groups_in_worker, lines, groups, charsets)
 
     def _add_pool(self, size: int) -> None:
         self._pools.append(ProcessPoolExecutor(
@@ -251,23 +296,41 @@ class LocalZoneReader:
 
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
         scales = crop_scales(crops, [target[1] for target in self.targets])
+        card = getattr(self, "card", None)
+        beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
+        if card is not None and not card.failed:
+            from src.generic.hw_card import processor_beside, processor_slots
+
+            # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
+            if processor_beside(card, getattr(self, "_beside", 0), self.processes):
+                with self._lock:
+                    beside = getattr(self, "_beside", 0) < processor_slots(self.processes)
+                    if beside:
+                        self._beside = getattr(self, "_beside", 0) + 1
+                        self.device.sheetsProcessor += 1
+            if not beside:
+                return card.submit(crops, scales)
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
                 index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
                 self._load[index] += 1
-                future = self._pools[index].submit(_local_read, crops, self.charsets, scales)
+                quiet = getattr(self, "quiet", None)
+                future = self._pools[index].submit(_local_read, crops, self.charsets, scales, *([quiet] if quiet else []))
 
-            def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index) -> None:
+            def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index, beside: bool = beside) -> None:
                 with self._lock:
                     self._load[index] -= 1
+                    if beside:
+                        self._beside -= 1
 
             future.add_done_callback(answered)
             return future
         future: "Future[List[Dict[str, Any]]]" = Future()
         try:
             with self._lock:
-                future.set_result(_local_read(crops, self.charsets, scales))
+                quiet = getattr(self, "quiet", None)
+                future.set_result(_local_read(crops, self.charsets, scales, *([quiet] if quiet else [])))
         except Exception as exc:
             future.set_exception(exc)
         return future
@@ -285,6 +348,8 @@ class LocalZoneReader:
         return values, uncertain, crossed
 
     def close(self) -> None:
+        if getattr(self, "card", None) is not None:
+            self.card.close()  # first: its fallback reads in these pools
         with self._lock:
             self._closed = True
             pools, self._pools = self._pools, []
@@ -987,6 +1052,7 @@ class PrintedCheck:
         meta = document.get("crator") or {}
         self.zones = [copy.deepcopy(zone) for zone in meta.get("zones") or [] if printed_zone(zone)]
         self.others = [zone for zone in meta.get("zones") or [] if not printed_zone(zone)]
+        self._parts: Dict[Tuple[int, Tuple[int, ...]], Any] = {}  # the template picture's part of the check, per zone
         self.reference: Optional[np.ndarray] = None
         if self.zones:
             name = str(meta.get("reference") or "reference.jpg")
@@ -1002,19 +1068,23 @@ class PrintedCheck:
 
     def marked(self, path: Path, page_to_original: np.ndarray) -> List[str]:
         """The values of the zones a student wrote on, for one sheet (none when the scan cannot be opened)."""
-        from src.generic.printed_check import marks, page_crop, value_rects_in
+        from src.generic.printed_check import marks, page_crop, template_part, value_rects_in
 
         image = cv2.imread(str(path), cv2.IMREAD_COLOR)
         if image is None or not self.zones:
             return []
         found: List[str] = []
-        for zone in self.zones:
+        for index, zone in enumerate(self.zones):
             x, y, w, h = zone["rect"]
             crop = page_crop(image, page_to_original, zone["rect"])
-            reference = page_crop(self.reference, np.eye(3), zone["rect"]) if self.reference is not None else None
             inside = [other["rect"] for other in self.others if _overlaps(other["rect"], zone["rect"])] + list(zone.get("ignore") or [])
             ignore = [[r[0] - x, r[1] - y, r[2], r[3]] for r in inside]
-            if marks(crop, value_rects_in(zone, (x, y)), ignore, reference)["marked"]:
+            rects = value_rects_in(zone, (x, y))
+            key = (index, tuple(crop.shape[:2]))
+            if key not in self._parts:  # the same for every sheet (ADR-059); threads may make it twice, never differently
+                reference = page_crop(self.reference, np.eye(3), zone["rect"]) if self.reference is not None else None
+                self._parts[key] = template_part(reference, crop.shape[:2], rects)
+            if marks(crop, rects, ignore, None, self._parts[key])["marked"]:
                 found.extend(output["name"] for output in zone.get("outputs") or [])
         return found
 
@@ -1206,6 +1276,9 @@ def run_handwriting_extraction(
     record_path: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
     local_processes_after: Optional[int] = None,
+    local_processes_final: Optional[int] = None,  # ADR-059: reader processes once the bubbles AND ``wait_for`` are done
+    wait_for: Optional[Path] = None,
+    device: Optional[str] = None,  # ADR-059: "auto" (the graphics card when it can read) or "off"; None: as before
     batch_dir: Optional[Path] = None,
     sheet_list: Optional[Path] = None,
 ) -> Dict[str, Any]:
@@ -1267,6 +1340,7 @@ def run_handwriting_extraction(
         from src.generic.ai_batch import prepare_batch
 
         return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes)
+    cv2.setNumThreads(1)  # this process's OpenCV work is many small pieces in many threads (ADR-059: 28 threads cost a core)
     from src.generic.handwriting_plan import plan_zones
 
     zones, offline, skipped = plan_zones(document.get("crator"), engine)
@@ -1330,16 +1404,36 @@ def run_handwriting_extraction(
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
+    final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+    if device is not None:
+        from src.generic.hw_card import DEVICE_FILE
+
+        (output_dir / DEVICE_FILE).unlink(missing_ok=True)  # what read an earlier reading is not this one's
     if offline and pending_count:
         processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
         if pending_count < 4:
             processes = 0  # starting worker processes costs more than a few sheets
-        local_reader = LocalZoneReader(offline, min(processes, pending_count))
+        from src.generic.handwriting_plan import printed_columns
+
+        card_args = {}
+        if device is not None:
+            from src.generic.hw_card import device_line, write_device_file
+
+            def device_changed(record) -> None:
+                emit(f"CRATOR_HW_DEVICE message={device_line(record)}")
+                write_device_file(output_dir, record)
+
+            card_args = {"device": device, "pending": pending_count, "on_device": device_changed}
+        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **card_args)
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
-        workers = max(workers, min(24, max(local_reader.processes, after) + 2))
+        final = max(after, int(local_processes_final or 0)) if after else 0
+        workers = max(workers, min(24, max(local_reader.processes, after, final) + 2))
+        if getattr(local_reader, "card", None) is not None:
+            # The card batches lines across sheets: more sheets waiting on it at once, and some read beside it (hybrid).
+            workers = max(workers, 64 + max(local_reader.processes, after, final))
     # Aligning holds a whole page and a template copy per thread, so it runs on
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.
@@ -1472,7 +1566,7 @@ def run_handwriting_extraction(
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]
-    if staged is not None and local_reader is not None and after > local_reader.processes:
+    if staged is not None and local_reader is not None and max(after, final) > local_reader.processes:
         # Once the bubble reading is done, its workers' CPU reads handwriting too: a second pool of
         # reader processes, when enough sheets are left to repay starting them (about a second each).
         def grow_after_bubbles() -> None:
@@ -1484,47 +1578,69 @@ def run_handwriting_extraction(
                 added = local_reader.grow(after)
                 if added:
                     emit(f"CRATOR_STAGE status=extracting_contact_info message=Bubbles done: {added} more offline readers")
+            # ADR-059: once the JPG copies (``wait_for``) are done too, the reader takes the rest of the processors.
+            while wait_for is not None and not Path(wait_for).exists():
+                with lock:
+                    if counters["processed"] >= total:
+                        return
+                time.sleep(1.0)
+            with lock:
+                left = total - counters["processed"]
+            if final > local_reader.processes and left >= GROW_MIN_SHEETS_PER_PROCESS * (final - local_reader.processes):
+                added = local_reader.grow(final)
+                if added:
+                    emit(f"CRATOR_STAGE status=extracting_contact_info message=Bubbles and JPG copies done: {added} more offline readers")
 
         grower = threading.Thread(target=grow_after_bubbles, name="crator-hw-grow", daemon=True)
         grower.start()
+    from src.generic.hw_runloop import CheckpointWriter, completed_in_window
+
+    device_saved = [time.monotonic()]
+
+    def durable(row: Dict[str, Any]) -> None:
+        """A sheet counts as read once its row is fsynced (src/generic/hw_runloop.py: one fsync for many rows)."""
+        with lock:
+            counters["processed"] += 1
+            if row["error"]:
+                counters["failed"] += 1
+            progress("error" if row["error"] else "success", Path(row["path"]).name)
+        device = getattr(local_reader, "device", None)
+        if device is not None and time.monotonic() - device_saved[0] >= 5.0:  # a stopped reading leaves its counts
+            device_saved[0] = time.monotonic()
+            from src.generic.hw_card import write_device_file
+
+            write_device_file(output_dir, device)
+
+    writer = CheckpointWriter(checkpoint_path, durable)
+    read_counts = {"offline": 0, "ai": 0}  # this reading's rows are not kept in memory: handwriting.jsonl is written from the checkpoint
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
-            futures = {executor.submit(work, path): path for path in pending}
-            for future in as_completed(futures):
-                path = futures[future]
+            for path, future in completed_in_window(executor, work, pending, 4 * workers):
                 row = future.result()
-                with lock:
-                    with checkpoint_path.open("a", encoding="utf-8") as handle:
-                        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-                        handle.flush()
-                        os.fsync(handle.fileno())
-                    results[_path_key(path)] = row
-                    counters["processed"] += 1
-                    if row["error"]:
-                        counters["failed"] += 1
-                    progress("error" if row["error"] else "success", path.name)
+                for name in read_counts:
+                    read_counts[name] += (row.get("reading") or {}).get(name, 0)
+                writer.add(row)
     finally:
+        writer.close()
         align_pool.shutdown(wait=True, cancel_futures=True)
         if local_reader is not None:
             local_reader.close()
+            if getattr(local_reader, "device", None) is not None:
+                from src.generic.hw_card import write_device_file
+
+                write_device_file(output_dir, local_reader.device)  # with the counts of the whole reading
         if staged is not None:
             staged.close()
         if staged is not None or recorded:
             emit(f"Handwriting sheets: {straightened['before']} straightened by the bubble reading, {straightened['here']} straightened here")
 
-    ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
-    temp = final_path.with_suffix(".jsonl.tmp")
-    with temp.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in ordered:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    from src.generic.hw_runloop import write_in_order
+
+    # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
+    write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
     if reading_counts_enabled:
         from src.licensing.store import atomic_json
 
-        fresh_paths = {_path_key(path) for path in pending}
-        fresh_rows = [row for row in ordered if _path_key(row["path"]) in fresh_paths]
-        atomic_json(output_dir / "reading-counts.json", {
-            name: sum((row.get("reading") or {}).get(name, 0) for row in fresh_rows) for name in ("offline", "ai")
-        })
+        atomic_json(output_dir / "reading-counts.json", dict(read_counts))
     emit("CRATOR_STAGE status=complete message=Handwriting extraction finished")
     return {"total": total, "failed": counters["failed"]}

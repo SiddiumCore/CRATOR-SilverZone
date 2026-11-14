@@ -75,6 +75,20 @@ def calculate_cpu_budget(
     )
 
 
+HANDWRITING_PROCESSES_CAP = 16  # main.py's cap; 16 to 26 readers read no faster on the 28-processor test PC (ADR-059)
+
+
+def handwriting_processes_final(budget: CpuBudget, num_threads: int) -> int:
+    """Offline reader processes once the bubble reading and the JPG copies are both done (ADR-059): every processor
+    but two (Balanced, Custom) or but one (Maximum: the run was given every worker this computer can run), at most
+    HANDWRITING_PROCESSES_CAP, never fewer than the reader already had. Measured on 6 processors (emulated): 2
+    readers 5.8 sheets/s, 5 readers 9.2. On a small computer Balanced and Maximum give the same workers; the run
+    is then taken as Balanced."""
+    maximum = int(num_threads) >= budget.max_omr_threads > budget.recommended_omr_threads
+    final = budget.logical_processors - (1 if maximum else 2)
+    return max(1, budget.offline_handwriting_reserve, min(HANDWRITING_PROCESSES_CAP, final))
+
+
 def clamp_omr_threads(
     value: object,
     *,

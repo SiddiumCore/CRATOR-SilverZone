@@ -42,8 +42,8 @@ def test_crossed_out_detector_and_read_value(monkeypatch):
     assert crossed_out(struck) is True
     assert crossed_out(clean) is False
 
-    monkeypatch.setattr("src.generic.handwriting_local.clean_crop", lambda crop: ([crop], True))
-    monkeypatch.setattr("src.generic.handwriting_local.crossed_out", lambda crop: True)
+    monkeypatch.setattr("src.generic.handwriting_local.clean_crop", lambda crop, _analysis=None: ([crop], True))
+    monkeypatch.setattr("src.generic.handwriting_local.crossed_out", lambda crop, _analysis=None: True)
     reader = LocalTextReader.__new__(LocalTextReader)
     reader.recognise_lines = lambda lines, charsets: [("replacement", [0.99] * 11)]
     result = reader.read([struck], ["text"])[0]

@@ -1672,6 +1672,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # How each sheet was straightened when the batch was processed: reused
             # for every scan unchanged since, so the sheets are not straightened again.
             "--hwRecord", str(folder / ".crator" / "sheets.jsonl"),
+            # ADR-059: offline handwriting on the graphics card unless Settings turned it off.
+            "--hwDevice", "off" if str(body.get("handwritingDevice") or "").lower() == "off" else "auto",
         ]
 
         record = folder / ".crator"
@@ -1828,6 +1830,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 fresh = sum(1 for row in read_rows(record / FINAL_FILE) if not str(row.get("error") or "").strip()) - kept
                 if fresh > 0:
                     record_in_summary(folder, run_record(meta, chosen, engine))
+            from src.generic.hw_card import record_device
+
+            record_device(folder)  # ADR-059: run.json says what read the handwriting (graphics card or processor)
             cache.invalidate(folder)
             from src.generic.export import build_outputs
 

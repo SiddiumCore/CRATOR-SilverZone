@@ -16,6 +16,7 @@ const largeRunsOutput = fileURLToPath(new URL("../node_modules/.cache/large-runs
 const movesOutput = fileURLToPath(new URL("../node_modules/.cache/column-moves-tests.mjs", import.meta.url));
 const mergeOutput = fileURLToPath(new URL("../node_modules/.cache/template-merge-tests.mjs", import.meta.url));
 const savesOutput = fileURLToPath(new URL("../node_modules/.cache/template-saves-tests.mjs", import.meta.url));
+const cardOutput = fileURLToPath(new URL("../node_modules/.cache/handwriting-card-tests.mjs", import.meta.url));
 await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["tests/LargeRuns.test.ts"], outfile: largeRunsOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/LayerOrder.test.ts"], outfile: layerOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
@@ -28,6 +29,7 @@ await build({ absWorkingDir: root, entryPoints: ["tests/FileColumns.test.ts"], o
 await build({ absWorkingDir: root, entryPoints: ["tests/ColumnMoves.test.ts"], outfile: movesOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/TemplateMerge.test.ts"], outfile: mergeOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/TemplateSaves.test.ts"], outfile: savesOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
+await build({ absWorkingDir: root, entryPoints: ["tests/HandwritingCard.test.ts"], outfile: cardOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({
 	absWorkingDir: root,
 	entryPoints: ["tests/ReadingSettings.test.tsx"],
@@ -41,5 +43,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput, cardOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);

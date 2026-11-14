@@ -87,7 +87,7 @@ def test_available_is_false_for_missing_model(tmp_path):
 
 def _scripted_reader(monkeypatch, decoded):
     """A reader whose recogniser returns ``decoded`` (text, per-char probs) for one inked line."""
-    monkeypatch.setattr(hw, "clean_crop", lambda crop: ([crop], True))
+    monkeypatch.setattr(hw, "clean_crop", lambda crop, _analysis=None: ([crop], True))
     reader = hw.LocalTextReader.__new__(hw.LocalTextReader)
     reader.recognise_lines = lambda lines, charsets: [decoded]
     return reader
