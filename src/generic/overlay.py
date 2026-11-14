@@ -97,7 +97,9 @@ class Layers:
     corrections, and the template's lists (identity columns, "Same on every sheet" columns, quiet, checked and printed
     columns)."""
 
-    def __init__(self, output_dir: Path, intelligent: Optional[bool] = None) -> None:
+    def __init__(self, output_dir: Path, intelligent: Optional[bool] = None, handwriting: Any = None, edits: Optional[Dict[str, Any]] = None) -> None:
+        """``handwriting`` / ``edits``: given by the caller (the Results index reads one sheet's rows by their place)
+        instead of read whole here."""
         output_dir = Path(output_dir)
         self.output_dir = output_dir
         folder = run_dir(output_dir)
@@ -121,8 +123,8 @@ class Layers:
         self.quiet = quiet_columns(meta)
         self.checks = checked_columns(meta)
         self.printed = list(summary["printedColumns"])
-        self.handwriting = HandwritingRows(folder / "handwriting.jsonl")
-        self.edits = read_edits(output_dir)
+        self.handwriting = HandwritingRows(folder / "handwriting.jsonl") if handwriting is None else handwriting
+        self.edits = read_edits(output_dir) if edits is None else edits
         self.smart = intelligence_on(summary) if intelligent is None else bool(intelligent) and bool(summary.get("intelligenceColumns"))
 
 

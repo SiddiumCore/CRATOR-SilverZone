@@ -134,13 +134,15 @@ def test_summary_handwriting_block_follows_the_handwriting_file(client, tmp_path
     out = _seed_run(tmp_path)
     run = _open(client, out)
     calls = []
-    original = runstore.handwriting_progress
+    from src.generic import results_index
 
-    def counting(folder):
-        calls.append(folder)
-        return original(folder)
+    original = results_index.handwriting_progress  # worked out from the batch's index (ADR-056 stage 2)
 
-    monkeypatch.setattr(runstore, "handwriting_progress", counting)
+    def counting(index):
+        calls.append(index)
+        return original(index)
+
+    monkeypatch.setattr(results_index, "handwriting_progress", counting)
 
     # Five sheets were read by the run (the last one could not be aligned): none has handwriting yet.
     # (choice / skipped: what processing chose; a run from before the handwriting choice has none.)

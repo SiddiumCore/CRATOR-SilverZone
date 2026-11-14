@@ -451,6 +451,22 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 	from src.generic.finish import FilesBusy
+	from agent.results_indexes import Failed as ListFailed, Preparing as ListPreparing
+	from src.generic.results_index import Stale as ListStale
+
+	@app.exception_handler(ListPreparing)
+	async def results_list_preparing(request: Request, exc: ListPreparing):
+		# The batch's list is being prepared (ADR-056 stage 2): how far it got; the screen shows it and asks again.
+		return JSONResponse(status_code=202, content={"preparing": exc.progress})
+
+	@app.exception_handler(ListFailed)
+	async def results_list_failed(request: Request, exc: ListFailed):
+		return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+	@app.exception_handler(ListStale)
+	async def results_list_stale(request: Request, exc: ListStale):
+		# The record changed while it was read: the next request finds it changed and folds it in.
+		return JSONResponse(status_code=409, content={"detail": "The batch changed while it was read. Try again.", "changed": True})
 
 	@app.exception_handler(FilesBusy)
 	async def result_files_busy(request: Request, exc: FilesBusy):
@@ -3219,6 +3235,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						run_registry.add(outputs_dir)
 					except Exception:
 						pass
+					try:
+						# Its list on this computer, built now so Results opens at once (ADR-056 stage 2); the old one goes.
+						api_router.results_indexes.prebuild(outputs_dir.resolve())  # type: ignore[attr-defined]
+					except Exception:
+						logging.getLogger(__name__).exception("The batch's list could not be started")
 				with processes_lock:
 					current_info = processes.get(session_id)
 					if current_info is not None:
