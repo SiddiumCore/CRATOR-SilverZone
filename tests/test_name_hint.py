@@ -322,6 +322,30 @@ def test_a_settled_letter_is_a_note_in_review_notes_not_a_problem(tmp_path):
     assert {"col": "", "code": "hw_hint", "msg": NOTE_TEXT} in sheets[0]["issues"] and sheets[0]["status"] == "ok"
 
 
+def test_the_results_index_gives_what_ai_read_and_the_note_as_load_run_does(tmp_path):
+    """Results reads a sheet through the index (ADR-056/060): "As read by the AI" and the note come out of it as out of
+    ``load_run``, the oracle, key for key; a sheet without them has neither."""
+    from src.generic import results_index as ri
+    from src.generic import runstore
+
+    read_by_ai = dict(SETTLED, aiRead={EMAIL: "velnora.quist88@gmail.com"})
+    out = _seed(tmp_path, [read_by_ai, PLAIN])
+    target = tmp_path / "index" / "results.sqlite"
+    target.parent.mkdir()
+    ri.build(out, target)
+    index = ri.Index(out, ri.connect(target))
+    try:
+        assert index.check() == "current"
+        sheets = runstore.load_run(out)[1]
+        for sheet in sheets:
+            assert index.full_sheet(sheet["i"]) == sheet, sheet["i"]
+        assert index.full_sheet(0)["aiRead"] == {EMAIL: "velnora.quist88@gmail.com"}
+        assert "aiRead" not in index.full_sheet(1)
+        assert [ri.sheet_public(row)["issues"] for row in index.page("", "", "", 0, 10)] == [[{"col": "", "code": "hw_hint", "msg": NOTE_TEXT}], []]
+    finally:
+        index.conn.close()
+
+
 def test_a_row_with_doubts_and_no_hints_is_an_ordinary_row(tmp_path):
     """Doubtful letters kept in the row change nothing by themselves: no note, no flag, the same result files."""
     from src.generic import runstore
