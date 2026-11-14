@@ -150,8 +150,9 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
 16. **The agent's indexes** (`agent/results_indexes.py`): kept current at each request (5 stats). A build or a big fold-in
     runs in the background into a new file that becomes the index only when complete; requests answer 409 with code
     `list_preparing` and the numbers meanwhile (never a success status: ADR-060, review 4), a correction waits for it.
-    The AI starts that look into the list (Read unsure with AI, a Google batch) wait 15 s when asked from Results, then
-    say "The list of this batch is being prepared. Try again in a moment."; right after a run, until the list is built. A build started for a screen stops when the screen is left
+    The AI starts that look into the list (Read unsure with AI, a Google batch, also right after a run) wait for a list
+    being built while that goes on (ADR-060's `ACTION_WAIT_S`), off the agent's request loop; past it they say "The
+    list of this batch is being prepared. Try again in a moment." and nothing is sent. A build started for a screen stops when the screen is left
     (it says so, or nobody asks for 45 s); nothing half-built remains. A disk that cannot hold an index (full,
     read-only) keeps it in memory while the agent runs and Results says so once; a build that failed is not tried
     again until the record changes. One lock per batch in the agent and SQLite transactions: a process that dies

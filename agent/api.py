@@ -1012,9 +1012,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             with indexes.use(folder, verify=True) as index:  # opening the batch: edits.json's bytes compared (F6)
                 batch = index.batch()
                 summary = dict(batch.summary)
-                runstore.write_current_counts(folder, index.statuses())  # the run list shows counts as they are now
+                state = list_state(index)
+                runstore.write_counts(folder, index.counts(state))  # the run list shows counts as they are now
                 answer = summary_answer(folder, summary, batch)
-                answer.update(list_state(index))
+                answer.update(state)
                 answer["total"] = index.total()
                 # Every column's longest value in the batch and, per kind of status cell, the sheet with the most
                 # issues: the screen keeps column widths steady whichever rows are fetched (C3).
@@ -1195,9 +1196,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         ri.edit_beside(index, index_number, values, verified, change.places)
                         return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
                     result = ri.edit(index, index_number, values, verified)
-                    runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))  # keeps the run list (and the sidebar badge) current
                     corrections = sum(value != shown.get(column) for column, value in values.items())
-                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **list_state(index)}
+                    return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **state}
             except ri.Saved:
                 # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
                 return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
@@ -1297,8 +1299,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         result = ri.bulk(index, selected_sheets(body, index), action, values or None)
                     if result.get("deferred"):  # many sheets: written; the list is updated in the background
                         return {**result, "state": {"listChanged": True}}
-                    runstore.write_current_counts(folder, index.statuses())
-                    return {**result, "state": list_state(index)}
+                    state = list_state(index)
+                    runstore.write_counts(folder, index.counts(state))
+                    return {**result, "state": state}
             except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
                 return {**saved.result, "state": {"listChanged": True}}
 
@@ -1377,11 +1380,6 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # read-only): say so instead of the system message with two paths.
             reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
         return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
-
-    # How long the AI starts wait for the batch's list (its index): asked from Results, a moment (then 409 "being
-    # prepared ... try again", review 4); right after a run (the Process screen's choice), until the list is built.
-    LIST_WAIT_ASKED = 15.0
-    LIST_WAIT_AFTER_RUN = 900.0
 
     def start_files_job(folder: Path, formats: List[str], label: str = "", wait: bool = False) -> Dict[str, Any]:
         """Write the batch's result files again as a job with progress (agent/finish_jobs.py): Save result files, and
@@ -1687,10 +1685,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         require_batch(request, folder, handwriting=True)
         if ai_batches.is_active(folder):
             raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
-        # Off the event loop: the start may wait a moment for the batch's list (its index) to be ready.
-        return await run_in_threadpool(start_handwriting, folder, body, LIST_WAIT_ASKED)
+        # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
+        return await run_in_threadpool(start_handwriting, folder, body)
 
-    def start_handwriting(folder: Path, body: Dict[str, Any], list_wait: float = LIST_WAIT_AFTER_RUN) -> Dict[str, Any]:
+    def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
         """Start reading an existing run's handwriting as POST /runs/handwriting describes (``body``
         without ``dir``); the agent also calls it after a batch read offline whose unsure boxes are
         to be sent to AI automatically (the Process screen's choice, owner, 1 November 2026)."""
@@ -1743,7 +1741,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
             # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
-            with indexes.use(folder, wait=list_wait) as index:
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for a list being built while that goes on (ADR-060)
                 flagged = index.any_sheet(lambda sheet: unsure_columns(sheet, ai_zones))
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
@@ -1958,9 +1956,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
-        return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results", LIST_WAIT_ASKED)
+        # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
+        return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results")
 
-    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str, list_wait: float = LIST_WAIT_AFTER_RUN) -> Dict[str, Any]:
+    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str) -> Dict[str, Any]:
         """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
         "Google batch" choice when a batch is done); raises an HTTP error when it cannot start."""
         from src.generic.fields import compile_template
@@ -1981,7 +1980,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        with indexes.use(folder, wait=list_wait) as index:  # from the index, stopping at the first (ADR-056 stage 2)
+        # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right after
+        # a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up (ADR-060).
+        with indexes.use(folder, wait=ACTION_WAIT_S) as index:
             askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
         if not askable:
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")

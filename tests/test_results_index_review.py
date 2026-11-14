@@ -521,10 +521,10 @@ def test_a_record_that_cannot_be_read_is_said_as_that(tmp_path, monkeypatch):
     indexes = results_indexes.Indexes(root=tmp_path / "idx")
     real = ri._lines_with_offsets
 
-    def gone(path, errors="strict"):
+    def gone(path, errors="strict", hasher=None):
         if path.name == "sheets.jsonl":
             raise OSError(64, "The specified network name is no longer available")
-        return real(path, errors)
+        return real(path, errors, hasher)
 
     monkeypatch.setattr(ri, "_lines_with_offsets", gone)
     with pytest.raises((results_indexes.Failed, results_indexes.Preparing)):
@@ -609,3 +609,72 @@ def test_disk_words():
     assert results_indexes.disk_words(sqlite3.OperationalError("attempt to write a readonly database")) == "the folder that keeps it on this computer cannot be written"
     assert results_indexes.disk_words(sqlite3.OperationalError("disk I/O error")) == "this computer's disk reported an error"
     assert results_indexes.disk_words(PermissionError(13, "Access is denied")) == "the folder that keeps it on this computer cannot be written"
+
+
+# ---------------------------------------------------------------- handwriting.jsonl rewritten with the same size and time
+
+def test_a_reading_rewritten_with_the_same_size_and_time_on_a_coarse_clock_is_seen(tmp_path, monkeypatch):
+    """Another PC sharing the batch's folder reads the handwriting again (or merges a Google batch part) on a USB drive
+    whose clock keeps 2 s: same size, same time. The bytes are compared on such a drive (not on NTFS: no cost there)."""
+    out = make_record(tmp_path, 80, 28, hw=1.0)
+    hw = out / ".crator" / "handwriting.jsonl"
+    coarse = 1_794_000_000 * 10 ** 9  # a whole number of seconds, as FAT32 keeps it
+    os.utime(hw, ns=(coarse, coarse))
+    indexes = results_indexes.Indexes(root=tmp_path / "idx")
+    with Ready(indexes, out):
+        pass
+    rows = [json.loads(line) for line in hw.read_text(encoding="utf-8").splitlines()]
+    target = next(row for row in rows if row["values"].get("School") == "MAPLE")
+    target["values"]["School"] = "RIVER"  # the same length
+    runstore.write_handwriting_results(out, rows)
+    os.utime(hw, ns=(coarse, coarse))
+    indexes._entry(out).verify = True  # Results opens the batch
+    compare(indexes, out, __import__("random").Random(28), full=True, label="same stat reading")
+    # On a fine clock the reading's bytes are never read for this (the time shows any rewrite).
+    os.utime(hw, ns=(coarse + 123_456, coarse + 123_456))
+    with Ready(indexes, out):
+        pass
+    reads = []
+    real = ri.file_digest
+    monkeypatch.setattr(ri, "file_digest", lambda path: (reads.append(path.name), real(path))[1])
+    indexes._entry(out).verify = True
+    with Ready(indexes, out):
+        pass
+    assert "handwriting.jsonl" not in reads
+
+
+# ---------------------------------------------------------------- WP-A's AI start checks: never "done" without the list
+
+def test_the_ai_starts_wait_for_a_list_being_built_and_are_refused_with_the_words_past_the_limit(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
+    out = make_record(tmp_path, 60, 29, hw=0.8)
+    (tmp_path / "scans").mkdir(exist_ok=True)
+    summary = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))
+    summary["inputDir"] = str(tmp_path / "scans")
+    (out / ".crator" / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    run = _open(client, out)
+    started = []
+    from agent.ai_batches import AiBatches
+
+    monkeypatch.setattr(AiBatches, "start", lambda self, *args, **kwargs: started.append(args) or {"state": "packing"})  # never Google
+    release = threading.Event()
+    _hold_build(monkeypatch, release)
+    import agent.api as api
+
+    monkeypatch.setattr(api, "ACTION_WAIT_S", 0.6)
+    runstore.set_intelligence(out, not runstore.intelligence_on(runstore.read_summary(out)))  # the list is built again
+    client.get("/api/runs/sheets", params={"dir": run})
+    try:
+        batch = client.post("/api/runs/ai-batch", json={"dir": run}, headers=ORIGIN)
+        unsure = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure"}, headers=ORIGIN)
+    finally:
+        release.set()
+    for answer in (batch, unsure):
+        assert answer.status_code == 409 and answer.json()["code"] == "list_preparing", answer.text
+        assert "being prepared" in answer.json()["detail"]
+    assert not started  # nothing went to Google
+    # with the action's wait (the list built meanwhile), the Google batch goes
+    monkeypatch.setattr(api, "ACTION_WAIT_S", 60.0)
+    _open(client, out)
+    batch = client.post("/api/runs/ai-batch", json={"dir": run}, headers=ORIGIN)
+    assert batch.status_code == 200 and started, batch.text

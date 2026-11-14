@@ -41,7 +41,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequ
 from src.generic import overlay
 from src.generic.runstore import SAME_MIN_SHEETS, path_key, read_edits, read_edits_digest, read_summary, run_dir
 
-SCHEMA = 4
+SCHEMA = 5
 INDEX_FOLDER = "results-index"
 KEEP_BYTES = 3 * 1024 ** 3  # index files kept on this computer (leftovers included), the oldest let go first
 CHUNK = 2000  # rows written (and record lines read) at a time
@@ -212,6 +212,28 @@ def record_signature(output_dir: Path) -> Dict[str, Any]:
     return {name: _stat(folder / name) for name in LAYER_FILES}
 
 
+COARSE_CLOCK_NS = 10_000_000  # a file time that is a whole number of 10 ms: a drive whose clock could hide a rewrite
+
+
+def coarse_clock(stat: Optional[Sequence[int]]) -> bool:
+    """Whether a file's time looks like one from a drive with a coarse clock (FAT32: 2 s, exFAT: 10 ms, some NAS), on
+    which a file rewritten with the same size within that time keeps its time and size. NTFS keeps 100 ns: there a
+    rewrite always shows in the time."""
+    return bool(stat) and stat[0] % COARSE_CLOCK_NS == 0
+
+
+def file_digest(path: Path) -> int:
+    """A digest of a file's bytes (0: no file), the one ``OffsetHandwriting`` takes while it reads the file."""
+    hasher = hashlib.blake2b(digest_size=8)
+    try:
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                hasher.update(block)
+    except FileNotFoundError:
+        return 0
+    return int.from_bytes(hasher.digest(), "little", signed=True)
+
+
 def edits_file_digest(output_dir: Path) -> int:
     """The digest of edits.json's bytes as they are now (0: no file)."""
     from src.generic.runstore import edits_bytes_digest
@@ -231,14 +253,16 @@ def _marks(count: int) -> str:
     return ",".join("?" * count)
 
 
-def _lines_with_offsets(path: Path, errors: str = "strict") -> Iterator[Tuple[int, int, int, Dict[str, Any], bytes]]:
+def _lines_with_offsets(path: Path, errors: str = "strict", hasher: Any = None) -> Iterator[Tuple[int, int, int, Dict[str, Any], bytes]]:
     """``(offset, length, hash, row, raw)`` of every JSON line, as ``runstore._read_jsonl`` reads them (blank and broken
-    lines skipped)."""
+    lines skipped). ``hasher``: given every byte of the file as it is read."""
     if not path.is_file():
         return
     offset = 0
     with path.open("rb") as handle:
         for raw in handle:
+            if hasher is not None:
+                hasher.update(raw)
             start = offset
             offset += len(raw)
             text = raw.decode("utf-8", errors).strip()
@@ -337,8 +361,11 @@ class OffsetHandwriting:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.exact: Dict[str, Tuple[int, int, int, bool]] = {}
-        for offset, length, digest, row, _raw in _lines_with_offsets(path):
+        hasher = hashlib.blake2b(digest_size=8)
+        for offset, length, digest, row, _raw in _lines_with_offsets(path, hasher=hasher):
             self.exact[str(row.get("path", ""))] = (offset, length, digest, bool(str(row.get("error") or "").strip()))
+        # The digest of the file's bytes as read (``file_digest``): a rewrite a coarse clock hides is still seen.
+        self.digest = int.from_bytes(hasher.digest(), "little", signed=True) if path.is_file() else 0
         self.fallback = False
         self._resolved: Optional[Dict[str, Tuple[int, int, int, bool]]] = None
         self._cache: Dict[Tuple[int, int, int], bytes] = {}
@@ -483,6 +510,9 @@ CREATE INDEX sheets_path ON sheets(path);
 CREATE INDEX issues_i ON issues(i);
 CREATE INDEX ident_i ON ident(i);
 CREATE INDEX same_i ON same(i);
+CREATE INDEX sheets_reviewed ON sheets(reviewed);
+CREATE INDEX sheets_unsure ON sheets(unsure);
+CREATE INDEX sheets_hw ON sheets(i, path, base_status, h_off, h_err);
 """
 
 
@@ -666,7 +696,7 @@ def _build(output_dir: Path, target: Any, progress: Optional[Progress], stop: Op
                 conn.execute(statement)
         meta = {
             "schema": SCHEMA, "batch": os.path.normcase(str(output_dir.resolve())), "runId": summary.get("runId"),
-            "signature": signature, "editsHash": digest, "smart": batch.smart, "common": common, "total": count, "version": 1,
+            "signature": signature, "editsHash": digest, "hwHash": handwriting.digest, "smart": batch.smart, "common": common, "total": count, "version": 1,
             "widths": widths, "sizers": sizers, "hwRows": len(handwriting.exact), "hwFallback": handwriting.fallback,
             "built": time.time(), "complete": True,
         }
@@ -785,8 +815,12 @@ class Index:
             return "rebuild"
         now = record_signature(self.output_dir)
         if now == stored:
-            if self._content_due() and edits_file_digest(self.output_dir) != self.meta("editsHash"):
-                return "edits"
+            if self._content_due():
+                if edits_file_digest(self.output_dir) != self.meta("editsHash"):
+                    return "edits"
+                # handwriting.jsonl (up to 100 MB at 1 lakh) by its bytes only where a coarse clock could hide a rewrite
+                if coarse_clock(now.get("handwriting.jsonl")) and file_digest(self.folder / "handwriting.jsonl") != self.meta("hwHash"):
+                    return "handwriting"
             return "current"
         for name in ("sheets.jsonl", "template/template.json", "template/template.locked"):
             if now.get(name) != stored.get(name):
@@ -997,7 +1031,8 @@ class Index:
         for status, count in self.conn.execute("SELECT status, count(*) FROM sheets GROUP BY status"):
             status_counts[status] = status_counts.get(status, 0) + count
         issue_counts = {code: count for code, count in self.conn.execute("SELECT code, count(*) FROM issues GROUP BY code")}
-        reviewed = self.conn.execute("SELECT coalesce(sum(reviewed), 0) FROM sheets").fetchone()[0]
+        # by their small indexes, never a pass over the sheets' rows (1 s and more on a cold disk at 1 lakh)
+        reviewed = self.conn.execute("SELECT count(*) FROM sheets WHERE reviewed=1").fetchone()[0]
         return {"statusCounts": status_counts, "issueCounts": issue_counts, "reviewedCount": int(reviewed)}
 
     def any_sheet(self, test: Callable[[Dict[str, Any]], Any]) -> bool:
@@ -1012,12 +1047,17 @@ class Index:
                     return True
             last = rows[-1][0]
 
+    def counts(self, stats: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
+        """``runstore.write_current_counts``'s counts (counts.json) from the status counts, not from every sheet."""
+        status_counts = (stats or self.stats())["statusCounts"]
+        return {"total": sum(status_counts.values()), **status_counts}
+
     def statuses(self) -> Iterator[Dict[str, str]]:
         for (status,) in self.conn.execute("SELECT status FROM sheets ORDER BY i"):
             yield {"status": status}
 
     def unsure(self) -> Tuple[int, int]:
-        boxes, sheets = self.conn.execute("SELECT coalesce(sum(unsure), 0), coalesce(sum(unsure > 0), 0) FROM sheets").fetchone()
+        boxes, sheets = self.conn.execute("SELECT coalesce(sum(unsure), 0), count(*) FROM sheets WHERE unsure > 0").fetchone()
         return int(boxes), int(sheets)
 
     def total(self) -> int:
@@ -1025,7 +1065,7 @@ class Index:
 
     def handwriting_rows(self) -> Iterator[Tuple[str, str, Optional[int], Optional[int]]]:
         """``(path, engine status, row present, row failed)`` of each sheet, for ``handwriting_progress``."""
-        for path, base_status, h_off, h_err in self.conn.execute("SELECT path, base_status, h_off, h_err FROM sheets ORDER BY i"):
+        for path, base_status, h_off, h_err in self.conn.execute("SELECT path, base_status, h_off, h_err FROM sheets INDEXED BY sheets_hw ORDER BY i"):
             yield path, base_status, h_off, h_err
 
     # -- updates
@@ -1222,6 +1262,7 @@ class Index:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             self._set_signature(**{"handwriting.jsonl": stat})
+            _meta_set(self.conn, "hwHash", handwriting.digest)
             self.conn.execute("COMMIT")
         except BaseException:
             _rollback(self.conn)
@@ -1269,25 +1310,42 @@ class _LazyValues(Mapping):
         return key in self._load()
 
 
+class _Row:
+    """A sheet as ``find`` gives it to runstore: its number and keys (small: a bulk action of a lakh of sheets holds one
+    for each)."""
+
+    __slots__ = ("i", "rel", "path")
+
+    def __init__(self, i: int, rel: Optional[str], path: Optional[str]) -> None:
+        self.i, self.rel, self.path = i, rel, path
+
+    def get(self, key: str, default: Any = None) -> Any:
+        value = getattr(self, key, None) if key in ("i", "rel", "path") else None
+        return default if value is None else value
+
+    def __getitem__(self, key: str) -> Any:
+        if key not in ("i", "rel", "path"):
+            raise KeyError(key)
+        return getattr(self, key)
+
+
 class IndexBase:
     """``runstore._BaseView`` answered from the index: a sheet by its ``rel`` (last wins) or ``path`` (first wins), its
     engine and handwriting values. ``find`` gives the sheet's number and keys only; values are read when asked, a chunk
-    of the sheets named at a time (``order``), with one opening of the record per chunk."""
+    of the sheets named at a time (in the order they were named), with one opening of the record per chunk. Small for
+    a lakh of sheets: one number a name, the sheets' keys only for those found by their path."""
 
     def __init__(self, index: "Index", refs: Sequence[str] = (), places: Optional["OffsetHandwriting"] = None) -> None:
         self.index = index
         self._places = places  # the handwriting rows' places when the index does not hold them yet (a reading being folded in)
-        self.found: Dict[str, int] = {}  # edits key -> sheet
+        self.found: Dict[str, int] = {}  # edits key -> sheet, for sheets found by their path (by rel: the name is the key)
         self._by_ref: Dict[str, Optional[int]] = {}
+        self._by_path: Set[str] = set()
         self._values: Dict[int, Dict[str, Any]] = {}
-        names = list(dict.fromkeys(str(ref) for ref in refs))
-        self._resolve(names)
-        self._order = list(dict.fromkeys(n for n in (self._by_ref.get(name) for name in names) if n is not None))
-        self._where = {i: k for k, i in enumerate(self._order)}
-        self._keys: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
-        for part in _parts(self._order):
-            for i, rel, path in index.conn.execute(f"SELECT i, rel, path FROM sheets WHERE i IN ({_marks(len(part))})", part):
-                self._keys[i] = (rel, path)
+        self._names = list(dict.fromkeys(str(ref) for ref in refs))
+        self._resolve(self._names)
+        self._order: Optional[List[int]] = None  # made when values are first asked for (a correction of values)
+        self._where: Dict[int, int] = {}
 
     def _resolve(self, names: List[str]) -> None:
         """The sheets these refs name, as ``find`` would (a query a part, not two a sheet): a ``rel`` (the last sheet with
@@ -1302,34 +1360,43 @@ class IndexBase:
             chunk = rest[start:start + PART]
             for path, first in conn.execute(f"SELECT path, min(i) FROM sheets WHERE path IN ({_marks(len(chunk))}) GROUP BY path", chunk):
                 self._by_ref[path] = first
+                self._by_path.add(path)
         for name in names:
             self._by_ref.setdefault(name, None)
 
-    def find(self, ref: object) -> Optional[Dict[str, Any]]:
+    def find(self, ref: object) -> Optional[_Row]:
         ref = str(ref)
-        if ref in self._by_ref:
-            hit = self._by_ref[ref]
-        else:
+        if ref not in self._by_ref:
             conn = self.index.conn
             found = conn.execute("SELECT i FROM sheets WHERE rel=? ORDER BY i DESC LIMIT 1", (ref,)).fetchone()
             if found is None:
                 found = conn.execute("SELECT i FROM sheets WHERE path=? ORDER BY i LIMIT 1", (ref,)).fetchone()
-            hit = found[0] if found else None
-            self._by_ref[ref] = hit
+                if found is not None:
+                    self._by_path.add(ref)
+            self._by_ref[ref] = found[0] if found else None
+        hit = self._by_ref[ref]
         if hit is None:
             return None
-        if hit not in self._keys:
-            self._keys[hit] = tuple(self.index.conn.execute("SELECT rel, path FROM sheets WHERE i=?", (hit,)).fetchone())
-        rel, path = self._keys[hit]
-        row = {"i": hit, "rel": rel, "path": path}
+        if ref not in self._by_path:
+            return _Row(hit, ref, None)  # found by its rel: the rel is its key
+        rel, path = self.index.conn.execute("SELECT rel, path FROM sheets WHERE i=?", (hit,)).fetchone()
         self.found[rel or path] = hit
-        return row
+        return _Row(hit, rel, path)
+
+    def number(self, key: str) -> Optional[int]:
+        """The sheet a key returned by runstore names (``found`` for those found by their path)."""
+        if key in self.found:
+            return self.found[key]
+        return self._by_ref.get(key) if key not in self._by_path else None
 
     def values(self, row: Dict[str, Any]) -> Mapping:
         return _LazyValues(self, int(row["i"]))
 
     def load_values(self, i: int) -> Dict[str, Any]:
         if i not in self._values:
+            if self._order is None:
+                self._order = list(dict.fromkeys(n for n in (self._by_ref.get(name) for name in self._names) if n is not None))
+                self._where = {number: k for k, number in enumerate(self._order)}
             at = self._where.get(i)
             wanted = self._order[at:at + CHUNK] if at is not None else [i]
             wanted = [n for n in wanted if n not in self._values] or [i]
@@ -1354,7 +1421,7 @@ class IndexBase:
 
 
 def _changed_sheets(base: IndexBase, keys: Iterable[str]) -> List[int]:
-    return sorted({base.found[key] for key in keys if key in base.found})
+    return sorted({number for number in (base.number(key) for key in keys) if number is not None})
 
 
 def edit(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verified: Optional[bool] = None) -> Dict[str, Any]:
@@ -1404,6 +1471,8 @@ def _settle(index: "Index", result: Dict[str, Any], changed: List[int]) -> None:
         after_write(index, result, changed)
     except Exception as exc:
         raise Saved(result, exc) from exc
+    finally:
+        result.pop("edits", None)  # the whole edits.json, not needed past here (a lakh of entries)
 
 
 def edit_beside(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verified: Optional[bool] = None,
