@@ -934,8 +934,9 @@ function ReviewView({
 		return true;
 	}, []);
 
-	const openAt = (at: number) => {
-		const row = rowsRef.current[at];
+	/** Open the row at place `at` of the list (`list`: the list just read, before it is drawn). */
+	const openAt = (at: number, list: Array<SheetRow | undefined> = rowsRef.current) => {
+		const row = list[at];
 		revealRef.current(at);
 		if (row) {
 			pendingMove.current = null;
@@ -963,7 +964,7 @@ function ReviewView({
 			return;
 		}
 		if (open === null) {
-			openAtRef.current(Math.min(count - 1, Math.max(0, positionRef.current)));
+			openAtRef.current(Math.min(count - 1, Math.max(0, positionRef.current)), next);
 			return;
 		}
 		void listPosition(dir, open, listFilterRef.current())
@@ -1045,7 +1046,17 @@ function ReviewView({
 	const fetchPage = useCallback(
 		async (page: number) => {
 			const state = listState.current;
-			if (page < 0 || state.version === null || state.loaded.has(page) || state.loading.has(page)) return;
+			if (page < 0 || state.version === null || state.loading.has(page)) return;
+			if (state.loaded.has(page)) {
+				// Already here: a move waiting on a row of this page opens it.
+				const target = pendingMove.current;
+				const row = target !== null && Math.floor(target / PAGE_ROWS) === page ? rowsRef.current[target] : undefined;
+				if (row) {
+					pendingMove.current = null;
+					setSelectedIndex(row.i);
+				}
+				return;
+			}
 			if (page * PAGE_ROWS >= rowsRef.current.length) return;
 			const seq = state.seq;
 			const since = savedEpoch.current;
@@ -1472,10 +1483,12 @@ function ReviewView({
 	const rowActionsRef = useRef<RowActions>(null!);
 	rowActionsRef.current = {
 		open: (i) => {
+			pendingMove.current = null; // a click wins over a move still waiting for its row
 			if (i === selectedRef.current && detail?.i === i && detail.status === "ok") setFocus({ fit: true, nonce: Date.now() });
 			setSelectedIndex(i);
 		},
 		openCell: (i, column) => {
+			pendingMove.current = null;
 			if (i !== selectedRef.current) pendingColumn.current = column;
 			setSelectedIndex(i);
 			setSelectedColumn(column);
