@@ -70,6 +70,9 @@ Zone (a rectangle read by a non-bubble reader)::
      #               set to AI may hold several values in one box; giving each value its own
      #               box ("rect" inside the zone) lets the offline reader read it too. A value
      #               with its own box may have its own "charset" and "check".
+     #               "hintFrom": "Parent_Name"   (optional, on an e-mail value with its own box in a
+     #               zone set to AI: one doubtful letter may be settled by that value of the
+     #               same zone; src/generic/name_hint.py, ADR-062)
     }
 
 All coordinates are in template page pixels (``pageDimensions``), i.e. the
@@ -470,6 +473,10 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             if output.get("readOnce") is True:
                 item["readOnce"] = True
             cleaned.append(item)
+        # An e-mail value whose doubtful letter another value of the zone may settle (ADR-062, src/generic/name_hint.py).
+        from src.generic.name_hint import keep_hint_from
+
+        keep_hint_from({**zone, "printed": printed}, outputs, cleaned)
         zone["outputs"] = cleaned
         # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,
         # each in its own box, read offline; a sheet a student wrote on gets 1 in the Correction column of the result
@@ -562,6 +569,19 @@ def mobile_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
             continue
         for output in zone.get("outputs") or [{"name": zone.get("name")}]:
             if isinstance(output, dict) and output.get("name") and value_kind(zone, output) == "mobile":
+                found.append(str(output["name"]))
+    return found
+
+
+def email_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """The handwriting values whose kind of text is an e-mail address (checked or not): AI's readings of them are
+    tidied (``value_checks.tidy_email``, ADR-062)."""
+    found: List[str] = []
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("kind") != "handwriting":
+            continue
+        for output in zone.get("outputs") or [{"name": zone.get("name")}]:
+            if isinstance(output, dict) and output.get("name") and value_kind(zone, output) == "email":
                 found.append(str(output["name"]))
     return found
 

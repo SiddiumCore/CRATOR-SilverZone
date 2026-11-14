@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import INFORMATION, issue, sheet_status
+from src.generic.name_hint import notes as name_hint_notes
 from src.generic.value_checks import form_issues
 
 RUN_DIR_NAME = ".crator"
@@ -598,6 +599,8 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             ]
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
+            if written.get("aiRead"):  # AI's own reading of a value laid over tidied or settled (ADR-062)
+                sheet["aiRead"] = dict(written["aiRead"])
             # In the reader's order: a set's order changes from one process to the next, and so would the
             # flags and the Review Notes of the same batch.
             crossed = list(dict.fromkeys(written.get("crossed") or []))
@@ -615,6 +618,7 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             # Printed details a student wrote on: one note for the sheet (1 in the Correction column).
             if any(column in sheet["values"] for column in written.get("marked") or []):
                 sheet["issues"].append(issue("", "pr_marked"))
+            sheet["issues"].extend(name_hint_notes(written, sheet["values"]))  # a letter settled by another value (ADR-062)
         if handwriting.printed and not printed_checked(written, handwriting.printed):
             # Not checked (Handwriting Off, a sheet that could not be aligned, the check failed): its Correction is
             # blank, not 0, which would say nothing was written (owner, 12 November 2026).

@@ -504,6 +504,8 @@ export type SheetDetail = SheetRow & {
 	light: string[];
 	aligned: boolean;
 	hwError?: string | null;
+	/** A value AI gave that was laid over tidied or with a letter settled by another value: AI's own reading (ADR-062). */
+	aiRead?: Record<string, string>;
 };
 
 export const listRuns = () => getJson<{ runs: RunEntry[] }>("/api/runs");

@@ -29,6 +29,7 @@ import { AiKeyDialog } from "../components/AiKey";
 import { NotReadChoice, ReadOnceChoice, useReadOnceVerdicts } from "./ReadOnceChoices";
 import type { SourceRef } from "../api/drawer";
 import { useApp } from "../lib/store";
+import { canTakeHint, HintFromField, renameHint } from "./HintFromField";
 
 /** Longest AI instructions for one value and for the whole template (src/generic/fields.py HINT_LIMIT, INSTRUCTIONS_LIMIT). */
 const HINT_LIMIT = 1000;
@@ -799,7 +800,7 @@ export function ZoneInspector({
 							{outputs.map((output, index) => (
 								<div key={index} className="ai-value">
 									<div className="row gap-1">
-										<TextInput value={output.name} placeholder="Field name" onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false }, `output-${index}`)} ariaLabel="Field name" disabled={readOnly} />
+										<TextInput value={output.name} placeholder="Field name" onCommit={(name) => onChange({ outputs: renameHint(outputs.map((item, i) => (i === index ? { ...item, name } : item)), output.name, name), autoName: false }, `output-${index}`)} ariaLabel="Field name" disabled={readOnly} />
 										{outputs.length > 1 && (
 											<button type="button" className="icon-btn sm" aria-label="Remove value" data-tip="Remove value" onClick={() => removeValue(index)} disabled={readOnly}>
 												<Trash size={13} />
@@ -940,6 +941,7 @@ function ValueReading({ output, zone, drawing, onChange, onDraw, readOnly }: { o
 	return (
 		<div className="col gap-1 value-reading">
 			<TextKindField kind={kind} check={check} compact readOnly={readOnly} help="" onChange={(patch) => onChange(patch)} />
+			{canTakeHint(zone, output) && <HintFromField zone={zone} output={output} onChange={onChange} readOnly={readOnly} />}
 			<div className="row gap-1 value-box-row">
 				<span className={`xsmall ${output.rect ? "secondary-text" : "muted"}`}>{drawing ? "Drag on the sheet inside this box. Esc cancels." : output.rect ? "Has its own box" : "No box of its own yet"}</span>
 				<span className="grow" />

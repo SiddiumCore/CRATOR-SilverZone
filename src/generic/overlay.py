@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.generic.assemble import INFORMATION, issue, sheet_status
+from src.generic.name_hint import notes as name_hint_notes
 from src.generic.runstore import (
     _merge_handwriting,
     identity_columns,
@@ -165,6 +166,8 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
         ]
         if written.get("error"):
             sheet["hwError"] = str(written["error"])[:200]
+        if written.get("aiRead"):  # AI's own reading of a value laid over tidied or settled (ADR-062)
+            sheet["aiRead"] = dict(written["aiRead"])
         crossed = list(dict.fromkeys(written.get("crossed") or []))
         for column in written.get("uncertain") or []:
             if column in sheet["values"] and column not in layers.quiet and column not in crossed:
@@ -178,6 +181,7 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
                 sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
         if any(column in sheet["values"] for column in written.get("marked") or []):
             sheet["issues"].append(issue("", "pr_marked"))
+        sheet["issues"].extend(name_hint_notes(written, sheet["values"]))  # a letter settled by another value (ADR-062)
     if layers.printed and not printed_checked(written, layers.printed):
         sheet["printedUnchecked"] = True
     if layers.checks:

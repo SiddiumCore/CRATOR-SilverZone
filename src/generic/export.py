@@ -53,11 +53,11 @@ def result_stem(output_dir: Path) -> str:
 
 
 def notes_for(sheet: Dict[str, Any]) -> str:
-    from src.generic.assemble import INFORMATION
+    from src.generic.assemble import OWN_COLUMN
 
     notes = []
     for item in sheet.get("issues", []):
-        if item.get("code") in INFORMATION:  # a note, not a problem: its own column says it (Correction)
+        if item.get("code") in OWN_COLUMN:  # a note, not a problem: its own column says it (Correction)
             continue
         column = item.get("col") or ""
         notes.append(f"{column}: {item.get('msg')}" if column else str(item.get("msg")))

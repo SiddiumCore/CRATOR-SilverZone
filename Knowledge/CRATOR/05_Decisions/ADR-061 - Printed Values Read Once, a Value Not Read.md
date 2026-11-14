@@ -46,6 +46,12 @@ while keeping its lines in the plan and only not reading them changes none.
 5. The row: the value blank, never unclear, never crossed out, and marked `notRead`; an earlier reading's value or
    flag for it is not kept (a re-read after the setting was made blanks it).
 6. In the owner's template: set on School_Name_Printed (the integration step), its column left out of the files.
+7. With the e-mail hint (ADR-062): a value set "Do not read" never gets doubtful letters and its `hintFrom` is not
+   taken (the offline reader is not told it takes a hint; the AI pass takes no hint for it). The skip side's guard
+   sees the doubtful letters' margin of the lines it still reads (`decode_merged` gives those lines' `CharProbs` to
+   `near_decision`), so their doubtful letters are production's too. Tested on invented e-mail addresses, on the
+   processor and on the graphics card; on the owner's sheets wp-f's `handwriting.jsonl` is byte for byte wp-a's
+   (bd5438c) with the template as it is and with the e-mail value taking a hint.
 
 How the two guards relate: `SKIP_EPS` (1e-3) guards one thing, the last digits a batch's arithmetic moves when it is
 smaller (8.5e-6 measured, so 1e-3 is over 100 times that); the card's `EPS` (0.016 since wp-d `2ab6390`) guards the

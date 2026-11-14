@@ -9,9 +9,11 @@ export function mergePatch(base: SheetPatch | undefined, next: SheetPatch): Shee
 	return { values: { ...(base?.values ?? {}), ...next.values }, ...(verified !== undefined ? { verified } : {}) };
 }
 
-/** Notes that are not problems (the agent's assemble.INFORMATION): printed details a student wrote on. They
- * never make a sheet need review, and a reviewer's value or verifying keeps them. */
-export const INFORMATION: ReadonlySet<string> = new Set(["pr_marked"]);
+/** Notes that are not problems (the agent's assemble.INFORMATION): printed details a student wrote on, a letter
+ * settled by another value (ADR-062). They never make a sheet need review, and a reviewer's value or verifying keeps them. */
+export const INFORMATION: ReadonlySet<string> = new Set(["pr_marked", "hw_hint"]);
+/** The notes a column of their own says (Correction), left out of Review Notes (the agent's assemble.OWN_COLUMN). */
+export const OWN_COLUMN: ReadonlySet<string> = new Set(["pr_marked"]);
 
 /**
  * A row as it will look once the patch is saved (the optimistic view):

@@ -1117,6 +1117,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "light": sheet.get("light", []),
                 "aligned": sheet.get("M") is not None,
                 "hwError": sheet.get("hwError"),
+                "aiRead": sheet.get("aiRead") or {},  # each value AI gave that was laid over tidied or settled (ADR-062)
             }
         )
         return payload

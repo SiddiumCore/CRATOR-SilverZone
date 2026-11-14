@@ -3007,6 +3007,11 @@ function FieldEditor({
 					{issueLine(item)}
 				</p>
 			))}
+			{detail.aiRead?.[column] !== undefined && (
+				<p className="xsmall muted editor-ai-read" data-tip="As read by the AI" data-tip-desc="The value is AI's reading, tidied (spaces, dots or dashes at its ends, a misspelt gmail.com) or with a doubtful letter taken from another value. This is what AI gave.">
+					As read by the AI: <span className="mono">{detail.aiRead[column] || "blank"}</span>
+				</p>
+			)}
 			{options ? (
 				<div className="option-bubbles" role="group" aria-label={`Answer for ${column}`}>
 					{options.values.map((option) => {
