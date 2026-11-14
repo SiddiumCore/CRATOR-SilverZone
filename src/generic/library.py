@@ -60,10 +60,19 @@ MAX_IMPORT_BYTES = 60 * 1024 * 1024
 _LOCK = threading.RLock()
 
 
+def _sandboxed() -> None:
+    """Under the test suite (``tests/conftest.py`` sets CRATOR_TEST_SANDBOX for the session and every process it
+    starts), falling back to the user's real folders is an error: a test lost its data-folder override and would write
+    the live data of the CRATOR installed on that computer."""
+    if os.environ.get("CRATOR_TEST_SANDBOX") == "1":
+        raise RuntimeError("A test reached the real CRATOR data folders: CRATOR_USER_DATA / CRATOR_LOCAL_DATA are not set.")
+
+
 def user_data_dir() -> Path:
     override = os.environ.get("CRATOR_USER_DATA", "").strip()
     if override:
         return Path(override).expanduser().resolve()
+    _sandboxed()
     if os.name == "nt":
         base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
         return Path(base) / "CRATOR"
@@ -76,6 +85,7 @@ def local_data_dir() -> Path:
     override = os.environ.get("CRATOR_LOCAL_DATA", "").strip() or os.environ.get("CRATOR_USER_DATA", "").strip()
     if override:
         return Path(override).expanduser().resolve()
+    _sandboxed()
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return Path(base) / "CRATOR"
