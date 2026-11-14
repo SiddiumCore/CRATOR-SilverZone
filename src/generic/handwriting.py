@@ -297,8 +297,17 @@ class LocalZoneReader:
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
         scales = crop_scales(crops, [target[1] for target in self.targets])
         card = getattr(self, "card", None)
+        beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
         if card is not None and not card.failed:
-            return card.submit(crops, scales)
+            from src.generic.hw_card import processor_beside
+
+            with self._lock:
+                beside = processor_beside(card, getattr(self, "_beside", 0), self.processes)
+                if beside:
+                    self._beside = getattr(self, "_beside", 0) + 1
+                    self.device.sheetsProcessor += 1
+            if not beside:
+                return card.submit(crops, scales)
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
@@ -307,9 +316,11 @@ class LocalZoneReader:
                 quiet = getattr(self, "quiet", None)
                 future = self._pools[index].submit(_local_read, crops, self.charsets, scales, *([quiet] if quiet else []))
 
-            def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index) -> None:
+            def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index, beside: bool = beside) -> None:
                 with self._lock:
                     self._load[index] -= 1
+                    if beside:
+                        self._beside -= 1
 
             future.add_done_callback(answered)
             return future
@@ -1394,7 +1405,8 @@ def run_handwriting_extraction(
         final = max(after, int(local_processes_final or 0)) if after else 0
         workers = max(workers, min(24, max(local_reader.processes, after, final) + 2))
         if getattr(local_reader, "card", None) is not None:
-            workers = max(workers, 64)  # the card batches lines across sheets: more sheets waiting on it at once
+            # The card batches lines across sheets: more sheets waiting on it at once, and some read beside it (hybrid).
+            workers = max(workers, 64 + max(local_reader.processes, after, final))
     # Aligning holds a whole page and a template copy per thread, so it runs on
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.

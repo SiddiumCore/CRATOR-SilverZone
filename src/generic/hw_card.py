@@ -51,7 +51,10 @@ AUDIT_LIMIT = EPS / 4
 BATCH_LINES = 32
 BATCH_COLUMNS = 20480
 MAX_WAIT = 0.5  # seconds a line may wait for its batch to fill
-IN_FLIGHT = 2  # batches sent to the card and not yet answered
+IN_FLIGHT = 4  # batches sent to the card and not yet answered (one running, the next ones built, audits)
+SELF_CHECKS = 8  # the first batches: the card's column output must be bit for bit its full output's columns
+BESIDE_SHARE = 0.25  # of the reader processes kept for the card's preparation and re-reads (the hybrid)
+SATURATED_LINES = 256  # lines waiting for the card (with all its batches taken) that make it "the limit"
 START_TIMEOUT = 180.0
 FIRST_SHAPE_TIMEOUT = 120.0  # DirectML prepares each new batch shape once
 BATCH_TIMEOUT = 20.0
@@ -88,19 +91,26 @@ class DeviceRecord:
     lines: int = 0
     linesReread: int = 0  # read again on the processor by the near-tie guard
     sheetsReread: int = 0  # whole sheets read on the processor after the card was dropped
+    sheetsProcessor: int = 0  # whole sheets read by the reader processes beside the card while it was the limit
     largestDrift: float = 0.0  # largest difference seen by the self-check and the audits
     audits: int = 0
     dropped: bool = False
     cardSeconds: float = 0.0  # the card's own time on the batches (the rest of the wall time it waited for work)
+    output: str = ""  # "columns" (the 96 columns the reader uses come back) or "full" (the whole output, as before)
+    outputReason: str = ""  # why "full"
 
     def as_dict(self) -> Dict[str, Any]:
         out = {"used": self.used, "name": self.name, "reason": self.reason}
         if self.detail:
             out["detail"] = self.detail
         if self.used == "card" or self.dropped:
-            out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread,
+            out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread, sheetsProcessor=self.sheetsProcessor,
                        largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, dropped=self.dropped,
                        cardSeconds=round(self.cardSeconds, 1))
+            if self.output:
+                out["output"] = self.output
+            if self.outputReason:
+                out["outputReason"] = self.outputReason
         return out
 
 
@@ -195,9 +205,25 @@ def build_batch(packed: np.ndarray, widths: Sequence[int], rows: int) -> np.ndar
 def card_main(conn, setup: Dict[str, Any]) -> None:
     """The card process: answers ``("batch", id, packed, widths, rows, audit)`` with ``("done", id, cols, seconds, ref)``
     where ``cols`` are the model's probabilities for the reader's columns only (``setup["cols"]``) and ``ref`` the
-    processor's for the same batch when ``audit``. Says ``ready``, ``busy`` (another reading has the card) or
-    ``error`` once at the start."""
+    processor's for the same batch when ``audit``. Says ``ready`` (with the output it reads: "columns" or "full", and
+    why not "columns"), ``busy`` (another reading has the card) or ``error`` once at the start, and ``output`` when
+    the self-check moves it to the full output.
+
+    The card reads the recogniser with its columns as a second output (``hw_columns``): only 96 columns cross back.
+    The first ``SELF_CHECKS`` batches (real lines) are also read for the full output on the card, and the columns must
+    be bit for bit its columns; otherwise, or when the card does not take that model, the full output is read (as
+    before), and when the card cannot read at all the coordinator reads on the processor. Three threads keep the card
+    busy: one receives and builds the next batches, this one runs the card, one runs the audits on the processor (the
+    official model, as the reader processes read it)."""
     lock = None
+    ready: "queue.Queue" = queue.Queue(maxsize=2)
+    audits: "queue.Queue" = queue.Queue()
+    send_lock = threading.Lock()
+
+    def send(message) -> None:
+        with send_lock:
+            conn.send(message)
+
     try:
         from src.utils.power import keep_full_speed
 
@@ -207,39 +233,92 @@ def card_main(conn, setup: Dict[str, Any]) -> None:
             conn.send(("busy", "the graphics card is in use by another reading"))
             return
         from src.generic.handwriting_local import model_source
+        from src.generic.hw_columns import OUTPUT, with_columns
 
         source = model_source()
-        card = _session(source, [(PROVIDER, {"device_id": int(setup.get("device_id", 0))})])
+        model = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
+        cols = np.asarray(setup["cols"], np.int64)
+        providers = [(PROVIDER, {"device_id": int(setup.get("device_id", 0))})]
+        output, why = "columns", ""
+        try:
+            card = _session(with_columns(model, cols), providers)
+        except Exception as exc:  # the card (or this code) did not take the model with the column output
+            output, why = "full", f"the graphics card did not take the column output ({type(exc).__name__})"
+            card = _session(model, providers)
         card.disable_fallback()
         used = card.get_providers()
         if not used or used[0] != PROVIDER:  # ONNX Runtime fell back to the processor while creating the session
             conn.send(("error", "the graphics card could not be used"))
             return
-        classes = card.get_outputs()[0].shape[-1]
-        if isinstance(classes, int) and setup.get("classes") and classes != setup["classes"]:
+        full = card.get_outputs()[0]
+        if isinstance(full.shape[-1], int) and setup.get("classes") and full.shape[-1] != setup["classes"]:
             conn.send(("error", "the recogniser's classes do not match its dictionary"))
             return
-        cpu = _session(source, ["CPUExecutionProvider"])
+        cpu = _session(model, ["CPUExecutionProvider"])
         name = card.get_inputs()[0].name
-        cols = np.asarray(setup["cols"], np.int64)
-        conn.send(("ready", used[0]))
+
+        def receive() -> None:
+            try:
+                while True:
+                    message = conn.recv()
+                    if message[0] == "stop":
+                        break
+                    _kind, bid, packed, widths, rows, audit = message
+                    ready.put((bid, build_batch(packed, widths, rows), len(widths), audit))
+            except BaseException:
+                pass
+            ready.put(None)
+
+        def audit_loop() -> None:
+            try:
+                while True:
+                    item = audits.get()
+                    if item is None:
+                        return
+                    bid, x, n, out, seconds = item
+                    ref = np.ascontiguousarray(cpu.run(None, {name: x})[0][:n][:, :, cols])
+                    send(("done", bid, out, seconds, ref))
+            except Exception as exc:
+                try:
+                    send(("error", f"audit: {type(exc).__name__}: {exc}"[:240]))
+                except Exception:
+                    pass
+
+        threads = [threading.Thread(target=receive, daemon=True), threading.Thread(target=audit_loop, daemon=True)]
+        for thread in threads:
+            thread.start()
+        send(("ready", used[0], output, why))
+        checks = 0
         while True:
-            message = conn.recv()
-            if message[0] == "stop":
-                return
-            _kind, bid, packed, widths, rows, audit = message
-            x = build_batch(packed, widths, rows)
+            item = ready.get()
+            if item is None:
+                break
+            bid, x, n, audit = item
             start = time.perf_counter()
-            probs = card.run(None, {name: x})[0]
+            if output == "columns":
+                out = card.run([OUTPUT], {name: x})[0][:n]
+            else:
+                out = card.run([full.name], {name: x})[0][:n][:, :, cols]
             seconds = time.perf_counter() - start
-            out = np.ascontiguousarray(probs[: len(widths)][:, :, cols])
-            ref = np.ascontiguousarray(cpu.run(None, {name: x})[0][: len(widths)][:, :, cols]) if audit else None
-            conn.send(("done", bid, out, seconds, ref))
+            out = np.ascontiguousarray(out)
+            if output == "columns" and checks < SELF_CHECKS:
+                checks += 1
+                whole = np.ascontiguousarray(card.run([full.name], {name: x})[0][:n][:, :, cols])
+                if not np.array_equal(whole, out):
+                    output, why = "full", "the graphics card's column output was not its full output's columns"
+                    send(("output", output, why))
+                    out = whole
+            if audit:
+                audits.put((bid, x, n, out, seconds))
+            else:
+                send(("done", bid, out, seconds, None))
+        audits.put(None)
+        threads[1].join(timeout=30.0)
     except (EOFError, BrokenPipeError, ConnectionResetError, OSError):
         return
     except Exception as exc:  # anything the card or its driver throws: the coordinator reads on the processor
         try:
-            conn.send(("error", f"{type(exc).__name__}: {exc}"[:240]))
+            send(("error", f"{type(exc).__name__}: {exc}"[:240]))
         except Exception:
             pass
     finally:
@@ -402,6 +481,8 @@ class CardReader:
             self.record.detail = str(message[1])[:240] if message and message[0] == "error" else ""
             return self._refuse("the graphics card could not be used" if message else "the graphics card reader did not start")
         self.record.used = "card"
+        self.record.output = str(message[2]) if len(message) > 2 else "full"
+        self.record.outputReason = str(message[3])[:240] if len(message) > 3 else ""
         for target, name in ((self._dispatch, "crator-card-send"), (self._receive, "crator-card-receive"), (self._watch, "crator-card-watch")):
             thread = threading.Thread(target=self._guarded, args=(target,), name=name, daemon=True)
             thread.start()
@@ -453,6 +534,19 @@ class CardReader:
             thread.join(timeout=5.0)
 
     # -- sheets in
+
+    def saturated(self) -> bool:
+        """The card is the limit: it has all the batches it takes at once and ``SATURATED_LINES`` more lines wait for
+        it. A sheet read whole on the processor now (the hybrid, ``processor_beside``) does not slow the card."""
+        with self._lock:
+            if self.failed or self._closed or len(self._batches) < IN_FLIGHT:
+                return False
+            waiting = 0
+            for items in self._buckets.values():
+                waiting += len(items)
+                if waiting >= SATURATED_LINES:
+                    return True
+        return False
 
     def submit(self, crops, scales) -> Future:
         """The rows of one sheet (as ``LocalTextReader.read``), read on the card while it works."""
@@ -586,6 +680,14 @@ class CardReader:
             if message[0] == "error":
                 self._fail("the graphics card reported an error", str(message[1]))
                 return
+            if message[0] == "output":  # the self-check: the full output from now on
+                with self._lock:
+                    self.record.output, self.record.outputReason = str(message[1]), str(message[2])[:240]
+                try:
+                    self._on_change(self.record)
+                except Exception:
+                    pass
+                continue
             if message[0] != "done":
                 continue
             _kind, bid, cols, seconds, ref = message
@@ -756,6 +858,20 @@ class CardReader:
         with self._lock:
             for sheet in unfinished:
                 self._whole_on_processor(sheet)
+
+
+def processor_slots(processes: int) -> int:
+    """Reader processes that may read whole sheets beside the card: all but a quarter (at least one), which stay free
+    for the card's preparation and the guard's re-reads."""
+    processes = max(0, int(processes))
+    return max(0, processes - max(1, math.ceil(processes * BESIDE_SHARE)))
+
+
+def processor_beside(card: "CardReader", beside: int, processes: int) -> bool:
+    """The hybrid (ADR-059): while the card is the limit, the next sheet is read whole by a free reader process, as it
+    is read without the card (the processor's reading is the reference: nothing changes). ``beside``: sheets read so
+    already in progress."""
+    return beside < processor_slots(processes) and card.saturated()
 
 
 def decide(choice: str, pending: int) -> Tuple[Optional[Dict[str, Any]], DeviceRecord]:

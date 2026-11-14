@@ -225,7 +225,7 @@ def test_a_busy_card_or_one_that_runs_on_the_processor_is_refused_with_the_reaso
         assert hw_card.device_line(record) == f"Reading handwriting on the processor ({record.reason})"
 
 
-def test_never_more_than_two_batches_wait_on_the_card(reader, sheets, monkeypatch):
+def test_never_more_batches_wait_on_the_card_than_it_takes_at_once(reader, sheets, monkeypatch):
     seen = []
     in_flight = []
     card, record, _ = _card(reader)
@@ -388,3 +388,99 @@ def test_the_threads_get_a_bounded_window_of_sheets():
     with ThreadPoolExecutor(16) as executor:
         out = {item: future.result() for item, future in hw_runloop.completed_in_window(executor, work, range(300), 5)}
     assert out == {item: item * 2 for item in range(300)} and peak[0] <= 5
+
+
+# ---------------------------------------------------------------------------------------- the card's column output
+
+
+def test_the_column_model_gives_the_full_outputs_columns_bit_for_bit(reader, sheets):
+    """The model the card reads (hw_columns: the shipped model plus one Gather) gives exactly the columns of the full
+    output; on the processor here, on the card in the card process's self-check."""
+    import onnxruntime as ort
+
+    from src.generic import hw_columns
+
+    source = hl.model_source()
+    model = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
+    cols = hl.card_columns(reader.vocab)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    full = ort.InferenceSession(model, options, providers=["CPUExecutionProvider"])
+    columns = ort.InferenceSession(hw_columns.with_columns(model, cols), options, providers=["CPUExecutionProvider"])
+    assert [o.name for o in columns.get_outputs()] == [hw_columns.first_output_name(model), hw_columns.OUTPUT]
+    name = full.get_inputs()[0].name
+    for crops in sheets[:3]:
+        prep = hl.analyse_crops(crops, CHARSETS, None, None, eager_empty=True)
+        for width, members in prep["groups"]:
+            packed = np.zeros((len(members), 48, width), np.uint8)
+            for j, i in enumerate(members):
+                packed[j, :, : prep["lines"][i].shape[1]] = prep["lines"][i]
+            x = hw_card.build_batch(packed, [prep["lines"][i].shape[1] for i in members], len(members))
+            want = full.run(None, {name: x})[0][:, :, cols]
+            got = columns.run([hw_columns.OUTPUT], {name: x})[0]
+            assert got.dtype == want.dtype and np.array_equal(got, want)
+
+
+def test_bytes_that_are_not_a_model_are_refused_so_the_card_reads_the_full_output():
+    from src.generic import hw_columns
+
+    for junk in (b"", b"not a model", bytes(range(256))):
+        with pytest.raises(ValueError):
+            hw_columns.with_columns(junk, [1, 2, 3])
+
+
+def test_a_card_that_does_not_take_the_column_output_reads_the_full_output_and_says_why(reader, sheets, expected):
+    card, record, _ = _card(reader, {"output": "full", "output_why": "the graphics card did not take the column output (Fail)"})
+    assert card.start()
+    try:
+        assert _strip(_read_all(card, sheets)) == _strip(expected)
+    finally:
+        card.close()
+    assert record.used == "card" and record.output == "full" and "did not take" in record.outputReason
+    assert record.as_dict()["output"] == "full"
+
+
+def test_the_self_check_moves_the_card_to_the_full_output(reader, sheets, expected):
+    card, record, changes = _card(reader, {"output": "columns", "full_at": 2})
+    assert card.start()
+    assert record.output == "columns"
+    try:
+        assert _strip(_read_all(card, sheets * 2)) == _strip(expected * 2)
+    finally:
+        card.close()
+    assert record.output == "full" and "not its full output" in record.outputReason and changes
+    assert not record.dropped and hw_card.device_line(record).startswith("Reading handwriting on the graphics card")
+
+
+# ---------------------------------------------------------------------------------------- the hybrid
+
+
+def test_the_processor_reads_beside_the_card_with_a_quarter_of_the_readers_kept_for_it():
+    assert [hw_card.processor_slots(n) for n in (0, 1, 2, 4, 7, 16)] == [0, 0, 1, 3, 5, 12]
+
+
+def test_a_card_with_more_than_it_can_read_is_the_limit(reader, monkeypatch):
+    monkeypatch.setattr(hw_card, "SATURATED_LINES", 8)
+    monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
+    monkeypatch.setattr(hw_card, "IN_FLIGHT", 2)  # the fake card, in one thread, takes two from its pipe at once
+    card, record, _ = _card(reader, {"sleep": 0.3})
+    assert card.start()
+    assert not card.saturated()  # nothing to read yet
+    seen = []
+    stop = threading.Event()
+
+    def watch():
+        while not stop.is_set():
+            seen.append(card.saturated())
+            time.sleep(0.01)
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        _read_all(card, _sheets(24))
+    finally:
+        stop.set()
+        watcher.join()
+        card.close()
+    assert any(seen) and not card.saturated()
+    assert not hw_card.processor_beside(card, 0, 16)  # closed: never the limit

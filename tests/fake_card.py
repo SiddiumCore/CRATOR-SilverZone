@@ -5,7 +5,9 @@ on sys.path), so it can also run as a real child process that a test kills.
 setup keys (besides hw_card's "cols"): noise (added to every probability, a stand-in for the card's own rounding),
 die_after / hang_after / slow_after (batches answered before it exits, stops answering, or becomes 50x slower),
 error_after (sends an error), busy (refuses at start), wrong_provider (reports the processor instead of the card),
-audit_noise (noise only in what the audit sees: a card whose results drift), record (a list proxy; see ThreadLink).
+audit_noise (noise only in what the audit sees: a card whose results drift), record (a list proxy; see ThreadLink),
+output / output_why (what the card says it reads at start: "columns" or "full"), full_at (the self-check moves it to
+the full output at that batch), sleep (seconds each batch takes: a card that is the limit).
 """
 
 from __future__ import annotations
@@ -33,7 +35,10 @@ def fake_card(conn, setup):
         name = session.get_inputs()[0].name
         cols = np.asarray(setup["cols"], np.int64)
         rng = np.random.default_rng(int(setup.get("seed", 0)))
-        conn.send(("ready", "DmlExecutionProvider"))
+        if setup.get("output"):
+            conn.send(("ready", "DmlExecutionProvider", setup["output"], setup.get("output_why", "")))
+        else:
+            conn.send(("ready", "DmlExecutionProvider"))
         answered = 0
         while True:
             message = conn.recv()
@@ -48,6 +53,10 @@ def fake_card(conn, setup):
             if setup.get("error_after") is not None and answered >= setup["error_after"]:
                 conn.send(("error", "DirectML device removed"))
                 return
+            if setup.get("full_at") is not None and answered == setup["full_at"]:
+                conn.send(("output", "full", "the graphics card's column output was not its full output's columns"))
+            if setup.get("sleep"):
+                time.sleep(float(setup["sleep"]))
             if setup.get("max_seen") is not None:
                 setup["max_seen"].append(rows)
             x = build_batch(packed, widths, rows)
