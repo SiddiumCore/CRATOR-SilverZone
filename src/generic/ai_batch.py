@@ -199,6 +199,9 @@ def prepare_batch(
     hints = hint_columns(meta)  # e-mail values another value may settle a letter of (ADR-062); kept only when set
     if hints:
         manifest["hints"] = hints
+    from src.generic.fields import email_columns
+
+    manifest["email"] = email_columns(meta)  # AI's e-mail addresses are tidied when laid over (ADR-062)
     emit("CRATOR_STAGE status=extracting_contact_info message=Packing the sheets for Google")
     emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
     if not total:
@@ -581,6 +584,10 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         meta = None
     zones = {str(zone.get("name")): zone for zone in ai_unsure_zones(meta) if zone.get("kind") == "icr"}
     mobile = list(manifest.get("mobile") or [])
+    from src.generic.fields import email_columns
+
+    # A batch packed before ADR-062 has no "email": its template's own e-mail values.
+    emails = list(manifest["email"]) if isinstance(manifest.get("email"), list) else email_columns(meta)
     counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
     from src.generic.sheet_files import locations
@@ -607,7 +614,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             values[column] = BoxedAiField.from_zone(zone).normalize(values.get(column)) if zone else ""
         base = by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         row = copy.deepcopy(base)
-        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, manifest.get("hints"))
+        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, manifest.get("hints"), emails)
         updates[pk] = row
         counts["sheets"] += 1
         counts["values"] += len(resolved)

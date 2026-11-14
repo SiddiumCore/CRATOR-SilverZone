@@ -589,6 +589,8 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             ]
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
+            if written.get("aiRead"):  # AI's own reading of a value laid over tidied or settled (ADR-062)
+                sheet["aiRead"] = dict(written["aiRead"])
             # In the reader's order: a set's order changes from one process to the next, and so would the
             # flags and the Review Notes of the same batch.
             crossed = list(dict.fromkeys(written.get("crossed") or []))

@@ -431,7 +431,10 @@ def test_the_unsure_pass_settles_the_letter_and_the_result_files_say_it(tmp_path
             assert time.time() < deadline
             time.sleep(0.05)
         rows = client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]
+        detail = client.get("/api/runs/sheet", params={"dir": run, "i": 0}).json()
     assert rows[0]["values"][EMAIL] == "velmora.quist88@gmail.com" and rows[0]["status"] == "ok"
+    # The sheet's detail says what AI gave (Results: "As read by the AI").
+    assert detail["aiRead"] == {EMAIL: "velnora.quist88@gmail.com"}
     assert rows[0]["issues"] == [{"col": "", "code": "hw_hint", "msg": NOTE_TEXT}]
     with open(out / "results.csv", encoding="utf-8-sig", newline="") as handle:
         row = next(csv.DictReader(handle))

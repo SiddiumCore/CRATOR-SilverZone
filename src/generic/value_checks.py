@@ -19,7 +19,7 @@ Standard library only.
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 # A value that says "none": a dash or a line (read as "-"), or a word for it. It is an answer, not a misreading.
 _NONE_WORDS = {"na", "nil", "none", "no", "notapplicable", "notavailable"}
@@ -109,6 +109,52 @@ def form_problem(kind: str, value: Optional[str]) -> Optional[str]:
     if check is None or not text or says_none(text) or check(text):
         return None
     return FORM_TEXT[kind]
+
+
+# ---------------------------------------------------------------- an e-mail address as AI gave it, tidied (ADR-062)
+#
+# Owner, 14 November 2026 ("Yes remove spaces, you can also clean the data. yes write gmail.com"), limited to what was
+# measured on 1,507 real AI answers to make no address wrong: spaces taken out when one address in form remains. Not done, measured wrong or undecidable: a
+# comma read as a dot, only the last @ kept, an @ put before a known domain, other domains snapped. The value as AI gave
+# it is kept beside the tidied one (``keep_ai_reading``: the row's ``aiRead``), so no change is silent.
+
+def tidy_email(value: str) -> str:
+    """An e-mail address as AI gave it, tidied: spaces taken out only when one address in form with exactly one @
+    remains (otherwise the value is returned exactly as given). A blank, a dash or NA is returned as it is."""
+    text = str(value or "")
+    if not text.strip() or says_none(text):
+        return text
+    trimmed = text.strip()
+    if re.search(r"\s", trimmed):
+        joined = re.sub(r"\s+", "", trimmed)
+        if joined.count("@") != 1 or not is_email(joined):
+            return text  # several addresses, an address and a note, words: as AI gave it (the check lists it)
+        trimmed = joined
+    return trimmed or text
+
+
+def tidy_emails(values: Dict[str, str], columns: Sequence[str]) -> Dict[str, str]:
+    """AI's answer with its e-mail values (``columns``) tidied (a new dict)."""
+    out = dict(values)
+    for column in columns:
+        if column in out and out[column]:
+            out[column] = tidy_email(out[column])
+    return out
+
+
+def keep_ai_reading(row: Dict[str, Any], answer: Dict[str, str], values: Dict[str, str], asked: Sequence[str]) -> None:
+    """Keep in the row (``aiRead``) each asked value as AI gave it where the value laid over differs from it (tidied,
+    a letter settled by another value); a value asked again without a change loses its entry."""
+    kept = dict(row.get("aiRead") or {})
+    for column in asked:
+        kept.pop(column, None)
+        given = answer.get(column)
+        if given is not None and str(values.get(column)) != str(given):
+            kept[column] = str(given)
+    if kept:
+        row["aiRead"] = kept
+    else:
+        row.pop("aiRead", None)
 
 
 def form_issues(values: Dict[str, str], checks: Dict[str, str]) -> List[Dict[str, str]]:

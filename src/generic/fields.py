@@ -565,6 +565,19 @@ def mobile_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
     return found
 
 
+def email_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """The handwriting values whose kind of text is an e-mail address (checked or not): AI's readings of them are
+    tidied (``value_checks.tidy_email``, ADR-062)."""
+    found: List[str] = []
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("kind") != "handwriting":
+            continue
+        for output in zone.get("outputs") or [{"name": zone.get("name")}]:
+            if isinstance(output, dict) and output.get("name") and value_kind(zone, output) == "email":
+                found.append(str(output["name"]))
+    return found
+
+
 def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
     """The template's Light marks level; anything unknown, missing or malformed is standard."""
     review = meta.get("review") if isinstance(meta, dict) else None

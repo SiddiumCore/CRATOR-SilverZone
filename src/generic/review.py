@@ -254,7 +254,7 @@ def _ai_cache_key(path: Path, zones: Sequence[Dict[str, Any]], matrix: Any, offs
 
 
 def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], page: Sequence[int], quiet: set, api_key: str, extractor: Any = None, offset: Sequence[int] = (0, 0),
-                         instructions: str = "") -> Dict[str, Any]:
+                         instructions: str = "", emails: Sequence[str] = ()) -> Dict[str, Any]:
     """Read the AI zones of the sample sheets (one request per sheet; answers are kept for
     re-tests). Returns ``{"failed": sheets the AI could not read, "error": the first reason}``."""
     from concurrent.futures import ThreadPoolExecutor
@@ -297,7 +297,11 @@ def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str
                     while len(_AI_TEST_CACHE) > _AI_TEST_CACHE_SIZE:
                         _AI_TEST_CACHE.popitem(last=False)
         values, uncertain = cached
-        _set_values(record, dict(values), list(uncertain), quiet)
+        from src.generic.value_checks import keep_ai_reading, tidy_emails
+
+        tidied = tidy_emails(values, emails)  # AI's e-mail addresses tidied as a run tidies them (ADR-062)
+        keep_ai_reading(record, values, tidied, list(values))
+        _set_values(record, tidied, list(uncertain), quiet)
 
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(records))), thread_name_prefix="crator-test-ai") as executor:
         list(executor.map(read, records))
@@ -369,7 +373,9 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     if ai_zones:
         from src.generic.handwriting import ai_instructions
 
-        info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset, ai_instructions(meta)))
+        from src.generic.fields import email_columns
+
+        info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset, ai_instructions(meta), email_columns(meta)))
     if printed and template_dir is not None:
         _mark_printed(records, meta, Path(template_dir))
     checks = checked_columns(meta)

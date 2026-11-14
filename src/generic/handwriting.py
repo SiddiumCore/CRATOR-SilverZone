@@ -63,7 +63,7 @@ from src.generic.runner import (
 )
 from src.generic.name_hint import settle as settle_letters
 from src.generic.sheet_files import SCAN_NOT_AVAILABLE
-from src.generic.value_checks import as_dash
+from src.generic.value_checks import as_dash, keep_ai_reading, tidy_emails
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
 
@@ -1034,6 +1034,7 @@ def merge_ai_answer(
     boxed: Sequence[str] = (),
     mobile: Sequence[str] = (),
     hints: Optional[Dict[str, str]] = None,
+    emails: Sequence[str] = (),
 ) -> List[str]:
     """Lay AI's answer for one sheet over its offline row (in place); returns the columns resolved.
 
@@ -1054,10 +1055,15 @@ def merge_ai_answer(
     * A mobile number the offline reader was sure of that AI reads as another number keeps AI's
       reading and is flagged with the offline reading in its note (``disagree``; owner, 9 November
       2026: on 1,000 MBDL001 sheets AI changed 13 sure numbers, 7 of them to a wrong one).
-    * ``hints`` (``{e-mail column: lender}``, ``name_hint.hint_columns``): one doubtful letter of AI's e-mail may be
-      settled by AI's reading of the lender, with the offline row's doubtful letters (``name_hint.settle``, ADR-062).
+    * ``emails`` (``fields.email_columns``): AI's e-mail addresses tidied (``value_checks.tidy_email``), and ``hints``
+      (``{e-mail column: lender}``, ``name_hint.hint_columns``): one doubtful letter of AI's e-mail may be settled by
+      AI's reading of the lender, with the offline row's doubtful letters (``name_hint.settle``). A value changed so
+      keeps AI's own reading in the row (``aiRead``): never silently (ADR-062).
     """
+    answer = values
+    values = tidy_emails(values, [column for column in emails if column in replace])
     values = settle_letters(row, values, uncertain, replace, hints)
+    keep_ai_reading(row, answer, values, replace)
     replaced = [column for column in replace if str(values.get(column) or "").strip()]
     offline = row.get("values") or {}
     emptied = [
@@ -1214,6 +1220,9 @@ def _run_ai_unsure_extraction(
     from src.generic.name_hint import hint_columns
 
     hints = hint_columns(document.get("crator"))  # ADR-062
+    from src.generic.fields import email_columns
+
+    emails = email_columns(document.get("crator"))
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str], set]] = []
@@ -1282,7 +1291,7 @@ def _run_ai_unsure_extraction(
             values, uncertain = reader.extract(crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
-            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile, hints)
+            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile, hints, emails)
             return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
@@ -1565,6 +1574,9 @@ def run_handwriting_extraction(
     from src.generic.name_hint import hint_columns, offline_doubts
 
     hinted = set(hint_columns(document.get("crator")))
+    from src.generic.fields import email_columns
+
+    ai_emails = email_columns(document.get("crator"))
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1596,7 +1608,9 @@ def run_handwriting_extraction(
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
-                    row["values"].update(values)
+                    tidied = tidy_emails(values, ai_emails)  # AI's e-mail addresses tidied, AI's own kept (ADR-062)
+                    keep_ai_reading(row, values, tidied, list(values))
+                    row["values"].update(tidied)
                     row["uncertain"].extend(uncertain)
                 except HandwritingError as exc:
                     errors.append(str(exc))
