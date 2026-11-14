@@ -1526,8 +1526,8 @@ def run_handwriting_extraction(
 
     def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         local_crops = local_reader.crops(image, page_to_original) if local_reader else None
-        streaks = reuse.page(image) if reuse is not None else None  # ADR-061: the page's scanner streaks
-        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original, streaks
+        page = image if reuse is not None else None  # ADR-061: its scanner streaks are found when a box needs them
+        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original, page
 
     def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray, Any]:
         if page_to_original is None:
@@ -1572,7 +1572,7 @@ def run_handwriting_extraction(
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
-            crops, local_crops, page_to_original, streaks = align_pool.submit(prepare, scan, matrix).result()
+            crops, local_crops, page_to_original, page = align_pool.submit(prepare, scan, matrix).result()
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             plan, early = None, None
@@ -1583,7 +1583,8 @@ def run_handwriting_extraction(
                     early = align_pool.submit(printed_check.marked, scan, page_to_original).result()
                 except Exception:
                     early = None
-                plan = reuse.decide(local_crops, page_to_original, streaks, early or [], early is not None)
+                plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
+            page = None  # the page is not kept while the sheet is read
             skip = plan.skip if plan is not None and plan.any_skipped() else None
             local_future = (local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)) if local_reader else None  # type: ignore[arg-type]
             if zones:

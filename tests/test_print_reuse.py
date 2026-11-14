@@ -215,3 +215,22 @@ def test_a_card_caught_giving_wrong_answers_leaves_no_print_learned_from_it(tmp_
     device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
     assert device["wrong"] and device["sheetsRevoked"] > 0, device
     _same_as_read(once, plain)
+
+
+def test_the_page_streak_map_made_only_when_needed_gives_the_same_decisions():
+    """decide(page=...) makes the page's streak map only for a box that is not the same as the first print of its
+    shortlist without it: the same decisions as with the map always made (it only leaves pixels out)."""
+    targets = [("Class_Printed", CLASS, "text"), ("Subject_Printed", SUBJECT, "text")]
+    always, needed = PrintReuse(targets, ["Class_Printed", "Subject_Printed"]), PrintReuse(targets, ["Class_Printed", "Subject_Printed"])
+    for k in range(24):
+        page = _page(k + 1, klass="008" if k % 7 == 3 else "006", name=NAMES[k % len(NAMES)], pen=k == 13)
+        page[:, 333] = np.clip(page[:, 333].astype(int) - 9, 0, 255).astype(np.uint8)  # a streak down the page
+        crops = handwriting.offline_target_crops(page, np.eye(3), targets)
+        a = always.decide(crops, np.eye(3), always.page(page), [], True)
+        b = needed.decide(crops, np.eye(3), None, [], True, page=page)
+        assert (a.skip, a.given) == (b.skip, b.given)
+        assert [(c, getattr(p, "ident", None), au) for c, _x, p, au in a.pending] == [(c, getattr(p, "ident", None), au) for c, _x, p, au in b.pending]
+        values = {"Class_Printed": "008" if k % 7 == 3 else "006", "Subject_Printed": TITLE_TEXT}
+        always.learned(a, values)
+        needed.learned(b, values)
+    assert always.summary() == needed.summary() and always.summary()["values"]["Subject_Printed"].get("reused", 0) > 0

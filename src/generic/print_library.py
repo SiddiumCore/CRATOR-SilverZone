@@ -109,9 +109,11 @@ class PrintLibrary:
             near.sort(key=lambda p: float(np.abs(p.signature - signature).sum()) if p.signature is not None else float("inf"))
         return near[:SHORTLIST]
 
-    def match(self, column: str, prepared: Dict[str, Any]) -> Optional[Print]:
-        """The print the box is the same as (compared outside the lock), or None."""
-        for candidate in self.shortlist(column, prepared):
+    def match(self, column: str, prepared: Dict[str, Any], first_only: bool = False) -> Optional[Print]:
+        """The print the box is the same as (compared outside the lock), or None. ``first_only``: only the first of the
+        shortlist (the caller compares again with more when it is not)."""
+        found_list = self.shortlist(column, prepared)
+        for candidate in found_list[:1] if first_only else found_list:
             if print_compare.same(print_compare.compare(prepared, candidate.prepared)):
                 with self._lock:
                     if candidate.retired:

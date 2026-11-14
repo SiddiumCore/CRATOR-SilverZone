@@ -100,25 +100,45 @@ class PrintReuse:
         return print_compare.page_streaks(image)
 
     def decide(self, crops: Sequence[np.ndarray], page_to_original: np.ndarray, streaks: Optional[np.ndarray],
-               marked: Sequence[str], checked: bool = True) -> SheetPlan:
+               marked: Sequence[str], checked: bool = True, page: Optional[np.ndarray] = None) -> SheetPlan:
         """The sheet's decisions. ``marked``: the values the printed-details check found written on (read, nothing
-        learned); ``checked``: False when the check could not run (nothing reused, nothing learned)."""
+        learned); ``checked``: False when the check could not run (nothing reused, nothing learned). ``streaks``: the
+        page's streak map; or ``page`` (the grey page) and it is made only for a box that is not the same as the first
+        print of its shortlist without it (the same decisions: the map only leaves pixels out, so a box the same
+        without it is the same with it; 18 ms a page saved where every box matches at once)."""
         plan = SheetPlan(skip=[False] * self.count)
         lib = self.library
+        sheet_streaks = [streaks]
+
+        def prepared_with_streaks(column: str, crop: np.ndarray) -> Dict[str, Any]:
+            if sheet_streaks[0] is None and page is not None:
+                sheet_streaks[0] = self.page(page)
+            lines = None
+            if sheet_streaks[0] is not None:
+                lines = print_compare.crop_streaks(sheet_streaks[0], page_to_original, self.rects[column], np.asarray(crop).shape[1])
+            return print_compare.prepare(crop, lines)
+
         for column in self.columns:
             i = self.index[column]
             if not checked or column in marked:
                 lib.note(column, "marked")
                 continue
             crop = crops[i]
-            lines = None
-            if streaks is not None:
-                lines = print_compare.crop_streaks(streaks, page_to_original, self.rects[column], np.asarray(crop).shape[1])
-            prepared = print_compare.prepare(crop, lines)
+            matched = None
+            if streaks is None and page is not None:
+                prepared = print_compare.prepare(crop)
+                if prepared["box"] is not None:
+                    matched = lib.match(column, prepared, first_only=True)
+                    if matched is None:
+                        prepared = prepared_with_streaks(column, crop)
+                        matched = lib.match(column, prepared)
+            else:
+                prepared = prepared_with_streaks(column, crop)
+                if prepared["box"] is not None:
+                    matched = lib.match(column, prepared)
             if prepared["box"] is None:
                 lib.note(column, "blank")
                 continue
-            matched = lib.match(column, prepared)
             how, text = lib.plan(column, matched)
             if how == REUSE:
                 plan.skip[i] = True
