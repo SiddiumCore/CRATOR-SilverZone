@@ -62,84 +62,137 @@ def _open(client, out: Path) -> str:
 
 
 def _hold_fold_in(monkeypatch, release: threading.Event):
-    real = ri.Index.fold_in_handwriting
+    """A reading's rows found, then its update of the list held until ``release`` (as a long one at 1 lakh)."""
+    real = ri.Index.refresh
 
-    def slow(self, progress=None):
-        release.wait(30)
-        return real(self, progress)
+    def slow(self, *args, **kwargs):
+        if kwargs.get("rebase"):
+            release.wait(30)
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(ri.Index, "fold_in_handwriting", slow)
+    monkeypatch.setattr(ri.Index, "refresh", slow)
 
 
-def _rewrite_handwriting(out: Path) -> None:
+def _hold_build(monkeypatch, release: threading.Event):
+    real = ri.build
+
+    def slow(output_dir, target, progress=None, stop=None):
+        def report(done, total):
+            if progress:
+                progress(done, total)
+            release.wait(30)
+        return real(output_dir, target, report, stop)
+
+    monkeypatch.setattr(ri, "CHUNK", 10)
+    monkeypatch.setattr(ri, "build", slow)
+
+
+def _rewrite_handwriting(out: Path, word: str = "STONE2") -> None:
     rows = [json.loads(line) for line in (out / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()]
-    rows[0]["values"]["School"] = "STONE2"
+    for row in rows[:10]:
+        row["values"]["School"] = word
     runstore.write_handwriting_results(out, rows)
+
+
+def _task(client, run):
+    return _indexes(client)._entry(Path(run)).task
 
 
 # ---------------------------------------------------------------- F1: "preparing" is never an answer that something was done
 
-def test_actions_wait_for_the_list_and_are_done(client, tmp_path, monkeypatch):
-    out = make_record(tmp_path, 120, 9, hw=0.5)
+def test_a_change_made_while_a_reading_is_folded_in_is_written_at_once_as_the_old_path_writes_it(client, tmp_path, monkeypatch):
+    """WP-A measured a correction waiting 3.9-7.1 s behind a reading's update of the list at 10,000 sheets: it is
+    written beside that work, from the reading's new rows, and the list folds it in after."""
+    import shutil
+
+    out = make_record(tmp_path, 120, 9, hw=0.8)
+    old = tmp_path / "old" / out.name
+    shutil.copytree(out, old)  # the old path's copy: the same actions through runstore with load_run
+    rows = sheet_rows(out)
     run = _open(client, out)
     verify = client.post("/api/runs/sheets/bulk", json={"dir": run, "action": "verify", "items": list(range(0, 40))}, headers=ORIGIN).json()
     assert verify["undo"]
-    unverified = sum(1 for sheet in runstore.load_run(out)[1][50:60] if not sheet["verified"])
+    old_verify = runstore.bulk_edit(old, [row["rel"] for row in rows[0:40]], "verify")
     release = threading.Event()
     _hold_fold_in(monkeypatch, release)
     _rewrite_handwriting(out)
+    shutil.copyfile(out / ".crator" / "handwriting.jsonl", old / ".crator" / "handwriting.jsonl")
     first = client.get("/api/runs/sheets", params={"dir": run})
     assert first.status_code == 409 and first.json()["code"] == "list_preparing"  # a list read: the progress, not 2xx
+    for _ in range(100):
+        task = _task(client, run)
+        if task is not None and task.places_ready.is_set():
+            break
+        time.sleep(0.05)
     names = client.post("/api/runs/sheets/names", json={"dir": run, "items": [1, 2]}, headers=ORIGIN)
     assert names.status_code == 409 and names.json()["code"] == "list_preparing"  # copying names is refused, said so
-    answers = {}
-
-    def act(name, path, body):
-        answers[name] = client.post(path, json=body, headers=ORIGIN)
-
-    threads = [threading.Thread(target=act, args=args) for args in (
-        ("bulk", "/api/runs/sheets/bulk", {"dir": run, "action": "verify", "items": list(range(50, 60))}),
-        ("edit", "/api/runs/sheet/edit", {"dir": run, "i": 3, "values": {"roll": "777"}}),
-        ("export", "/api/runs/export-selected", {"dir": run, "items": [1, 2]}),
-    )]
-    for thread in threads:
-        thread.start()
-    time.sleep(1.5)
-    assert all(thread.is_alive() for thread in threads)  # they wait for the list while it is updated
-    release.set()
-    for thread in threads:
-        thread.join(30)
-    assert answers["bulk"].status_code == 200 and answers["bulk"].json()["changed"] == unverified > 0
-    assert answers["edit"].status_code == 200 and answers["edit"].json()["sheet"]["values"]["roll"] == "777"
-    assert answers["export"].status_code == 200 and answers["export"].json()["count"] == 2
+    hw_sheet = next(row for row in rows if row["path"] in {json.loads(line)["path"] for line in (out / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()[:10]})
+    started = time.monotonic()
+    edit = client.post("/api/runs/sheet/edit", json={"dir": run, "i": hw_sheet["i"], "values": {"School": "CLOUD9"}}, headers=ORIGIN)
+    bulk = client.post("/api/runs/sheets/bulk", json={"dir": run, "action": "verify", "items": list(range(50, 60))}, headers=ORIGIN)
     undo = client.post("/api/runs/sheets/bulk", json={"dir": run, "action": "undo", "undo": verify["undo"]}, headers=ORIGIN)
+    took = time.monotonic() - started
+    assert edit.status_code == 200 and edit.json()["ok"] and edit.json()["listChanged"], edit.text
+    assert bulk.status_code == 200 and bulk.json()["undo"] and bulk.json().get("listChanged")
     assert undo.status_code == 200 and undo.json()["changed"] == verify["changed"]
-    sheets = runstore.load_run(out)[1]
-    assert all(sheets[i]["verified"] for i in range(50, 60)) and sheets[3]["values"]["roll"] == "777"
+    assert took < 3, took  # not held up by the update of the list
+    assert _task(client, run) is not None and not _task(client, run).finished.is_set()  # it was still going on
+    # the old path, the same changes: the same edits.json (its "from" values from the new reading)
+    runstore.save_edit(old, hw_sheet["rel"], values={"School": "CLOUD9"})
+    runstore.bulk_edit(old, [row["rel"] for row in rows[50:60]], "verify")
+    runstore.undo_bulk_edit(old, {"action": "verify", "before": old_verify["before"], "after": old_verify["after"], "columns": []})
+
+    def without_times(path):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for entry in data.values():
+            for change in (entry.get("values") or {}).values():
+                change.pop("at", None)
+        return data
+
+    assert without_times(out / ".crator" / "edits.json") == without_times(old / ".crator" / "edits.json")
+    release.set()
+    _open(client, out)
+    _summary, sheets = runstore.load_run(out)
+    page = client.get("/api/runs/sheets", params={"dir": run, "limit": 2000}).json()
+    assert page["sheets"] == [ri.sheet_public(sheet) for sheet in sheets]
 
 
-def test_an_action_that_cannot_wait_longer_is_refused_with_its_code_and_the_undo_kept(client, tmp_path, monkeypatch):
-    out = make_record(tmp_path, 60, 10, hw=0.5)
+def test_a_change_waits_for_a_build_and_is_refused_past_the_limit_with_the_undo_kept(client, tmp_path, monkeypatch):
+    out = make_record(tmp_path, 60, 11, hw=0.5)
     run = _open(client, out)
     verify = client.post("/api/runs/sheets/bulk", json={"dir": run, "action": "verify", "items": list(range(0, 20))}, headers=ORIGIN).json()
     release = threading.Event()
-    _hold_fold_in(monkeypatch, release)
+    _hold_build(monkeypatch, release)
+    runstore.set_intelligence(out, not runstore.intelligence_on(runstore.read_summary(out)))  # the list is built again
+    assert client.get("/api/runs/sheets", params={"dir": run}).json()["code"] == "list_preparing"
+    answers = {}
+    thread = threading.Thread(target=lambda: answers.setdefault("edit", client.post(
+        "/api/runs/sheet/edit", json={"dir": run, "i": 3, "values": {"roll": "777"}}, headers=ORIGIN)))
+    thread.start()
+    time.sleep(1.5)
+    assert thread.is_alive()  # it waits for the list while it is built
+    release.set()
+    thread.join(30)
+    assert answers["edit"].status_code == 200 and answers["edit"].json()["sheet"]["values"]["roll"] == "777"
+    # past the limit: refused with the words, nothing done, the undo kept
+    release.clear()
     monkeypatch.setattr(results_indexes, "ACTION_WAIT_S", 0.6)
     import agent.api as api
 
     monkeypatch.setattr(api, "ACTION_WAIT_S", 0.6)
-    _rewrite_handwriting(out)
+    monkeypatch.setattr(results_indexes, "ACTION_WAIT_S", 0.6)
+    runstore.set_intelligence(out, not runstore.intelligence_on(runstore.read_summary(out)))
     client.get("/api/runs/sheets", params={"dir": run})
     try:
         for body in ({"dir": run, "action": "verify", "items": [30, 31]}, {"dir": run, "action": "undo", "undo": verify["undo"]}):
             answer = client.post("/api/runs/sheets/bulk", json=body, headers=ORIGIN)
             assert answer.status_code == 409 and answer.json()["code"] == "list_preparing", answer.text
-        edit = client.post("/api/runs/sheet/edit", json={"dir": run, "i": 3, "values": {"roll": "777"}}, headers=ORIGIN)
+        edit = client.post("/api/runs/sheet/edit", json={"dir": run, "i": 4, "values": {"roll": "778"}}, headers=ORIGIN)
         assert edit.status_code == 409 and edit.json()["code"] == "list_preparing"
     finally:
         release.set()
     sheets = runstore.load_run(out)[1]
-    assert not sheets[30]["verified"] and sheets[3]["values"]["roll"] != "777" and sheets[0]["verified"]  # nothing done
+    assert not sheets[30]["verified"] and sheets[4]["values"]["roll"] != "778" and sheets[0]["verified"]  # nothing done
     _open(client, out)
     undo = client.post("/api/runs/sheets/bulk", json={"dir": run, "action": "undo", "undo": verify["undo"]}, headers=ORIGIN)
     assert undo.status_code == 200 and undo.json()["changed"] == verify["changed"]  # the undo was kept
@@ -517,3 +570,42 @@ def test_the_build_holds_no_handwriting_rows(tmp_path):
     small_size, small_peak = _build_peak(tmp_path / "a", 8000, 23, big=False)
     big_size, big_peak = _build_peak(tmp_path / "b", 8000, 23, big=True)
     assert big_peak - small_peak < (big_size - small_size) / 3, (small_peak, big_peak, small_size, big_size)
+
+
+# ---------------------------------------------------------------- F5 (WP-A's note): the app's words, a bounded memory copy
+
+def test_a_folder_that_cannot_be_written_is_said_in_the_apps_words_and_the_memory_copy_is_bounded(tmp_path, monkeypatch):
+    first = make_record(tmp_path / "a", 60, 25, hw=0.5)
+    second = make_record(tmp_path / "b", 60, 26, hw=0.5)
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where the index folder would be", encoding="utf-8")
+    indexes = results_indexes.Indexes(root=blocked / "results-index")  # this computer's folder for it cannot be written
+    with Ready(indexes, first) as index:
+        assert index.total() == 60
+    note = indexes.note(first)
+    assert note.startswith("Results could not keep this batch's list on this computer's disk (the folder that keeps it on this computer cannot be written)")
+    assert "kept in memory while CRATOR runs (about 1 MB)" in note and "sqlite" not in note.lower() and "database" not in note
+    # Room for one list only: opening the second lets the first go (it is prepared again when it is opened).
+    monkeypatch.setattr(results_indexes, "MEMORY_BUDGET", 60 * results_indexes.MEMORY_PER_SHEET + 1000)
+    with Ready(indexes, second) as index:
+        assert index.total() == 60
+    assert indexes._entry(first).index is None and indexes._memory_used() <= results_indexes.MEMORY_BUDGET
+    # A batch too big for the room left: said, never kept in memory.
+    monkeypatch.setattr(results_indexes, "MEMORY_BUDGET", 10 * results_indexes.MEMORY_PER_SHEET)
+    big = make_record(tmp_path / "c", 60, 27, hw=0.5)
+    with pytest.raises(results_indexes.Failed) as failed:
+        for _ in range(200):
+            try:
+                with indexes.use(big, wait=5):
+                    break
+            except results_indexes.Preparing:
+                time.sleep(0.05)
+    assert "too big to keep in memory" in str(failed.value) and "cannot be written" in str(failed.value)
+
+
+def test_disk_words():
+    assert results_indexes.disk_words(sqlite3.OperationalError("unable to open database file")) == "the folder that keeps it on this computer cannot be written"
+    assert results_indexes.disk_words(sqlite3.OperationalError("database or disk is full")) == "this computer's disk is full"
+    assert results_indexes.disk_words(sqlite3.OperationalError("attempt to write a readonly database")) == "the folder that keeps it on this computer cannot be written"
+    assert results_indexes.disk_words(sqlite3.OperationalError("disk I/O error")) == "this computer's disk reported an error"
+    assert results_indexes.disk_words(PermissionError(13, "Access is denied")) == "the folder that keeps it on this computer cannot be written"

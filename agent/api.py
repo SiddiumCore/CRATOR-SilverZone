@@ -1172,25 +1172,29 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         def work() -> Dict[str, Any]:
             shown: Dict[str, Any] = {}
             try:
-                # A correction waits for work on the list in the background (a reading folded in, a build) while it goes on.
-                with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited for.
+                with indexes.for_change(folder) as change:
+                    index = change.index
                     if not index.has(index_number):
                         raise _error(404, "Sheet not found in this run.")
                     shown = index.final(index_number).get("values") or {}
+                    if change.beside:
+                        ri.edit_beside(index, index_number, values, verified, change.places)
+                        return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
                     result = ri.edit(index, index_number, values, verified)
                     runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
-                    corrections_while_written(folder)
                     corrections = sum(value != shown.get(column) for column, value in values.items())
                     return {"sheet": sheet_public(result["sheet"]), "corrections": corrections, **list_state(index)}
             except ri.Saved:
                 # It IS in edits.json; the list is folded in or built again: saved, the screen reads the sheet again.
-                corrections_while_written(folder)
                 return {"sheet": None, "listChanged": True, "corrections": sum(value != shown.get(column) for column, value in values.items())}
 
         try:
             result = await run_in_threadpool(work)
         except KeyError as exc:
             raise _error(400, key_error_text(exc)) from None
+        # After the index's lock is let go (run.json's lock is taken for the note: batch_lock's order).
+        await run_in_threadpool(corrections_while_written, folder)
         metrics.count("use.reviewCorrections", result.pop("corrections"))
         # Counts ride along so the review screen needs no summary reload per edit.
         return {"ok": True, **result}
@@ -1267,19 +1271,22 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         def work() -> Dict[str, Any]:
             try:
-                # Waits for work on the list in the background while it goes on (never answered "done" without it).
-                with indexes.use(folder, wait=ACTION_WAIT_S) as index:
-                    if record is not None:
+                # Beside a reading or a bulk action being folded in, written at once (folded in after); a build is waited
+                # for while it goes on (never answered "done" without it).
+                with indexes.for_change(folder) as change:
+                    index = change.index
+                    if change.beside:
+                        result = (ri.undo_beside(index, record, change.places) if record is not None
+                                  else ri.bulk_beside(index, selected_sheets(body, index), action, values or None, change.places))
+                    elif record is not None:
                         result = ri.undo(index, record)
                     else:
                         result = ri.bulk(index, selected_sheets(body, index), action, values or None)
-                    corrections_while_written(folder)
                     if result.get("deferred"):  # many sheets: written; the list is updated in the background
                         return {**result, "state": {"listChanged": True}}
                     runstore.write_current_counts(folder, index.statuses())
                     return {**result, "state": list_state(index)}
             except ri.Saved as saved:  # written, the list not updated with it: saved; folded in or built again
-                corrections_while_written(folder)
                 return {**saved.result, "state": {"listChanged": True}}
 
         try:
@@ -1294,6 +1301,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 with undo_lock:
                     undo_log[str(body.get("undo"))] = record["stored"]
             raise
+        await run_in_threadpool(corrections_while_written, folder)  # after the index's lock is let go (batch_lock's order)
         if result.get("deferred"):
             indexes.fold_in_later(folder)  # the list follows in the background, with its progress
         metrics.count("use.reviewCorrections", int(result["changed"]))

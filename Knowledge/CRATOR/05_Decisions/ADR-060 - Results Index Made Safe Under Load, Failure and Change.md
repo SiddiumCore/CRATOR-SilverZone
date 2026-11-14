@@ -33,12 +33,17 @@ build); Evaluate folded non-ASCII names as SQLite does (ASCII only), crashed its
    can take it for done. The screen turns it into its progress (`resultsList.listError`). An older agent's 202 is still
    understood (`ready`).
 2. **Who waits, who is refused.** A list read waits up to a second from the start of the work, then shows the progress
-   (as before). A correction, a bulk action, its Undo and Export selected wait for the work while it goes on
-   (`results_indexes.ACTION_WAIT_S`, 15 minutes: a build of 10 lakh sheets on a slow PC), telling the work someone waits
-   so a build for the screen is not stopped meanwhile; past that they are refused with the words above and nothing is
-   changed (the Undo is kept). Copy file names does not wait (the clipboard needs the click's moment). The measured
-   update of a full handwriting reading at 1,09,080 sheets is 43 s on this PC (about 2 minutes on the office PC), which
-   the old 120 s limit would have cut.
+   (as before). **A correction, a bulk action or its Undo made while a reading or a bulk action is being folded into
+   the list is not held up by it** (`Indexes.for_change`, WP-A's measurement of 3.9-7.1 s at 10,000 sheets): it is
+   written to edits.json at once with the same entry and audit lines as the old path, its values read from its record
+   line and its handwriting row in the new reading (the fold-in tells where the reading's rows are as soon as it has
+   found them), and the list folds it in after the work. The index is in WAL mode, so these reads of the list as last
+   committed are never blocked by the update. At 1,09,080 sheets a correction made as a full reading's update began
+   waited 0.84 s for the rows to be found and was written in 33 ms, while the update took 48 s; it was folded in in
+   0.38 s after. A build (first open, the Intelligence switch, a new template) is waited for while it goes on
+   (`results_indexes.ACTION_WAIT_S`, 15 minutes: a build of 10 lakh sheets on a slow PC), and so is Export selected;
+   past that the action is refused with the words above and nothing is changed (the Undo is kept). Copy file names does
+   not wait (the clipboard needs the click's moment).
 3. **A list resolved by its places names its version.** `sheets/ids` takes `version`; a list that is another one now
    answers 409 `list_changed` and nothing. The screen sends the version of the list it shows for a Shift-click range
    over rows not fetched and for Ctrl+A / the header box; on `list_changed` nothing is selected, the list is read again
@@ -49,9 +54,15 @@ build); Evaluate folded non-ASCII names as SQLite does (ASCII only), crashed its
 5. **A damaged index is built again, once.** Any SQLite error while the index is used is classified
    (`results_index.db_error_kind`): busy (said, nothing else), this computer's disk full / read-only / failing, or a
    damaged file. A damaged file is closed, deleted and built again with the usual progress; a second failure in a row,
-   or a disk error, keeps the batch's list in memory while CRATOR runs and Results says so once (no loop). A finished
-   build is put on the disk (`fsync`) before it is renamed into place, and the live index commits with
-   `synchronous=FULL`.
+   or a disk error, keeps the batch's list in memory while CRATOR runs and Results says so once (no loop), in the app's
+   words (`results_indexes.disk_words`: "the folder that keeps it on this computer cannot be written", "this computer's
+   disk is full", never SQLite's "unable to open database file"). **The memory copy is bounded**: a list in memory
+   holds about 3.3 KB a sheet (364 MB measured for 1,09,080 sheets with handwriting on every sheet; a 10 lakh batch
+   would be about 3.6 GB), so at most 512 MB of lists are kept in memory in all (`MEMORY_BUDGET`); another batch's list
+   in memory is let go first (the least recently used; it is prepared again when it is opened), and a batch too big for
+   the room is not kept at all: *Results cannot show this batch's list now: ... it is too big to keep in memory (about
+   N MB). Make room on this computer's disk ...*. A finished build is put on the disk (`fsync`) before it is renamed
+   into place, and the live index commits with `synchronous=FULL` in WAL mode (its `-wal` / `-shm` files go with it).
 6. **A written change is reported saved.** edits.json (and audit.jsonl) are written first, the index after. Any failure
    after the write (the record changing under it, a full disk, a damaged file) is `results_index.Saved`: the answer is
    OK (a correction without its row, `sheet: null, listChanged: true`, and the screen reads the sheet and the list
@@ -84,7 +95,11 @@ build); Evaluate folded non-ASCII names as SQLite does (ASCII only), crashed its
 13. **A record that cannot be read is said as that.** An OSError while the record is read (SQLite never raises one) is
     `RecordUnreadable`: *The record of this batch could not be read (...). Is its drive or network folder connected?*,
     tried again when the record changes; this computer's disk is never marked failed for it.
-14. **The build holds no handwriting rows.** Only their places; rows are read a chunk at a time (one short opening of
+14. **The index's lock in the batch's lock order** (`batch_lock`, WP-A: RUN, then FILES, then SUMMARY). The index's
+    lock of a batch comes after RUN (the run's watcher builds the list while it holds RUN), and no lock of that file is
+    asked for while it is held: the note that the result files do not show a correction (SUMMARY) is taken after the
+    index is let go.
+15. **The build holds no handwriting rows.** Only their places; rows are read a chunk at a time (one short opening of
     the file per chunk, so a writer replacing it is never refused). Peak of a build at 1,09,080 sheets with a row on
     every sheet: 208 MB (the process).
 

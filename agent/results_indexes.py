@@ -14,10 +14,19 @@ the Results screen run one at a time per batch). What the record's files say dec
   in the background into a new file, which is put on the disk and becomes the index only when it is complete (a build
   stopped half-way never reads as complete).
 
-While work runs in the background a request waits: a list read for a second (then it answers ``Preparing`` with the
-numbers, and the screen shows them), an action of the user (a correction, a bulk action, its undo, Export selected) for
-as long as the work goes on (``ACTION_WAIT_S``). ``Preparing`` is never an answer that something was done: the agent
-answers it as an error with its own code (app.py), so no caller can take it for success.
+While work runs in the background a list read waits a second (then it answers ``Preparing`` with the numbers, and the
+screen shows them). A correction, a bulk action or its Undo made while a reading or a bulk action is folded in is not
+held up by it (``for_change``): it is written to edits.json at once, read from the list as last committed (the index is
+in WAL mode: a reader is never blocked by the update) and from the record, and the list folds it in after the work.
+Other work (a build) is waited for as long as it goes on (``ACTION_WAIT_S``), and so is Export selected.
+``Preparing`` is never an answer that something was done: the agent answers it as an error with its own code (app.py),
+so no caller can take it for success.
+
+Locks (``src/generic/batch_lock.py``'s written order: RUN, then FILES, then SUMMARY): the index's own lock of a batch
+(``_Entry.lock``, in this agent) comes after RUN (the run's watcher builds the batch's list while it holds RUN) and no
+lock of that file is asked for while it is held: a request holding it takes only ``runstore._EDIT_LOCK`` (which takes
+nothing after it), and the note that the result files do not show a correction (under SUMMARY) is taken after the index
+is let go. SQLite's own locks on the index file are local to it.
 
 Any SQLite error while the index is used says what to do: a damaged file (anything but a busy or full disk) is dropped
 and built again with the usual progress, once; a second failure in a row, a full or read-only disk of this computer,
@@ -45,6 +54,9 @@ from src.generic import results_index as ri
 IDLE_CANCEL_S = 45.0  # a build for a screen nobody looks at any more stops
 WAIT_S = 1.0  # a list read waits this long for background work before it shows the progress
 ACTION_WAIT_S = 900.0  # an action of the user waits this long for background work (it goes on: a build at 10 lakh sheets)
+PLACES_WAIT_S = 30.0  # a correction beside a reading being folded in waits for the reading's rows to be found (2-3 s at 1 lakh)
+MEMORY_BUDGET = 512 * 1024 ** 2  # lists kept in memory (a full or unwritable disk) at most, in all
+MEMORY_PER_SHEET = 3500  # bytes a sheet's row takes in a list kept in memory (3,341 measured at 1,09,080 sheets)
 DISK_RETRY_S = 600.0  # after the disk failed, the memory copy is used this long before the disk is tried again
 STALE_BUILDING_S = 600.0  # a half-built file nobody has written for this long is a leftover (where open files can go)
 
@@ -61,6 +73,10 @@ class Failed(Exception):
     """The list could not be prepared from this record (said, not tried again until the record changes)."""
 
 
+class _TooBig(Exception):
+    """A list that cannot be kept on this computer's disk and is too big to keep in memory."""
+
+
 class _Task:
     def __init__(self, kind: str, why: str, for_screen: bool) -> None:
         self.kind = kind
@@ -75,6 +91,8 @@ class _Task:
         self.error: Optional[str] = None
         self.record_error = False
         self.thread: Optional[threading.Thread] = None
+        self.handwriting: Optional[ri.OffsetHandwriting] = None  # a reading being folded in: its rows' new places
+        self.places_ready = threading.Event()
 
     def progress(self) -> Dict[str, Any]:
         return {"kind": self.kind, "why": self.why, "done": self.done, "total": self.total,
@@ -95,10 +113,34 @@ class _Entry:
         self.failed_signature: Any = None
         self.damaged = 0  # damaged-file failures in a row (a request that works sets it back to 0)
         self.verify = False  # compare edits.json's bytes on the next look (the screen opened the batch)
+        self.memory_bytes = 0  # about how much its list takes, kept in memory
+        self.used_at = time.monotonic()
 
 
 def _message_of(exc: BaseException) -> str:
     return str(exc)[:200] or type(exc).__name__
+
+
+def disk_words(exc: BaseException) -> str:
+    """What happened to this computer's disk, in the app's words (never SQLite's)."""
+    text = str(exc).lower()
+    if "full" in text or "no space" in text or getattr(exc, "errno", None) == 28:
+        return "this computer's disk is full"
+    if isinstance(exc, (PermissionError, FileExistsError, NotADirectoryError)) or any(word in text for word in ("readonly", "read-only", "unable to open", "access is denied", "permission")):
+        return "the folder that keeps it on this computer cannot be written"
+    if "i/o" in text:
+        return "this computer's disk reported an error"
+    return "this computer's disk could not hold it"
+
+
+class Change:
+    """What ``for_change`` gives: the index, and whether the change is written beside work in the background (then
+    ``places``: a reading's new rows, or None)."""
+
+    def __init__(self, index: ri.Index, beside: bool, places: Optional[ri.OffsetHandwriting]) -> None:
+        self.index = index
+        self.beside = beside
+        self.places = places
 
 
 class Indexes:
@@ -174,14 +216,14 @@ class Indexes:
             if os.path.normcase(str(path)) in self._in_use():
                 continue
             if self._vanished(path):
-                ri._unlink(path)
-                ri._unlink(path.with_name(path.name + "-journal"))
+                for item in ri.index_files(path):
+                    ri._unlink(item)
 
     @staticmethod
     def _vanished(path: Path) -> bool:
         """Whether this index's batch is gone: its folder's drive or share answers and its record is not there."""
         try:
-            conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)
+            conn = sqlite3.connect(str(path), timeout=1)  # its meta only
             try:
                 batch = ri._meta_get(conn, "batch")
             finally:
@@ -224,14 +266,14 @@ class Indexes:
             return
         held = {os.path.normcase(str(path)) for path in self._building}
         if keep is not None:
-            held |= {os.path.normcase(str(keep)), os.path.normcase(str(keep)) + "-journal"}
+            held |= {os.path.normcase(str(item)) for item in ri.index_files(keep)}
         for path in found:
             if os.path.normcase(str(path)) not in held:
                 ri._unlink(path)
 
     @staticmethod
     def _unlink(path: Path) -> None:
-        for item in (path, path.with_name(path.name + "-journal")):
+        for item in ri.index_files(path):
             ri._unlink(item)
 
     def _close(self, entry: _Entry) -> None:
@@ -252,6 +294,7 @@ class Indexes:
         screen opened the batch (edits.json's bytes are compared with the digest now)."""
         folder = Path(folder)
         entry = self._entry(folder)
+        entry.used_at = time.monotonic()
         self.clean()
         if verify:
             entry.verify = True
@@ -315,6 +358,25 @@ class Indexes:
                 self._start(entry, "build", why, for_screen=why != "after-run")
         raise Preparing(self._progress(entry, why))
 
+    @contextlib.contextmanager
+    def for_change(self, folder: Path, why: str = "change", wait: Optional[float] = None) -> Iterator[Change]:
+        """An index to make a correction, a bulk action or its Undo with. While a reading or a bulk action is folded in
+        on this computer's disk, the change is written beside that work (``Change.beside``): from the list as last
+        committed (WAL: never blocked by the update) and the record, the reading's rows by their new places; the list
+        folds it in after the work. Otherwise as ``use`` (a build is waited for while it goes on)."""
+        folder = Path(folder)
+        entry = self._entry(folder)
+        self.clean()
+        task = entry.task
+        if task is not None and not task.finished.is_set() and task.kind in ("handwriting", "edits") and entry.path is not None:
+            if task.kind == "edits" or task.places_ready.wait(PLACES_WAIT_S):
+                with entry.lock:
+                    if entry.task is task and not task.finished.is_set() and entry.index is not None and entry.path is not None:
+                        yield Change(entry.index, True, task.handwriting if task.kind == "handwriting" else None)
+                        return
+        with self.use(folder, why, ACTION_WAIT_S if wait is None else wait) as index:
+            yield Change(index, False, None)
+
     def _state(self, entry: _Entry) -> str:
         if entry.index is None and not entry.memory:
             self._open_existing(entry)
@@ -370,8 +432,7 @@ class Indexes:
                 entry.damaged += 1
                 log.warning("The Results index of a batch was damaged (%s): built again", exc)
             if kind == "disk" or entry.damaged >= 2:
-                reason = (f"this computer's disk is full or cannot be written: {_message_of(exc)}" if kind == "disk"
-                          else f"the copy on this computer's disk was damaged twice in a row: {_message_of(exc)}")
+                reason = disk_words(exc) if kind == "disk" else "the copy on this computer's disk was found damaged twice in a row"
                 self._disk_failed_at = time.monotonic()
                 self._disk_reason = reason
                 entry.memory = False
@@ -445,11 +506,13 @@ class Indexes:
         def work() -> None:
             try:
                 if kind in ("handwriting", "edits"):
-                    self._fold(entry, kind, report)
+                    self._fold(entry, task, report)
                 else:
                     self._build(entry, task, report, stop)
             except ri.Cancelled:
                 task.error = None
+            except _TooBig as exc:
+                task.error = str(exc)
             except ri.Stale:  # the record changed under the update: the index is built again
                 entry.force = True
             except (OSError, ri.RecordUnreadable) as exc:
@@ -470,19 +533,30 @@ class Indexes:
         task.thread = threading.Thread(target=work, name=f"crator-results-index-{kind}", daemon=True)
         task.thread.start()
 
-    def _fold(self, entry: _Entry, kind: str, report: Callable[[int, int], None]) -> None:
+    def _fold(self, entry: _Entry, task: _Task, report: Callable[[int, int], None]) -> None:
         with entry.lock:
             index = entry.index
             path = entry.path
         if index is None:
             return
+
+        def found(handwriting: ri.OffsetHandwriting) -> None:
+            task.handwriting = handwriting
+            task.places_ready.set()
+
         other = ri.Index(entry.folder, ri.connect(path) if path is not None else index.conn)
         try:
-            if kind == "handwriting":
-                other.fold_in_handwriting(report)
+            if task.kind == "handwriting":
+                other.fold_in_handwriting(report, on_places=found)
             else:
                 other.fold_in_edits(report)
+            if path is not None:
+                try:
+                    other.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # a big update's WAL file cut back
+                except sqlite3.Error:
+                    pass
         finally:
+            task.places_ready.set()
             if path is not None:
                 other.conn.close()
         index._content_checked = other._content_checked
@@ -516,15 +590,58 @@ class Indexes:
                     self._unlink(temp)
                 if isinstance(exc, sqlite3.DatabaseError) and ri.db_error_kind(exc) == "busy":
                     raise
+                log.warning("The Results index could not be kept on this computer's disk: %s", exc)
                 self._disk_failed_at = time.monotonic()
-                self._disk_reason = f"this computer's disk is full or cannot be written: {_message_of(exc)}"
+                self._disk_reason = disk_words(exc)
             finally:
                 if temp is not None:
                     self._building.discard(temp)
+        need = self._memory_need(folder)
+        self._make_room(entry, need)
+        if self._memory_used(entry) + need > MEMORY_BUDGET:
+            raise _TooBig(f"Results cannot show this batch's list now: {self._disk_reason or 'this computer could not keep it on its disk'}, "
+                          f"and it is too big to keep in memory (about {need // 1024 ** 2:,} MB). Make room on this computer's disk "
+                          "(the folder of CRATOR's local data), then open the batch again. The result files are not affected.")
         conn = ri.connect(":memory:")
         ri.build(folder, conn, report, stop)
         with entry.lock:
             self._close(entry)
             entry.index, entry.path, entry.memory, entry.force = ri.Index(folder, conn), None, True, False
-            entry.note = ("Results could not keep this batch's list on this computer's disk "
-                          f"({self._disk_reason or 'the disk is full or read-only'}): it is kept in memory while CRATOR runs.")
+            entry.memory_bytes = need
+            entry.note = (f"Results could not keep this batch's list on this computer's disk ({self._disk_reason or 'it could not hold it'}): "
+                          f"it is kept in memory while CRATOR runs (about {max(1, need // 1024 ** 2):,} MB).")
+
+    @staticmethod
+    def _memory_need(folder: Path) -> int:
+        """About how much a batch's list takes in memory, from its number of sheets (``MEMORY_PER_SHEET``)."""
+        try:
+            count = int((ri.read_summary(folder).get("counts") or {}).get("total") or 0)
+        except (OSError, ValueError):
+            count = 0
+        if not count:
+            try:
+                count = (ri.run_dir(folder) / "sheets.jsonl").stat().st_size // 3000 + 1
+            except OSError:
+                count = 0
+        return count * MEMORY_PER_SHEET
+
+    def _memory_used(self, but: Optional[_Entry] = None) -> int:
+        with self._lock:
+            return sum(entry.memory_bytes for entry in self._entries.values() if entry.memory and entry.index is not None and entry is not but)
+
+    def _make_room(self, entry: _Entry, need: int) -> None:
+        """Lists of other batches kept in memory are let go (the least recently used first) until this one fits; a
+        batch let go is prepared again when it is opened."""
+        with self._lock:
+            others = [item for item in self._entries.values() if item is not entry and item.memory and item.index is not None]
+        for other in sorted(others, key=lambda item: item.used_at):
+            if self._memory_used(entry) + need <= MEMORY_BUDGET:
+                return
+            if other.lock.acquire(blocking=False):
+                try:
+                    if other.task is None or other.task.finished.is_set():
+                        self._close(other)
+                        other.memory = False
+                        other.memory_bytes = 0
+                finally:
+                    other.lock.release()

@@ -108,6 +108,14 @@ def index_path(output_dir: Path, root: Optional[Path] = None) -> Path:
     return (root or index_root()) / f"{batch_key(output_dir)}.sqlite"
 
 
+SIDE_FILES = ("-journal", "-wal", "-shm")  # what SQLite keeps beside an index file
+
+
+def index_files(path: Path) -> List[Path]:
+    """An index file and the files SQLite keeps beside it."""
+    return [path] + [path.with_name(path.name + suffix) for suffix in SIDE_FILES]
+
+
 def _unlink(path: Path) -> bool:
     try:
         path.unlink()
@@ -131,13 +139,14 @@ def drop_index(output_dir: Path, root: Optional[Path] = None) -> None:
 
 
 def _leftover(path: Path, keep: Set[str]) -> bool:
-    """A half-built file (``.building``) or a journal whose index is gone, that nobody in this process uses."""
+    """A half-built file (``.building``) or a journal / WAL file whose index is gone, that nobody in this process uses."""
     if os.path.normcase(str(path)) in keep:
         return False
     if path.name.endswith(".building"):
         return True
-    if path.name.endswith("-journal"):
-        return not path.with_name(path.name[: -len("-journal")]).exists()
+    for suffix in SIDE_FILES:
+        if path.name.endswith(suffix):
+            return not path.with_name(path.name[: -len(suffix)]).exists()
     return False
 
 
@@ -146,8 +155,7 @@ def prune(root: Optional[Path] = None, keep_bytes: int = KEEP_BYTES, keep: Itera
     all, the least recently used first (never one in ``keep``). Every file of the folder counts against the cap. A file
     another program holds open is not removed (Windows refuses), and an index goes with its journal."""
     root = root or index_root()
-    held = {os.path.normcase(str(path)) for path in keep}
-    held |= {os.path.normcase(str(path)) + "-journal" for path in keep}
+    held = {os.path.normcase(str(item)) for path in keep for item in index_files(Path(path))}
     try:
         files = [(path, path.stat()) for path in root.iterdir() if path.is_file()]
     except OSError:
@@ -163,10 +171,11 @@ def prune(root: Optional[Path] = None, keep_bytes: int = KEEP_BYTES, keep: Itera
             break
         if not path.name.endswith(".sqlite") or os.path.normcase(str(path)) in held:
             continue
-        journal = path.with_name(path.name + "-journal")
-        size = stat.st_size + (journal.stat().st_size if journal.exists() else 0)
+        sides = index_files(path)[1:]
+        size = stat.st_size + sum(side.stat().st_size for side in sides if side.exists())
         if _unlink(path):
-            _unlink(journal)
+            for side in sides:
+                _unlink(side)
             total -= size
 
 
@@ -479,7 +488,11 @@ CREATE INDEX same_i ON same(i);
 
 def connect(path: Any) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path), timeout=30, check_same_thread=False, isolation_level=None)
-    conn.execute("PRAGMA journal_mode=DELETE")
+    if str(path) != ":memory:":
+        # WAL: a reader is never blocked by an update in the background (a correction is written beside a reading being
+        # folded in, from the list as last committed); the WAL file is cut back after a big update.
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA journal_size_limit=67108864")
     conn.execute("PRAGMA synchronous=FULL")  # an update is on the disk when it is committed (a power cut keeps it whole)
     conn.execute("PRAGMA cache_size=-16000")
     return conn
@@ -1173,14 +1186,18 @@ class Index:
             raise
         self._content_checked = time.monotonic()
 
-    def fold_in_handwriting(self, progress: Optional[Progress] = None) -> int:
+    def fold_in_handwriting(self, progress: Optional[Progress] = None,
+                            on_places: Optional[Callable[["OffsetHandwriting"], None]] = None) -> int:
         """``handwriting.jsonl`` was written again (a reading from Results, a Google batch part, the finish keeping the
         run's reading): each sheet's row found again as ``load_run`` finds it; the sheets whose row changed are
-        recomputed from their record lines (a chunk at a time)."""
+        recomputed from their record lines (a chunk at a time). ``on_places``: told the rows' new places as soon as they
+        are found (a correction meanwhile is written beside this work with them)."""
         stat = _stat(self.folder / "handwriting.jsonl")
         handwriting = OffsetHandwriting(self.folder / "handwriting.jsonl")
         sheets = self.conn.execute("SELECT i, path, h_off, h_len, h_hash, h_err FROM sheets").fetchall()
         handwriting.bind({row[1] for row in sheets})
+        if on_places is not None:
+            on_places(handwriting)
         moved: Dict[int, Tuple[Optional[int], Optional[int], Optional[int], Optional[int]]] = {}
         changed: List[int] = []
         for i, path, h_off, h_len, h_hash, h_err in sheets:
@@ -1257,8 +1274,9 @@ class IndexBase:
     engine and handwriting values. ``find`` gives the sheet's number and keys only; values are read when asked, a chunk
     of the sheets named at a time (``order``), with one opening of the record per chunk."""
 
-    def __init__(self, index: "Index", refs: Sequence[str] = ()) -> None:
+    def __init__(self, index: "Index", refs: Sequence[str] = (), places: Optional["OffsetHandwriting"] = None) -> None:
         self.index = index
+        self._places = places  # the handwriting rows' places when the index does not hold them yet (a reading being folded in)
         self.found: Dict[str, int] = {}  # edits key -> sheet
         self._by_ref: Dict[str, Optional[int]] = {}
         self._values: Dict[int, Dict[str, Any]] = {}
@@ -1318,7 +1336,13 @@ class IndexBase:
             self._values = {}  # one chunk held at a time
             rows = self.index.base_rows(wanted)
             paths = {str(row.get("path", "")) for row in rows.values()}
-            places = self.index.handwriting_places(paths)
+            if self._places is not None:
+                places = {}
+                for path in paths:
+                    found = self._places.place(path)
+                    places[path] = tuple(found[:3]) if found else (None, None, None)
+            else:
+                places = self.index.handwriting_places(paths)
             written = _read_many(self.index.folder / "handwriting.jsonl", {path: place for path, place in places.items() if place[0] is not None})
             from src.generic.runstore import _merge_handwriting
 
@@ -1380,6 +1404,38 @@ def _settle(index: "Index", result: Dict[str, Any], changed: List[int]) -> None:
         after_write(index, result, changed)
     except Exception as exc:
         raise Saved(result, exc) from exc
+
+
+def edit_beside(index: "Index", i: int, values: Optional[Dict[str, Any]] = None, verified: Optional[bool] = None,
+                places: Optional[OffsetHandwriting] = None) -> Dict[str, Any]:
+    """While the list is updated in the background (a reading or a bulk action folded in): the correction is written to
+    edits.json at once, the same entry and audit line as ``edit`` (its values read from its record line and its
+    handwriting row as they are now: ``places``, the reading's new rows); the index is not touched, and folds the
+    correction in after the work (it sees edits.json changed)."""
+    from src.generic import runstore
+
+    ref = index.refs([i])[0]
+    return runstore.save_edit_and_reload(index.output_dir, ref, values=values, verified=verified,
+                                         base=IndexBase(index, [ref], places=places), reload=False)
+
+
+def bulk_beside(index: "Index", items: Sequence[int], action: str, values: Optional[Dict[str, Any]] = None,
+                places: Optional[OffsetHandwriting] = None) -> Dict[str, Any]:
+    """``bulk`` beside work in the background (as ``edit_beside``): written now, folded in after (``deferred``)."""
+    from src.generic import runstore
+
+    refs = index.refs(items)
+    result = runstore.bulk_edit(index.output_dir, refs, action, values or None, base=IndexBase(index, refs, places=places), reload=False)
+    result["deferred"] = True
+    return result
+
+
+def undo_beside(index: "Index", record: Dict[str, Any], places: Optional[OffsetHandwriting] = None) -> Dict[str, Any]:
+    from src.generic import runstore
+
+    result = runstore.undo_bulk_edit(index.output_dir, record, base=IndexBase(index, list(record.get("before") or {}), places=places), reload=False)
+    result["deferred"] = True
+    return result
 
 
 def after_write(index: "Index", result: Dict[str, Any], changed: List[int]) -> None:
