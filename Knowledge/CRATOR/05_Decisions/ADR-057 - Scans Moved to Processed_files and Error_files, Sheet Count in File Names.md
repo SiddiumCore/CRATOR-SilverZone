@@ -149,6 +149,18 @@ Bugs found and fixed on the way (both fail on launch at `97f0290`):
 
 ## Validation (14 November 2026)
 
+Again after wp-b was rebased onto ADR-056 (wp-a) and ADR-058 (wp-c, `b19706b`), on that tip: the move and reader tests
+(205), 3,000 seeds of the fault test (17.7 min, all passed), the full suite (12,064 passed; the 8 updater-redirect
+tests that fail on launch too), the web tests and `tsc`, the 24 headless checks, the owner's four batches (CSV bytes,
+Excel cells and Access rows identical between launch, the switch off and the switch on; move 3.2 s, 0 wrong) and the
+1,00,000-scan kill (killed with 20,032 moved, 31 of them not yet in the progress file; finished by another process in
+33.7 s; 0 wrong; the plan loads in 0.94 s). New since the first validation: a run stopped while preparing or while its
+files are written plans no move and moves nothing; Save order as the files job with a column left out keeps File Path
+and Folder; a file put in while the sheets are listed keeps its folder; with a file at both places the old one is
+hashed too.
+
+First validation, before the rebase:
+
 - `tests/test_scan_moves.py`: the plan and places, collisions (also one appearing after the plan), changed, missing,
   linked and too-long scans, folders cut whole and what keeps a folder, the resolver during and after a move, a crash
   at every step of a copy, a real sharing violation, a full disk, a missing drive, a folder that cannot be changed, a
@@ -171,7 +183,8 @@ Bugs found and fixed on the way (both fail on launch at `97f0290`):
   (17 of them not yet in the progress file), another process finished the rest in 38.6 s; 0 wrong; the plan of
   1,00,000 loads in 0.97 s, a lookup costs about 0.1 ms.
 - Headless browser on a private agent (AI blocked): 24 checks (the switch and its words, the folders, refusals, a run
-  moving its scans, Results, Keep both with the copy's file names, Move now, a folder inside Processed_files).
+  moving its scans, Results, Keep both and the copy's files with their own count, Move now, a folder inside
+  Processed_files).
 
 ## For the main CRATOR
 
