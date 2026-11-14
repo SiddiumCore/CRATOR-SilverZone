@@ -1368,7 +1368,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         present = present_kinds(folder) or ["csv"]
         if body.get("background"):
             # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056).
-            return {"ok": True, "columns": ordered, "template": template, "job": start_files_job(folder, present)}
+            try:
+                job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order")
+            except HTTPException:
+                # The order is saved; the files are being written by another job (Save result files, another tab).
+                return {"ok": True, "columns": ordered, "template": template, "job": None,
+                        "busy": "The order is saved, but this batch's result files are being written already. When that "
+                                "ends, click Save result files to write them in the new order."}
+            return {"ok": True, "columns": ordered, "template": template, "job": job}
         try:
             written = await run_in_threadpool(build_outputs, folder, formats=present)
         except PermissionError:

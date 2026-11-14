@@ -130,17 +130,18 @@ def correction(sheet: Dict[str, Any]) -> str:
     return "1" if any(item.get("code") == "pr_marked" for item in sheet.get("issues", [])) else "0"
 
 
-def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
+def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout: Optional[Sequence[result_layout.Item]] = None) -> (List[str], List[List[str]]):
     """Header and rows of the result files, from ``sheets`` as ``runstore.load_run`` gives them: for a
     batch read both ways, the reading its Intelligence switch shows (or the one asked for). The columns
     follow ``file_layout``: by default File, the template's columns, Error, Status, Review Notes, Folder,
     File Path and, with handwriting or boxed-character zones, Handwriting To Check; each under its title
-    (``resultTitles``)."""
+    (``resultTitles``). ``layout``: ``visible_layout(summary)``, given by a writer that calls this for one
+    chunk of sheets after another (finish.write_result_files) so it is worked out once."""
     columns = list(summary.get("columns") or [])
     zone_columns = zone_columns_to_check(summary, columns)
-    layout = file_layout(summary)
-    printed = corrected_columns_of(summary, [item for item in layout if isinstance(item, str)])
-    layout = visible_layout(summary)  # without the columns left out of the files
+    # Whether the files have Correction (the batch has printed details), whichever columns are left out.
+    printed = corrected_columns_of(summary, columns)
+    layout = visible_layout(summary) if layout is None else list(layout)  # without the columns left out of the files
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:

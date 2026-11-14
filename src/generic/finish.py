@@ -307,7 +307,10 @@ def write_result_files(
         steps.count(total, total, STEP_WORDS["check"], force=True)
     else:
         checks, total = overlay.first_pass(output_dir, layers)
-    header, _none = export.table_rows(summary, [])
+    # The columns the files write, worked out once for every chunk (export.visible_layout: the layout without the
+    # columns left out, ADR-058); the Excel writer takes each column's role from the same list.
+    layout = export.visible_layout(summary)
+    header, _none = export.table_rows(summary, [], layout)
     written: Dict[str, Any] = {}
     statuses: List[str] = []
 
@@ -329,7 +332,7 @@ def write_result_files(
         chunk: List[Dict[str, Any]] = []
 
         def flush():
-            _header, rows = export.table_rows(summary, chunk)
+            _header, rows = export.table_rows(summary, chunk, layout)
             for row, sheet in zip(rows, chunk):
                 writer.writerow(row)
                 statuses.append(sheet.get("status", "ok"))

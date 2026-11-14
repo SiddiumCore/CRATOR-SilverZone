@@ -89,7 +89,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
-import { finishNotice, shortProgress, writeResultFiles } from "../lib/finishJob";
+import { finishNotice, followFilesJob, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
@@ -1392,21 +1392,44 @@ function ReviewView({
 			await queue.idle(); // the files must include the edit made a moment ago
 			const columns = rows.filter((row) => !row.fixed).map((row) => row.name);
 			const result = summary?.resultColumns
-				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows), hiddenOf(rows))
+				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows), hiddenOf(rows), true)
 				: await orderRunColumns(dir, columns, template);
 			setOrderOpen(false);
-			const names = writtenNames(result.files);
+			setOrdering(false);
 			const where = result.template.saved ? ` The template “${result.template.name}” uses it for the next batches.` : "";
+			if (template && !result.template.saved && result.template.reason) toast("info", "Template not changed", result.template.reason);
+			if (result.busy) {
+				toast("info", "Column order saved", `${result.busy}${where}`);
+				return;
+			}
+			// The order is saved; the files in that order are written by a job with progress on Save result files (ADR-056).
+			const written: FilesResult | null = result.job ? await writeOrderedFiles(result.job.id) : result;
+			if (!written) return;
+			const names = writtenNames(written.files);
 			const out = rows.filter((row) => row.hidden).map((row) => row.title || row.name);
 			const leftOut = out.length ? ` Left out of the files: ${out.join(", ")}.` : "";
 			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${leftOut}${where}`);
-			if (template && !result.template.saved && result.template.reason) toast("info", "Template not changed", result.template.reason);
-			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
-			void reload();
+			if (written.fileWarnings?.length) toast("error", "A result file is open in another program", written.fileWarnings.join(" "));
+			if (written.accessWarning) toast("error", "Access database was not created", sentence(written.accessWarning));
 		} catch (error) {
 			toast("error", "Column order not saved", errorMessage(error));
 		} finally {
 			setOrdering(false);
+			void reload();
+		}
+	};
+
+	/** The files of a Column order just saved, written by the job; null (said) when the job failed: the order stays. */
+	const writeOrderedFiles = async (jobId: string) => {
+		setExporting(true);
+		try {
+			return await followFilesJob(jobId, setExportProgress);
+		} catch (error) {
+			toast("error", "Column order saved; the result files were not written", `${sentence(errorMessage(error))} The new order is kept: click Save result files to write the files in it.`);
+			return null;
+		} finally {
+			setExporting(false);
+			setExportProgress("");
 		}
 	};
 
@@ -1920,7 +1943,7 @@ function ReviewView({
 							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting} data-tip={exportProgress || undefined}>
 								{exporting && exportProgress ? shortProgress(exportProgress) : "Save result files"}
 							</Button>
-							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)}>
+							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)} disabled={exporting}>
 								<Columns size={16} />
 							</IconButton>
 							{Boolean(summary.summary.intelligenceColumns?.length) && (

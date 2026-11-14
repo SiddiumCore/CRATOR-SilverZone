@@ -587,7 +587,9 @@ export type OutputNotes = {
 export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> } & OutputNotes>("/api/runs/export", { dir, formats });
 /** A new order of the batch's result columns; ``template`` also saves it as the template's order. With
  * ``layout`` (agents that send ``resultColumns``) CRATOR's own columns move too, and ``titles`` rename columns in
- * the files ({columns: {name: title}, fixed: {key: title}}; all of them: one left out gets its name back). */
+ * the files ({columns: {name: title}, fixed: {key: title}}; all of them: one left out gets its name back); ``hidden``
+ * leaves columns out of the files. ``background``: the order is saved at once and the files are written by a job
+ * (``job``, followed with lib/finishJob.ts followFilesJob; ADR-056, ADR-058). */
 export const orderRunColumns = (
 	dir: string,
 	columns: string[],
@@ -595,10 +597,11 @@ export const orderRunColumns = (
 	layout?: ResultLayoutItem[],
 	titles?: { columns?: Record<string, string>; fixed?: Record<string, string> },
 	hidden?: ResultHidden,
+	background = false,
 ) =>
-	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>(
+	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown>; job?: Job | null; busy?: string } & OutputNotes>(
 		"/api/runs/columns",
-		layout ? { dir, columns, template, layout, titles: titles ?? {}, ...(hidden ? { hidden } : {}) } : { dir, columns, template },
+		{ ...(layout ? { dir, columns, template, layout, titles: titles ?? {}, ...(hidden ? { hidden } : {}) } : { dir, columns, template }), ...(background ? { background } : {}) },
 	);
 /** The batch's columns as its template arranges them now (Column order, "Use the template's order"); reads only. */
 export const runTemplateColumns = (dir: string) =>

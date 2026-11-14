@@ -26,8 +26,13 @@ export function finishNotice(finish: { state: string; stepWords?: string; error?
 /** Write the batch's result files again; `progress(text)` is told each step. Rejects with the reason when it failed. */
 export async function writeResultFiles(dir: string, formats: string[], progress: (text: string) => void): Promise<FilesResult> {
 	const { job } = await exportRunInBackground(dir, formats);
+	return followFilesJob(job.id, progress);
+}
+
+/** Follow a job that writes a batch's result files (Save result files, a Column order saved: ADR-058) to its end. */
+export async function followFilesJob(jobId: string, progress: (text: string) => void): Promise<FilesResult> {
 	for (;;) {
-		const now = await getJobPatiently(job.id);
+		const now = await getJobPatiently(jobId);
 		if (now.state === "done") return now.result as FilesResult;
 		if (now.state === "error") throw new Error(now.error || "The result files could not be written.");
 		if (now.state === "cancelled") throw new Error("Writing the result files was stopped.");

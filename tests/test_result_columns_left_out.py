@@ -301,3 +301,114 @@ def test_a_real_batch_takes_the_left_out_columns_of_its_template(client, tmp_pat
         header = next(csv.reader(handle))
     columns = _run_json(results)["columns"]
     assert header == ["File"] + columns + ["Error", "Status", "Review Notes"]
+
+
+# --------------------------------------------------------------- the writer of ADR-056 (one sheet at a time)
+
+
+def _sheet_columns(path: Path):
+    """Every Results worksheet of a workbook (Results, Results (2), ...): its columns as ``_workbook_columns`` gives them."""
+    import openpyxl
+
+    book = openpyxl.load_workbook(path)
+    parts = {}
+    for name in book.sheetnames:
+        if not name.startswith("Results"):
+            continue
+        rows = list(book[name].iter_rows())
+        parts[name] = [(rows[0][j].value, [(row[j].value, row[j].data_type, row[j].fill.fgColor.rgb if row[j].fill and row[j].fill.fill_type else None) for row in rows[1:]])
+                       for j in range(len(rows[0]))]
+    return parts
+
+
+@pytest.mark.parametrize("hidden", [
+    {"fixed": ["error"]},
+    {"columns": ["Q2", "Mobile"], "fixed": ["status", "correction"]},
+    {"fixed": ["file", "path", "folder", "check", "notes"]},
+    {"columns": ["Q1", "roll", "Participant_Name_Printed"]},
+])
+def test_the_streaming_writer_leaves_out_the_same_columns_on_every_worksheet(tmp_path, monkeypatch, hidden):
+    """The result files as the finish writes them (finish.write_result_files, one chunk of sheets at a time, ADR-056),
+    past Excel's row limit (three Results worksheets here): with columns left out, the CSV and every Results worksheet
+    are the full ones with exactly those columns taken out, cell by cell; Error and Correction stay numbers."""
+    from tests.test_overlay import make_record
+
+    monkeypatch.setattr(export, "XLSX_MAX_ROWS", 11)  # 10 sheets a worksheet: Results, Results (2), Results (3)
+    full = make_record(tmp_path, 25, 11, "full", under="full")
+    left = make_record(tmp_path, 25, 11, "full", under="left")
+    layout = list(reversed(export.file_layout(runstore.load_run(full)[0])))  # every column moved
+    runstore.set_result_layout(full, layout, {"fixed": {"path": "FILENM"}})
+    runstore.set_result_layout(left, layout, {"fixed": {"path": "FILENM"}}, hidden)
+    export.build_outputs(full, formats=["csv", "xlsx"])
+    export.build_outputs(left, formats=["csv", "xlsx"])
+    keep = [index for index, item in enumerate(export.file_layout(runstore.load_run(full)[0])) if not result_layout.is_hidden(item, hidden)]
+    with (full / f"{full.name}.csv").open(encoding="utf-8-sig", newline="") as handle:
+        whole = list(csv.reader(handle))
+    with (left / f"{left.name}.csv").open(encoding="utf-8-sig", newline="") as handle:
+        written = list(csv.reader(handle))
+    assert written == [[row[index] for index in keep] for row in whole]
+    whole_book, book = _sheet_columns(full / f"{full.name}.xlsx"), _sheet_columns(left / f"{left.name}.xlsx")
+    assert list(book) == list(whole_book) == ["Results", "Results (2)", "Results (3)"]
+    for name in book:
+        assert book[name] == [whole_book[name][index] for index in keep], name
+    error_at = [item for item in export.file_layout(runstore.load_run(full)[0])].index(F("error"))
+    assert all(kind == "n" for _, kind, _ in whole_book["Results"][error_at][1])
+
+
+def _job_end(client, job):
+    import time
+
+    for _ in range(600):
+        job = client.get(f"/api/jobs/{job['id']}").json()
+        if job["state"] not in ("queued", "running"):
+            return job
+        time.sleep(0.1)
+    raise AssertionError(f"the job did not end: {job}")
+
+
+def test_save_order_writes_the_files_as_a_job_and_a_failed_job_keeps_the_order(client, tmp_path):
+    """Column order saved with ``background`` (ADR-056's finish job): the order is saved at once, the files are written
+    by the job with the columns left out; a job that fails leaves the saved order, and Save result files writes them."""
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    hidden = {"columns": ["Q2"], "fixed": ["notes"]}
+    answer = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "hidden": hidden, "background": True}, headers=ORIGIN).json()
+    assert answer["ok"] and "files" not in answer and answer["job"]["kind"] == "files"
+    assert runstore.read_summary(out)["resultHidden"] == hidden  # saved before the files are written
+    job = _job_end(client, answer["job"])
+    assert job["state"] == "done", job
+    assert _header(out) == ["File Path", "File", "Error", "roll", "Q1", "Status", "Folder"]
+    # A job that fails (here a folder stands where the CSV is written first): the order stays saved, the files are not
+    # rewritten.
+    (out / f"{out.name}.csv.tmp").mkdir()
+    again = {"dir": run, "layout": MOVED, "hidden": {"fixed": ["path"]}, "background": True}
+    failed = _job_end(client, client.post("/api/runs/columns", json=again, headers=ORIGIN).json()["job"])
+    assert failed["state"] == "error" and failed["error"], failed
+    assert runstore.read_summary(out)["resultHidden"] == {"fixed": ["path"]}
+    assert _summary(client, run)["finish"]["state"] == "failed"
+    assert _header(out) == ["File Path", "File", "Error", "roll", "Q1", "Status", "Folder"]  # the files as before
+    (out / f"{out.name}.csv.tmp").rmdir()
+    redone = client.post("/api/runs/export", json={"dir": run, "formats": ["csv"], "background": True}, headers=ORIGIN).json()["job"]
+    assert _job_end(client, redone)["state"] == "done"
+    assert _header(out) == ["File", "Error", "roll", "Q2", "Q1", "Status", "Review Notes", "Folder"]  # File Path left out
+
+
+def test_an_order_saved_while_the_files_are_being_written_says_so(client, tmp_path):
+    """Another job writes this batch's files (Save result files, another tab): the order is saved and the answer says
+    to write the files again when that ends, instead of a 409 that would read as "not saved"."""
+    import threading
+
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    release = threading.Event()
+    jobs = client.app.state.jobs
+    holder = jobs.start("files", lambda job: release.wait(30), label="held", key=f"files:{Path(run).resolve()}")
+    try:
+        answer = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "hidden": {"fixed": ["notes"]}, "background": True}, headers=ORIGIN)
+        assert answer.status_code == 200, answer.text
+        body = answer.json()
+        assert body["job"] is None and "being written already" in body["busy"] and "Save result files" in body["busy"]
+        assert runstore.read_summary(out)["resultHidden"] == {"fixed": ["notes"]}  # the order is saved
+    finally:
+        release.set()
+    assert _job_end(client, holder)["state"] == "done"
