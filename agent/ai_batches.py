@@ -49,6 +49,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.generic import ai_batch
 from src.generic import gemini_batch
+from src.generic.finish import note_files_behind
 from src.generic.gemini_batch import GoogleError
 
 log = logging.getLogger(__name__)
@@ -73,6 +74,8 @@ FINISHED = ("done", "cancelled", "nothing")
 SENDING_STEPS = ("ready", "uploaded", "sending", "creating")
 PART_OPEN = SENDING_STEPS + ("submitted", "downloading", "answered", "fallback")
 WAITING_STEPS = ("ready", "uploaded", "submitted")
+# AI's answers are in; another writer has the batch's result files: they are written after it (review F1).
+WAITING_WORDS = "Waiting: the result files of this batch are being written elsewhere; they are written again after that"
 ANSWERED_STEPS = ("downloading", "answered", "fallback", "merged")
 QUEUE_FULL = "Google's queue for this AI key is full: the sheets are sent when there is room"
 
@@ -1010,6 +1013,7 @@ class AiBatches:
                 part.update(tokens=tokens, fileCounts=file_counts, fallback=sorted(missing), fallbackReasons=_reasons(missing))
                 read_all.update(read)
             self.invalidate(folder)
+            note_files_behind(folder, "AI's answers of the Google batch")  # until the files show them (review F1)
             merged = ai_batch.merge_answers(folder, manifest, read_all)
             self.invalidate(folder)
             for part in answered:
@@ -1054,6 +1058,7 @@ class AiBatches:
             part["now"] = {"sheets": len(part.get("fallback") or []), "read": len(read)}
             read_all.update(read)
         self.invalidate(folder)
+        note_files_behind(folder, "AI's answers of the Google batch")  # until the files show them (review F1)
         merged = ai_batch.merge_answers(folder, manifest, read_all)
         self.invalidate(folder)
         for part in later:
@@ -1117,7 +1122,13 @@ class AiBatches:
             }
             record_in_summary(folder, updated)
             self.invalidate(folder)
-            written = self.build_outputs(folder, list(state.get("formats") or ["csv", "xlsx"]))
+
+            def waiting() -> None:
+                if state.get("message") != WAITING_WORDS:
+                    state["message"] = WAITING_WORDS
+                    self._save(folder, state)
+
+            written = self.build_outputs(folder, list(state.get("formats") or ["csv", "xlsx"]), waiting)
             warnings.extend(written.get("fileWarnings") or [])
             if written.get("accessWarning"):
                 warnings.append(f"Access database was not created: {written['accessWarning']}")
@@ -1125,6 +1136,12 @@ class AiBatches:
             state["filesWritten"] = True
         except PermissionError as exc:
             warnings.append(f"A result file is open in another program (Excel?): close it and click Save result files. ({exc})")
+        except Exception as exc:
+            # AI's answers are in the record (paid for and kept): files that cannot be written never make the batch
+            # look failed or read again (review F1); Results says what the files do not show (note_files_behind).
+            log.exception("The result files of %s could not be written after its Google batch", folder)
+            warnings.append(f"AI's answers are saved, but the result files were not written ({str(exc).strip() or exc.__class__.__name__}): "
+                            "click Save result files to write them.")
         if result["sheets"]:
             self.count("use.readWithAiBatchSheets", int(result["sheets"]))
         try:

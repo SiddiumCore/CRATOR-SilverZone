@@ -64,8 +64,11 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
    as soon as the batch is named; the Process screen shows "counting sheets: 34,000..." then the number.
 4. **The record is written as it is read** (`src/generic/record_sink.py`): each record goes to
    `.crator.new/sheets.partial.jsonl` when it comes back; at the end `sheets.jsonl` is copied from it in sheet order,
-   byte for byte what launch wrote. A stopped run still commits nothing (as before); the partial file is left in the
-   staging folder as evidence. `run.json` gains `runId`.
+   byte for byte what launch wrote. A stopped run commits nothing and leaves nothing (the task master's ruling; review
+   F11): its staging folder goes with the partial file in it, and a batch folder the run made goes too. Stop pressed
+   while the finished reading waits to be put in place ("Waiting: every sheet is read; the result files of this batch
+   are being written by Save result files...", stage `waiting_record`) would throw away a reading of every sheet: the
+   Process screen asks once before it stops. `run.json` gains `runId`.
 5. **The finish is its own process, in named steps** (`src/generic/finish.py`, `main.py --finish`, the same program as
    the bubble reader, so `CRATORRunner.exe` starts it). Steps: `handwriting` (what the run's handwriting reader read,
    also when it was stopped part-way), `check` (a first pass: the checks across sheets and the counts), `files` (the CSV
@@ -167,9 +170,48 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
 19. **One writer of `run.json`** (C11): `runstore.summary_lock`, a lock byte of the batch's `.crator.lock`
     (`batch_lock.SUMMARY_AT`, beside the result files' `FILES_AT`), held across threads and processes by every writer
     (read, change, write): the name, the column order (both forms), the Intelligence switch, the handwriting record
-    (after a run, a reading from Results, the unsure pass, a Google batch), a demo's counts. The runner writes its new
-    `run.json` in the staging folder, swapped in under the files lock.
+    (after a run, a reading from Results, the unsure pass, a Google batch), a demo's counts, Results' device record
+    (ADR-059). The runner writes its new `run.json` in the staging folder, swapped in under the files lock and then
+    `run.json`'s lock (`run_folders.swap_record`, the runner's and a demo's swap; review R4-7: a name given during the
+    swap put the old record's `run.json` over the new one).
 20. **The Intelligence switch** writes the files as the files job with progress (as Save order).
+21. **A batch's folder belongs to one run** (review F9): `batch_lock.run_lock` (`RUN_AT`), taken by the agent's run
+    before it writes anything in the folder (the `.crator.new` it clears, the files it drops) and held until its record
+    is in place or thrown away and its finish has ended, let go before the run is said to have ended. Never waited for:
+    a second run into the folder (another window that chose Replace, another PC on one output folder) is refused at
+    Start ("This batch is being processed in another CRATOR window or on another computer...") or, when the two pressed
+    Start at one moment, ends with those words before touching the folder. A stopped run that made the folder removes
+    it with its lock file.
+22. **The locks of a batch and their one order** (review R4-7; `src/generic/batch_lock.py` says the same): RUN, then
+    FILES, then SUMMARY. A holder only asks for a lock later in the list: a run holds RUN while its reader puts the
+    record in place under FILES then SUMMARY and its finish writes the files under FILES (SUMMARY a moment for the
+    counts); Save result files and every files job take FILES then SUMMARY, never RUN; a `run.json` writer takes
+    SUMMARY alone and asks for nothing while holding it. RUN is never waited for, so nobody waits on its holder. WP-B's
+    moves lock (`scan_moves.MoveLock`, `<batch>/moves/lock`) is taken without waiting and nothing is asked for while it
+    is held; a run is refused while its batch's scans are moved, and the move begins only after the run let RUN go.
+    Nothing can wait in a circle. A look whether a lock is held (`held_elsewhere`, every summary) tries the holder's
+    flag byte (the byte after the lock), never the lock itself, so a writer that does not wait is never refused by a
+    look (review F13).
+23. **A change is never reported as failed for its files** (review F1). The Intelligence switch, a column order, a
+    handwriting reading (Read handwriting, the unsure pass) and a Google batch's answers are noted in the record before
+    or as they are made (`finish.note_files_behind`, `.crator/files-behind.json`: what the files do not show yet); a
+    write of the files that began after the note removes it (`write_result_files`: not when a file another program
+    held kept its old contents). Their files are written by a job (or in the request) that waits for another writer
+    ("Waiting: the result files of this batch are being written ... they are written again after that"), never 409;
+    files that still cannot be written leave the change kept and say why (`filesNotWritten`). A correction saved while
+    a writer holds the files is noted too. Results shows the note ("The result files do not yet show the Intelligence
+    switch (now off). Click Save result files to write them.") and follows a running finish's steps.
+24. **The run's handwriting is never lost silently** (review F2). The finish's first step copies the reader's
+    `handwriting.jsonl` whole or not at all (`finish.copy_whole`; the checkpoint's rows when the reader stopped before
+    WP-D's `write_in_order`). The record put in place says where its handwriting waits (`finish.json` "pending",
+    `handwritingFrom`); a stage whose rows did not reach the record is moved out of the window's working folder
+    (`<local data>/handwriting-kept/`) instead of deleted; every later finish or write of the files does that step
+    first from it; a stage that is gone is said ("The handwriting read during the run of N sheets was not kept ...
+    read it again"), never written as blank readings, until a reading from Results.
+25. **The release check runs a batch** (review F7): `tools/nuitka/smoke_release.py` (Publish-CRATOR.ps1's check of
+    the signed copy) processes a four-sheet bundle batch with offline handwriting through the agent's own command lines
+    (sheet list, finish with the stage, the index on first open, a files job, a files job that waits for another
+    writer) and fails the publish if any does not work; `--source` runs the same against the source agent.
 
 ## Consequences
 

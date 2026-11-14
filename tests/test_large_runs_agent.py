@@ -258,7 +258,10 @@ def test_one_writer_of_a_batchs_files_across_the_runs_finish_jobs_and_windows(cl
         assert _start(client, session_id, scans, root).status_code == 200
         for _ in range(600):
             status = _status(client, session_id)
-            if "Waiting: the result files of this batch are being written" in str((status.get("progress") or {}).get("message")):
+            progress = status.get("progress") or {}
+            if "the result files of this batch are being written" in str(progress.get("message")):
+                # The record waits (every sheet is read; Stop asks before throwing it away: review F11).
+                assert progress.get("stage") == "waiting_record" and "every sheet is read" in progress["message"], progress
                 break
             assert status.get("state") not in ("done", "error", "stopped"), status
             time.sleep(0.05)
@@ -323,3 +326,74 @@ def test_the_jpg_walk_finds_the_same_copies_without_resolving_every_file(tmp_pat
     assert not set(resolved) & set(names)  # folders are resolved, files are not
     skipped = jpg_compressor.get_compression_tasks(scans, dest, loose_into="1. Input", skip_dir=lambda path: path.name == "MBDL005")
     assert sorted(Path(source).name for source, _t in skipped) == ["B.JPG", "a.jpeg", "c.jpeg", "loose.jpeg"]
+
+
+def test_two_runs_into_one_batch_folder_the_second_is_refused_with_words_and_touches_nothing(client, tmp_path, monkeypatch):
+    """Review F9: two windows that chose Replace for one batch, or two PCs on one output folder. Each run's reader used
+    to clear .crator.new and write its own sheets.partial.jsonl into the same file, and a record could end up holding
+    the other run's sheets. A run now holds the batch's folder (batch_lock.run_lock) from before it writes anything;
+    here another process holds it (another PC's run): Start is refused with words, and a run that got past that look
+    (the two pressed Start at one moment) ends with the same words before touching the folder."""
+    import subprocess
+    import sys
+
+    from src.generic import batch_lock
+
+    scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "2. Output"
+    session_id = _session(client)
+    assert _start(client, session_id, scans, root).status_code == 200
+    assert _wait_done(client, session_id)["state"] == "done"
+    batch = root / BATCHES_FOLDER / "E2"
+
+    def record():
+        return {path.relative_to(batch).as_posix(): path.read_bytes() for path in batch.rglob("*") if path.is_file() and path.name != ".crator.lock"}
+
+    before = record()
+    held = tmp_path / "held"
+    other = subprocess.Popen([sys.executable, "-c", (
+        "import sys, time\n"
+        f"sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})\n"
+        "from pathlib import Path\n"
+        "from src.generic import batch_lock\n"
+        f"with batch_lock.run_lock(Path({str(batch)!r})):\n"
+        f"    Path({str(held)!r}).write_text('x')\n"
+        "    time.sleep(60)\n")])
+    try:
+        deadline = time.monotonic() + 60
+        while not held.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert batch_lock.run_busy(batch)
+        refused = _start(client, _session(client), scans, root)
+        assert refused.status_code == 409 and refused.json()["detail"] == batch_lock.RUN_BUSY_WORDS, refused.text
+        # The two pressed Start at the same moment: the look found nothing; the run itself is refused.
+        monkeypatch.setattr(batch_lock, "run_busy", lambda _folder: False)
+        session_id = _session(client)
+        assert _start(client, session_id, scans, root).status_code == 200
+        ended = _wait_done(client, session_id)
+        assert ended["state"] == "error" and ended["error"] == batch_lock.RUN_BUSY_WORDS, ended
+        assert record() == before and not (batch / ".crator.new").exists()
+    finally:
+        other.kill()
+        other.wait(30)
+    monkeypatch.undo()
+    session_id = _session(client)
+    assert _start(client, session_id, scans, root).status_code == 200  # let go: the batch is processed again
+    assert _wait_done(client, session_id)["state"] == "done"
+
+
+def test_a_stopped_run_leaves_no_batch_folder_it_made_not_even_its_lock_file(client, tmp_path):
+    """The run's folder lock (review F9) makes .crator.lock in a new batch's folder: a run stopped before its record was
+    in place still leaves no folder it made."""
+    scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg", "b.jpeg"] * 20})
+    root = tmp_path / "2. Output"
+    session_id = _session(client)
+    assert _start(client, session_id, scans, root).status_code == 200
+    for _ in range(400):
+        if (root / BATCHES_FOLDER / "E2" / ".crator.lock").exists():
+            break
+        time.sleep(0.02)
+    client.post(f"/session/{session_id}/stop", headers=ORIGIN)
+    status = _wait_done(client, session_id)
+    if status["state"] == "stopped":
+        assert not (root / BATCHES_FOLDER / "E2").exists()

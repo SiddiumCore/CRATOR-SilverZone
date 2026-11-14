@@ -597,6 +597,7 @@ On the Results screen the batch then offers **Continue reading handwriting (n le
 - A stopped run does not continue later: starting again processes the whole folder from the first sheet.
 - Results that were already in the output folder stay exactly as they were, and no scan is moved.
 - **Stop** also stops the JPG copies made with the run. To stop only the copies, use **Stop** in the **JPG copies** panel.
+- When every sheet is already read and the run only waits to put its results in place (the line says *Waiting: every sheet is read; the result files of this batch are being written by Save result files ...*), **Stop** first asks: stopping then throws this reading away, and every sheet would have to be read again. Click **Keep waiting** to let it finish.
 
 ## JPG copies {#process-copies}
 <!-- keywords: jpg copies panel, compressed files, compression progress, stop copies, open compressed files, compression finished -->
@@ -736,6 +737,7 @@ Messages that can appear above the start bar or in the run panel:
 | "This template has no fields or zones yet. Add them in the Templates screen first." | The template is empty. | Open it on the Templates screen and add bubble blocks or zones. |
 | "Template '...' was not found. Choose a template first." | The template was deleted. | Click **Change** and choose another. |
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
+| "This batch is being processed in another CRATOR window or on another computer. Start again when that run has ended, or choose another output folder." | The same batch (the same output folder) is being processed elsewhere at this moment. | Wait for that run to end, or choose another output folder. |
 | "CRATOR is shutting down and cannot start new work." | **Exit CRATOR** was clicked. | Start CRATOR again. |
 | "Folder picker failed" | The system folder window could not open. | Try again; restart CRATOR if it keeps failing. |
 | "The folder window is already open" | A folder window is open, from this or another CRATOR tab. | Choose a folder in it, or close it, then try again. |

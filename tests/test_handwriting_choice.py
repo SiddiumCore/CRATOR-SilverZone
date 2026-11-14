@@ -384,6 +384,42 @@ def test_as_set_in_the_template_reads_the_boxes_set_to_ai_with_ai(client, tmp_pa
     assert not status.get("warnings")
 
 
+def test_a_handwriting_reader_that_cannot_start_ends_the_run_and_frees_the_window(client, tmp_path, monkeypatch):
+    """Review F12: the bubble reader started, then the handwriting reader's start failed. The watcher's last step
+    compared the session's process (never put in it) with the started one: the status was never written and the entry
+    never removed, so the window could not start again and the updater stayed blocked. Now: the run ends with the
+    reason, the bubble reader is stopped, and the window starts again."""
+    import src.generic.handwriting_local as handwriting_local
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    monkeypatch.setattr(handwriting_local, "available", lambda: True)
+    real_popen = subprocess.Popen
+    bubble = []
+
+    def popen(command, *args, **kwargs):
+        if "--handwritingOnly" in command:
+            raise OSError(22, "The handwriting reader could not be started (injected)")
+        started = real_popen(command, *args, **kwargs)
+        if "--generic" in command:
+            bubble.append(started)
+        return started
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    session_id, started = _run(client, tmp_path, "f12", handwritingEngine="template")
+    assert started.status_code == 200, started.text
+    status = _wait_done(client, session_id)
+    assert status["state"] == "error" and "injected" in status.get("error", ""), status
+    assert bubble and bubble[0].wait(30) is not None  # the bubble reader that did start was stopped
+    active = client.get("/sessions/active", headers=ORIGIN).json()
+    assert session_id not in json.dumps(active)
+    monkeypatch.setattr(subprocess, "Popen", real_popen)
+    again = client.post(f"/session/{session_id}/run", data={
+        "templateId": "olympiad-50", "inputDirPath": str(tmp_path / "f12" / "sheets"), "outputDirPath": str(tmp_path / "f12" / "again"),
+        "numThreads": "2", "outputFormats": "csv", "handwritingEngine": "off"}, headers=ORIGIN)
+    assert again.status_code == 200, again.text  # the window is free again
+    assert _wait_done(client, session_id)["state"] == "done"
+
+
 def _mixed_template(client, zones, name="Mixed boxes") -> str:
     """A copy of the olympiad template whose handwriting boxes are ``zones`` (bubbles and barcodes as they are)."""
     duplicated = client.post("/api/templates/olympiad-50/duplicate", json={"name": name}, headers=ORIGIN)

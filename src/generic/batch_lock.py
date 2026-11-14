@@ -3,9 +3,21 @@ folder is swapped whole when the batch is processed again). Each lock is one byt
 reading or copying the file never meets it, and the system lets a lock go when its holder ends, also when it is
 killed (ADR-056):
 
+- ``RUN_AT``: the batch's folder belongs to one run (``run_lock``): taken by the agent's run before it writes anything
+  in the folder and held until its record is in place or thrown away and its finish has ended (review F9: two windows
+  that chose Replace for one batch, two PCs on one output folder);
 - ``FILES_AT``: the batch's result files (``finish.files_lock``: one writer at a time);
 - ``SUMMARY_AT``: ``run.json`` (``runstore.summary_lock``: every writer reads, changes and writes it under the lock, so
   two writers never overwrite each other's change).
+
+THE ORDER (ADR-056; review R4-7): RUN, then FILES, then SUMMARY. A holder only ever asks for a lock later in this list:
+a run holds RUN while its reader puts the record in place under FILES then SUMMARY (``run_folders.swap_record``) and
+its finish writes the files under FILES (SUMMARY a moment for the counts); Save result files and the other files jobs
+take FILES then SUMMARY, never RUN; a run.json writer takes SUMMARY alone and asks for nothing while it holds it. RUN is
+never waited for (a second run is refused with words), so no one can wait on a holder of RUN. WP-B's moves lock
+(``scan_moves.MoveLock``, ``moves/lock``) is taken without waiting and nothing else is asked for while it is held; a
+run is refused while its batch's scans are being moved, and the move starts only after the run let RUN go. Nothing
+waits in a circle, so these locks cannot deadlock.
 
 Across processes (a second CRATOR, the finish, a files job) by the system's lock on the byte; within one process by a
 lock per batch and byte as well (on macOS a process's record locks do not exclude its own threads). A thread already
@@ -29,6 +41,27 @@ from typing import Callable, Dict, Iterator, Optional, Tuple
 LOCK_FILE = ".crator.lock"
 FILES_AT = 0x7FFFFFF0
 SUMMARY_AT = 0x7FFFFFE0
+RUN_AT = 0x7FFFFFD0
+RUN_BUSY_WORDS = ("This batch is being processed in another CRATOR window or on another computer. Start again when "
+                  "that run has ended, or choose another output folder.")
+
+
+class RunBusy(RuntimeError):
+    """Another run holds the batch's folder (``run_lock``)."""
+
+    def __init__(self, message: str = RUN_BUSY_WORDS) -> None:
+        super().__init__(message)
+
+
+def run_lock(output_dir: Path):
+    """The batch's folder for one run (``RUN_AT``), never waited for: ``RunBusy`` with words when another run (another
+    window, another computer) holds it. The folder must exist."""
+    return hold(output_dir, RUN_AT, wait=0.0, busy=RunBusy)
+
+
+def run_busy(output_dir: Path) -> bool:
+    """Whether a run holds the batch's folder now (a look: never refuses that run anything)."""
+    return held_elsewhere(output_dir, RUN_AT)
 
 _held = threading.local()
 _guard = threading.Lock()

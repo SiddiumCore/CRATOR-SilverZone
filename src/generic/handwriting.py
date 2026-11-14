@@ -653,6 +653,8 @@ def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in latest.values():
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())  # whole on the disk before it is the record's (the run's finish, review F2)
     os.replace(temp, run_dir / FINAL_FILE)
     failed = sum(1 for row in latest.values() if str(row.get("error") or "").strip())
     return len(latest) - failed, failed

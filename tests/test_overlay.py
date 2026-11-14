@@ -112,6 +112,25 @@ def test_no_path_is_resolved_when_every_handwriting_row_is_matched(tmp_path, mon
     assert calls == []
 
 
+def test_a_large_batch_is_never_kept_after_load_run(tmp_path, monkeypatch):
+    """Review R4-8: the parsed rows of up to 250,000 sheets stayed in the agent after a load_run. Only small batches
+    are kept now; a larger one is read again by the next load_run (the same answer)."""
+    monkeypatch.setattr(runstore, "_BASE_CACHE_ONE", 50)
+    monkeypatch.setattr(runstore, "_BASE_CACHE_SHEETS", 120)
+    runstore._BASE_CACHE.clear()
+    small = make_record(tmp_path, 40, 6, "none", under="small")
+    large = make_record(tmp_path, 60, 7, "part", under="large")
+    first = runstore.load_run(large)
+    assert str(runstore.run_dir(large)) not in runstore._BASE_CACHE
+    assert runstore.load_run(large) == first
+    runstore.load_run(small)
+    assert list(runstore._BASE_CACHE) == [str(runstore.run_dir(small))]
+    others = [make_record(tmp_path, 40, 9 + n, "none", under=f"other{n}") for n in range(3)]
+    for other in others:
+        runstore.load_run(other)
+    assert sum(len(item[2]) for item in runstore._BASE_CACHE.values()) <= 120 and len(runstore._BASE_CACHE) <= 3
+
+
 def test_a_changed_record_is_let_go_before_it_is_read_again(tmp_path, monkeypatch):
     out = make_record(tmp_path, 10, 8, "none")
     runstore.load_run(out)

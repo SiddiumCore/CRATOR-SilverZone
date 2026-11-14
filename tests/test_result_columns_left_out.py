@@ -395,7 +395,8 @@ def test_save_order_writes_the_files_as_a_job_and_a_failed_job_keeps_the_order(c
 
 def test_an_order_saved_while_the_files_are_being_written_says_so(client, tmp_path):
     """Another job writes this batch's files (Save result files, another tab): the order is saved and the answer says
-    to write the files again when that ends, instead of a 409 that would read as "not saved"."""
+    to write the files again when that ends, instead of a 409 that would read as "not saved"; Results keeps saying
+    what the files do not show (review F1)."""
     import threading
 
     out = _seed_run(tmp_path, zones=())
@@ -407,8 +408,11 @@ def test_an_order_saved_while_the_files_are_being_written_says_so(client, tmp_pa
         answer = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "hidden": {"fixed": ["notes"]}, "background": True}, headers=ORIGIN)
         assert answer.status_code == 200, answer.text
         body = answer.json()
-        assert body["job"] is None and "being written already" in body["busy"] and "Save result files" in body["busy"]
+        assert body["job"] is None and body["files"] is None
+        assert "being written by another job" in body["filesNotWritten"] and "Save result files" in body["filesNotWritten"]
         assert runstore.read_summary(out)["resultHidden"] == {"fixed": ["notes"]}  # the order is saved
     finally:
         release.set()
     assert _job_end(client, holder)["state"] == "done"
+    behind = client.get("/api/runs/summary", params={"dir": run}).json()["filesBehind"]
+    assert behind["what"] == ["the new column order"]  # that job wrote nothing in the new order: still said

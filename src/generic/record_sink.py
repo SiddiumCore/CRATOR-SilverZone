@@ -5,7 +5,8 @@ for 1,09,080 sheets, measured 14 November 2026) and write ``sheets.jsonl`` once 
 to ``sheets.partial.jsonl`` in the run's staging folder as soon as it comes back, in the order the readers finish; only
 where each one is (offset and length) stays in memory. At the end the records are copied into ``sheets.jsonl`` in sheet
 order: the same lines, byte for byte, as before. A stopped or failed run commits nothing (its staging folder is not
-swapped in), as before; the partial file is left in the staging folder as evidence of how far it got.
+swapped in), as before; a stopped run leaves nothing either: the agent removes its staging folder, the partial file
+with it (ADR-056 item 4; the task master's ruling, review F11).
 """
 
 from __future__ import annotations

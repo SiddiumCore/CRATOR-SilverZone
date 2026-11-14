@@ -26,6 +26,12 @@ export function runPanelTitle(status: Status, finishing: boolean): string {
 	return finishing ? "Writing results" : "Processing";
 }
 
+/** Whether Stop would throw away a reading of every sheet: the record waits for another writer of the batch's result
+ * files (the reader's stage `waiting_record`). The Process screen asks once before it stops then (review F11). */
+export function stopThrowsReadingAway(status: Status | null, running: boolean): boolean {
+	return running && status?.state !== "stopping" && status?.progress?.stage === "waiting_record";
+}
+
 /** The finish's step: "Step 3 of 4" and how far it got, under the run's message. */
 export function FinishSteps({ step }: { step?: FinishStep | null }) {
 	if (!step) return null;

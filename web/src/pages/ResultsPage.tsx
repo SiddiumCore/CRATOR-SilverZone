@@ -90,7 +90,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
-import { finishNotice, followFilesJob, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
+import { filesBehindNotice, finishNotice, followFilesJob, handwritingLostNotice, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { cancelList, ListChanged, listError, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
@@ -936,6 +936,16 @@ function ReviewView({
 		void reload();
 	}, [reload]);
 
+	// While the batch's result files are being written (the run's finish, a files job, another window), the notice
+	// follows the steps and goes when they end: the summary is asked again every 3 seconds (it said "checking the
+	// batch" long after the files were written; final round headless check).
+	const finishRunning = summary?.finish?.state === "running" || summary?.finish?.state === "reading";
+	useEffect(() => {
+		if (!finishRunning) return;
+		const timer = window.setInterval(() => void reload(), 3000);
+		return () => window.clearInterval(timer);
+	}, [finishRunning, reload]);
+
 	// The list (ADR-056 stage 2): the agent's index holds it; `rows` has a slot for every sheet of the list and is filled
 	// a page at a time as rows come into view. Rows, total and counts are taken from one version of the list, and a page
 	// from another version (a save, a bulk action, a reading folded in meanwhile) reads the list again whole.
@@ -1373,7 +1383,12 @@ function ReviewView({
 			// The result files in that reading: a job with progress on the Save result files button, as Save order (ADR-056).
 			const result = switched.job ? await writeIntelligenceFiles(switched.job.id) : (switched as unknown as FilesResult);
 			if (!result) return;
-			const names = writtenNames(result.files);
+			if (result.filesNotWritten) {
+				// The switch is made; its files could not be written (review F1): said, and Results keeps saying it.
+				toast("info", on ? "Intelligence on" : "Intelligence off", result.filesNotWritten);
+				return;
+			}
+			const names = writtenNames(result.files ?? {});
 			const held = on ? "the intelligent answers" : "the standard reading";
 			if (result.fileWarnings?.length) toast("error", "A result file was not updated", result.fileWarnings.map(sentence).join(" "));
 			else if (names.length) toast("success", on ? "Intelligence on" : "Intelligence off", `${listWords(names)} now ${names.length === 1 ? "holds" : "hold"} ${held}.`);
@@ -1693,7 +1708,11 @@ function ReviewView({
 			// The order is saved; the files in that order are written by a job with progress on Save result files (ADR-056).
 			const written: FilesResult | null = result.job ? await writeOrderedFiles(result.job.id) : result;
 			if (!written) return;
-			const names = writtenNames(written.files);
+			if (written.filesNotWritten) {
+				toast("info", "Column order saved", `${written.filesNotWritten}${where}`);  // the order is kept (review F1)
+				return;
+			}
+			const names = writtenNames(written.files ?? {});
 			const out = rows.filter((row) => row.hidden).map((row) => row.title || row.name);
 			const leftOut = out.length ? ` Left out of the files: ${out.join(", ")}.` : "";
 			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${leftOut}${where}`);
@@ -1745,7 +1764,7 @@ function ReviewView({
 			await queue.idle(); // the files must include the edit made a moment ago
 			// A job with progress (ADR-056): the files of a big batch take a while; the button says how far it got.
 			const result = await writeResultFiles(dir, formats, setExportProgress);
-			const names = writtenNames(result.files);
+			const names = writtenNames(result.files ?? {});
 			const include = `${listWords(names)} now ${names.length === 1 ? "includes" : "include"} every correction`;
 			if (result.fileWarnings?.length) {
 				// A file open in another program kept its contents; the others were written (ADR-056).
@@ -1810,7 +1829,13 @@ function ReviewView({
 			const kept = result.kept ?? 0;
 			const keptNote = kept ? ` ${plural(kept, "sheet")} kept ${kept === 1 ? "its" : "their"} earlier values because reading ${kept === 1 ? "it" : "them"} again failed.` : "";
 			const access = result.accessWarning ?? null;
-			const updated = access ? `The handwriting columns, ${listWords(writtenNames(result.files ?? {}))} were updated.` : "The handwriting columns and result files were updated.";
+			// The reading is saved; files that could not be written are said, and Results keeps saying it (review F1).
+			const notWritten = (result as { filesNotWritten?: string }).filesNotWritten;
+			const updated = notWritten
+				? `The handwriting columns were updated. ${notWritten}`
+				: access
+					? `The handwriting columns, ${listWords(writtenNames(result.files ?? {}))} were updated.`
+					: "The handwriting columns and result files were updated.";
 			if (failed) toast("info", "Handwriting read", `It could not be read on ${plural(failed, "sheet")}. Retry handwriting tries ${failed === 1 ? "it" : "them"} again.${keptNote}`);
 			else toast(kept ? "info" : "success", "Handwriting read", `${updated}${keptNote}`);
 			if (access) toast("error", "Access database was not created", `${sentence(access)}${next?.files.accdb ? " The Access database in the folder is the older one, without the handwriting." : ""}`);
@@ -2325,8 +2350,10 @@ function ReviewView({
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
 			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
 			{!exporting && finishNotice(summary.finish) && (
-				<Notice tone={summary.finish?.state === "running" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
+				<Notice tone={summary.finish?.state === "running" || summary.finish?.state === "reading" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
 			)}
+			{!exporting && filesBehindNotice(summary.filesBehind) && <Notice tone="warning">{filesBehindNotice(summary.filesBehind)}</Notice>}
+			{handwritingLostNotice(summary.finish) && <Notice tone="warning">{handwritingLostNotice(summary.finish)}</Notice>}
 			{(summary.summary as { resultFiles?: string }).resultFiles === "shared" && <ScanMovesStatus dir={dir} offerMove />}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
