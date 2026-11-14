@@ -118,7 +118,15 @@ def plan_batch_quick(input_dir: Path, skip_dir=None) -> BatchPlan:
     from src.generic.sheet_list import has_sheet, top_level
 
     input_dir = Path(input_dir)
-    names, loose = top_level(input_dir, skip_dir)
+    try:
+        names, loose = top_level(input_dir, skip_dir)
+    except OSError as error:
+        here = input_dir.name or str(input_dir)
+        reason = getattr(error, "strerror", None) or error.__class__.__name__
+        return BatchPlan(None, problem=f"“{here}” could not be read ({reason}). Check that this Windows account "
+                                       "can open it, then choose it again.")
+    # A folder in it that this account cannot read holds no sheet the run would read (os.walk leaves it out): left out
+    # here too (has_sheet), as launch did, so a drive with "System Volume Information" is named as before.
     folders = {name: 1 for name in names if has_sheet(input_dir / name, skip_dir)}
     plan = _plan(input_dir, folders, loose, loose + len(folders))
     plan.sheets = None
