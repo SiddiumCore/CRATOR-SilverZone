@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowCounterClockwise, ArrowDown, ArrowLineDown, ArrowLineUp, ArrowUp, DotsSixVertical, Eye, EyeSlash } from "@phosphor-icons/react";
 import type { ResultColumn } from "../api/platform";
-import { dropAt, moveTicked, moveToPlace, range, type Move } from "../lib/columnMoves";
+import { dropAt, moveTicked, moveToPlace, shiftRange, type Move } from "../lib/columnMoves";
 import { cleanTitle, columnKey, sameOrder, TITLE_LIMIT, titleClashes, titleProblem, usualPlaces } from "../lib/resultColumns";
 import { BubbleCheck, Button, Dialog, IconButton } from "../ui";
 
@@ -14,6 +14,9 @@ const TEAM_COLUMNS: Record<string, string> = {
 	check: "The team finds the handwriting to fix by this column. The result files will not have it.",
 	correction: "The team finds the sheets with a corrected printed value by this column. The result files will not have it.",
 };
+
+/** A handwriting or boxed-character column left out (review finding F10): Handwriting To Check names only columns in the files. */
+const TO_CHECK_LEFT_OUT = "Its unsure values will then not be listed in Handwriting To Check, which names only columns the files have.";
 
 /**
  * The columns of the result files: their order and titles (Results, "Column order"; owner, 1 November 2026). Since
@@ -51,7 +54,8 @@ export function ColumnOrderDialog({
 	const [order, setOrder] = useState<ResultColumn[]>(() => withTitles(columns));
 	const [template, setTemplate] = useState(true);
 	const [ticked, setTicked] = useState<Set<string>>(() => new Set());
-	const [anchor, setAnchor] = useState<number | null>(null);
+	// The last ticked or unticked row, by key: after a move its place has changed (review finding F13).
+	const [anchor, setAnchor] = useState<string | null>(null);
 	const [placeText, setPlaceText] = useState("");
 	const [said, setSaid] = useState("");
 	const [offer, setOffer] = useState<TemplateOrder | null>(null);
@@ -122,7 +126,7 @@ export function ColumnOrderDialog({
 	const tick = (index: number) => {
 		const key = columnKey(order[index]);
 		const on = !ticked.has(key);
-		const keys = shiftClick.current && anchor !== null ? range(order, anchor, index).map(columnKey) : [key];
+		const keys = shiftClick.current ? shiftRange(order, columnKey, anchor, index).map(columnKey) : [key];
 		setTicked((current) => {
 			const next = new Set(current);
 			for (const item of keys) {
@@ -131,7 +135,7 @@ export function ColumnOrderDialog({
 			}
 			return next;
 		});
-		setAnchor(index);
+		setAnchor(key);
 		shiftClick.current = false;
 	};
 
@@ -258,7 +262,7 @@ export function ColumnOrderDialog({
 						const key = columnKey(column);
 						const title = column.title ?? column.name;
 						const isRenamed = (cleanTitle(title) || column.name) !== column.name;
-						const team = column.hidden && column.fixed ? TEAM_COLUMNS[column.fixed] : undefined;
+						const team = column.hidden ? (column.fixed ? TEAM_COLUMNS[column.fixed] : column.toCheck ? TO_CHECK_LEFT_OUT : undefined) : undefined;
 						const note = problems[index] ?? [column.fixed ? "added by CRATOR" : "", isRenamed ? `was ${column.name}` : "", column.hidden ? "left out of the result files" : ""].filter(Boolean).join(" · ");
 						return (
 							<li

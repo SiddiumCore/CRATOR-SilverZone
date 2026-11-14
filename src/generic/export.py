@@ -142,6 +142,9 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout
     # Whether the files have Correction (the batch has printed details), whichever columns are left out.
     printed = corrected_columns_of(summary, columns)
     layout = visible_layout(summary) if layout is None else list(layout)  # without the columns left out of the files
+    # Handwriting To Check names only columns the files have (task master's ruling, 14 November 2026): a value left out
+    # of the files cannot be checked there. Status and Review Notes describe the sheet and stay as they are.
+    zone_columns = [column for column in zone_columns if column in set(item for item in layout if isinstance(item, str))]
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:

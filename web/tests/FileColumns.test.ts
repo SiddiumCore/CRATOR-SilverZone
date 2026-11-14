@@ -65,3 +65,11 @@ test("a column left out of the result files is still shown, marked", () => {
 	assert.deepEqual(shown.map((cell) => [cell.key, Boolean(cell.hidden)]), [["error", true], ["notes", false], ["check", false], ["correction", true]]);
 	assert.equal(shown.find((cell) => cell.key === "correction")?.value, "1");
 });
+
+test("Handwriting To Check names only columns in the files (as export.table_rows, review finding F10)", () => {
+	const row = sheet({ issues: [unclearMobile, unclearEmail] });
+	assert.equal(cells(row)["To check"], "Email, Mobile");
+	const withMobileOut: ResultColumn[] = [...layout, { name: "Mobile", title: "Mobile", fixed: null, hidden: true }];
+	assert.equal(cells(row, withMobileOut)["To check"], "Email");
+	assert.ok(cells(row, withMobileOut)["Review Notes"].includes("Mobile: Handwriting unclear")); // the notes stay
+});

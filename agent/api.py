@@ -944,9 +944,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         titles = result_layout.clean_titles(summary.get("resultTitles"))
         hidden = result_layout.clean_hidden(summary.get("resultHidden"))  # left out of the files, still listed
+        checked = set(summary.get("handwritingColumns") or [])  # an unsure value is listed in Handwriting To Check
         return [
             {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key,
-             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {})}
+             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {}),
+             **({"toCheck": True} if not key and item in checked else {})}
             for item in file_layout(summary)
             for key in [result_layout.fixed_key(item)]
         ]
@@ -1445,7 +1447,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise
         except Exception as exc:
             return {"template": None, "reason": f"The template of this batch cannot be read: {exc}", "rows": [], "differs": False}
-        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]])
+        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]],
+                             summary.get("handwritingColumns") or [])
         return {"template": {"id": template_id, "name": meta.get("name") or template_id}, "rows": rows,
                 "differs": rows_key(rows) != rows_key(current)}
 

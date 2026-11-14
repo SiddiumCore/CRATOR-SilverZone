@@ -22,11 +22,13 @@ export function fileColumns(
 	sheet: SheetRow,
 ): FileColumn[] {
 	if (!resultColumns) return [];
+	// Template columns left out of the files: Handwriting To Check does not name them (export.table_rows, F10).
+	const leftOut = new Set(resultColumns.filter((column) => !column.fixed && column.hidden).map((column) => column.name));
 	return resultColumns
 		.filter((column) => column.fixed !== null && SHOWN.has(column.fixed))
 		.map((column) => {
 			const key = column.fixed as FileColumnKey;
-			return { key, title: column.title || column.name, value: fileValue(key, run, sheet), ...(column.hidden ? { hidden: true } : {}) };
+			return { key, title: column.title || column.name, value: fileValue(key, run, sheet, leftOut), ...(column.hidden ? { hidden: true } : {}) };
 		});
 }
 
@@ -35,7 +37,7 @@ export function leftOutOfFiles(resultColumns: ResultColumn[] | undefined, column
 	return Boolean(resultColumns?.some((item) => !item.fixed && item.hidden && item.name === column));
 }
 
-function fileValue(key: FileColumnKey, run: { columns: string[]; handwritingColumns?: string[] }, sheet: SheetRow): string {
+function fileValue(key: FileColumnKey, run: { columns: string[]; handwritingColumns?: string[] }, sheet: SheetRow, leftOut: ReadonlySet<string>): string {
 	switch (key) {
 		case "error":
 			return sheet.status === "error" ? "1" : "0";
@@ -46,7 +48,7 @@ function fileValue(key: FileColumnKey, run: { columns: string[]; handwritingColu
 		case "check": {
 			const zones = new Set(run.handwritingColumns ?? []);
 			const flagged = new Set(sheet.issues.map((item) => item.col));
-			return run.columns.filter((column) => zones.has(column) && flagged.has(column)).join(", ");
+			return run.columns.filter((column) => zones.has(column) && flagged.has(column) && !leftOut.has(column)).join(", ");
 		}
 		case "notes": {
 			const notes = sheet.issues

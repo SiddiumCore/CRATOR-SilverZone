@@ -418,7 +418,9 @@ export type RunSummary = {
 /** A column of the result files: a template column (``fixed`` null) or one of CRATOR's own, by key
  * ("file", "error", "status", "notes", "folder", "path", "check"; src/generic/result_layout.py). ``name``: its own
  * name (CRATOR's: the usual title); ``title``: what the files call it (another title when it was renamed). */
-export type ResultColumn = { name: string; title?: string; fixed: string | null; hidden?: boolean };
+export type ResultColumn = { name: string; title?: string; fixed: string | null; hidden?: boolean; toCheck?: boolean };
+/* ``toCheck``: a handwriting or boxed-character column, whose unsure values Handwriting To Check lists (when the column
+ * is in the files). */
 /** Columns left out of the result files: template columns by name, CRATOR's by key (src/generic/result_layout.py). */
 export type ResultHidden = { columns?: string[]; fixed?: string[] };
 /** How the agent takes a column in a saved order: a template column by name, one of CRATOR's as {fixed}. */
