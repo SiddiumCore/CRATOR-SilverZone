@@ -397,6 +397,65 @@ def export_selected(
     return {"csv": str(csv_path), "xlsx": str(xlsx_path), "name": stem, "count": len(sheets)}
 
 
+def export_selected_stream(output_dir: Path, wanted: Sequence[int], run_total: Optional[int] = None) -> Dict[str, Any]:
+    """``export_selected`` for the sheets numbered ``wanted``, one sheet at a time (overlay.iter_sheets, equal to load_run;
+    ADR-056 stage 2): the same files, in run order, without the chosen sheets held in memory."""
+    from src.generic import overlay
+    from src.generic.finish import CHUNK, _lockstep
+
+    output_dir = Path(output_dir)
+    chosen = set(int(i) for i in wanted)
+    if not chosen:
+        raise ValueError("No sheets to export.")
+    layers = overlay.Layers(output_dir)
+    summary = layers.summary
+    checks, _count = overlay.first_pass(output_dir, layers)
+    header, _none = table_rows(summary, [])
+    stem = selected_stem(output_dir, len(chosen), summary=summary)
+    csv_path = _type_folder(output_dir, "csv", summary) / f"{stem}.csv"
+    csv_temp = csv_path.with_name(csv_path.name + ".tmp")
+    info = dict(summary)
+    info["counts"] = {"total": len(chosen)}
+    selection = f"{len(chosen)} of {run_total} sheets" if run_total else f"{len(chosen)} sheets"
+    extra = [("Selection", selection), ("Exported", datetime.now().strftime("%d %b %Y, %H:%M").lstrip("0"))]
+    extra += reading_info(summary, intelligence_on(summary))
+    xlsx_path = None
+    try:
+        with csv_temp.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
+            writer.writerow(header)
+
+            def pairs():
+                chunk: List[Dict[str, Any]] = []
+
+                def flush():
+                    _header, rows = table_rows(summary, chunk)
+                    for row, sheet in zip(rows, chunk):
+                        writer.writerow(row)
+                        yield row, sheet
+
+                for sheet in overlay.iter_sheets(output_dir, layers=layers, checks=checks):
+                    if sheet.get("i") not in chosen:
+                        continue
+                    chunk.append(sheet)
+                    if len(chunk) >= CHUNK:
+                        yield from flush()
+                        chunk = []
+                if chunk:
+                    yield from flush()
+
+            rows_stream, sheets_stream = _lockstep(pairs())
+            xlsx_path = write_xlsx(_type_folder(output_dir, "xlsx", summary) / f"{stem}.xlsx", header, rows_stream, info, sheets_stream, extra_info=extra)
+        _replace(csv_temp, csv_path)
+    except BaseException:
+        # Leave no half-finished pair behind (the CSV alone would look complete).
+        for path in (csv_temp, csv_path, xlsx_path):
+            if path is not None:
+                Path(path).unlink(missing_ok=True)
+        raise
+    return {"csv": str(csv_path), "xlsx": str(xlsx_path), "name": stem, "count": len(chosen)}
+
+
 def export_readings(
     output_dir: Path,
     readings: Sequence[str],
@@ -424,24 +483,71 @@ def export_readings(
     exported_at = moment.strftime("%d %b %Y, %H:%M").lstrip("0")
     files: List[Path] = []
     names: List[str] = []
+    temps: List[Path] = []
     try:
         for name in chosen:
-            summary, sheets = load_run(output_dir, intelligent=READINGS[name])
-            header, rows = table_rows(summary, sheets)
+            # One sheet at a time (overlay.iter_sheets, equal to load_run; ADR-056 stage 2): the CSV and the workbook of a
+            # reading are written in one pass, never with the whole batch in memory.
+            from src.generic import overlay
+            from src.generic.finish import CHUNK, _lockstep
+
+            layers = overlay.Layers(output_dir, READINGS[name])
+            summary = layers.summary
+            checks, _count = overlay.first_pass(output_dir, layers)
+            header, _none = table_rows(summary, [])
             # The whole batch: named like its result files (E2_1928 - Intelligent - ...; a shared batch's total of sheets).
             from src.generic.result_files import result_name
 
             stem = _free_stem(output_dir, f"{result_name(output_dir, summary)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
             names.append(stem)
-            for kind in types:
-                if kind == "csv":
-                    files.append(write_csv(_type_folder(output_dir, "csv", summary) / f"{stem}.csv", header, rows))
-                else:
+            csv_path = _type_folder(output_dir, "csv", summary) / f"{stem}.csv" if "csv" in types else None
+            csv_temp = csv_path.with_name(csv_path.name + ".tmp") if csv_path is not None else None
+            if csv_temp is not None:
+                temps.append(csv_temp)
+            handle = csv_temp.open("w", encoding="utf-8-sig", newline="") if csv_temp is not None else None
+            try:
+                writer = csv.writer(handle, quoting=csv.QUOTE_ALL) if handle is not None else None
+                if writer is not None:
+                    writer.writerow(header)
+
+                def pairs():
+                    chunk: List[Dict[str, Any]] = []
+
+                    def flush():
+                        _header, rows = table_rows(summary, chunk)
+                        for row, sheet in zip(rows, chunk):
+                            if writer is not None:
+                                writer.writerow(row)
+                            yield row, sheet
+
+                    for sheet in overlay.iter_sheets(output_dir, layers=layers, checks=checks):
+                        chunk.append(sheet)
+                        if len(chunk) >= CHUNK:
+                            yield from flush()
+                            chunk = []
+                    if chunk:
+                        yield from flush()
+
+                xlsx_path = None
+                if "xlsx" in types:
                     extra = [("Exported", exported_at)] + reading_info(summary, READINGS[name])
-                    files.append(write_xlsx(_type_folder(output_dir, "xlsx", summary) / f"{stem}.xlsx", header, rows, summary, sheets, extra_info=extra))
+                    rows_stream, sheets_stream = _lockstep(pairs())
+                    xlsx_path = write_xlsx(_type_folder(output_dir, "xlsx", summary) / f"{stem}.xlsx", header, rows_stream, summary, sheets_stream, extra_info=extra)
+                else:
+                    for _pair in pairs():
+                        pass
+            finally:
+                if handle is not None:
+                    handle.close()
+            for kind in types:  # in the order asked, as before
+                if kind == "csv":
+                    _replace(csv_temp, csv_path)
+                    files.append(csv_path)
+                else:
+                    files.append(xlsx_path)
     except BaseException:
         # All or nothing: a lone file of the set would look complete.
-        for path in files:
+        for path in [*files, *temps]:
             Path(path).unlink(missing_ok=True)
         raise
     return {"files": [str(path) for path in files], "names": names}

@@ -208,8 +208,8 @@ class OffsetHandwriting:
     def __init__(self, path: Path, keep_rows: bool = True) -> None:
         self.path = path
         self.exact: Dict[str, Tuple[int, int, int, bool, Optional[Dict[str, Any]]]] = {}
-        for offset, length, digest, row, _raw in _lines_with_offsets(path):
-            self.exact[str(row.get("path", ""))] = (offset, length, digest, bool(str(row.get("error") or "").strip()), row if keep_rows else None)
+        for offset, length, digest, row, raw in _lines_with_offsets(path):
+            self.exact[str(row.get("path", ""))] = (offset, length, digest, bool(str(row.get("error") or "").strip()), raw if keep_rows else None)
         self.fallback = False
         self._resolved: Optional[Dict[str, Tuple[int, int, int, bool, Optional[Dict[str, Any]]]]] = None
 
@@ -233,10 +233,10 @@ class OffsetHandwriting:
         found = self.place(path)
         if found is None:
             return None
-        row = found[4]
-        if row is None:
-            row = _read_at(self.path, found[0], found[1], found[2])
-        return copy.deepcopy(row)
+        raw = found[4]
+        if raw is None:
+            return _read_at(self.path, found[0], found[1], found[2])
+        return json.loads(raw.decode("utf-8").strip())
 
 
 class _IndexHandwriting:
@@ -760,6 +760,18 @@ class Index:
         reviewed = self.conn.execute("SELECT coalesce(sum(reviewed), 0) FROM sheets").fetchone()[0]
         return {"statusCounts": status_counts, "issueCounts": issue_counts, "reviewedCount": int(reviewed)}
 
+    def any_sheet(self, test: Callable[[Dict[str, Any]], Any]) -> bool:
+        """Whether ``test`` holds for some sheet as Results shows it (streamed from the index, stopping at the first)."""
+        last = -1
+        while True:
+            rows = self.conn.execute("SELECT i, final FROM sheets WHERE i>? ORDER BY i LIMIT 2000", (last,)).fetchall()
+            if not rows:
+                return False
+            for _i, blob in rows:
+                if test(_unpack(blob)):
+                    return True
+            last = rows[-1][0]
+
     def statuses(self) -> Iterator[Dict[str, str]]:
         for (status,) in self.conn.execute("SELECT status FROM sheets ORDER BY i"):
             yield {"status": status}
@@ -1023,6 +1035,21 @@ def summary_of(index: "Index") -> Dict[str, Any]:
     return dict(index.batch().summary)
 
 
+def _jsonl_stream(path: Path) -> Iterator[Dict[str, Any]]:
+    """`runstore._read_jsonl(path, errors="ignore")` a row at a time."""
+    if not path.is_file():
+        return
+    with path.open("r", encoding="utf-8", errors="ignore") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                continue
+
+
 def handwriting_progress(index: "Index") -> Dict[str, Any]:
     """``runstore.handwriting_progress`` from the index: each sheet's engine status and whether its handwriting row is
     there and failed, plus the checkpoint of a reading that stopped part-way (read whole: it changes while a reading
@@ -1031,7 +1058,9 @@ def handwriting_progress(index: "Index") -> Dict[str, Any]:
 
     rows = list(index.handwriting_rows())
     checkpoint = index.folder / HANDWRITING_CHECKPOINT
-    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")).bind({row[0] for row in rows}) if checkpoint.is_file() else None
+    # Each attempt kept as its failed flag only (the last attempt at a path wins), not as the whole row.
+    attempts = _Handwriting([{"path": row.get("path", ""), "error": "x" if str(row.get("error") or "").strip() else ""}
+                             for row in _jsonl_stream(checkpoint)]).bind({row[0] for row in rows}) if checkpoint.is_file() else None
     done = failed = missing = unsaved = 0
     for path, base_status, h_off, h_err in rows:
         if base_status == "error":

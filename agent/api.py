@@ -1298,14 +1298,15 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
         def chosen() -> Any:
             with indexes.use(folder) as index:
-                wanted = sorted(set(selected_sheets(body, index)))  # run order, like the full results
-                return ri.summary_of(index), [index.full_sheet(number) for number in wanted], index.total()
+                return sorted(set(selected_sheets(body, index))), index.total()  # run order, like the full results
 
-        summary, ordered, total = await run_in_threadpool(chosen)
-        from src.generic.export import export_selected
+        wanted, total = await run_in_threadpool(chosen)
+        ordered = wanted
+        from src.generic.export import export_selected_stream
 
         try:
-            written = await run_in_threadpool(export_selected, folder, summary, ordered, total)
+            # The chosen sheets one at a time (ADR-056 stage 2): never the whole selection in the agent.
+            written = await run_in_threadpool(export_selected_stream, folder, wanted, total)
         except PermissionError:
             raise _error(409, "The results folder cannot be written to (is a file open in Excel?). Close it and try again.") from None
         except OSError as exc:
@@ -1646,12 +1647,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if not api_key:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
-            _loaded_summary, loaded_sheets = runstore.load_run(folder)
-            flagged = {
-                (sheet.get("i"), column)
-                for sheet in loaded_sheets
-                for column in unsure_columns(sheet, ai_zones)
-            }
+            # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
+            with indexes.use(folder, wait=120.0) as index:
+                flagged = index.any_sheet(lambda sheet: unsure_columns(sheet, ai_zones))
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
         if offline_zones:
@@ -1880,8 +1878,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        _summary, sheets = runstore.load_run(folder)
-        if not any(batch_columns(sheet, zones) for sheet in sheets):
+        with indexes.use(folder, wait=120.0) as index:  # from the index, stopping at the first (ADR-056 stage 2)
+            askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
+        if not askable:
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
         chosen = [str(item).lower() for item in formats or ["csv", "xlsx"] if str(item).lower() in ("csv", "xlsx", "accdb")] or ["csv", "xlsx"]
         try:

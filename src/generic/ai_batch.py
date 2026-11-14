@@ -500,6 +500,22 @@ def realtime_answers(
 # --------------------------------------------------------------------------- merging
 
 
+def _row_stream(path: Path):
+    """``handwriting.read_rows`` a row at a time (the same rows: lines as ``str.splitlines`` cuts them, half-written ones
+    left out), without the file's rows held together."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="ignore")
+    except FileNotFoundError:
+        return
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(row, dict) and row.get("path"):
+            yield row
+
+
 def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) -> Dict[str, Dict[str, Any]]:
     """The wanted sheets (by ``path_key``) as Results shows them now: verified, status, corrected columns. Streamed one
     sheet at a time (``overlay.iter_sheets``, equal to ``load_run``) so a batch of 1 lakh sheets is never held in the
@@ -536,9 +552,15 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
 
     record = run_dir(Path(results_dir))
     final_path = record / FINAL_FILE
-    rows = read_rows(final_path)
-    by_path = {path_key(row.get("path")): row for row in rows}
     wanted = {path_key(entry.get("path")) for key in read for entry in [(manifest.get("sheets") or {}).get(key)] if entry}
+    # Only the answered sheets' rows are kept (the file is copied with them replaced below, a row at a time; ADR-056).
+    by_path: Dict[str, Dict[str, Any]] = {}
+    present: set = set()
+    for row in _row_stream(final_path):
+        key = path_key(row.get("path"))
+        present.add(key)
+        if key in wanted:
+            by_path[key] = row
     current = _sheet_states(Path(results_dir), wanted, whole_record)
     try:
         meta = load_template_meta(Path(results_dir))[1]
@@ -579,12 +601,13 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         counts["byKey"][key] = len(resolved)
     if not updates:
         return counts
-    merged = [updates.get(path_key(row.get("path")), row) for row in rows]
-    merged.extend(row for key, row in updates.items() if key not in by_path)
     temp = final_path.with_name(f"{final_path.name}.{os.getpid()}.batch.tmp")
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in merged:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        for row in _row_stream(final_path):
+            handle.write(json.dumps(updates.get(path_key(row.get("path")), row), ensure_ascii=False) + "\n")
+        for key, row in updates.items():
+            if key not in present:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     replace_file(temp, final_path)
     # A later Continue or Retry handwriting starts from the checkpoint's rows: they must hold AI's
     # answers too, or a sheet read again would fall back to its offline reading.
