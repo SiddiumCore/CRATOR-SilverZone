@@ -162,6 +162,64 @@ Bugs found and fixed on the way (both fail on launch at `97f0290`):
   stays cheap for 1 lakh sheets).
 - A move to another drive takes time and disk space (checked first); on the same drive it is a rename.
 
+## Review 1 (14 November 2026): ten findings, and what changed
+
+An independent review attacked the package and found no way to lose a scan's bytes or overwrite a file; it found ten
+real problems. Each was reproduced, made a failing test and fixed:
+
+- **F1, a batch showed and re-read another batch's scan.** Two batches moving to one chosen folder: a sheet of A that
+  stayed (open in another program) and B's sheet then put at the place A's plan named. The resolver
+  (`sheet_files.Locations.find`) now answers a place only for the sheet proven to be there: its move's progress says
+  it was moved there, or the file has the sheet's own recorded fingerprint (for a copy, the copy's), or its very bytes
+  (sha256, when the caller gives the record row). Otherwise its original place, the file there as it is (a scan
+  changed in place is read as before), unless the sheet is known to have left it (this batch's move or another
+  batch's moved it, or it was already gone): then only a file with its fingerprint there is it, never a scan of the
+  same name put there since. Else the places other moves out of the same scans folder used (F7); else None, "The
+  scan of this sheet is not available ...", never another file. Every opener uses it: the Results picture and Open
+  sheet, checked sheets (`scan_file`), reading handwriting again, the unsure-AI pass, Google packing and merging, and
+  the demo check (`_demo_image_matches` hashes the scan where it is now). A generated test (batches sharing and
+  overlapping folders, sheets left behind at random, batches reading the same scans, scans removed or put back
+  afterwards) checks that every reader gets its own bytes or nothing.
+- **F2, Move now moved scans a run was reading.** Move now / Try again is asked for under the agent's locks
+  (`app.move_guard`): refused while a run in any window reads that scans folder, JPG copies are made of it, or the
+  batch is processed again (its record is swapped then). A Start checks the move under the same lock (`scans_held`),
+  JPG copies too; a run that ended done holds its scans folder from the moment its session is let go until its move
+  is asked for (`moves_pending`). Tested in both orders and in that window.
+- **F3, 3.7 GB to plan 1,09,080 sheets.** The plan streams `sheets.jsonl`, taking only the fields it needs from the
+  head of each line (`scan_moves.plan_rows`); the resolver keeps hashes and numbers and the cache holds 4 batches.
+  Measured on WP-A's record of 1,09,080 sheets (401 MB): the plan 10.8 s with the process's peak working set at
+  64 MB (49 MB before it; was 3,670 MB); the resolver +32 MB per batch held (was 48-54 MB, 16 kept), 2.2 s to load;
+  the record's fingerprints for a caller giving only paths +21 MB, 4.1 s once. The move itself then holds its plan in
+  memory: peak working set 228 MB at 1,09,080 sheets.
+- **F4, an unexpected error left a move "waiting" for ever.** Every exit ends in a final state with the reason and
+  Try again ("stopped" when planned, "failed" when not); the agent tries again to write it when the mover could not.
+  "Busy" needs someone at the move (a job here, or another process holding its lock): a state that could not be
+  written blocks nothing and shows as stopped, with Try again.
+- **F5, a power cut dropped a move silently.** `state.json` and `file_moves.json` are written durably (flushed, then
+  replaced). A plan without a readable state is a move not over ("stopped", Try again goes on); at start the agent
+  also looks at the batches it knows for such a plan, should the list of moves have been lost.
+- **F6, one folder path of 248 characters stopped the whole move.** The plan checks folder lengths (247) as well as
+  file lengths (259); those sheets (and other files) stay with "too long", the rest moves.
+- **F7, an older batch lost its pictures when another batch moved the same scans.** Every move is written durably to
+  this computer's list of moves (`<local data>/scan_moves.jsonl`: scans folder, batch, its two folders) before the
+  first file moves; a batch whose scan is not at its place looks where those moves put it and below their folders, and
+  takes a file only with the sheet's own fingerprint. Its reachability check samples its own sheets; Move now of such a
+  batch says "The scans of this batch were moved with batch E2 (2) ...". Nothing is written into the scans folder.
+- **F8, a read-only scan on another drive ended in two places.** As Explorer's move: the verified copy keeps the
+  attribute, the original's attribute is cleared and it is removed; if it still cannot be, the copy made is removed
+  (its attribute cleared first) and the scan stays with its reason, as it was.
+- **F9, file names.** The record keeps only the count (`run.json resultCount`); the name is always this record
+  folder's: a batch folder copied or renamed in Explorer writes its own files. Replace removes only the files the
+  replaced record named (its own count, or the plain `E2.*` of a record without one); any other file of that pattern
+  (the owner's `E2_1.csv`) is left and named: "E2_1.csv: not CRATOR's files for this batch, left in place." "The
+  batch is there" still means its record folder or any file of its name pattern, so CRATOR asks before using it;
+  without a record nothing is removed.
+- **F10.** Names numbered when planned are counted with those numbered while moving; every other file moved and
+  every renamed scan is listed in `moves/moved-files.txt`, opened from the line (**List**); the test that no result
+  writer imports the resolver exists (source and a fresh process); a scans drive that disappears stops the move as
+  "not available" instead of marking every scan "not found"; reasons that cannot pass (a link, too long, changed) get
+  no Try again and no warning before every run of the folder.
+
 ## Validation (14 November 2026)
 
 Again after wp-b was rebased onto ADR-056 (wp-a) and ADR-058 (wp-c, `b19706b`), on that tip: the move and reader tests

@@ -22,7 +22,7 @@ import pytest
 
 from src.generic import scan_moves, sheet_files
 from src.generic.scan_moves import ERRORS, PROCESSED, Mover, read_state, request_move, retry
-from src.generic.sheet_files import MARKER, Locations, moves_folder, scan_fingerprint
+from src.generic.sheet_files import MARKER, REGISTRY, Locations, moves_folder, scan_fingerprint
 
 
 # ------------------------------------------------------------------------------------------------ building a batch
@@ -94,7 +94,7 @@ def contents(*folders: Path) -> Counter:
             directories[:] = [name for name in directories if not name.startswith(".crator")]
             for name in names:
                 path = os.path.normcase(os.path.join(current, name))
-                if name == MARKER or path in seen:
+                if name in (MARKER, REGISTRY) or path in seen:
                     continue
                 seen.add(path)
                 found[sha(Path(current, name).read_bytes())] += 1
@@ -248,8 +248,13 @@ def test_the_chosen_folders_and_a_move_in_progress_are_checked_on_the_resolved_s
     scan_moves.write_json(batch / ".crator" / "moves" / "state.json", {"state": "moving", "scans": str(real), "total": 4, "moved": {"processed": 1, "errors": 0}})
     moves = FileMoves(jobs=JobManager(), index_path=tmp_path / "moves.json")
     moves._add(batch)
-    for given in (real, via, Path(str(real).upper())):
-        assert "still moving the scans of batch E2" in moves.busy_scans(given), given
+    lock = scan_moves.MoveLock(batch / ".crator" / "moves")  # someone at that move (another process)
+    assert lock.acquire()
+    try:
+        for given in (real, via, Path(str(real).upper())):
+            assert "still moving the scans of batch E2" in moves.busy_scans(given), given
+    finally:
+        lock.release()
 
 
 def test_a_files_lock_met_in_a_scans_folder_is_left_alone(tmp_path):
@@ -1170,3 +1175,328 @@ def test_a_second_process_waits_while_the_first_one_still_runs_or_dies(tmp_path)
     assert "STATE done" in third.stdout, third.stdout + third.stderr
     assert contents(batch.scans) == before
     check_one_place(batch)
+
+
+# ------------------------------------------------------------------------------------------------ review 1 (14 November)
+
+
+def _in_use(names):
+    """A rename that fails as an open file makes it fail (a sharing violation) for these file names."""
+
+    def rename(source, target):
+        if Path(source).name in names:
+            error = PermissionError(errno.EACCES, "The process cannot access the file because it is being used by another process")
+            error.winerror = 32
+            raise error
+        scan_moves.rename_no_overwrite(source, target)
+
+    return rename
+
+
+def test_f1_a_batch_never_answers_another_batchs_scan(tmp_path):
+    """Two batches move to one chosen Processed folder and hold a sheet at the same place. A's sheet stays (open in
+    another program); B's then goes to the place A's plan named. A's resolver answers A's own scan, at its old place;
+    with that one gone, "not available", never B's."""
+    chosen = tmp_path / "Done"
+    a = Batch(tmp_path / "A", {"MBDL001/0001.jpg": "ok", "MBDL001/0002.jpg": "ok"}, seed=1)
+    b = Batch(tmp_path / "B", {"MBDL001/0001.jpg": "ok"}, seed=2)
+    a.request(str(chosen), str(tmp_path / "Unreadable"))
+    state = a.move(rename=_in_use({"0001.jpg"}))
+    assert state["keptReasons"] == {scan_moves.IN_USE: 1}
+    b.request(str(chosen), str(tmp_path / "Unreadable"))
+    assert b.move()["state"] == "done"
+    target = chosen / "MBDL001" / "0001.jpg"
+    assert sha(target.read_bytes()) == b.rows[0]["sha256"]  # B's sheet at the place A's plan named
+    where = Locations(a.output)
+    for sheet in (a.rows[0], a.rows[0]["path"]):  # a record row, or only its path
+        assert where.locate(sheet) == Path(a.rows[0]["path"])
+    Path(a.rows[0]["path"]).unlink()  # A's scan gone
+    assert where.locate(a.rows[0]) is None and where.fingerprint(a.rows[0]) == ""
+    assert not where.path(a.rows[0]).exists()
+    assert sha(where.locate(a.rows[1]).read_bytes()) == a.rows[1]["sha256"]  # its other sheet moved: found
+
+
+@pytest.mark.parametrize("seed", range(int(os.environ.get("CRATOR_RESOLVER_SEEDS", "25"))))
+def test_f1_generated_batches_sharing_folders_each_reader_gets_its_own_bytes_or_nothing(tmp_path, seed):
+    """Many batches, destination folders shared and overlapping, sheets left behind at random (open in another
+    program), some batches reading the same scans, scans put back or removed afterwards: every reader of every batch
+    gets the bytes its own record fingerprinted, or "not available"."""
+    rng = random.Random(seed)
+    roots = [tmp_path / f"Root{n}" for n in range(3)]
+    batches: List[Batch] = []
+    for number in range(rng.randint(3, 6)):
+        names = {f"MBDL00{rng.randint(1, 2)}/{n:04d}.jpg": rng.choice(["ok", "ok", "review", "error"]) for n in rng.sample(range(1, 9), rng.randint(2, 6))}
+        batches.append(Batch(tmp_path / f"B{number}", names, seed=seed * 101 + number))
+    for batch in batches:
+        if rng.random() < 0.3 and batch is not batches[0]:
+            # A batch that read the same scans as the first one (Keep both): its own record of those files.
+            other = batches[0]
+            shutil.rmtree(batch.output / ".crator")
+            shutil.copytree(other.output / ".crator", batch.output / ".crator")
+            batch.scans, batch.rows, batch.data = other.scans, other.rows, other.data
+    order = list(batches)
+    rng.shuffle(order)
+    for batch in order:
+        processed = str(rng.choice(roots)) if rng.random() < 0.7 else None
+        errors = str(rng.choice([root for root in roots if str(root) != processed])) if processed and rng.random() < 0.5 else None
+        batch.request(processed, errors)
+        held = {Path(row["path"]).name for row in batch.rows if rng.random() < 0.25}
+        batch.move(rename=_in_use(held))
+    for batch in batches:  # afterwards: a scan removed, or a new scan of that name put where a move took one away
+        for row in batch.rows:
+            path = Path(row["path"])
+            if path.exists() and rng.random() < 0.2:
+                path.unlink()
+            elif not path.exists() and rng.random() < 0.3 and any(Locations(other.output).moved_away(path) for other in batches):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(picture(rng.randint(10**6, 10**7)))
+    for batch in batches:
+        where = Locations(batch.output)
+        for row in batch.rows:
+            for sheet in (row, row["path"]):
+                found = where.locate(sheet)
+                if found is not None:
+                    assert sha(found.read_bytes()) == row["sha256"], (seed, batch.base.name, row["rel"], found)
+
+
+def test_f7_an_older_batch_finds_its_scans_after_another_batch_moved_them(tmp_path):
+    """E2 (the switch off, or made by 2.3.3) and E2 (2) read the same scans; E2 (2)'s move takes them. E2 finds each
+    by its own fingerprint where that move put them (also renamed, in a chosen folder), its reachability says so, and
+    a Move now of E2 would find nothing to move: it is told the scans went with E2 (2)."""
+    from src.generic.sheet_files import batch_scans_found, moved_with
+
+    old = Batch(tmp_path, {f"EBDL002/{n:04d}.jpg": "ok" for n in range(1, 4)} | {"EBDL002/0009.jpg": "error"}, seed=11)
+    new_out = old.output.parent / "E2 (2)"
+    shutil.copytree(old.output / ".crator", new_out / ".crator")
+    taken = tmp_path / "Chosen" / "EBDL002"
+    taken.mkdir(parents=True)
+    (taken / "0002.jpg").write_bytes(b"somebody else's file of that name")  # E2 (2)'s scan gets "0002 (2).jpg"
+    state = request_move(new_out, old.scans, str(tmp_path / "Chosen"), None, old.created, old.started)
+    assert Mover(new_out, retry_waits=(0.0,), sleep=lambda s: False).run()["state"] == "done"
+    assert not any(Path(row["path"]).exists() for row in old.rows)
+    where = Locations(old.output)
+    for row in old.rows:
+        found = where.locate(row)
+        assert found is not None and sha(found.read_bytes()) == row["sha256"], row["rel"]
+        assert where.locate(row["path"]) == found  # also given only the path (the record says its fingerprint)
+    assert batch_scans_found(old.output) and moved_with(old.output) == "E2 (2)"
+    assert state["roots"]["processed"] == str(tmp_path / "Chosen")
+
+
+def test_f7_a_file_of_the_same_name_in_those_folders_is_never_taken(tmp_path):
+    old = Batch(tmp_path, {"EBDL002/0001.jpg": "ok"}, seed=12)
+    Path(old.rows[0]["path"]).unlink()  # gone, never moved
+    elsewhere = old.scans / "Processed_files" / "EBDL002"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "0001.jpg").write_bytes(picture(99))  # another scan of that name (another batch's)
+    assert Locations(old.output).locate(old.rows[0]) is None
+
+
+def test_f3_the_plan_and_the_resolver_keep_little_in_memory(tmp_path):
+    """The plan streams the record (the fields it needs from each line, one line at a time); the resolver keeps
+    hashes and numbers, a few batches at most."""
+    import tracemalloc
+
+    from src.generic import sheet_files
+
+    names = {f"MBDL{n // 500:03d}/{n:05d}.jpg": "ok" for n in range(3000)}
+    batch = Batch(tmp_path, names, seed=3)
+    with (batch.output / ".crator" / "sheets.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
+        for row in batch.rows:  # the size of real lines: 3-4 KB of issues and values after the fields the plan needs
+            handle.write(json.dumps(dict(row, values={f"F{n:03d}": "A" for n in range(120)}, issues=[{"col": "F001", "code": "multi", "msg": "x" * 40}] * 30)) + "\n")
+    record_size = (batch.output / ".crator" / "sheets.jsonl").stat().st_size
+    batch.request()
+    tracemalloc.start()
+    mover = Mover(batch.output)
+    mover.state = read_state(batch.output)
+    assert mover._make_plan(batch.scans) is None
+    plan_peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert plan_peak < record_size / 4, (plan_peak, record_size)  # not the record: about the plan's own size
+    Locations(batch.output).has_moves()  # the modules it uses, once
+    tracemalloc.start()
+    where = Locations(batch.output)
+    assert where.has_moves()
+    held = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    assert held < 3000 * 400, held  # well under 400 bytes a sheet
+    assert sheet_files.CACHED_BATCHES <= 4
+
+
+def test_f4_any_error_ends_the_move_with_a_truthful_state(tmp_path, monkeypatch):
+    """A full or vanished drive for the record while the plan is written, or no memory while moving: the move ends
+    "failed" (nothing planned) or "stopped" (planned), with the reason and Try again; nothing waits for ever."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request()
+
+    def full(path, lines):
+        raise OSError(errno.ENOSPC, "There is not enough space on the disk")
+
+    with monkeypatch.context() as patched:  # (never monkeypatch.undo(): it would undo the test's own data folder too)
+        patched.setattr(scan_moves, "write_lines_durably", full)
+        state = batch.move()
+    assert state["state"] == "failed" and "full" in state["message"] and "Try again" in state["message"], state
+    assert read_state(batch.output)["state"] == "failed"
+    batch.request()
+    calls = {"n": 0}
+
+    def out_of_memory(point, path):
+        if point == "rename":
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise MemoryError()
+
+    state = batch.move(fault=out_of_memory)
+    assert state["state"] == "stopped" and "out of memory" in state["message"] and "Try again" in state["message"], state
+    assert retry(batch.output)["state"] == "waiting"
+    assert batch.move()["state"] == "done"
+    check_one_place(batch)
+
+
+def test_f5_a_plan_without_a_readable_state_is_a_move_not_over(tmp_path):
+    """After a power cut state.json can come back empty or zero-filled; the plan (flushed before anything moved)
+    cannot. The move is then "stopped" (Try again goes on), and going on finishes it."""
+    batch = Batch(tmp_path, {f"EBDL002/{n:04d}.jpg": "ok" for n in range(10)})
+    batch.request()
+    count = {"n": 0}
+
+    def cut(point, path):
+        if point == "rename":
+            count["n"] += 1
+            if count["n"] == 5:
+                raise Crash()
+
+    with pytest.raises(Crash):
+        batch.move(fault=cut)
+    state_file = moves_folder(batch.output) / "state.json"
+    state_file.write_bytes(b"\x00" * max(1, state_file.stat().st_size))
+    state = read_state(batch.output)
+    assert state["state"] == "stopped" and state["recovered"] and "cut short" in state["message"]
+    assert scan_moves.unfinished(state)
+    assert retry(batch.output)["state"] == "waiting"
+    assert batch.move()["state"] == "done"
+    check_one_place(batch)
+
+
+def test_f5_the_state_is_written_durably(tmp_path, monkeypatch):
+    synced = []
+    real = os.fsync
+    monkeypatch.setattr(scan_moves.os, "fsync", lambda fd: synced.append(fd) or real(fd))
+    scan_moves.write_json(tmp_path / "state.json", {"state": "moving"})
+    assert synced and json.loads((tmp_path / "state.json").read_text(encoding="utf-8")) == {"state": "moving"}
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows' path lengths")
+def test_f6_a_folder_too_long_for_windows_keeps_its_sheets_and_the_rest_moves(tmp_path):
+    base = tmp_path
+    room = 250 - len(str((base / "S" / "Processed_files").resolve())) - 1
+    bundle = ("EBDL002_" + "y" * max(0, room - 8))[:room]
+    names = {f"{bundle}/{n:04d}.jpg": "ok" for n in range(1, 6)} | {f"MBDL005/{n:04d}.jpg": "ok" for n in range(1, 4)}
+    batch = Batch(base, names, scans_name="S")
+    assert len(str(batch.scans / "Processed_files" / bundle)) > scan_moves.MAX_DIR
+    batch.request()
+    state = batch.move()
+    assert state["state"] == "done", state
+    assert state["moved"] == {"processed": 3, "errors": 0} and state["keptReasons"] == {scan_moves.TOO_LONG: 5}
+    assert not state.get("retryable")
+
+
+def test_f8_a_read_only_scan_on_another_drive_is_moved_as_explorer_moves_it(tmp_path):
+    import stat as stat_module
+
+    batch = Batch(tmp_path, {"EBDL002/0001.jpg": "ok"})
+    source = Path(batch.rows[0]["path"])
+    os.chmod(source, stat_module.S_IREAD)
+
+    def other_drive(source_path, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    batch.request(str(tmp_path / "Other"))
+    try:
+        state = batch.move(rename=other_drive)
+        assert state["state"] == "done" and state["left"] == 0, state
+        copy = tmp_path / "Other" / "EBDL002" / "0001.jpg"
+        assert not source.exists() and sha(copy.read_bytes()) == batch.rows[0]["sha256"]
+        assert not os.access(copy, os.W_OK)  # the copy keeps the attribute, as Explorer's does
+    finally:
+        for path in (tmp_path / "Other").rglob("*"):
+            os.chmod(path, stat_module.S_IWRITE)
+
+
+def test_f8_a_read_only_scan_that_cannot_be_removed_stays_and_its_copy_goes(tmp_path, monkeypatch):
+    import stat as stat_module
+
+    batch = Batch(tmp_path, {"EBDL002/0001.jpg": "ok"})
+    source = Path(batch.rows[0]["path"])
+    os.chmod(source, stat_module.S_IREAD)
+    real_unlink = os.unlink
+
+    def refuse(path, *args, **kwargs):
+        if Path(path) == source:
+            raise PermissionError(errno.EACCES, "Access is denied")
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(scan_moves.os, "unlink", refuse)
+
+    def other_drive(source_path, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    batch.request(str(tmp_path / "Other"))
+    try:
+        state = batch.move(rename=other_drive)
+        assert state["keptReasons"] == {scan_moves.NOT_REMOVED: 1} and state["retryable"] == 1, state
+        assert sha(source.read_bytes()) == batch.rows[0]["sha256"] and not os.access(source, os.W_OK)  # as it was
+        assert not [path for path in (tmp_path / "Other").rglob("*") if path.is_file() and path.name != MARKER]
+    finally:
+        os.chmod(source, stat_module.S_IWRITE)
+
+
+def test_f10_names_numbered_when_planned_are_counted_and_listed(tmp_path):
+    first = Batch(tmp_path, {f"EBDL002/{n:04d}.jpg": "ok" for n in range(1, 6)}, seed=9)
+    first.request()
+    assert first.move()["state"] == "done"
+    again = Batch(tmp_path / "again", {f"EBDL002/{n:04d}.jpg": "ok" for n in range(1, 6)}, seed=10)
+    again.scans = first.scans  # the same bundle scanned again into the emptied scans folder
+    for row, rel in zip(again.rows, sorted(again.data)):
+        path = first.scans / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(again.data[rel])
+        row.update(path=str(path), scan=scan_fingerprint(path))
+    (again.output / ".crator" / "run.json").write_text(json.dumps({"created": again.created, "inputDir": str(first.scans), "counts": {"total": 5}}), encoding="utf-8")
+    with (again.output / ".crator" / "sheets.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
+        for row in again.rows:
+            handle.write(json.dumps(row) + "\n")
+    (first.scans / "EBDL002" / "notes.txt").write_text("the scanner's notes", encoding="utf-8")
+    old = time.time() - 3600
+    os.utime(first.scans / "EBDL002" / "notes.txt", (old, old))
+    request_move(again.output, first.scans, None, None, again.created, again.started)
+    state = Mover(again.output, retry_waits=(0.0,), sleep=lambda s: False).run()
+    assert state["state"] == "done" and state["renamed"] == 5 and state["otherFiles"]["moved"] == 1, state
+    listed = Path(state["listFile"]).read_text(encoding="utf-8-sig")
+    assert "notes.txt" in listed and "0001 (2).jpg" in listed and "0005 (2).jpg" in listed
+
+
+def test_f10_a_scans_drive_that_disappears_stops_the_move(tmp_path, monkeypatch):
+    batch = Batch(tmp_path, {f"EBDL002/{n:04d}.jpg": "ok" for n in range(6)})
+    batch.request()
+    gone = {"now": False}
+
+    def vanish(point, path):
+        if point == "rename" and Path(path).name == "0002.jpg":
+            gone["now"] = True
+
+    real_lexists, real_isdir = os.path.lexists, os.path.isdir
+    monkeypatch.setattr(scan_moves.os.path, "lexists", lambda path: False if gone["now"] and str(batch.scans) in str(path) else real_lexists(path))
+    monkeypatch.setattr(scan_moves.os.path, "isdir", lambda path: False if gone["now"] and str(path).startswith(str(batch.scans)) else real_isdir(path))
+    state = batch.move(fault=vanish)
+    assert state["state"] == "stopped" and "not available" in state["message"], state
+    assert scan_moves.NOT_FOUND not in (state.get("keptReasons") or {})
+
+
+def test_f10_reasons_that_cannot_pass_offer_no_try_again(tmp_path):
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok", "EBDL002/A3.jpg": "ok"})
+    path = batch.scans / "EBDL002" / "A2.jpg"
+    path.write_bytes(b"rescanned later")
+    batch.request()
+    state = batch.move(rename=_in_use({"A3.jpg"}))
+    assert state["keptReasons"] == {scan_moves.CHANGED: 1, scan_moves.IN_USE: 1} and state["retryable"] == 1, state

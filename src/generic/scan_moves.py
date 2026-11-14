@@ -33,8 +33,10 @@ from __future__ import annotations
 
 import errno
 import hashlib
+import itertools
 import json
 import os
+import re
 import shutil
 import stat as stat_module
 import threading
@@ -44,8 +46,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.generic.sheet_files import (
-    ERROR_NAME, MARKER, PLAN_FILE, PROCESSED_NAME, PROGRESS_FILE, SKIPPED_NAMES, STATE_FILE, crator_folder_of,
-    moves_folder, path_text_key, read_json, scan_fingerprint, skip_dir,
+    ERROR_NAME, MARKER, PLAN_FILE, PROCESSED_NAME, PROGRESS_FILE, REGISTRY, SKIPPED_NAMES, STATE_FILE, crator_folder_of,
+    moves_folder, path_text_key, read_json, registry_lines, registry_path, scan_fingerprint, scans_key, skip_dir,
 )
 
 FORMAT = 1
@@ -63,6 +65,8 @@ SYSTEM_FILES = frozenset({"thumbs.db", "desktop.ini", ".ds_store", "ehthumbs.db"
 # A file changed less than this before the run started counts as changed after it (clock and file-time steps).
 RECENT_SLACK = 5.0
 MAX_PATH = 259
+# Windows makes a folder only up to 247 characters (a file in it then up to 259) without long paths.
+MAX_DIR = 247
 TEMP_SUFFIX = ".crator-part"
 # The lock one writer of a batch's result files holds (finish.LOCK_FILE, ADR-056): it lies in a batch folder, never a
 # scans folder; met there all the same, it is left alone and changes nothing about the folder.
@@ -86,6 +90,12 @@ NO_PERMISSION = "no permission"
 NOT_REMOVED = "could not be removed from the scanned sheets folder"
 UNAVAILABLE = "drive not available"
 COPY_DIFFERS = "the copy did not match"
+# Reasons that can change (Try again may move the scan); the others are permanent (a link, a path too long, a scan
+# changed or gone): no Try again is offered for them, nor a warning before every run of the folder.
+RETRYABLE = frozenset({IN_USE, NO_PERMISSION, NOT_REMOVED, UNAVAILABLE, COPY_DIFFERS})
+SCANS_GONE = ("The drive of the scanned sheets folder is not available: what moved stays moved, the rest stays in the "
+              "scanned sheets folder.")
+MOVED_LIST = "moved-files.txt"
 
 
 class MoveStopped(Exception):
@@ -106,11 +116,15 @@ def now_text() -> str:
 
 
 def write_json(path: Path, payload: Any) -> None:
-    """Atomic JSON (a temporary file of its own, then a replace, tried again while a reader holds the file)."""
+    """Atomic and durable JSON: a temporary file of its own, flushed to disk, then a replace (tried again while a reader
+    holds the file). After a power cut the file is the old one or the new one, never empty."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    with open(temp, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=1))
+        handle.flush()
+        os.fsync(handle.fileno())
     for attempt in range(20):
         try:
             os.replace(temp, path)
@@ -147,6 +161,83 @@ def read_lines(path: Path) -> List[Dict[str, Any]]:
         if isinstance(item, dict):
             rows.append(item)
     return rows
+
+
+_FIELDS = {
+    "i": re.compile(r'"i"\s*:\s*(\d+)'),
+    "path": re.compile(r'"path"\s*:\s*"((?:[^"\\]|\\.)*)"'),
+    "rel": re.compile(r'"rel"\s*:\s*"((?:[^"\\]|\\.)*)"'),
+    "status": re.compile(r'"status"\s*:\s*"((?:[^"\\]|\\.)*)"'),
+    "scan": re.compile(r'"scan"\s*:\s*"([0-9a-fA-F]+-[0-9a-fA-F]+)"'),
+    "sha256": re.compile(r'"sha256"\s*:\s*"([0-9a-fA-F]{64})"'),
+}
+
+
+def plan_rows(record: Path) -> Iterable[Dict[str, Any]]:
+    """The fields of each sheet the plan needs (number, path, rel, status, fingerprint, sha256), streamed from
+    ``sheets.jsonl``: taken from the head of each line (they come first there), the line parsed whole only when one is
+    missing. A record of 1 lakh sheets is 400 MB; this keeps one line at a time."""
+    try:
+        handle = Path(record).open("r", encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    with handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            head = line[:4096]
+            found = {key: pattern.search(head) for key, pattern in _FIELDS.items()}
+            if all(found[key] for key in ("i", "path", "rel", "status")):
+                row: Dict[str, Any] = {"i": int(found["i"].group(1))}
+                for key in ("path", "rel", "status"):
+                    row[key] = json.loads(f'"{found[key].group(1)}"')
+                row["scan"] = found["scan"].group(1) if found["scan"] else ""
+                row["sha256"] = found["sha256"].group(1) if found["sha256"] else ""
+                yield row
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue  # a half-written last line
+            if isinstance(item, dict):
+                yield {key: item.get(key) for key in ("i", "path", "rel", "status", "scan", "sha256")}
+
+
+def unlink_any(path: Path) -> None:
+    """Remove a file, also a read-only one: its read-only attribute is cleared first, as Explorer's move does. When it
+    still cannot be removed, the attribute is put back (the file stays as it was) and the error is raised."""
+    try:
+        os.unlink(path)
+        return
+    except PermissionError:
+        try:
+            mode = os.stat(path).st_mode
+        except OSError:
+            raise
+        if mode & stat_module.S_IWRITE:
+            raise
+    os.chmod(path, mode | stat_module.S_IWRITE)
+    try:
+        os.unlink(path)
+    except OSError:
+        try:
+            os.chmod(path, mode)
+        except OSError:
+            pass
+        raise
+
+
+def renamed_name(original: str, place: str) -> bool:
+    """Whether a file is saved under another name than its own (``name (2)``)."""
+    return os.path.basename(str(original)).casefold() != str(place).rpartition("/")[2].casefold()
+
+
+def path_too_long(directory: Path, name: str) -> bool:
+    """Whether Windows (without long paths) cannot make the folder or the file: a folder over 247 characters, a file
+    over 259."""
+    if os.name != "nt":
+        return False
+    return len(str(directory)) > MAX_DIR or len(str(directory / name)) > MAX_PATH
 
 
 def sha256_file(path: Path) -> str:
@@ -454,7 +545,7 @@ def request_move(output_dir: Path, scans: Path, processed: Optional[str], errors
     """Ask for the move of a finished batch (written before the job starts; a crash before it means nothing moves).
     ``run_started``: when the run began (epoch seconds): files new since then are never taken for done work."""
     folder = moves_folder(output_dir)
-    state = read_json(folder / STATE_FILE) or {}
+    state = read_state(output_dir) or {}
     if unfinished(state) and (folder / PLAN_FILE).exists():
         return state  # an earlier request of this batch is still going: it is finished first, as planned
     roots = chosen_roots(Path(scans), processed, errors)
@@ -468,8 +559,66 @@ def request_move(output_dir: Path, scans: Path, processed: Optional[str], errors
     return state
 
 
+LOST_STATE = ("The record of this move was cut short (the computer stopped while the scans were moved). What moved "
+              "stays moved; Try again goes on.")
+
+
 def read_state(output_dir: Path) -> Optional[Dict[str, Any]]:
-    return read_json(moves_folder(output_dir) / STATE_FILE)
+    """The move's state. What cannot be lost decides: a plan (written whole and flushed before anything moved) without
+    a readable state (a power cut) is a move not over, "stopped", whatever else says otherwise."""
+    folder = moves_folder(output_dir)
+    state = read_json(folder / STATE_FILE)
+    if state is not None and state.get("state"):
+        return state
+    header = plan_header(folder)
+    if header is None:
+        return state
+    roots = header.get("roots") or {}
+    return {"format": FORMAT, "state": "stopped", "message": LOST_STATE, "scans": header.get("scans"),
+            "roots": {"processed": roots.get(PROCESSED), "errors": roots.get(ERRORS)},
+            "runCreated": header.get("runCreated"), "recovered": True}
+
+
+def end_cut_short(output_dir: Path, error: BaseException) -> Optional[Dict[str, Any]]:
+    """A move job that ended by an error outside the mover's own handling: its state made final and truthful (stopped,
+    or failed when nothing was planned), with the reason and Try again. None when even that cannot be written: the
+    state then still says waiting/moving, which blocks nothing without a job or a lock at it (``FileMoves``)."""
+    state = read_state(output_dir)
+    if not state or not unfinished(state) or state.get("state") == "stopped":
+        return state
+    folder = moves_folder(output_dir)
+    planned = (folder / PLAN_FILE).exists()
+    words = describe_error(error)
+    state = dict(state, state="stopped" if planned else "failed", finished=now_text(),
+                 message=(f"The move stopped: {words}. What moved stays moved; Try again goes on." if planned
+                          else f"The move could not be planned: {words}. Nothing was moved; Try again plans it again."))
+    state.pop("recovered", None)
+    try:
+        write_json(folder / STATE_FILE, state)
+    except Exception:
+        return None
+    return state
+
+def plan_header(folder: Path) -> Optional[Dict[str, Any]]:
+    """The first line of a move's plan (None without a plan)."""
+    try:
+        with open(Path(folder) / PLAN_FILE, "r", encoding="utf-8") as handle:
+            header = json.loads(handle.readline() or "null")
+    except (OSError, ValueError):
+        return None
+    return header if isinstance(header, dict) else None
+
+
+def describe_error(error: BaseException) -> str:
+    """An unexpected error in plain words."""
+    if isinstance(error, MemoryError):
+        return "this computer ran out of memory"
+    if isinstance(error, OSError):
+        if no_space(error):
+            return "a drive is full (the batch's record, Processed_files or Error_files)"
+        text = error.strerror or str(error)
+        return f"{text} ({error.filename})" if getattr(error, "filename", None) else text
+    return str(error) or type(error).__name__
 
 
 def unfinished(state: Optional[Dict[str, Any]]) -> bool:
@@ -480,11 +629,12 @@ def unfinished(state: Optional[Dict[str, Any]]) -> bool:
 def retry(output_dir: Path) -> Optional[Dict[str, Any]]:
     """Another pass of a batch's move (Try again): every scan not moved yet is tried again."""
     folder = moves_folder(output_dir)
-    state = read_json(folder / STATE_FILE)
+    state = read_state(output_dir)
     if not state:
         return None
     if state.get("state") == "off":
         return state
+    state.pop("recovered", None)
     state["state"] = "waiting"
     state["message"] = ""
     write_json(folder / STATE_FILE, state)
@@ -531,6 +681,7 @@ class Mover:
         self.temps: Dict[Any, str] = {}  # key -> path of a temporary copy this move made (the last one)
         self.temps_made: Set[str] = set()  # every temporary copy this move made, by its written-down path
         self.why: Dict[Any, str] = {}
+        self.extra_places: Dict[Any, Tuple[str, str]] = {}  # other files planned: key -> (old place, new place)
         self.device_errors = 0
         self.attempts = 0
         self.successes = 0
@@ -553,11 +704,36 @@ class Mover:
 
     def _finish(self, state: str, message: str = "") -> Dict[str, Any]:
         self.journal.flush()
+        self._write_moved_list()
         self.state["state"] = state
         self.state["message"] = message
         self.state["finished"] = now_text()
         self._save_state(force=True)
         return dict(self.state)
+
+    def _write_moved_list(self) -> None:
+        """Every other file that went with its folder, and every scan saved under another name, listed in
+        ``moves/moved-files.txt`` (the screens count them and open the list; owner's ruling: listed, not only counted)."""
+        lines: List[str] = []
+        for key, (original, place) in sorted(self.extra_places.items(), key=lambda item: item[0][1:]):
+            if self.outcome.get(key) == "moved":
+                new_place = self._target(self.roots.get(PROCESSED, Path(".")), self.places.get(key) or place)
+                lines.append(f"{original}\t->\t{new_place}")
+        renamed = [entry for entry in self._sheet_entries() if self.outcome.get(entry["i"]) == "moved"
+                   and renamed_name(entry["p"], self._place(entry["i"], entry))]
+        if not lines and not renamed:
+            return
+        text = []
+        if lines:
+            text += ["Other files moved with their folders (old place -> new place):", *lines, ""]
+        if renamed:
+            text.append("Scans saved under another name (the name was taken there):")
+            text += [f"{entry['p']}\t->\t{self._target(self.roots.get(entry['k'], Path('.')), self._place(entry['i'], entry))}" for entry in renamed]
+        try:
+            (self.folder / MOVED_LIST).write_text("\n".join(text) + "\n", encoding="utf-8-sig")
+            self.state["listFile"] = str(self.folder / MOVED_LIST)
+        except OSError:
+            pass
 
     # ---------------------------------------------------------------- entry point
 
@@ -572,12 +748,30 @@ class Mover:
             lock.release()
 
     def _run(self) -> Dict[str, Any]:
-        state = read_json(self.folder / STATE_FILE)
+        state = read_state(self.output_dir)
         if not state:
             return {"state": "none"}
-        self.state = state
+        self.state = dict(state)
         if not unfinished(state):
             return dict(state)
+        try:
+            return self._carry_out()
+        except Exception as error:
+            # Whatever happened (a full or vanished drive for the record, no memory, state.json held by another
+            # program): the move ends with a final state that says why and what to do; what moved stays moved.
+            self.journal.close()
+            planned = (self.folder / PLAN_FILE).exists()
+            words = describe_error(error)
+            try:
+                self._clean_temps()
+            except Exception:
+                pass
+            if planned:
+                return self._finish("stopped", f"The move stopped: {words}. What moved stays moved; Try again goes on.")
+            return self._finish("failed", f"The move could not be planned: {words}. Nothing was moved; Try again plans it again.")
+
+    def _carry_out(self) -> Dict[str, Any]:
+        state = self.state
         scans = Path(str(state.get("scans") or ""))
         within = crator_folder_of(scans) if str(scans) else None
         if within is not None:
@@ -594,6 +788,7 @@ class Mover:
         try:
             if not scans.is_dir():
                 raise MoveStopped(f"The scanned sheets folder is not available: {scans}")
+            self._register(scans)
             self._check_space(self._sheet_entries())
             self._move_sheets()
             if not self.stop.is_set():
@@ -608,10 +803,30 @@ class Mover:
             return self._finish("stopped", "Stopped before every scan was moved; the rest are still in the scanned sheets folder.")
         return self._finish("done")
 
+    def _register(self, scans: Path) -> None:
+        """Before the first file moves: this move (its scans folder, batch and folders) on this computer's list of moves
+        (``sheet_files.registry_lines``), so a batch that read the same scans finds them afterwards. Written durably; a
+        list that cannot be written does not stop the move."""
+        line = {"key": scans_key(scans), "scans": str(scans), "batch": str(self.output_dir),
+                "processed": str(self.roots.get(PROCESSED) or ""), "errors": str(self.roots.get(ERRORS) or ""),
+                "prefix": self.header.get("prefix")}
+        try:
+            for known in registry_lines(scans):
+                if all(str(known.get(key) or "") == str(line[key] or "") for key in ("batch", "processed", "errors")):
+                    return
+            path = registry_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "ab") as handle:
+                handle.write((json.dumps(dict(line, at=now_text()), ensure_ascii=False) + "\n").encode("utf-8"))
+                handle.flush()
+                os.fsync(handle.fileno())
+        except OSError:
+            pass
     # ---------------------------------------------------------------- the plan
 
     def _make_plan(self, scans: Path) -> Optional[str]:
-        """Every sheet's new place, decided once and written whole before anything moves."""
+        """Every sheet's new place, decided once and written whole before anything moves. The record is streamed, only
+        the fields the plan needs taken from each line (a record of 1 lakh sheets is 400 MB: never held in memory)."""
         from src.generic.runstore import read_summary, run_dir
 
         try:
@@ -620,23 +835,28 @@ class Mover:
             return "This batch's record could not be read, so nothing was moved."
         if self.state.get("runCreated") and str(summary.get("created") or "") != str(self.state.get("runCreated")):
             return "This batch was processed again since, so nothing was moved."
-        rows = read_lines(run_dir(self.output_dir) / "sheets.jsonl")
-        if not rows:
+        record = run_dir(self.output_dir) / "sheets.jsonl"
+        prefix, total = self._prefix(scans, record)
+        if not total:
             return "This batch's record lists no sheets, so nothing was moved."
         given = self.state.get("roots") or {}
         roots = {PROCESSED: Path(str(given.get("processed"))), ERRORS: Path(str(given.get("errors")))}
-        prefix = self._prefix(scans, rows)
         self.fault("plan", scans)
-        lines: List[Dict[str, Any]] = [{
+        header = {
             "format": FORMAT, "scans": str(scans), "roots": {kind: str(root) for kind, root in roots.items()},
             "prefix": prefix, "runCreated": summary.get("created"), "created": now_text(),
-        }]
+        }
+        self.folder.mkdir(parents=True, exist_ok=True)
+        write_lines_durably(self.folder / PLAN_FILE, itertools.chain([header], self._plan_lines(scans, record, roots, prefix)))
+        return None
+
+    def _plan_lines(self, scans: Path, record: Path, roots: Dict[str, Path], prefix: Optional[str]) -> Iterable[Dict[str, Any]]:
         taken: Dict[Tuple[str, str], Set[str]] = {}
         scans_key = path_text_key(scans).rstrip("\\/") + os.sep
         # A sheet reached through a link (a junction to another folder) is not moved: it is not in this folder.
         real_scans = path_text_key(os.path.realpath(scans)).rstrip("\\/") + os.sep
         real_folders: Dict[str, bool] = {}
-        for number, row in enumerate(rows):
+        for number, row in enumerate(plan_rows(record)):
             original = str(row.get("path") or "")
             line: Dict[str, Any] = {"i": int(row.get("i", number)), "p": original}
             rel = str(row.get("rel") or "")
@@ -647,12 +867,16 @@ class Mover:
             if (not original or not path_text_key(original).startswith(scans_key) or not real_folders[parent] or not rel
                     or ".." in rel.replace("\\", "/").split("/")):
                 line["keep"] = OUTSIDE
-                lines.append(line)
+                yield line
                 continue
             kind = ERRORS if row.get("status") == "error" else PROCESSED
             place = target_place(rel, prefix)
             folder, _, name = place.rpartition("/")
             directory = roots[kind] / Path(*folder.split("/")) if folder else roots[kind]
+            if path_too_long(directory, name):
+                line["keep"] = TOO_LONG
+                yield line
+                continue
             names = taken.get((kind, folder))
             if names is None:
                 names = taken[(kind, folder)] = set()
@@ -661,29 +885,41 @@ class Mover:
                 except OSError:
                     pass
             name = free_name(directory, name, names, look=False)
-            if os.name == "nt" and len(str(directory / name)) > MAX_PATH:
+            if path_too_long(directory, name):
                 line["keep"] = TOO_LONG
-                lines.append(line)
+                yield line
                 continue
             line.update(k=kind, r=f"{folder}/{name}" if folder else name, s=str(row.get("scan") or ""), h=str(row.get("sha256") or ""))
-            lines.append(line)
-        self.folder.mkdir(parents=True, exist_ok=True)
-        write_lines_durably(self.folder / PLAN_FILE, lines)
-        return None
+            yield line
 
     @staticmethod
-    def _prefix(scans: Path, rows: List[Dict[str, Any]]) -> Optional[str]:
-        """The bundle's name when the scans folder is a bundle itself (its sheets then keep it below the folders)."""
+    def _prefix(scans: Path, record: Path) -> Tuple[Optional[str], int]:
+        """The bundle's name when the scans folder is a bundle itself (its sheets then keep it below the folders), and
+        the number of sheets: ``bundles.plan_batch``'s decision, from the record's paths streamed."""
+        folders: Dict[str, int] = {}
+        loose = total = 0
+        base = os.path.join(str(scans), "")
+        for row in plan_rows(record):
+            text = str(row.get("path") or "")
+            total += 1
+            if not text.startswith(base):
+                continue
+            parts = text[len(base):].split(os.sep, 1)
+            if len(parts) > 1:
+                folders[parts[0]] = folders.get(parts[0], 0) + 1
+            else:
+                loose += 1
+        if not total:
+            return None, 0
         try:
-            from src.generic.bundles import plan_batch
+            from src.generic.bundles import _plan
 
-            plan = plan_batch(scans, [Path(str(row.get("path"))) for row in rows if row.get("path")])
+            plan = _plan(scans, folders, loose, sum(folders.values()) + loose)
         except Exception:
-            return None
+            return None, total
         if plan.bundles and plan.bundles[0][0] == "" and scans.name:
-            return scans.name
-        return None
-
+            return scans.name, total
+        return None, total
     def _load(self) -> None:
         lines = read_lines(self.folder / PLAN_FILE)
         self.header = lines[0] if lines else {}
@@ -774,6 +1010,11 @@ class Mover:
         self.places[key] = new_place
         return new_place, directory / new
 
+    def _scans_gone(self) -> bool:
+        """Whether the scanned sheets folder itself is gone (its drive went away): a missing scan then says nothing."""
+        scans = str(self.header.get("scans") or self.state.get("scans") or "")
+        return bool(scans) and not os.path.isdir(scans)
+
     def _arrived(self, key: Any, target: Path, fingerprint: str, sha: Optional[str]) -> bool:
         """The file is gone from its old place and something is at its new one: is that it (a crash can lose the
         progress line)? Only for counting and finding: nothing is removed on this answer, so the progress line or
@@ -798,6 +1039,8 @@ class Mover:
                 if self._arrived(key, target, fingerprint, sha):
                     self._record(key, "moved")
                     self.successes += 1
+                elif self._scans_gone():
+                    raise MoveStopped(SCANS_GONE)
                 else:
                     self._record(key, "kept", w=NOT_FOUND)
                 return
@@ -828,6 +1071,8 @@ class Mover:
                 return
             place, target = self._rename_place(key, root, place)
         if not source_there:
+            if self._scans_gone():
+                raise MoveStopped(SCANS_GONE)
             self._record(key, "kept", w=NOT_FOUND)
             return
         try:
@@ -926,7 +1171,7 @@ class Mover:
                     place, target = self._rename_place(key, root, place)
             if not named:
                 # Every free name was taken at once (only a race could do that): the copy goes, the file stays.
-                os.unlink(temp)
+                unlink_any(temp)
                 self._record(key, "kept", w=NOT_REMOVED)
                 return
             self.fault("copy_renamed", target)
@@ -981,7 +1226,7 @@ class Mover:
                 self._record(key, "kept", w=CHANGED)
                 return
             self.fault("unlink", source)
-            os.unlink(source)
+            unlink_any(source)  # a read-only scan too, as Explorer's move does (its copy keeps the attribute)
         except FileNotFoundError:
             pass
         except OSError as error:
@@ -999,7 +1244,7 @@ class Mover:
         if not made_here:
             return
         try:
-            os.unlink(target)
+            unlink_any(target)  # read-only when the scan was (copystat): the attribute is cleared first
         except OSError:
             pass
 
@@ -1093,6 +1338,9 @@ class Mover:
                 except OSError:
                     pass
             name = free_name(directory, name, names, look=False)
+            if path_too_long(directory, name):
+                lines.append({"n": n, "p": str(path), "keep": TOO_LONG})  # stays (and so does its folder)
+                continue
             lines.append({"n": n, "p": str(path), "r": f"{folder}/{name}" if folder else name, "s": fingerprint})
         self.fault("extra_plan", scans)
         plan = self.folder / f"extra-{number}.jsonl"
@@ -1110,11 +1358,18 @@ class Mover:
         number = int(plan.stem.split("-")[1])
         scans = Path(str(self.header.get("scans")))
         entries = [line for line in lines[1:] if "n" in line]
+        for line in entries:
+            if "r" in line:
+                self.extra_places[("x", number, line["n"])] = (str(line["p"]), str(line["r"]))
         self._check_space([{"k": PROCESSED, "i": ("x", number, line["n"]), "s": line.get("s"), "p": line["p"]} for line in entries])
         items = []
         for line in entries:
             key = ("x", number, line["n"])
             if self.outcome.get(key) == "moved":
+                continue
+            if "keep" in line:
+                if self.outcome.get(key) != "kept":
+                    self._record(key, "kept", w=line["keep"])
                 continue
 
             def move(line=line, key=key) -> None:
@@ -1302,8 +1557,15 @@ class Mover:
                 keep(entry["p"], entry["keep"])
         other_moved = sum(1 for key, status in self.outcome.items() if isinstance(key, tuple) and status == "moved")
         other_kept = sum(1 for key, status in self.outcome.items() if isinstance(key, tuple) and status == "kept")
+        # Every file saved under another name ("name (2)"): numbered when planned (the name was taken already) or
+        # while moving (taken meanwhile).
+        renamed = sum(1 for entry in sheets if self.outcome.get(entry["i"]) == "moved"
+                      and renamed_name(entry["p"], self._place(entry["i"], entry)))
+        renamed += sum(1 for key, (original, place) in self.extra_places.items()
+                       if self.outcome.get(key) == "moved" and renamed_name(original, self.places.get(key) or place))
         self.state.update(
             total=len(self.entries), moved={"processed": moved[PROCESSED], "errors": moved[ERRORS]}, left=left,
-            keptReasons=reasons, keptSamples=samples, renamed=sum(1 for key in self.places if not isinstance(key, tuple)),
+            keptReasons=reasons, keptSamples=samples, renamed=renamed,
+            retryable=sum(count for reason, count in reasons.items() if reason in RETRYABLE),
             otherFiles={"moved": other_moved, "kept": other_kept},
         )

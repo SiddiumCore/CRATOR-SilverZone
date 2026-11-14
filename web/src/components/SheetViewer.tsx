@@ -66,8 +66,21 @@ export function SheetViewer({
 	// run is never hidden.
 	const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
+	// Why the agent did not give the picture (its answer's words, e.g. "The scan of this sheet is not available ...":
+	// a sheet whose own scan cannot be found is never shown with another file, ADR-057).
+	const [failedWhy, setFailedWhy] = useState<{ src: string; text: string } | null>(null);
 	const imageReady = Boolean(imageUrl) && loadedSrc === imageUrl;
 	const imageFailed = Boolean(imageUrl) && failedSrc === imageUrl;
+	const imageFailedWhy = imageFailed && failedWhy?.src === imageUrl ? failedWhy.text : null;
+	const imageError = (src: string) => {
+		setFailedSrc(src);
+		void fetch(src)
+			.then(async (answer) => (answer.ok ? null : ((await answer.json()) as { detail?: unknown })))
+			.then((body) => {
+				if (body && typeof body.detail === "string" && body.detail) setFailedWhy({ src, text: body.detail });
+			})
+			.catch(() => undefined);
+	};
 	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
 	// The stage is the shown area: the frame, or the frame plus zones outside it.
 	// Overlay coordinates stay in page px; the SVG viewBox offsets them.
@@ -211,7 +224,7 @@ export function SheetViewer({
 						width={pageW}
 						height={pageH}
 						onLoad={() => setLoadedSrc(imageUrl)}
-						onError={() => setFailedSrc(imageUrl)}
+						onError={() => imageError(imageUrl)}
 						style={{ opacity: imageReady ? 1 : 0 }}
 					/>
 				)}
@@ -301,7 +314,9 @@ export function SheetViewer({
 					<div>
 						<strong>The scan could not be shown</strong>
 						<p className="small muted" style={{ margin: "6px 0 0" }}>
-							The image file may have been moved, renamed or deleted since processing. The values read from it are still listed on the right.
+							{imageFailedWhy
+								? `${imageFailedWhy}${/[.!?]$/.test(imageFailedWhy.trim()) ? "" : "."} The values read from it are still listed on the right.`
+								: "The image file may have been moved, renamed or deleted since processing. The values read from it are still listed on the right."}
 						</p>
 					</div>
 				</div>

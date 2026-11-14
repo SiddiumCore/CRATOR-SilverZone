@@ -16,8 +16,11 @@ its finish writes the files under FILES (SUMMARY a moment for the counts); Save 
 take FILES then SUMMARY, never RUN; a run.json writer takes SUMMARY alone and asks for nothing while it holds it. RUN is
 never waited for (a second run is refused with words), so no one can wait on a holder of RUN. WP-B's moves lock
 (``scan_moves.MoveLock``, ``moves/lock``) is taken without waiting and nothing else is asked for while it is held; a
-run is refused while its batch's scans are being moved, and the move starts only after the run let RUN go. Nothing
-waits in a circle, so these locks cannot deadlock.
+run is refused while its batch's scans are being moved, and the move starts only after the run let RUN go. The agent's
+own locks (``processes_lock``, then ``compress_jobs_lock``: Start, Move now / Try again and JPG copies check and register
+under them, ADR-057 review F2) are held for looks and registrations only: under them a batch lock is only looked at
+(``run_busy``), never waited for; so a holder of a batch lock may take them (the run's watcher, holding RUN, does):
+their holders never wait for a batch lock. Nothing waits in a circle, so these locks cannot deadlock.
 
 Across processes (a second CRATOR, the finish, a files job) by the system's lock on the byte; within one process by a
 lock per batch and byte as well (on macOS a process's record locks do not exclude its own threads). A thread already

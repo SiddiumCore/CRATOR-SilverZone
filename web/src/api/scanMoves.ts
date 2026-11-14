@@ -18,8 +18,12 @@ export type ScanMoves = {
 	keptSamples?: Array<{ file: string; why: string }> | null;
 	/** The other files of the folders cut whole (moved with them to Processed_files). */
 	otherFiles?: { moved: number; kept: number } | null;
-	/** Scans saved under "name (2)": the name was taken in Processed_files or Error_files. */
+	/** Scans and other files saved under "name (2)": the name was taken in Processed_files or Error_files. */
 	renamed?: number | null;
+	/** Of the scans left: those Try again may still move (open in another program, no permission ...). */
+	retryable?: number | null;
+	/** A list of the other files moved and the scans renamed can be opened (openMovedScans "list"). */
+	listFile?: boolean;
 	roots?: { processed: string; errors: string } | null;
 	scans?: string | null;
 	/** When the move was asked for and when it ended (ISO times). */
@@ -29,14 +33,16 @@ export type ScanMoves = {
 	running: boolean;
 };
 
-export const getScanMoves = (dir: string) => getJson<{ moves: ScanMoves | null; off: string | null; canMove?: boolean }>("/api/runs/moves", { dir });
+/** ``movedWith``: the scans of this batch were moved with another batch that read the same scans (no Move now). */
+export const getScanMoves = (dir: string) =>
+	getJson<{ moves: ScanMoves | null; off: string | null; canMove?: boolean; movedWith?: string | null }>("/api/runs/moves", { dir });
 
 /** Try again (scans left behind) or Move now (a batch never moved: to these folders, or the default ones). */
 export const moveScansAgain = (dir: string, folders: { processedDir?: string | null; errorDir?: string | null } = {}) =>
 	sendJson<{ moves: ScanMoves | null }>("/api/runs/moves/retry", { dir, ...folders });
 
-/** Open Processed_files or Error_files of a batch's move in the file browser. */
-export const openMovedScans = (dir: string, which: "processed" | "errors") =>
+/** Open Processed_files or Error_files of a batch's move, or the list of the files moved besides the scans. */
+export const openMovedScans = (dir: string, which: "processed" | "errors" | "list") =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/moves/open", { dir, which });
 
 /**

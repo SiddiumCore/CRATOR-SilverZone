@@ -366,6 +366,9 @@ def test_two_runs_into_one_batch_folder_the_second_is_refused_with_words_and_tou
         assert batch_lock.run_busy(batch)
         refused = _start(client, _session(client), scans, root)
         assert refused.status_code == 409 and refused.json()["detail"] == batch_lock.RUN_BUSY_WORDS, refused.text
+        # Move now while another computer's run holds the batch: refused the same way (ADR-057's move guard).
+        moved = client.post("/api/runs/moves/retry", json={"dir": str(batch)}, headers=ORIGIN)
+        assert moved.status_code == 409 and moved.json()["detail"] == batch_lock.RUN_BUSY_WORDS, moved.text
         # The two pressed Start at the same moment: the look found nothing; the run itself is refused.
         monkeypatch.setattr(batch_lock, "run_busy", lambda _folder: False)
         session_id = _session(client)

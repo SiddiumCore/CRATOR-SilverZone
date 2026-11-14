@@ -230,12 +230,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     # ------------------------------------------------------------ Google batches
 
     def scans_reachable(folder: Path) -> bool:
-        """Whether a processed batch's scans can be found, where they were read or where they were moved to. Cheap for
-        1 lakh sheets: the scans folder looked at, else a sample of the move's plan; the record is not loaded."""
-        from src.generic.sheet_files import moved_scans_found
+        """Whether a processed batch's scans can be found: a sample of its sheets, each recognised by its own
+        fingerprint where it was read or wherever a move put it (also another batch's move of the same scans). A
+        scans folder still there counts (each sheet then says where it is, or that it is not available); the record
+        is streamed for the sample, never loaded."""
+        from src.generic.sheet_files import batch_scans_found
 
         summary = runstore.read_summary(folder)
-        return Path(str(summary.get("inputDir") or "")).is_dir() or moved_scans_found(folder)
+        return Path(str(summary.get("inputDir") or "")).is_dir() or batch_scans_found(folder)
 
     def handwriting_running(folder: Path) -> bool:
         key = f"hw:{Path(folder).resolve()}"
@@ -1121,13 +1123,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         with indexes.use(folder) as index:
             if not index.has(int(i)):
                 raise _error(404, "Sheet not found in this run.")
-            sheet = index.base_row(int(i))  # its scan, where it was read, and how it was straightened
+            sheet = index.base_row(int(i))  # its scan, where it was read, its fingerprint, how it was straightened
             batch = index.batch()
         page = batch.document.get("pageDimensions") or batch.summary.get("pageDimensions")
-        from src.generic.sheet_files import current_path
+        from src.generic.sheet_files import SCAN_NOT_AVAILABLE, locate_scan
 
         # The picture where it is now (Processed_files / Error_files after a move); the record keeps where it was read.
-        located = dict(sheet, path=str(current_path(folder, sheet)))
+        # Only this sheet's own scan is ever shown (its fingerprint), never another file at its place (ADR-057).
+        scan = locate_scan(folder, sheet)
+        if scan is None:
+            raise _error(404, SCAN_NOT_AVAILABLE)
+        located = dict(sheet, path=str(scan))
         try:
             image = sheet_image(located, page, width=w, aligned=bool(aligned), extent=view_extent(batch.meta, page) if extent else None)
         except FileNotFoundError as exc:
@@ -1612,9 +1618,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 if not index.has(number):
                     raise _error(404, "Sheet not found.")
                 sheet = index.base_row(number)
-            from src.generic.sheet_files import current_path
+            from src.generic.sheet_files import SCAN_NOT_AVAILABLE, locate_scan
 
-            target = current_path(folder, sheet)  # where its scan is now
+            target = locate_scan(folder, sheet)  # where its scan is now: this sheet's own, never another file
+            if target is None:
+                raise _error(404, SCAN_NOT_AVAILABLE)
         try:
             ctx.open_path(target)
         except Exception as exc:

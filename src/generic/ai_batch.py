@@ -169,6 +169,7 @@ def prepare_batch(
         GEMINI_MODEL, IMAGE_CHANGED, HandwritingError, ZoneRequest, _demo_image_matches, ai_instructions,
         asked_zones, recorded_matrices, snapshot_aligner,
     )
+    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
     from src.generic.handwriting_plan import ai_unsure_zones, batch_columns, unsure_columns
     from src.generic.runner import emit, scan_fingerprint
     from src.generic.runstore import load_run, path_key
@@ -211,12 +212,16 @@ def prepare_batch(
         sheet, asked, flagged = item
         key = sheet_key(sheet)
         path = Path(str(sheet["path"]))  # the sheet's key (where it was read)
-        scan = where.path(path)  # its picture now
+        found = where.find(sheet)  # its own picture now, never another file at its place (ADR-057)
+        scan = found[0] if found is not None else None
         entry: Dict[str, Any] = {
             "i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "asked": asked, "flagged": flagged,
-            "fingerprint": where.fingerprint(path),
+            "fingerprint": found[1] if found is not None else "",
         }
-        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
+        if scan is None:
+            entry["error"] = SCAN_NOT_AVAILABLE[:200]
+            return key, entry, None
+        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, scan):
             entry.update(error=IMAGE_CHANGED, imageChanged=True)
             return key, entry, None
         try:
@@ -228,12 +233,12 @@ def prepare_batch(
 
                 image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
                 if image is None:
-                    image = cv2.imread(str(where.path(path)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
+                    image = cv2.imread(str(where.path(sheet)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
                 if image is None:
                     raise HandwritingError("Image could not be opened")
                 crops = aligner.zone_crops(image, saved[1], sheet_zones)
             else:
-                crops = aligner.crops(where.path(path), sheet_zones)
+                crops = aligner.crops(where.path(sheet), sheet_zones)
             line = json.dumps({"key": key, "request": plan.request(crops)}, separators=(",", ":"), ensure_ascii=False)
             if len(line.encode("utf-8")) > REQUEST_BYTES:
                 raise HandwritingError("The sheet's pictures are too large to send in a batch")
@@ -532,7 +537,10 @@ def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) ->
     for sheet in sheets:
         key = path_key(sheet.get("path"))
         if key in wanted:  # a later sheet of the same place wins, as before
-            current[key] = {"verified": sheet.get("verified"), "status": sheet.get("status"), "edited": list(sheet.get("edited") or [])}
+            # With what the scan resolver needs to prove the scan is the sheet's own (its path, recorded fingerprint,
+            # place in the batch and bytes' hash: sheet_files.Locations.find, ADR-057 review F1).
+            current[key] = {"verified": sheet.get("verified"), "status": sheet.get("status"), "edited": list(sheet.get("edited") or []),
+                            **{field: sheet[field] for field in ("path", "scan", "rel", "sha256") if field in sheet}}
     return current
 
 
@@ -581,7 +589,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             continue
         pk = path_key(entry.get("path"))
         sheet = current.get(pk)
-        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(entry["path"]) != entry.get("fingerprint"):
+        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(sheet) != entry.get("fingerprint"):
             counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue

@@ -78,6 +78,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	const { toast, prefs } = useApp();
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
+	const [movedWith, setMovedWith] = useState<string | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const [misses, setMisses] = useState(0);
@@ -87,6 +88,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 			setMoves(answer.moves);
 			if (!answer.moves) setMisses((count) => count + 1);
 			setCanMove(Boolean(answer.canMove));
+			setMovedWith(answer.movedWith ?? null);
 		} catch {
 			/* an older agent, or the batch is gone: nothing to show */
 		} finally {
@@ -121,10 +123,11 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 			setAsking(false);
 		}
 	};
-	const open = (which: "processed" | "errors") =>
+	const open = (which: "processed" | "errors" | "list") =>
 		void openMovedScans(dir, which).catch((error) => toast("error", "Could not open the folder", errorMessage(error)));
 	if (!loaded) return null;
 	if (!moves) {
+		if (movedWith && offerMove) return <p className="small muted">{movedWith}</p>;
 		if (!canMove || !offerMove) return null;
 		return (
 			<p className="small muted row wrap gap-2">
@@ -152,6 +155,9 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	}
 	const left = moves.left ?? 0;
 	const other = moves.otherFiles?.moved ?? 0;
+	// Try again only for scans it may still move (open in another program, no permission ...); a link, a path too long
+	// or a scan changed since stays for good, and is said once here.
+	const retryable = moves.retryable ?? left;
 	return (
 		<div className="col gap-2">
 			<Notice
@@ -160,15 +166,16 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 					<span className="row gap-2">
 						{(moves.moved?.processed ?? 0) > 0 && <Button size="sm" icon={<FolderOpen size={14} />} onClick={() => open("processed")}>Processed_files</Button>}
 						{(moves.moved?.errors ?? 0) > 0 && <Button size="sm" icon={<FolderOpen size={14} />} onClick={() => open("errors")}>Error_files</Button>}
+						{moves.listFile && <Button size="sm" variant="ghost" onClick={() => open("list")}>List</Button>}
 					</span>
 				}
 			>
 				{plural(moved, "scan")} moved: {formatNumber(moves.moved?.processed ?? 0)} to Processed_files, {formatNumber(moves.moved?.errors ?? 0)} to Error_files.
 				{other ? ` ${plural(other, "other file")} went with ${other === 1 ? "its" : "their"} folder${other === 1 ? "" : "s"}.` : ""}
-				{moves.renamed ? ` ${plural(moves.renamed, "scan")} got a number (“name (2)”): the name was taken there.` : ""}
+				{moves.renamed ? ` ${plural(moves.renamed, "file")} got a number (“name (2)”): the name was taken there.` : ""}
 			</Notice>
 			{left > 0 && (
-				<Notice tone="warning" title={`${plural(left, "scan")} stayed in the scanned sheets folder`} action={tryAgain}>
+				<Notice tone="warning" title={`${plural(left, "scan")} stayed in the scanned sheets folder`} action={retryable > 0 ? tryAgain : undefined}>
 					{leftReasons(moves)}.
 				</Notice>
 			)}

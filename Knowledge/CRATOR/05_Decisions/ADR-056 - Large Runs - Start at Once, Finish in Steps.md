@@ -189,7 +189,11 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
     SUMMARY alone and asks for nothing while holding it. RUN is never waited for, so nobody waits on its holder. WP-B's
     moves lock (`scan_moves.MoveLock`, `<batch>/moves/lock`) is taken without waiting and nothing is asked for while it
     is held; a run is refused while its batch's scans are moved, and the move begins only after the run let RUN go.
-    Nothing can wait in a circle. A look whether a lock is held (`held_elsewhere`, every summary) tries the holder's
+    The agent's own locks (`processes_lock`, then `compress_jobs_lock`: Start, Move now / Try again and JPG copies
+    check and register under them, ADR-057 review F2) are held for looks and registrations only: under them a batch
+    lock is only looked at (`run_busy`: Move now is refused while a run of any CRATOR or computer holds the batch),
+    never waited for; a holder of a batch lock may take them (the run's watcher, holding RUN, does), as their holders
+    never wait for a batch lock. Nothing can wait in a circle. A look whether a lock is held (`held_elsewhere`, every summary) tries the holder's
     flag byte (the byte after the lock), never the lock itself, so a writer that does not wait is never refused by a
     look (review F13).
 23. **A change is never reported as failed for its files** (review F1). The Intelligence switch, a column order, a

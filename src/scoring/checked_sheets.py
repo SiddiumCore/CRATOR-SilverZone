@@ -307,30 +307,26 @@ def _label_width(text: str, size: float) -> float:
 
 
 def located_sheets(output_dir: Path, sheets: Sequence[Mapping[str, Any]]) -> Sequence[Mapping[str, Any]]:
-    """The sheets, each with ``scanAt``, its scan's new place, when the batch's scans were moved to Processed_files /
-    Error_files (ADR-057; ``path`` stays where it was read). No look at the disk here: ``scan_file`` does it."""
-    from src.generic.sheet_files import locations
-
+    """The sheets, each with ``scanFrom``, its batch: ``scan_file`` then finds the sheet's own scan where it is now
+    (Processed_files / Error_files after a move, ADR-057; ``path`` stays where it was read). No look at the disk here.
+    The Results index's sheets (``results_index.IndexSheets``, ``located``) carry ``scanFrom`` already: they are not
+    copied into a list of the whole batch."""
     if getattr(sheets, "located", False):
-        return sheets  # the Results index's sheets carry their new places already (results_index.IndexSheets)
-    where = locations(Path(output_dir))
-    if not where.has_moves():
         return sheets
-    found = []
-    for sheet in sheets:
-        target = None if sheet.get("scanAt") else where.moved_to(sheet)
-        found.append(dict(sheet, scanAt=str(target)) if target is not None else sheet)
-    return found
+    return [dict(sheet, scanFrom=str(output_dir)) if not sheet.get("scanAt") else sheet for sheet in sheets]
 
 
 def scan_file(item: Mapping[str, Any]) -> str:
-    """The file of a sheet's scan: its new place once moved, else where it was read (looked at in that order and the
-    first again, so a move between two looks is seen)."""
-    moved, read = str(item.get("scanAt") or ""), str(item.get("path") or "")
-    for candidate in (moved, read, moved):
-        if candidate and os.path.exists(candidate):
-            return candidate
-    return read
+    """The file of a sheet's scan: only the sheet's own scan (its fingerprint), where it is now; "" when it is not
+    available (never another file at its place, ADR-057). A spec given its ``scanAt`` is taken as it is."""
+    if item.get("scanAt"):
+        return str(item["scanAt"])
+    if item.get("scanFrom"):
+        from src.generic.sheet_files import locate_scan
+
+        found = locate_scan(Path(str(item["scanFrom"])), dict(item))
+        return str(found) if found is not None else ""
+    return str(item.get("path") or "")
 
 
 def template_parts(output_dir: Path) -> Tuple[Dict[str, Any], Dict[str, Any], List[int]]:
@@ -962,6 +958,10 @@ def build_spec(student: Mapping[str, Any], sheet: Mapping[str, Any], result: Map
         "file": str(student.get("file") or ""),
         "path": str(sheet.get("path") or ""),
         "scanAt": str(sheet.get("scanAt") or ""),
+        # Where its own scan is now is found when it is drawn (``scan_file``: the batch, its fingerprint, its place).
+        "scanFrom": str(sheet.get("scanFrom") or ""),
+        "scan": str(sheet.get("scan") or ""),
+        "rel": str(sheet.get("rel") or ""),
         "M": [float(v) for v in (sheet.get("M") or [])],
         "size": [int(v) for v in (sheet.get("size") or [])],
         "header": header,
@@ -1274,6 +1274,8 @@ class Renderer:
         from src.engine.imaging import scaling_matrix as resize_matrix
 
         path = scan_file(spec)
+        if not path:
+            raise CheckedSheetError("The scan cannot be read: it is neither where it was read nor where it was moved to.")
         matrix_values = spec.get("M") or []
         if len(matrix_values) != 9:
             raise CheckedSheetError("This sheet was not aligned (its corner markers were not found).")

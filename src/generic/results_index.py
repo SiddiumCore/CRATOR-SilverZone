@@ -1098,23 +1098,19 @@ class IndexSheets:
     """The batch's sheets as Evaluate's checked-sheet previews use them (``checked_sheets.render_student`` /
     ``header_preview``), without the batch held in memory: by position, the whole sheet as ``load_run`` gives it (read
     from its record line); iterated, each sheet's file, place, values, status, issues and alignment (``M``) from the
-    index. A scan moved after the run (ADR-057) carries ``scanAt``, as ``checked_sheets.located_sheets`` adds it."""
+    index. Each carries ``scanFrom`` (its batch), as ``checked_sheets.located_sheets`` adds it: ``scan_file`` then finds
+    the sheet's own scan where it is now, never another file at its planned place (ADR-057 review F1)."""
 
-    located = True  # checked_sheets.located_sheets: the scans' new places are already on the sheets
+    located = True  # checked_sheets.located_sheets: scanFrom is already on the sheets
 
     def __init__(self, index: "Index") -> None:
-        from src.generic.sheet_files import locations
-
         self.index = index
         self.count = index.total()
-        self._where = locations(index.output_dir)
-        self._moved = self._where.has_moves()
+        self._batch = str(index.output_dir)
 
     def _located(self, sheet: Dict[str, Any]) -> Dict[str, Any]:
-        if self._moved and not sheet.get("scanAt"):
-            target = self._where.moved_to(sheet)
-            if target is not None:
-                sheet["scanAt"] = str(target)
+        if not sheet.get("scanAt"):
+            sheet["scanFrom"] = self._batch
         return sheet
 
     def __len__(self) -> int:
