@@ -116,12 +116,15 @@ once), the unsure pass, a Google batch (and its sheets read now), and the drawer
   Unchanged as measured: two addresses with "OR", two `@`, `yahoo.co.uk`, `80gmail` / `31gmail`, `email.com` and
   `mail.com` domains (spaces before them taken out only), `yahoo!.com`, a comma. With the tidying on, the letter rule
   still makes exactly the same 7 changes.
-- **The graphics card** (RTX 4060, DirectML, 4 readers): the same sheets read with `hintFrom` on the card and on the
-  processor: 1,204 sheets read on the card (MBDL001 597, EBDL004 607; EBDL002's 278 stay on the processor, the card
-  pays off from 300): every row identical, the doubtful letters too (966 rows hold some). Lines the guard sent back to
-  the processor, base against branch on the same sheets: near 584 -> 636 and 663 -> 744, read again 1,451 -> 1,565
-  and 1,690 -> 1,870 (about 8-11% more; recording every other letter instead of the look-alikes only had cost about
-  20%, so only look-alikes are kept: the rule uses no other).
+- **The graphics card** (RTX 4060, DirectML, 4 readers), with the guard of ADR-059 item 32 (EPS 0.016, checks'
+  limit 0.005; merged from `wp-d` 2ab6390): the same sheets read with `hintFrom` on the card and on the processor:
+  1,204 sheets read on the card (MBDL001 597, EBDL004 607; EBDL002's 278 stay on the processor, the card pays off
+  from 300): every row identical, the doubtful letters too (966 rows hold some). The two new margins follow ADR-059's
+  rule (a decision is at least EPS from its threshold; a value moves by less than EPS / 2): a look-alike against 0.05
+  is one value, the two best frames of a letter are two. Lines the guard sent back to the processor, `wp-d` 2ab6390
+  against the branch on the same sheets: near 825 -> 887 and 975 -> 1,048, read again 1,899 -> 2,032 and 2,236 ->
+  2,379 (about 7% more). Recording every other letter instead of the look-alikes only had cost about 20% (measured at
+  EPS 0.01), so only look-alikes are kept: the rule uses no other.
 - **Size**: 90 bytes of `doubts` a row on these e-mail-heavy sheets (1,187 of 1,482 rows hold some, 112 bytes each);
   for 1 lakh sheets of the owner's kind (an e-mail on 31% of sheets, doubts on 80% of those): about 2.8 MB.
 - **Without `hintFrom`** (the three batches whole, 7,138 sheets, the template the launch readings were made with, 4
