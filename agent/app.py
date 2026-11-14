@@ -3053,6 +3053,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if combined_mode:
 					shutil.rmtree(handwriting_stage, ignore_errors=True)
 					handwriting_stage.mkdir(parents=True, exist_ok=True)
+					if compression_job.get("none"):
+						mark_done(handwriting_stage / JPG_DONE)  # no JPG copies will be made: the reader does not wait (ADR-059)
 					# The bubble workers leave how they straightened each sheet in this
 					# folder, so the handwriting reader does not straighten the sheets
 					# a second time (src/generic/handwriting.py, "Sheets straightened by the bubble workers").
@@ -3457,11 +3459,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				compression = public_compress_status(job, include_logs=False)
 			except HTTPException as exc:
 				compress_error = str(exc.detail)
-				mark_done(handwriting_stage / JPG_DONE)
+				compression_job["none"] = True  # the marker is written once the readers' folder is made
 			except Exception as exc:
 				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
 				compress_error = f"JPG compression could not start: {exc}"
-				mark_done(handwriting_stage / JPG_DONE)
+				compression_job["none"] = True
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:
 			current = processes.get(session_id)

@@ -75,3 +75,74 @@ def test_the_device_line_is_the_latest_one():
     log = "CRATOR_HW_DEVICE message=Reading handwriting on the graphics card (A)\nother\nCRATOR_HW_DEVICE message=The graphics card stopped (x); reading continues on the processor\r\n"
     assert hw_card.hw_device_message(log) == "The graphics card stopped (x); reading continues on the processor"
     assert hw_card.hw_device_message("") == ""
+
+
+# ---------------------------------------------------------------------------------------- the JPG copies' marker (review 2, F4)
+
+MARKER_WORKER = r"""
+import json, pathlib, sys, time
+out, wait_for, said = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+out.mkdir(parents=True, exist_ok=True)
+deadline = time.time() + 30
+while not wait_for.exists() and time.time() < deadline:
+    time.sleep(0.1)
+said.write_text("seen" if wait_for.exists() else "never", encoding="utf-8")
+(out / "handwriting.jsonl").write_text("", encoding="utf-8")
+"""
+
+
+@pytest.fixture()
+def marker_worker(monkeypatch, tmp_path):
+    """The handwriting worker as a stand-in that waits (at most 30 s) for its --hwWaitFor marker and says if it came."""
+    import src.generic.handwriting_local as handwriting_local
+
+    monkeypatch.setattr(handwriting_local, "available", lambda: True)
+    real_popen = subprocess.Popen
+    said = tmp_path / "marker-said.txt"
+
+    def fake_popen(command, *args, **kwargs):
+        if "--handwritingOnly" not in command:
+            return real_popen(command, *args, **kwargs)
+        assert "--hwWaitFor" in command, command
+        return real_popen([sys.executable, "-c", MARKER_WORKER, _value(command, "--outputDir"), _value(command, "--hwWaitFor"), str(said)],
+                          *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    return said
+
+
+@pytest.mark.parametrize("how", ["finished", "failed", "refused"])
+def test_the_reader_is_told_the_jpg_copies_are_done_however_they_end(client, tmp_path, marker_worker, monkeypatch, no_ai_key, how):
+    """The marker was written in the request before the readers' folder was made anew, and lost: the reader waited to
+    the end and never took the JPG workers' processors. Finished, failed (the job's own error) or refused before it
+    began (it could not be made): the reader sees the marker."""
+    import agent.app as agent_app
+    from tests.test_bundle_batches import _bundles, _copies_done, _start
+
+    if how == "failed":
+        monkeypatch.setattr(agent_app, "get_compression_tasks", lambda *a, **k: (_ for _ in ()).throw(OSError("disk gone")))
+    if how == "refused":
+        calls = []
+        real = agent_app.compressed_folder
+
+        def refusing(root):
+            calls.append(root)
+            if len(calls) > 1:  # the run's own JPG job (the first call checks the folders)
+                raise RuntimeError("the copies cannot be made")
+            return real(root)
+
+        monkeypatch.setattr(agent_app, "compressed_folder", refusing)
+    from tests.test_bundle_batches import _session
+
+    template_id = _mixed_template(client, (LOCAL_ONE,), name=f"Marker {how}")
+    scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    session_id = _session(client)
+    response = _start(client, session_id, scans, tmp_path / "2. Output", compressJpg="true", templateId=template_id,
+                      handwritingEngine="local")
+    assert response.status_code == 200, response.text
+    if how == "refused":
+        assert response.json()["compressError"]
+    else:
+        _copies_done(client, session_id)
+    _wait_done(client, session_id, timeout=90)
+    assert marker_worker.read_text(encoding="utf-8") == "seen"
