@@ -105,7 +105,50 @@ through these parts.
    (the graphics card stopped answering); reading continues on the processor". The card's own error text never
    reaches the screen; it is kept in `run.json`.
 21. **Recorded.** `handwriting.device.json` beside the readings, and `run.json` `handwriting.device`: `used`, `name`,
-   `reason`, `detail`, `lines`, `linesReread`, `sheetsReread`, `largestDrift`, `audits`, `dropped`, `cardSeconds`.
+   `reason`, `detail`, `lines`, `linesReread`, `sheetsReread`, `sheetsProcessor`, `besideMost`, `largestDrift`,
+   `audits`, `dropped`, `cardSeconds`, `output`, `outputReason`. The file is saved every 5 s while the reading runs (a
+   reading stopped part-way leaves its counts) and removed at the start of a reading (an earlier one's is not taken
+   for it); Results' **Read handwriting** writes it into `run.json` too (`hw_card.record_device`).
+
+### Step 3: the card at its speed, the hybrid, flat memory (after the first measurements)
+
+The first build read 22.7-23.6 sheets/s on this PC against 38 in the phase 1 prototype. Accounted on EBDL002 (1,986
+sheets, 16 readers, the card process timed batch by batch; one change at a time):
+
+| Change | Sheets/s | The card process's time (of its span) |
+|---|---|---|
+| The first build | 22.4 | model 63.9 s, its own audits 18.7 s, the rest 3.6 s (86.2 s) |
+| No audits | 28.9 | model 62.9 s (66.5 s) |
+| Guard at EPS 0.005 instead of 0.01 (7% re-read instead of 12%) | 22.6 | unchanged: the re-reads are the reader processes' work, and 16 were enough |
+| Four batches in flight instead of two | 22.6 | unchanged alone |
+| Exact batch rows instead of 1, 2, 4 ... 32 (4% padding rows) | 23.1 | model 61.6 s |
+| Lines may wait 2 s instead of 0.5 s for their batch | 23.1 | batches were already 74% full (25.3 lines) |
+| Only the 96 columns come back | 30.1 | model 40.5 s |
+| Columns, no audits, four in flight | 43.5 | model 39.9 s (43.7 s): 671 lines/s, the prototype's 633 |
+
+The coordinator was never the limit (its answering 3.9-5.4 s of the run); the card process never waited for work
+(1.3-1.8 s). The two causes were the whole output coming back and the audits run in the card's own loop.
+
+22. **Only the reader's columns come back** (`hw_columns.py`): the card reads the shipped model with one `Gather` of
+   the 96 columns appended in memory as a second output (protobuf fields appended to the decrypted bytes; no second
+   file, no `onnx` package); the processor reads the file as shipped. The first 8 batches (real lines) are also read
+   for the full output on the card and the columns must be bit for bit its columns; otherwise, or when the card does
+   not take the added node, the card reads the full output (record `output: full` and why), and when it cannot read at
+   all the processor reads. `src/generic/models/MODELS.md` says what is done and why.
+23. **The card process keeps the card busy**: one thread receives and builds the next batches, one runs the card, one
+   runs the audits on the processor (the official model, its memory arena off), four batches in flight; the process
+   runs above normal priority (it needs at most a core).
+24. **The hybrid**: while the card is the limit (all its batches taken and 256 more lines waiting), the next sheet is
+   read whole by a free reader process, exactly as without the card (identity by construction); a quarter of the
+   readers stay free for the card's preparation and re-reads. It is paced by the card's own speed: one more sheet
+   beside the card while each batch shape keeps its quiet time (median within 10%), half as many when it is 20%
+   slower. Measured on 4,713 sheets: 12 readers always beside the card read 1,166-1,243 sheets but slowed the card
+   from 1.50 to 2.0 ms a line (40.9-41.3 sheets/s against 42.1-42.9 for the card alone); paced, 43.3.
+25. **The slow-card watchdog per batch shape**: a batch is compared with the same shape's best and never counted when
+   under 0.5 s (a reading was dropped by the first rule, which compared small batches with large ones).
+26. **Flat memory**: the reader no longer keeps every row; `handwriting.jsonl` is written at the end from this
+   reading's rows in the checkpoint, in the sheets' order, byte for byte what the held rows gave (`write_in_order`).
+   The finish step (WP-A, ADR-056) copies that file as before.
 
 ## Measurements
 
@@ -123,6 +166,10 @@ reader processes):
 | Step 2, card off (Settings) | 0 | the same, all four |
 | Step 2, card process killed from outside after 600-612 sheets | 0 | the same, all four (64 sheets in flight re-read on the processor each time) |
 | Step 2, plain onnxruntime (no DirectML provider) | 0 | the same, all four ("processor", no reason shown) |
+| Step 3 (the columns, the hybrid at full use), card on | 0 | the same, all four (391 / 255 / 362 / 92 sheets read beside the card) |
+| Step 3 (the paced hybrid), card on | 0 | the same, all four |
+| Step 3 merged on the integration line (wp-b d471ae7), card on | 0 | the same, all four (output "columns", largest drift 4.6e-4, 26-272 sheets beside the card) |
+| Step 3 merged, card process killed from outside after 600-611 sheets | 0 | the same, all four |
 
 Also: the whole app (agent and worker) under `onnxruntime-directml` in a private venv, a real run of 450 sheets
 through the agent: the status said "Reading handwriting on the graphics card (NVIDIA GeForce RTX 4060)", `run.json`
@@ -140,14 +187,42 @@ takes there once the bubbles and JPG copies are done):
 |---|---|---|---|---|
 | Before (`launch`) | 21.3 / 21.0 sheets/s | 1 h 24 min | 2 readers: 5.9 sheets/s | 5 h 0 min |
 | Step 1 | 22.3 / 22.5 | 1 h 20 min | 4 readers: 9.8 | 3 h 3 min |
-| Step 2, the card | 22.7 / 23.6 | 1 h 17 min | 4 readers + card: 19.9 | 1 h 30 min |
+| Step 2, the card (first build) | 22.7 / 23.6 | 1 h 17 min | 4 readers + card: 19.9 | 1 h 30 min |
+| Step 3, the card (columns, audits beside, paced hybrid), merged | **42.4 / 41.9** | **42 min** | 4 readers + card: **30.3** | **59 min** |
 
 On this PC the readers were already 16 before; step 1's gain there is the coordinator's processor time (2.6 cores
 before, 1.3 after, 0.8 with the card). With the card the card is the limit on both PCs: its own time was 153 s of
 200-208 s here and 73 s of 100 s on 6 processors; 11.4% of lines were re-read on the processor (the guard), and the
 processor's share per sheet is ~80 ms (crops 7, line tests 21, printed check 26, re-reads 26) against ~350 ms before.
 
-**1 lakh soak** (bubbles and handwriting together as the agent runs them, 10 bubble workers, 7 readers then 16,
+After step 3 (merged; 4,713 sheets, 16 readers): the card's own time 93.7-95.4 s of 111-113 s (it is still the limit),
+50,062-50,391 lines on the card and 1,002-1,018 sheets read beside it (the pace allowed at most 16-27), 11.5% of lines
+re-read, the coordinator 2.2 cores. The card process: working set 1.0-1.1 GB, committed 3.2-3.3 GB (before: 1.7 and
+4.1); of the committed bytes ~0.75 GB is NumPy's OpenBLAS reserving per-thread buffers (every process that imports NumPy
+does) and ~1.9 GB the DirectML session's reservations, not memory in use. On 6 processors: the card's own time 56.3 s
+of 65.6 s; there the processor is short too (the coordinator 1.2 cores, the card process and 4 readers on 6).
+
+**What limits it now, and the ceiling.** The card: on this PC it reads 671 lines a second of its own time when nothing
+else runs (the phase 1 prototype: 633) and 500-550 while the run's other work shares the processor; at 13.6 lines a
+sheet that is 49 sheets/s at best and 40-43 measured. What would lift it: the two long printed values (44% of the
+model's work; outside the identity rule: they change the model's input, and need the owner's old/new review), exact
+batch rows (+3%, many more batch shapes for DirectML to prepare), a faster card (the work is the card's), CUDA (25%
+faster in phase 1, rejected for its size and numerics). Not the guard (EPS 0.005 changed nothing), the coordinator
+(answering 4-5 s of a run) or the batching (74% full).
+
+**1 lakh soak, step 3 merged, as the owner runs it** (a private agent of the integration line + this ADR, the
+onnxruntime-directml venv; 1,09,080 hard-linked copies of the four batches in 40 bundle folders, a bundle batch,
+JPG copies on, Balanced: 10 bubble workers, 7 readers then 16, the card on Automatic): JPG copies done at 16.2 min,
+bubbles at 19.7, handwriting at 47.0 (27 min behind the bubbles), the run with its result files at 48.5. Handwriting
+31.6 sheets/s while the bubbles and JPG copies ran, 44.3 after (first 10 min 29.0, middle 44.1, last 10 min 43.4).
+1,171,535 lines on the card, 11.9% re-read by the guard, 23,518 sheets (21.6%) read beside the card, largest drift
+1.03e-3 in 951 audits, the card never dropped (output "columns" throughout), its own time 2,520 s. Memory: the
+coordinator 350-610 MB working set without a trend (it went up and down over the run; committed at most 1.4 GB); the
+card process at most 814 MB working set and 3.2 GB committed; the card ~1.5 GB of its memory; 16 readers 4.3-4.7 GB.
+40 sheets without alignment markers, no other error. "Stop handwriting only" on the same base: answered in 0.3 s, no
+card process left, and `run.json` recorded the reading's counts at the stop (728 lines).
+
+**1 lakh soak, first build** (bubbles and handwriting together as the agent runs them, 10 bubble workers, 7 readers then 16,
 the card; 1,09,080 hard-linked copies of the four batches): bubbles done at 14.6 min, handwriting at 78.6 min (it
 finished 64 min behind the bubbles). Handwriting 19.8 sheets/s while the bubbles ran, 24.1 after (first 10 min 19.1,
 middle 24.3, last 10 min 23.2). 1,495,040 lines, 12.0% re-read by the guard, largest drift 1.2e-3 in 1,189 audits
@@ -197,18 +272,21 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 - A different card or driver could differ more than this one: the self-check and the audits drop it then, and the
   readings stay the processor's.
 - `largestDrift` is from the audits (one batch in 50), not every line (1.2e-3 at most in 1 lakh, limit 2.5e-3).
-- With this card the card is the limit (~23 sheets/s): on a PC with many processors it is no faster than 16
-  processor readers; the gain is on small PCs (6 processors: 1 h 30 min against 5 h for 1,07,000).
-- The card process commits ~4 GB (working set ~2 GB) and the card ~1.6 GB of its memory while it reads.
-- After **Stop handwriting only** the record in `run.json` is the one written at the start (0 lines): the reading
-  is stopped by killing its processes.
-- Results' **Read handwriting** sends the stored Settings choice and leaves `handwriting.device.json` beside the
-  readings, but does not write `run.json`'s `handwriting.device`.
+- The card is the limit (about 42 sheets/s with the RTX 4060 here, 30 on 6 processors): a slower card reads less, a
+  faster one more; the processor's share stays the same.
+- The card process: working set ~1.0 GB, committed ~3.3 GB (most of the committed bytes are reservations, not RAM in
+  use); the card ~1.4 GB of its memory. Each reader process ~370 MB (unchanged by this ADR).
+- The hybrid gains little on this PC (the readers beside the card take processor time the card process needs; paced,
+  it stops before it slows the card); it may gain more where the card itself, not its process, is the limit.
+- The column output is checked bit for bit on the first 8 batches of every reading, not on every batch (a card that
+  changed its arithmetic later in a reading would still be caught by the audits, one batch in 50, and the guard).
 
 ## For the main CRATOR
 
 - Port now: step 1 items 1, 4, 5, 6 and 7 (one ink analysis per box; OpenCV on one thread in the handwriting
   process; the checkpoint's batched fsync with its guarantee; the bounded window; the reader taking the processors
   the bubbles and JPG copies leave, with `jpg.done`). Items 2 and 3 are about printed details, SilverZone only.
-- Port later: step 2 (the card) after it has run in SilverZone for some weeks: `hw_card.py`, `hw_adapters.py`, the
-  `LocalZoneReader` routing, the Settings switch and the Process line, and the packaging change.
+- Port now too: the flat memory (`hw_runloop.write_in_order`; any long offline or AI reading benefits).
+- Port later: steps 2 and 3 (the card) after they have run in SilverZone for some weeks: `hw_card.py`,
+  `hw_columns.py`, `hw_adapters.py`, the `LocalZoneReader` routing and the hybrid, the Settings switch and the Process
+  line, and the packaging change.

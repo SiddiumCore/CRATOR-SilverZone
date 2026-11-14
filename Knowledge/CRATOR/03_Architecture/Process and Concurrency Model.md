@@ -21,6 +21,14 @@ tags: [crator, architecture/concurrency]
   batches in flight, sheets in flight bounded by the 64 sheet threads. A named lock per card
   (`Local\CRATOR-handwriting-card-<LUID>`) keeps one reading per card. A dead, hung or 15x slower card process is
   killed and every sheet in flight is read on the processor; Stop kills it with the tree.
+- Inside the card process (ADR-059 step 3): one thread receives and builds the next batches, one runs the card (the
+  model with its 96 columns as a second output), one runs the audits on the processor; four batches in flight; the
+  process runs above normal priority. Beside it, while the card is the limit and keeps its speed, the reader
+  processes read whole sheets as without the card (the hybrid, paced; a quarter of them stay free for the card's
+  preparation and re-reads). The card process takes the card's lock only through `processor_beside`, never under the
+  reader's own lock (the card hands sheets back to the reader pools under its lock).
+- The handwriting reader keeps no row in memory: `handwriting.jsonl` is written at the end from the checkpoint
+  (`hw_runloop.write_in_order`); its memory is flat over a lakh of sheets.
 - Post-run handwriting (`POST /api/runs/handwriting`) is a background job in
   `agent/jobs.py` whose worker is started with the platform process-group
   options (`start_new_session` on macOS). The job registers
