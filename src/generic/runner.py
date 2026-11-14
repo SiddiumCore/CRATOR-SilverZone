@@ -1049,9 +1049,8 @@ class GenericRun:
         if self.result_files:
             summary["resultFiles"] = self.result_files
             # The result files carry the batch's total of sheets, errors included: E2_1928 (owner, 14 November 2026).
-            from src.generic.result_files import name_with_total
-
-            summary["resultName"] = name_with_total(self.output_dir.name, written)
+            # Only the count: the name is the record folder's, so a copied or renamed batch folder writes its own files.
+            summary["resultCount"] = written
         # Which run made this record (ADR-056): a batch processed again gets a new one.
         summary["runId"] = self.run_id
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

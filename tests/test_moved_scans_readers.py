@@ -210,8 +210,7 @@ def test_a_scan_replaced_after_packing_is_still_left_out(tmp_path):
     document = compile_template(load_template_document(template))
     manifest = ai_batch.prepare_batch(out / ".crator", template, document, 1, None, _record(out), tmp_path / "batch")
     path = scans / "EBDL002" / "Input_1.jpeg"
-    stat = path.stat()
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))  # re-saved since
+    path.write_bytes(path.read_bytes() + b"\x00")  # re-saved since: other bytes (only a new time with the same bytes is the same scan)
     counts = ai_batch.merge_answers(out, manifest, _answers(manifest))
     assert counts["sheets"] == 1 and counts["skipped"] == 1
 
@@ -265,7 +264,8 @@ def test_checked_sheets_find_the_moved_scans(tmp_path):
 
     _template_path, scans, out = _processed(tmp_path)
     _summary, sheets = load_run(out)
-    assert located_sheets(out, sheets) is sheets  # nothing moved: the sheets as they are
+    before = located_sheets(out, sheets)  # nothing moved: each found where it was read
+    assert [scan_file(sheet) for sheet in before] == [sheet["path"] for sheet in sheets]
     _move(out, scans)
     found = located_sheets(out, sheets)
     for sheet in found:
@@ -699,10 +699,22 @@ def test_a_run_waits_while_the_last_batchs_scans_are_moved_out(client, tmp_path)
     (batch / ".crator" / "moves").mkdir(parents=True)
     scan_moves.write_json(batch / ".crator" / "moves" / "state.json", {"state": "moving", "scans": str(scans), "total": 100, "moved": {"processed": 40, "errors": 0}})
     client.app.state.file_moves._add(batch)
-    response = _start(client, _session(client), scans, tmp_path / "Output2")
-    assert response.status_code == 409 and "still moving the scans of batch E2" in response.json()["detail"] and "(40 of 100)" in response.json()["detail"]
+    # Nobody at that move (no job, no process holding its lock: cut short, or it could not write its end): it blocks
+    # nothing, and the screens show it stopped with Try again.
     plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(tmp_path / "Output2")}).json()
-    assert "still moving" in plan["scansBusy"]
+    assert plan["scansBusy"] is None
+    brief = client.app.state.file_moves.brief(batch)
+    assert brief["state"] == "stopped" and not brief["running"] and "Try again" in brief["message"]
+    # Another process moving them (it holds the move's lock): a run on that folder waits.
+    lock = scan_moves.MoveLock(batch / ".crator" / "moves")
+    assert lock.acquire()
+    try:
+        response = _start(client, _session(client), scans, tmp_path / "Output2")
+        assert response.status_code == 409 and "still moving the scans of batch E2" in response.json()["detail"] and "(40 of 100)" in response.json()["detail"]
+        plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(tmp_path / "Output2")}).json()
+        assert "still moving" in plan["scansBusy"]
+    finally:
+        lock.release()
 
 
 def test_a_move_cut_short_goes_on_when_crator_starts_again(tmp_path, monkeypatch):
@@ -1002,3 +1014,277 @@ def test_save_readings_files_carry_the_count_and_older_batches_keep_their_names(
     (batch / ".crator" / "run.json").write_text(json.dumps(summary), encoding="utf-8")
     assert result_name(batch) == "E2_2"
     assert result_path(batch, "accdb") == tmp_path / "Output" / "Access" / "E2_2.accdb"
+
+
+# ------------------------------------------------------------------ review 1 (14 November): through the readers and the agent
+
+
+def _processed_as(base: Path, first: Path, second: Path):
+    """A batch read by the runner whose scans folder holds ``Input_1.jpeg`` / ``Input_2.jpeg`` with these pictures."""
+    template = _template(base)
+    scans = base / "Scans" / "EBDL002"
+    scans.mkdir(parents=True)
+    shutil.copy(first, scans / "Input_1.jpeg")
+    shutil.copy(second, scans / "Input_2.jpeg")
+    out = base / "out"
+    GenericRun(scans.parent, out, template, num_threads=2, allow_processes=False).run()
+    return template, scans.parent, out
+
+
+def test_f1_no_reader_of_a_batch_opens_another_batchs_scan(tmp_path, monkeypatch, client):
+    """The reviewer's case end to end: A and B move to one chosen folder; A's Input_1 stays (open in another
+    program); B's Input_1 (another picture) goes to the place A's plan named. The Results picture, Open sheet, the
+    checked sheets, reading handwriting again, the unsure-AI pass and a Google batch of A never open B's file; once
+    A's own scan is gone, A's sheet is "not available"."""
+    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.fields import zone_columns
+    from src.generic.runstore import load_run
+    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
+    from src.scoring.checked_sheets import located_sheets, scan_file
+
+    chosen = str(tmp_path / "Done")
+    template, scans_a, out_a = _processed_as(tmp_path / "A", SAMPLES[0], SAMPLES[1])
+    _t, scans_b, out_b = _processed_as(tmp_path / "B", SAMPLES[1], SAMPLES[0])  # its Input_1 is another picture
+    held = open(scans_a / "EBDL002" / "Input_1.jpeg", "rb")  # an image viewer has A's Input_1 open
+    try:
+        state = _move(out_a, scans_a, processed=chosen)
+    finally:
+        held.close()
+    assert state["keptReasons"] == {scan_moves.IN_USE: 1}
+    _move(out_b, scans_b, processed=chosen)
+    b_file = tmp_path / "Done" / "EBDL002" / "Input_1.jpeg"
+    assert b_file.read_bytes() == SAMPLES[1].read_bytes()  # B's at the place A's plan named
+    meta = compile_template(load_template_document(template))["crator"]
+    columns = [column for zone in ai_unsure_zones(meta) for column in zone_columns(zone)]
+    rows = [{"path": row["path"], "rel": row["rel"], "values": {column: "x" for column in columns}, "uncertain": list(columns), "crossed": [], "error": ""}
+            for row in hw.read_rows(_record(out_a))]
+    (out_a / ".crator" / hw.FINAL_FILE).write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    opened = []
+    real = cv2.imread
+
+    def spy(path, *args, **kwargs):
+        opened.append(os.path.normcase(str(Path(path))))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(cv2, "imread", spy)
+    hw.run_handwriting_extraction(scans_a, tmp_path / "again", template, info_threads=1, extractor=_FakeAI(), local_processes=0, record_path=_record(out_a))
+    hw.run_handwriting_extraction(scans_a, out_a / ".crator", template, info_threads=1, extractor=_FakeAI(), engine="ai-unsure", record_path=_record(out_a))
+    document = compile_template(load_template_document(template))
+    ai_batch.prepare_batch(out_a / ".crator", template, document, 1, None, _record(out_a), tmp_path / "batch")
+    _summary, sheets = load_run(out_a)
+    files = [scan_file(sheet) for sheet in located_sheets(out_a, sheets)]
+    run = client.post("/api/runs/open", json={"dir": str(out_a)}, headers=ORIGIN).json()["dir"]
+    for sheet in sheets:
+        assert client.get("/api/runs/sheet/image", params={"dir": run, "i": sheet["i"], "w": 300}).status_code == 200
+        assert client.post("/api/runs/open-path", json={"dir": run, "which": "sheet", "i": sheet["i"]}, headers=ORIGIN).status_code == 200
+    never = os.path.normcase(str(b_file))
+    assert opened and never not in opened, "a reader of A opened B's scan"
+    assert never not in {os.path.normcase(path) for path in files} and never not in {os.path.normcase(str(path)) for path in client.opened}
+    # A's own Input_1 gone: not available, everywhere.
+    (scans_a / "EBDL002" / "Input_1.jpeg").unlink()
+    one = next(sheet for sheet in sheets if sheet["file"] == "Input_1.jpeg")
+    answer = client.get("/api/runs/sheet/image", params={"dir": run, "i": one["i"], "w": 300})
+    assert answer.status_code == 404 and answer.json()["detail"] == SCAN_NOT_AVAILABLE
+    assert scan_file(next(item for item in located_sheets(out_a, sheets) if item["i"] == one["i"])) == ""
+    result = hw.run_handwriting_extraction(scans_a, tmp_path / "again2", template, info_threads=1, extractor=_FakeAI(), local_processes=0, record_path=_record(out_a))
+    assert result["failed"] == 1
+    failed = [row for row in hw.read_rows(tmp_path / "again2" / hw.FINAL_FILE) if row.get("error")]
+    assert [Path(row["path"]).name for row in failed] == ["Input_1.jpeg"] and failed[0]["error"] == SCAN_NOT_AVAILABLE
+
+
+def _blocking_listing(monkeypatch):
+    """Runs started from now stay "preparing" (their listing waits) until ``release`` is set."""
+    import threading
+
+    from src.generic import sheet_list
+
+    release = threading.Event()
+    real = sheet_list.list_sheets
+
+    def wait(*args, **kwargs):
+        while not release.is_set() and not kwargs["stop"]():
+            time.sleep(0.02)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sheet_list, "list_sheets", wait)
+    return release
+
+
+def test_f2_move_now_waits_while_a_run_or_jpg_copies_use_the_scans_folder(client, tmp_path, monkeypatch):
+    """The reviewer's case: batch B ended with 68 of 80 sheets as errors because Move now of A (same scans) moved
+    them while B read them. Move now / Try again is refused while a run in any window reads that scans folder or
+    JPG copies are made of it; and a run is refused while Move now moves them (both orders)."""
+    import threading
+
+    import agent.app
+
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    first = _session(client)
+    response = _start(client, first, scans, tmp_path / "Output")  # the switch off: batch A, scans still there
+    assert _wait_done(client, first)["state"] == "done"
+    run_a = response.json()["runDir"]
+    release = _blocking_listing(monkeypatch)
+    second = _session(client)
+    assert _start(client, second, scans, tmp_path / "Other").status_code == 200  # B reads the same scans
+    refused = client.post("/api/runs/moves/retry", json={"dir": run_a}, headers=ORIGIN)
+    assert refused.status_code == 409 and "being read in another CRATOR window" in refused.json()["detail"], refused.text
+    client.post(f"/session/{second}/stop", headers=ORIGIN)
+    release.set()
+    _wait_done(client, second)
+    # JPG copies of that folder being made.
+    gate = threading.Event()
+    real_tasks = agent.app.get_compression_tasks
+
+    def slow_tasks(*args, **kwargs):
+        assert gate.wait(30)
+        return real_tasks(*args, **kwargs)
+
+    monkeypatch.setattr(agent.app, "get_compression_tasks", slow_tasks)
+    copies = _session(client)
+    started = client.post(f"/session/{copies}/compress/start", headers=ORIGIN,
+                          data={"inputDirPath": str(scans), "outputDirPath": str(tmp_path / "Copies"), "bundleLayout": "true"})
+    assert started.status_code == 200, started.text
+    refused = client.post("/api/runs/moves/retry", json={"dir": run_a}, headers=ORIGIN)
+    assert refused.status_code == 409 and "JPG copies of these scans" in refused.json()["detail"], refused.text
+    gate.set()
+    for _ in range(200):
+        if client.get(f"/session/{copies}/compress/status").json().get("state") not in ("queued", "running"):
+            break
+        time.sleep(0.05)
+    # The other order: Move now first, then a run on that folder.
+    held = threading.Event()
+    real_run = scan_moves.Mover.run
+
+    def slow_run(mover):
+        assert held.wait(30)
+        return real_run(mover)
+
+    monkeypatch.setattr(scan_moves.Mover, "run", slow_run)
+    assert client.post("/api/runs/moves/retry", json={"dir": run_a}, headers=ORIGIN).status_code == 200
+    blocked = _start(client, _session(client), scans, tmp_path / "Third")
+    assert blocked.status_code == 409 and "still moving the scans of batch E2" in blocked.json()["detail"], blocked.text
+    held.set()
+    assert _moved(client, run_a)["state"] == "done"
+
+
+def test_f2_no_start_slips_in_between_a_run_ending_and_its_move(client, tmp_path):
+    """The run's session is let go before its move is asked for (the run's last act): a Start on the same scans
+    folder in between is refused as if the move had begun; afterwards it is the move itself that holds them."""
+    import threading
+
+    from agent import run_end
+
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    moves = client.app.state.file_moves
+    entered, release = threading.Event(), threading.Event()
+
+    def late(*args, **kwargs):
+        entered.set()
+        assert release.wait(30)
+        return moves.after_run(*args, **kwargs)
+
+    run_end.set_after_run(late)
+    try:
+        first = _session(client)
+        response = _start(client, first, scans, tmp_path / "Output", moveScans="true")
+        assert response.status_code == 200
+        assert entered.wait(120)
+        assert client.get(f"/session/{first}/status").json()["state"] == "done"  # the session is let go
+        blocked = _start(client, _session(client), scans, tmp_path / "Other")
+        assert blocked.status_code == 409 and "still moving the scans of batch E2" in blocked.json()["detail"], blocked.text
+        release.set()
+        assert _moved(client, response.json()["runDir"])["state"] == "done"
+    finally:
+        release.set()
+        run_end.set_after_run(moves.after_run)
+
+
+def test_f2_move_now_waits_while_the_batch_is_processed_again_and_the_record_swap_never_meets_a_move(client, tmp_path, monkeypatch):
+    """A batch being processed again has its record replaced (WP-A's swap of .crator): Move now of that batch is
+    refused meanwhile, and a run of a batch whose move is under way is refused, so the swap never meets an open move
+    record. A batch processed again after its move swaps its record without trouble."""
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    first = _session(client)
+    response = _start(client, first, scans, root)  # the switch off
+    assert _wait_done(client, first)["state"] == "done"
+    run = response.json()["runDir"]
+    other_scans = _bundles(tmp_path / "Rescanned", {"EBDL002": ["c.jpeg"]})  # the same bundle, scanned again elsewhere
+    release = _blocking_listing(monkeypatch)
+    again = _session(client)
+    assert _start(client, again, other_scans, root, batchName="E2").status_code == 200  # replaces batch E2
+    refused = client.post("/api/runs/moves/retry", json={"dir": run}, headers=ORIGIN)
+    assert refused.status_code == 409 and "being processed again" in refused.json()["detail"], refused.text
+    release.set()
+    assert _wait_done(client, again)["state"] == "done"  # its record swapped in: nothing held it
+
+
+def test_f7_move_now_of_a_batch_whose_scans_another_batch_moved_says_so(client, tmp_path):
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    first = _session(client)
+    response = _start(client, first, scans, root)  # E2, the switch off
+    assert _wait_done(client, first)["state"] == "done"
+    run = response.json()["runDir"]
+    second = _session(client)
+    copy = _start(client, second, scans, root, batchName="E2 (2)", moveScans="true")  # Keep both, the switch on
+    assert _wait_done(client, second)["state"] == "done"
+    assert _moved(client, copy.json()["runDir"])["state"] == "done"
+    answer = client.get("/api/runs/moves", params={"dir": run}).json()
+    assert answer["moves"] is None and not answer["canMove"] and "moved with batch E2 (2)" in answer["movedWith"]
+    refused = client.post("/api/runs/moves/retry", json={"dir": run}, headers=ORIGIN)
+    assert refused.status_code == 409 and "moved with batch E2 (2)" in refused.json()["detail"]
+    sheets = client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]
+    for sheet in sheets:  # E2's pictures: found where E2 (2)'s move put them
+        assert client.get("/api/runs/sheet/image", params={"dir": run, "i": sheet["i"], "w": 300}).status_code == 200
+
+
+def test_f9_a_copied_batch_folder_writes_its_own_files(tmp_path):
+    from src.generic.result_files import result_paths
+
+    root = tmp_path / "Out"
+    batch = root / "Batches" / "E2"
+    (batch / ".crator").mkdir(parents=True)
+    (batch / ".crator" / "run.json").write_text(json.dumps({"created": "2026-11-14T00:00:00+00:00", "resultFiles": "shared", "resultCount": 1928}), encoding="utf-8")
+    shutil.copytree(batch, root / "Batches" / "E2 - Copy")
+    assert result_paths(batch)["csv"] == root / "CSV" / "E2_1928.csv"
+    assert result_paths(root / "Batches" / "E2 - Copy")["csv"] == root / "CSV" / "E2 - Copy_1928.csv"
+    # A record of the first builds kept the whole name: only its number counts.
+    (batch / ".crator" / "run.json").write_text(json.dumps({"created": "x", "resultFiles": "shared", "resultName": "E2_1928"}), encoding="utf-8")
+    shutil.copytree(batch, root / "Batches" / "E2 old")
+    assert result_paths(root / "Batches" / "E2 old")["csv"] == root / "CSV" / "E2 old_1928.csv"
+
+
+def test_f9_replace_removes_only_what_the_replaced_record_named(client, tmp_path):
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    first = _session(client)
+    assert _start(client, first, scans, root).status_code == 200
+    assert _wait_done(client, first)["state"] == "done"
+    (root / "CSV" / "E2_1.csv").write_text("the owner's own file", encoding="utf-8")  # matches the pattern
+    shutil.copy(SAMPLES[0], scans / "EBDL002" / "c.jpeg")
+    again = _session(client)
+    assert _start(client, again, scans, root, batchName="E2").status_code == 200  # Replace it
+    status = _wait_done(client, again)
+    assert status["state"] == "done"
+    assert sorted(path.name for path in (root / "CSV").iterdir()) == ["E2_1.csv", "E2_3.csv"]
+    assert (root / "CSV" / "E2_1.csv").read_text(encoding="utf-8") == "the owner's own file"
+    assert any("E2_1.csv: not CRATOR's files for this batch, left in place." in line for line in status.get("warnings") or []), status
+
+
+def test_f10_nothing_that_writes_result_files_imports_the_resolver():
+    """The new place of a scan can never reach the File Path column: no result writer imports sheet_files (or the
+    move), read in their source and in a fresh process."""
+    import subprocess
+
+    writers = ("src/generic/export.py", "src/generic/finish.py", "src/generic/result_files.py", "src/generic/overlay.py",
+               "src/generic/runstore.py", "src/generic/record_sink.py")
+    for name in writers:
+        path = ROOT / name
+        if path.exists():
+            text = path.read_text(encoding="utf-8")
+            assert "sheet_files" not in text and "scan_moves" not in text, name
+    probe = ("import sys; import src.generic.export, src.generic.finish, src.generic.result_files; "
+             "print(sorted(m for m in sys.modules if m.endswith(('sheet_files', 'scan_moves'))))")
+    found = subprocess.run([sys.executable, "-c", probe], cwd=str(ROOT), capture_output=True, text=True, timeout=120)
+    assert found.returncode == 0 and found.stdout.strip().splitlines()[-1] == "[]", found.stdout + found.stderr

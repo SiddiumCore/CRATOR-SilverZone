@@ -423,7 +423,7 @@ def test_a_batch_is_read_into_the_shared_folders(client, tmp_path):
     assert not (root / "Access").exists() and not (root / COMPRESSED_FOLDER).exists()
     assert not list(record.glob("*.csv")) and not list(record.glob("*.xlsx"))
     summary = json.loads((record / ".crator" / "run.json").read_text(encoding="utf-8"))
-    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2 and summary["resultName"] == "E2_M5_2"
+    assert summary["resultFiles"] == "shared" and summary["counts"]["total"] == 2 and summary["resultCount"] == 2 and "resultName" not in summary
     assert {Path(item["path"]) for item in status["outputs"]} == {root / "CSV" / "E2_M5_2.csv", root / "Excel" / "E2_M5_2.xlsx"}
     # The Results screen finds the files there and writes them there again.
     files = client.get("/api/runs/summary", params={"dir": str(record)}).json()["files"]

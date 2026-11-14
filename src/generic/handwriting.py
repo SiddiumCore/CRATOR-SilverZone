@@ -61,6 +61,7 @@ from src.generic.runner import (
     scan_fingerprint,
     straighten_checked,
 )
+from src.generic.sheet_files import SCAN_NOT_AVAILABLE
 from src.generic.value_checks import as_dash
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
@@ -75,11 +76,13 @@ AI_BLANK_OVER = 2
 IMAGE_CHANGED = "The image changed after it was read; read it again in a new batch."
 
 
-def _demo_image_matches(path, hashes):
+def _demo_image_matches(path, hashes, scan=None):
+    """Whether the sheet read at ``path`` still has the bytes the demo counted: its scan where it is now (``scan``:
+    Processed_files after a move, ADR-057), else at ``path``."""
     from src.generic.runner import image_sha256
 
     expected = hashes.get(_path_key(path))
-    return bool(expected) and image_sha256(Path(path)) == expected
+    return bool(expected) and scan is not False and image_sha256(Path(scan or path)) == expected
 
 
 MAX_ZONE_SIDE = 1400
@@ -1122,8 +1125,13 @@ def _run_ai_unsure_extraction(
 
     def prepare(path: Path, sheet_zones: List[Dict[str, Any]]) -> List[np.ndarray]:
         saved = recorded.get(_path_key(path))
-        scan = where.path(path)
-        if saved is not None and saved[0] == where.fingerprint(path):
+        found = where.find(path)  # this sheet's own scan, never another file at its place (ADR-057)
+        if found is None:
+            if os.path.lexists(path):
+                raise HandwritingError(SCAN_NOT_AVAILABLE)  # another file at its place: never read for it
+            found = (path, "")  # nowhere: the reader says it cannot open it, as before (nothing else is opened)
+        scan, as_read = found
+        if saved is not None and saved[0] == as_read:
             image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
             if image is None:
                 raise HandwritingError("Image could not be opened")
@@ -1138,7 +1146,7 @@ def _run_ai_unsure_extraction(
         base, replace, flagged = item
         boxes_read = 0
         row = copy.deepcopy(base)
-        if demo_hashes is not None and not _demo_image_matches(Path(row["path"]), demo_hashes):
+        if demo_hashes is not None and not _demo_image_matches(Path(row["path"]), demo_hashes, where.locate(row["path"]) or False):
             row.update(error=IMAGE_CHANGED, imageChanged=True)
             return row, False, 0, boxes_read
         try:
@@ -1325,7 +1333,7 @@ def run_handwriting_extraction(
     done = load_checkpoint(checkpoint_path)
     if demo_hashes is not None:
         for path in sheets:
-            if not _demo_image_matches(path, demo_hashes):
+            if not _demo_image_matches(path, demo_hashes, (where.locate(path) or False) if where is not None else None):
                 done.pop(_path_key(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
@@ -1406,16 +1414,20 @@ def run_handwriting_extraction(
         except ValueError:
             relative = path.name
         row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "crossed": [], "error": ""}
-        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
+        found = where.find(path) if where is not None else None  # this sheet's own scan now; ``path`` stays its key
+        if where is not None and found is None:
+            row.update(error=SCAN_NOT_AVAILABLE)
+            return row
+        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, found[0] if found else None):
             row.update(error=IMAGE_CHANGED, imageChanged=True)
             return row
         errors: List[str] = []
-        scan = where.path(path) if where is not None else path  # its picture now; ``path`` stays its key
+        scan = found[0] if found is not None else path
         try:
             matrix = staged.take(path) if staged is not None else None
             if matrix is None and recorded:
                 saved = recorded.get(_path_key(path))
-                if saved is not None and saved[0] == (where.fingerprint(path) if where is not None else scan_fingerprint(path)):  # the scan has not changed since
+                if saved is not None and saved[0] == (found[1] if found is not None else scan_fingerprint(path)):  # the scan has not changed since
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1

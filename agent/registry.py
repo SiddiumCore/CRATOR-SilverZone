@@ -105,6 +105,11 @@ class RunRegistry:
         with self._lock:
             self._save([item for item in self._load() if _key(item["dir"]) != key])
 
+    def dirs(self) -> List[str]:
+        """Every batch folder on the list (most recent first)."""
+        with self._lock:
+            return [str(item["dir"]) for item in self._load()]
+
     def is_known(self, output_dir: Path | str) -> bool:
         key = _key(output_dir)
         with self._lock:

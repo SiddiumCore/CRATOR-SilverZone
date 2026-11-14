@@ -54,9 +54,23 @@ def result_dir(output_dir: Path, kind: str, summary: Optional[Dict[str, Any]] = 
     return output_dir.parent.parent / TYPE_FOLDERS[str(kind).lower()]
 
 
+def result_count(summary: Optional[Dict[str, Any]]) -> Optional[int]:
+    """The total of sheets a shared batch's result files carry in their names (``run.json resultCount``; a record of
+    the first builds of 14 November 2026 kept the whole name, ``resultName`` "E2_1928": its number is taken)."""
+    summary = summary or {}
+    count = summary.get("resultCount")
+    if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+        return count
+    name = str(summary.get("resultName") or "")
+    head, _, tail = name.rpartition("_")
+    return int(tail) if head and tail.isdigit() else None
+
+
 def result_name(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> str:
-    """The name of the batch's result files: ``<batch>_<total sheets>`` for a shared batch processed since 14 November
-    2026 (``run.json resultName``, owner: "a suffix of total sheets ... like E2_1928"), else the batch's name."""
+    """The name of the batch's result files: ``<this record folder's name>_<total sheets>`` for a shared batch
+    processed since 14 November 2026 (owner: "a suffix of total sheets ... like E2_1928"), else the batch's name. Only
+    the count is in the record: a batch folder copied or renamed in Explorer ("E2 - Copy") writes files of its own
+    name, never the original batch's."""
     from src.generic.export import result_stem
 
     if summary is None:
@@ -66,9 +80,9 @@ def result_name(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> s
             summary = read_summary(Path(output_dir))
         except Exception:
             summary = {}
-    name = str((summary or {}).get("resultName") or "")
-    if name and is_shared(output_dir, summary):
-        return "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in name)
+    count = result_count(summary)
+    if count is not None and is_shared(output_dir, summary):
+        return name_with_total(result_stem(output_dir), count)
     return result_stem(output_dir)
 
 
@@ -92,7 +106,7 @@ def result_paths(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> 
         except Exception:
             found = {}
         shared = is_shared(output_dir, found)
-        summary = {"resultFiles": SHARED, "resultName": found.get("resultName")} if shared else {}
+        summary = {"resultFiles": SHARED, "resultCount": result_count(found)} if shared else {}
     return {kind: result_path(output_dir, kind, summary) for kind in RESULT_KINDS}
 
 
@@ -132,9 +146,28 @@ def batch_files(root: Path, name: str) -> List[Path]:
     return sorted(found)
 
 
+def record_names(output_dir: Path) -> List[str]:
+    """The result files the batch's record itself names (case-folded file names): ``E2_1928.csv``, ``.xlsx``,
+    ``.accdb`` and the Access warning for a record with a count, the plain ``E2.*`` for one without; none without a
+    record. Replace removes these and nothing else (owner's own ``E2_1.csv`` beside them stays)."""
+    from src.generic.runstore import read_summary
+
+    run = Path(output_dir) / ".crator" / "run.json"
+    if not run.is_file():
+        return []
+    try:
+        summary = read_summary(Path(output_dir))
+    except Exception:
+        return []
+    stem = result_name(Path(output_dir), dict(summary, resultFiles=SHARED))
+    return [name.casefold() for name in (*(f"{stem}.{kind}" for kind in RESULT_KINDS), f"{stem}_ACCESS_EXPORT_WARNING.txt")]
+
+
 def batch_taken(root: Path, name: str) -> bool:
-    """Whether ``root`` already has the batch ``name``: its record folder or any of its result files (with any count
-    of sheets in their names)."""
+    """Whether ``root`` already has the batch ``name``: its record folder, or a file named as its result files are
+    (``E2.csv``, ``E2_<n>.csv``, in CSV, Excel or Access; also one the owner saved himself, so CRATOR asks before
+    using the name). Replace then removes only the files the replaced record named (``record_names``); others are left
+    where they are and named on screen."""
     if batch_folder(root, name).exists():
         return True
     return bool(batch_files(root, name))
