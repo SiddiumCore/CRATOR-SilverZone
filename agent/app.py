@@ -3895,6 +3895,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	app.state.ai_batches = api_router.ai_batches  # type: ignore[attr-defined]
 	app.router.add_event_handler("startup", api_router.ai_batches.start_thread)  # type: ignore[attr-defined]
 	app.router.add_event_handler("shutdown", api_router.ai_batches.stop_thread)  # type: ignore[attr-defined]
+	# After the runs' watchers were stopped (stop_all_work_for_shutdown, registered first): the Results indexes' work is
+	# stopped and nothing is built from now on, so no index is ever built after the agent has gone.
+	app.router.add_event_handler("shutdown", api_router.results_indexes.close)  # type: ignore[attr-defined]
 	app.include_router(api_router)
 	app.include_router(build_drawer_router(api_context))
 	app.include_router(build_eval_router(api_context))

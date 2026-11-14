@@ -145,17 +145,38 @@ class Change:
 
 class Indexes:
     def __init__(self, root: Optional[Path] = None) -> None:
-        self._root = root
+        # The folder is named once, when the agent starts (its data folder then), never again later: work still going
+        # after the agent's settings changed (a test's environment put back) never writes anywhere else.
+        self._root = Path(root) if root is not None else ri.index_root()
         self._lock = threading.Lock()
         self._entries: Dict[str, _Entry] = {}
         self._disk_failed_at = 0.0
         self._disk_reason: Optional[str] = None
         self._cleaned = False
+        self._closed = False  # the agent is closing (close): no work is started any more
         self._building: set = set()  # half-built files of this agent's own builds
 
     @property
     def root(self) -> Path:
-        return self._root or ri.index_root()
+        return self._root
+
+    def close(self, wait: float = 20.0) -> None:
+        """The agent is closing: no work starts from now on, the work going is stopped (its half-built files go) and
+        waited for, and the open indexes are closed. An index is never built after its agent has gone."""
+        with self._lock:
+            self._closed = True
+            entries = list(self._entries.values())
+        tasks = [entry.task for entry in entries if entry.task is not None and not entry.task.finished.is_set()]
+        for task in tasks:
+            task.cancel.set()
+        deadline = time.monotonic() + max(0.0, wait)
+        for task in tasks:
+            thread = getattr(task, "thread", None)
+            if thread is not None:
+                thread.join(max(0.0, deadline - time.monotonic()))
+        for entry in entries:
+            with entry.lock:
+                self._close(entry)
 
     # ------------------------------------------------------------------ files
     def _key(self, folder: Path) -> str:
@@ -494,6 +515,10 @@ class Indexes:
         task = _Task(kind, why, for_screen)
         task.total = 0
         entry.task = task
+        if self._closed:  # the agent is closing: nothing is built or written any more
+            task.error = "CRATOR is closing."
+            task.finished.set()
+            return
 
         def report(done: int, total: int) -> None:
             task.done, task.total = done, total
