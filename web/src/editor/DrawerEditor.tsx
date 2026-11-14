@@ -1888,6 +1888,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				</div>
 				<ZoneInspector
 					zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly}
+					source={source}
 					drawingValue={valueBox && valueBox.zoneId === singleZone.id ? valueBox.index : null}
 					onDrawValueBox={(index) => {
 						setValueBox(index === null ? null : { zoneId: singleZone.id, index });

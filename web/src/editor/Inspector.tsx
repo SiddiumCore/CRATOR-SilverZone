@@ -26,6 +26,8 @@ import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../compone
 import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
 import { ReadingSettings, UNCLEAR_MARK_HELP } from "../components/ReadingSettings";
 import { AiKeyDialog } from "../components/AiKey";
+import { NotReadChoice, ReadOnceChoice, useReadOnceVerdicts } from "./ReadOnceChoices";
+import type { SourceRef } from "../api/drawer";
 import { useApp } from "../lib/store";
 
 /** Longest AI instructions for one value and for the whole template (src/generic/fields.py HINT_LIMIT, INSTRUCTIONS_LIMIT). */
@@ -603,6 +605,7 @@ export function ZoneInspector({
 	onInstructions,
 	drawingValue = null,
 	onDrawValueBox,
+	source,
 }: {
 	zone: Zone;
 	symbologies: Record<string, string>;
@@ -615,6 +618,8 @@ export function ZoneInspector({
 	/** The template's instructions for every box read with AI (``handwritingInstructions``), shown on each such box. */
 	instructions?: string;
 	onInstructions?: (text: string) => void;
+	/** The draft or template whose picture the read-once verdicts look at (ADR-061). */
+	source?: SourceRef;
 	/** The value whose own box is being drawn on the sheet (several values in a box set to AI), or null. */
 	drawingValue?: number | null;
 	/** Start drawing that value's box on the sheet (null: stop). */
@@ -634,6 +639,8 @@ export function ZoneInspector({
 	const printed = zone.printed === true;
 	const offlineUntilKey = outputs.length > 1 && !valueBoxes ? "this box is left blank when sheets are processed (it holds several values: draw a box for each value to read it offline)" : "processing reads this box offline, on this computer";
 	const setOutput = (index: number, patch: Partial<ZoneOutput>) => onChange({ outputs: outputs.map((item, i) => (i === index ? withoutBlanks({ ...item, ...patch }) : item)) });
+	// ADR-061: whether each printed value with its own box may be read once (CRATOR looks at its print in the picture).
+	const readOnceVerdicts = useReadOnceVerdicts(zone, source);
 	const addValue = () => {
 		const added = { name: `${zone.name}_${outputs.length + 1}`, hint: "" };
 		if (outputs.length === 1 && zone.charset) {
@@ -780,6 +787,7 @@ export function ZoneInspector({
 							}
 						/>
 					)}
+					{outputs.length <= 1 && <NotReadChoice output={outputs[0]} onChange={(patch) => setOutput(0, patch)} readOnly={readOnly} />}
 					{engine === "local" && !printed ? (
 						<p className="xsmall muted">
 							Read on this computer, about 20 ms per box, in separate processes so bubble reading keeps its speed. Offline reading gives one value per box, in the column <strong>{zone.name}</strong>: draw one zone for each value (name, mobile, e-mail…). Unclear text is flagged for review.
@@ -809,6 +817,8 @@ export function ZoneInspector({
 										/>
 									)}
 									{!printed && <TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />}
+									{outputs.length > 1 && <NotReadChoice output={output} onChange={(patch) => setOutput(index, patch)} readOnly={readOnly} />}
+									{printed && output.rect && <ReadOnceChoice output={output} verdict={readOnceVerdicts[output.name]} onChange={(patch) => setOutput(index, patch)} readOnly={readOnly} />}
 									{printed && output.rect && (
 										<TextInput
 											value={output.label ?? ""}

@@ -2096,6 +2096,8 @@ function ReviewView({
 	}); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const tableColumns = useMemo(() => (summary ? pickTableColumns(summary) : []), [summary?.summary, summary?.questions]); // eslint-disable-line react-hooks/exhaustive-deps
+	// Values set "Do not read this value" in the template (ADR-061): blank on every sheet, shown as not read.
+	const notRead = useMemo(() => new Set(summary?.summary.notReadColumns ?? []), [summary?.summary]);
 	const questionColumns = useMemo(() => new Set(summary?.questions.map((q) => q.column) ?? []), [summary?.questions]);
 	// Invisible rows that hold each column's longest value and each kind of status, so columns keep their widths
 	// whichever rows are drawn (values are in a fixed-width font, so the longest is the widest).
@@ -2519,7 +2521,7 @@ function ReviewView({
 										<th className="sticky-col-1">Sheet</th>
 										<th className="sticky-col-2">Status</th>
 										{tableColumns.map((column) => (
-											<th key={column} className={`${questionColumns.has(column) ? "q-col" : ""}${leftOutOfFiles(summary?.resultColumns, column) ? " left-out" : ""}`} title={leftOutOfFiles(summary?.resultColumns, column) ? `${column}: left out of the result files (Column order)` : column}>
+											<th key={column} className={`${questionColumns.has(column) ? "q-col" : ""}${leftOutOfFiles(summary?.resultColumns, column) ? " left-out" : ""}${notRead.has(column) ? " not-read" : ""}`} title={notRead.has(column) ? `${column}: not read (“Do not read this value” in the template)` : leftOutOfFiles(summary?.resultColumns, column) ? `${column}: left out of the result files (Column order)` : column}>
 												{column}
 											</th>
 										))}
@@ -2527,7 +2529,7 @@ function ReviewView({
 								</thead>
 								<tbody>
 									{sizerRows.map((row) => (
-										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={false} checked={false} lead={lead} actions={rowActions} sizer />
+										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={false} checked={false} lead={lead} actions={rowActions} notRead={notRead} sizer />
 									))}
 									{shown.before > 0 && (
 										<tr className="spacer" aria-hidden="true">
@@ -2539,7 +2541,7 @@ function ReviewView({
 										const row = rows[at];
 										const page = Math.floor(at / PAGE_ROWS);
 										return row ? (
-											<SheetTableRow key={row.i} row={row} position={at} columns={tableColumns} current={row.i === selectedIndex} checked={selection.ids.has(row.i)} lead={lead} actions={rowActions} />
+											<SheetTableRow key={row.i} row={row} position={at} columns={tableColumns} current={row.i === selectedIndex} checked={selection.ids.has(row.i)} lead={lead} actions={rowActions} notRead={notRead} />
 										) : (
 											<PlaceholderRow
 												key={`placeholder-${at}`}
@@ -2679,6 +2681,7 @@ const SheetTableRow = memo(function SheetTableRow({
 	checked,
 	lead,
 	actions,
+	notRead,
 	sizer = false,
 }: {
 	row: SheetRow;
@@ -2690,6 +2693,8 @@ const SheetTableRow = memo(function SheetTableRow({
 	/** The filtered issue kind: named first in the status. */
 	lead: string | null;
 	actions: RowActions;
+	/** Values set "Do not read this value": a blank one says not read (ADR-061). */
+	notRead?: ReadonlySet<string>;
 	/** An invisible row that only sizes the columns of a list drawn in part (see sizerRows). */
 	sizer?: boolean;
 }) {
@@ -2744,7 +2749,7 @@ const SheetTableRow = memo(function SheetTableRow({
 						else actions.openCell(row.i, column);
 					}}
 				>
-					{row.values[column] || <span className="blank-dot">·</span>}
+					{row.values[column] || (notRead?.has(column) ? <span className="muted not-read-cell">not read</span> : <span className="blank-dot">·</span>)}
 				</td>
 			))}
 		</tr>

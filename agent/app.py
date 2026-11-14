@@ -2549,6 +2549,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		processedDir: Optional[str] = Form(default=None),
 		errorDir: Optional[str] = Form(default=None),
 		handwritingDevice: Optional[str] = Form(default=None),
+		printedReadOnce: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
 		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
@@ -3176,6 +3177,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						"--hwEngine", hw_engine or "template",
 						# ADR-059: offline handwriting on the graphics card unless Settings turned it off (Automatic by default).
 						"--hwDevice", "off" if str(handwritingDevice or "").lower() == "off" else "auto",
+						# ADR-061: printed values set "read it once" are, unless Settings turned it off.
+						"--hwReadOnce", "off" if str(printedReadOnce or "").lower() == "off" else "on",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 						# Once the bubble workers are done their share of the CPU reads handwriting too (owner,
@@ -3353,7 +3356,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				contact_state = ("stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error")) if combined_mode else None
 				# The sheets are read and their record is in place: the batch is in Results from now on, also when its
 				# result files are not written yet or cannot be (ADR-056).
-				record_in_summary(outputs_dir, with_device(handwriting_record, handwriting_stage))  # ADR-059: what read it
+				from src.generic.print_reuse import with_read_once
+
+				record_in_summary(outputs_dir, with_read_once(with_device(handwriting_record, handwriting_stage), handwriting_stage))  # ADR-059, ADR-061
 				if runstore_has_run(outputs_dir):
 					try:
 						run_registry.add(outputs_dir)

@@ -118,6 +118,9 @@ class Layers:
             column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
         ]
         summary["printedColumns"] = printed_columns(meta)
+        from src.generic.handwriting_plan import not_read_columns
+
+        summary["notReadColumns"] = not_read_columns(meta)  # ADR-061: as runstore.load_run's summary
         self.summary = summary
         self.meta = meta
         self.quiet = quiet_columns(meta)

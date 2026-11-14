@@ -167,6 +167,74 @@ class PrintReuse:
         return {"values": self.library.summary(), "sheetsAuditedOnProcessor": self.sheets_audited}
 
 
+def admission_of(reference: np.ndarray, values: Sequence[Any]) -> List[Dict[str, Any]]:
+    """The drawer's question (``/api/drawer/read-once``): for each value ``{name, rect, charset}`` of a printed-details
+    zone, ``{name, ok, reason}``: whether it may be read once (``print_compare.admission`` on the template's picture of
+    its box), and why not."""
+    from src.generic.printed_check import page_crop
+
+    out: List[Dict[str, Any]] = []
+    for value in values:
+        if not isinstance(value, dict):
+            continue
+        name = str(value.get("name") or "")
+        rect = value.get("rect")
+        if not (isinstance(rect, (list, tuple)) and len(rect) == 4):
+            out.append({"name": name, "ok": False, "reason": "Draw this value's own box first."})
+            continue
+        try:
+            box = page_crop(reference, np.eye(3), [float(v) for v in rect])
+        except (TypeError, ValueError):
+            box = None
+        verdict = print_compare.admission(name, str(value.get("charset") or "text"), box)
+        out.append({"name": name, "ok": bool(verdict["ok"]), "reason": str(verdict["reason"])})
+    return out
+
+
+def read_record(folder: Path) -> Optional[Dict[str, Any]]:
+    """The reading's ``handwriting.reuse.json`` in ``folder``, or None."""
+    try:
+        record = json.loads((Path(folder) / RECORD_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def with_read_once(record: Dict[str, Any], folder: Path) -> Dict[str, Any]:
+    """The run's handwriting record (run.json) with what the reading read once (``readOnce``, from ``folder``'s
+    ``handwriting.reuse.json``); without one, the record as it is, without an earlier reading's ``readOnce``."""
+    found = read_record(folder)
+    out = {key: value for key, value in record.items() if key != "readOnce"}
+    if found is not None:
+        out["readOnce"] = {key: found.get(key) for key in ("readOnce", "sheetsAuditedOnProcessor", "refused") if key in found}
+    return out
+
+
+def record_read_once(results_folder: Path) -> bool:
+    """Results' Read handwriting: run.json's handwriting record gets this reading's ``readOnce`` (or loses an earlier
+    reading's), read, changed and written under run.json's lock (``runstore.summary_lock``, ADR-056). False when there
+    is no record to change."""
+    from src.generic.handwriting_plan import record_in_summary
+    from src.generic.runstore import summary_lock
+
+    record_dir = Path(results_folder) / ".crator"
+    try:
+        with summary_lock(Path(results_folder)):
+            try:
+                summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return False
+            record = summary.get("handwriting") if isinstance(summary, dict) else None
+            if not isinstance(record, dict):
+                return False
+            updated = with_read_once(record, record_dir)
+            if updated == record:
+                return True
+            return record_in_summary(Path(results_folder), updated)
+    except OSError:  # the batch's folder is gone, or the lock was held too long
+        return False
+
+
 def write_record(output_dir: Path, reuse: Optional[PrintReuse], refused: Dict[str, str]) -> Path:
     """What reading printed values once did in this reading (per value: boxes reused, audited, read, blank, written
     on; prints kept and established; prints retired, and why) and the values set so that were not read once, with

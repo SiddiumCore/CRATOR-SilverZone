@@ -1781,10 +1781,12 @@ def run_handwriting_extraction(
 
     # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
     write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
-    if reuse is not None or refused:
-        from src.generic.print_reuse import write_record
+    from src.generic.print_reuse import RECORD_FILE, write_record
 
+    if reuse is not None or refused:
         write_record(output_dir, reuse, refused)
+    else:
+        (output_dir / RECORD_FILE).unlink(missing_ok=True)  # an earlier reading's is not this one's
     if reading_counts_enabled:
         from src.licensing.store import atomic_json
 

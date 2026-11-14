@@ -75,6 +75,20 @@ Where handwriting read **offline** is read: **Automatic** (the default) or **Off
 - If the graphics card stops working during a run (its driver resets, it runs out of memory, it becomes much slower, or it is not faster than the processor), CRATOR reads the rest on the processor. No sheet is lost and no reading changes.
 - One reading at a time uses the card: a second reading started at the same time reads on the processor.
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
+- With printed values read once (below), a print learns only from readings made on the processor or checked against it, so a value given to many sheets never depends on a batch the card read unchecked.
+
+### Printed values read once {#settings-read-once}
+<!-- keywords: read once, same print, printed subject, printed class, reuse, faster handwriting, printed details -->
+
+Whether printed details ticked **The same print on many sheets: read it once** in their template are read once per print: **As set in the template** (the default) or **Off**.
+
+| Option | What it does |
+|---|---|
+| **As set in the template** | A printed value ticked in its template (a subject, a class) is read once per print and its reading given to every other sheet with exactly the same print and nothing written on its printed details. |
+| **Off** | Every printed value is read on every sheet, whatever the template says. |
+
+- The readings are the same either way; only the speed differs. How a print is compared, checked and given is in [A value not read, and printed values read once](guide:drawer-read-once).
+- It applies to handwriting read during processing and to **Read handwriting** on the Results screen.
 
 ### Processing performance {#settings-workers}
 <!-- keywords: workers, threads, CPU, logical processors, speed, cores, balanced, maximum, custom, processing performance -->
@@ -93,7 +107,7 @@ How many sheets are read at the same time (workers):
 ### Use defaults for processing {#settings-processing-defaults}
 <!-- keywords: use defaults, reset processing -->
 
-**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template**, **Read handwriting on the graphics card** to **Automatic** and **Processing performance** to **Balanced**, with **Undo**.
+**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template**, **Read handwriting on the graphics card** to **Automatic**, **Printed values read once** to **As set in the template** and **Processing performance** to **Balanced**, with **Undo**.
 
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->

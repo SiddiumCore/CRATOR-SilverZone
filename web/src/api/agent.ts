@@ -77,6 +77,8 @@ export async function startRun(
 		errorDir?: string | null;
 		/** Offline handwriting on the graphics card: "auto" (Automatic) or "off" (Settings, ADR-059). */
 		handwritingDevice?: "auto" | "off";
+		/** Printed values read once as set in the template ("on") or not ("off"; Settings, ADR-061). */
+		printedReadOnce?: "on" | "off";
 	},
 ): Promise<{
 	started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord;
@@ -109,6 +111,7 @@ export async function startRun(
 		if (opts.errorDir) fd.append("errorDir", opts.errorDir);
 	}
 	if (opts.handwritingDevice) fd.append("handwritingDevice", opts.handwritingDevice);
+	if (opts.printedReadOnce) fd.append("printedReadOnce", opts.printedReadOnce);
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",

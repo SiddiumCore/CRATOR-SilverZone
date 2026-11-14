@@ -120,6 +120,27 @@ sheets later (class #92 -> #313 and #100 -> #241, serial #217 -> #265 and #132 -
 read on the processor for an audit; the same reading time (36-37 s). With the card a reading also keeps about 270
 sheets in flight (64 on the processor), so prints are established later in a batch than on the processor alone.
 
+### Step 5: the drawer, Settings, Results, the record
+
+- The drawer (`web/src/editor/ReadOnceChoices.tsx`, under each value in `Inspector.tsx`): **Do not read this value**
+  (every value; ticked, the line says it is never read, its column blank and marked, every other value read exactly
+  as before) and, for a printed detail with its own box, **The same print on many sheets: read it once**. CRATOR looks
+  at the value's print in the template's picture (`POST /api/drawer/read-once`, `print_reuse.admission_of`): a ticked
+  value it refuses says "Always read:" and why (names; a print too small; no print in the box; no box of its own).
+- Settings > Processing defaults: **Printed values read once**, **As set in the template** (the default) or **Off**
+  (`prefs.printedReadOnce`), sent with every reading (`printedReadOnce` to the agent, `--hwReadOnce on|off` to the
+  worker, `read_once` to `run_handwriting_extraction`), from the Process screen and from Results' Read handwriting.
+- Results: a column set "Do not read" shows *not read* in its blank cells, its heading says so
+  (`summary.notReadColumns`, from the template, in `runstore.load_run` and the Results index alike). A row given a
+  print's reading is an ordinary row (its value in `values`, the columns in `reused`), so the index folds it in as any
+  other (tested: a batch with values not read and values read once answers through the index exactly as through
+  `load_run`).
+- run.json: the handwriting record gets `readOnce` (per value: reused, audited, read, blank, written on, prints,
+  established, retired; sheets read on the processor for an audit; the values refused and why) from the reading's
+  `handwriting.reuse.json`: for a run with the record (`with_read_once`), for Results' Read handwriting under
+  `runstore.summary_lock` (`record_read_once`); a reading with nothing read once leaves none (an earlier reading's
+  record file is removed).
+
 ### The owner's paper-type box
 
 Bottom 302 (`[1107, 257, 121, 45]`): 22 values better, 1 worse (MBDL0012144, Correction 0 there because the paper

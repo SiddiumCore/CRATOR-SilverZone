@@ -230,6 +230,7 @@ def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monke
     scans = _sheets(tmp_path / "many", 60)
     plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
     _small_card_reading(monkeypatch)
+    monkeypatch.setattr(hw_card, "BATCH_LINES", 2)  # tiny batches: every shape comes back, most batches unchecked
     _fake(monkeypatch, bad_after=0, bad_shift=0.6, bad_seen_only=True)
     once, record, _ = _read(tmp_path, scans, "card", _zone(), monkeypatch, local_processes=2, info_threads=2, device="auto")
     device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
