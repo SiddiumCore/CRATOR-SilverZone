@@ -558,9 +558,12 @@ def build_outputs(
     formats: Sequence[str] = ("csv", "xlsx"),
     progress: Optional[Callable[[str], None]] = None,
     keep_locked: bool = False,
+    wait: float = 0.0,
+    waiting: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
     """Write the result files of a run record: beside it, or for a shared batch in the output folder's CSV,
-    Excel and Access folders, each made when its type is written (``result_files``).
+    Excel and Access folders, each made when its type is written (``result_files``). ``wait``: seconds to wait for
+    another writer of the batch's files (``waiting()`` told meanwhile; ``finish.FilesBusy`` after).
 
     ``keep_locked`` (end of a run): a result file another program has open keeps its
     previous contents and is reported in ``written["fileWarnings"]`` (also as a
@@ -572,4 +575,4 @@ def build_outputs(
     """
     from src.generic.finish import write_result_files
 
-    return write_result_files(Path(output_dir), formats, progress, keep_locked=keep_locked)
+    return write_result_files(Path(output_dir), formats, progress, keep_locked=keep_locked, wait=wait, waiting=waiting)

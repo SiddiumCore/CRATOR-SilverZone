@@ -192,6 +192,26 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
     Nothing can wait in a circle. A look whether a lock is held (`held_elsewhere`, every summary) tries the holder's
     flag byte (the byte after the lock), never the lock itself, so a writer that does not wait is never refused by a
     look (review F13).
+23. **A change is never reported as failed for its files** (review F1). The Intelligence switch, a column order, a
+    handwriting reading (Read handwriting, the unsure pass) and a Google batch's answers are noted in the record before
+    or as they are made (`finish.note_files_behind`, `.crator/files-behind.json`: what the files do not show yet); a
+    write of the files that began after the note removes it (`write_result_files`: not when a file another program
+    held kept its old contents). Their files are written by a job (or in the request) that waits for another writer
+    ("Waiting: the result files of this batch are being written ... they are written again after that"), never 409;
+    files that still cannot be written leave the change kept and say why (`filesNotWritten`). A correction saved while
+    a writer holds the files is noted too. Results shows the note ("The result files do not yet show the Intelligence
+    switch (now off). Click Save result files to write them.") and follows a running finish's steps.
+24. **The run's handwriting is never lost silently** (review F2). The finish's first step copies the reader's
+    `handwriting.jsonl` whole or not at all (`finish.copy_whole`; the checkpoint's rows when the reader stopped before
+    WP-D's `write_in_order`). The record put in place says where its handwriting waits (`finish.json` "pending",
+    `handwritingFrom`); a stage whose rows did not reach the record is moved out of the window's working folder
+    (`<local data>/handwriting-kept/`) instead of deleted; every later finish or write of the files does that step
+    first from it; a stage that is gone is said ("The handwriting read during the run of N sheets was not kept ...
+    read it again"), never written as blank readings, until a reading from Results.
+25. **The release check runs a batch** (review F7): `tools/nuitka/smoke_release.py` (Publish-CRATOR.ps1's check of
+    the signed copy) processes a four-sheet bundle batch with offline handwriting through the agent's own command lines
+    (sheet list, finish with the stage, the index on first open, a files job, a files job that waits for another
+    writer) and fails the publish if any does not work; `--source` runs the same against the source agent.
 
 ## Consequences
 

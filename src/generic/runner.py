@@ -721,6 +721,9 @@ class GenericRun:
         self.sheet_list = Path(sheet_list) if sheet_list else None
         self.run_id = str(run_id or uuid.uuid4().hex)
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
+        # The handwriting reader's stage (``--hwStage`` is its "boxes" folder): its rows reach the record only in the
+        # finish's first step, so the record says where they wait until then (review F2; set even when the reader stops).
+        self.hw_stage_home = self.hw_stage.parent if self.hw_stage is not None else None
         self.ticket_path = ticket_path
         # "shared": the result files go to the output folder's CSV, Excel and Access folders, the record being
         # <output folder>/Batches/<batch> (SilverZone, 11 November 2026; src/generic/result_files.py).
@@ -766,6 +769,16 @@ class GenericRun:
                               "of this batch are being written by Save result files, and this reading is put in place "
                               "after it. Stop now would throw this reading away")
 
+        if self.hw_stage_home is not None:
+            # The record goes in place with its handwriting still in the reader's stage: it says so, and where, so that
+            # whatever finish comes next (the run's, or Save result files after CRATOR was closed meanwhile) does that
+            # step first, and the handwriting is never lost without a word (review F2).
+            from .finish import FINISH_FILE
+
+            pending = {"state": "pending", "step": "handwriting", "steps": ["handwriting", "check", "files"],
+                       "runId": self.run_id, "handwritingFrom": str(self.hw_stage_home), "handwritingKept": False,
+                       "started": datetime.now(timezone.utc).isoformat()}
+            (self.run_dir / FINISH_FILE).write_text(json.dumps(pending, indent=1, ensure_ascii=False), encoding="utf-8")
         # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for; and under
         # run.json's lock (review R4-7: a writer of run.json never puts the old record's over the new one). A reader
         # (review screen, antivirus) may briefly hold a file open: retried (E3).

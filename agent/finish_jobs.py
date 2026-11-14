@@ -23,23 +23,37 @@ FINISH_LINE = re.compile(r"CRATOR_FINISH step=(\S+) index=(\d+) steps=(\d+) done
 STAGE_LINE = re.compile(r"CRATOR_STAGE status=finishing message=([^\r\n]*)")
 
 
-def finish_command(worker_command: Sequence[str], folder: Path, formats: Sequence[str]) -> List[str]:
-    return list(worker_command) + ["--finish", "--outputDir", str(folder), "--formats", ",".join(formats)]
+WAIT_FOR_FILES = 3600  # seconds a job after a change waits for another writer of the batch's files (review F1)
+
+
+def finish_command(worker_command: Sequence[str], folder: Path, formats: Sequence[str], wait: float = 0) -> List[str]:
+    command = list(worker_command) + ["--finish", "--outputDir", str(folder), "--formats", ",".join(formats)]
+    return command + (["--waitForFiles", str(int(wait))] if wait else [])
 
 
 def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], label: str = "",
-                     done: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None) -> Dict[str, Any]:
+                     done: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None, wait: bool = False) -> Dict[str, Any]:
     """Start writing ``folder``'s result files of ``formats`` as a "files" job. One writer of a batch's files at a time
     (finish.files_lock): ``FilesBusy`` (a RuntimeError) when the run's finish, another job or another CRATOR window is
     writing them; RuntimeError when a job of this batch is running. ``done(written)`` is called with what was written
     and its answer becomes the job's result. ``ctx``: the agent's context (worker_command, project_root,
-    worker_popen_options, terminate_tree)."""
+    worker_popen_options, terminate_tree).
+
+    ``wait`` (a change the record already holds: the Intelligence switch, a column order; review F1): never refused
+    for another writer: the job waits for it ("Waiting: the result files of this batch are being written ...") and
+    then writes; a job of this batch already running is answered instead of a new one (the change it may not show
+    stays noted: ``finish.note_files_behind``)."""
     from src.generic.finish import FilesBusy, files_busy
 
     folder = Path(folder)
     formats = [str(item).lower() for item in formats] or ["csv"]
-    if files_busy(folder):
+    if not wait and files_busy(folder):
         raise FilesBusy()
+    if wait:
+        key = f"files:{folder.resolve()}"
+        running = [job for job in jobs.list("files") if job.get("key") == key and job["state"] in ("queued", "running")]
+        if running:
+            return running[0]
 
     def work(job) -> Dict[str, Any]:
         from src.generic.finish import BUSY_WORDS, read_finish
@@ -53,14 +67,17 @@ def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], 
         steps, words = LastMatch(FINISH_LINE), LastMatch(STAGE_LINE)
         job.message("Starting to write the result files")
         with log_path.open("wb") as log:
-            process = subprocess.Popen(finish_command(ctx.worker_command(), folder, formats), cwd=str(ctx.project_root),
-                                       stdout=log, stderr=subprocess.STDOUT, env=env, **(getattr(ctx, "worker_popen_options", {}) or {}))
+            process = subprocess.Popen(finish_command(ctx.worker_command(), folder, formats, WAIT_FOR_FILES if wait else 0),
+                                       cwd=str(ctx.project_root), stdout=log, stderr=subprocess.STDOUT, env=env,
+                                       **(getattr(ctx, "worker_popen_options", {}) or {}))
             jobs.attach_process(job.id, process, terminate=ctx.terminate_tree)
             while process.poll() is None:
                 time.sleep(0.3)
                 step, said = steps.last(log_path), words.last(log_path)
                 if step is not None:
                     job.progress(int(step[3]), int(step[4]), said[0] if said else "")
+                elif said:
+                    job.message(said[0])  # "Waiting: the result files of this batch are being written ..."
                 if job.cancelled:
                     ctx.terminate_tree(process)
                     break

@@ -313,7 +313,8 @@ def test_a_run_json_writer_never_puts_the_old_record_over_the_new_one_when_a_run
     shutil.copytree(out / ".crator", staging)
     new = dict(old, runId="new-run", counts={"total": 11}, resultName="batch_11")
     (staging / "run.json").write_text(json.dumps(new), encoding="utf-8")
-    runner = SimpleNamespace(output_dir=out, run_dir=staging, final_dir=out / ".crator", progress=lambda line: None)
+    runner = SimpleNamespace(output_dir=out, run_dir=staging, final_dir=out / ".crator", progress=lambda line: None,
+                             hw_stage_home=None, run_id="new-run")
     real = runstore.read_summary
     swapping = []
 

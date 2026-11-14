@@ -413,6 +413,8 @@ export type RunSummary = {
 	files: Record<string, string>;
 	/** How its result files were last written: a failed or interrupted finish names its step (ADR-056; older agents: missing). */
 	finish?: FinishState;
+	/** What the batch's result files do not show yet (review F1): Save result files writes them. */
+	filesBehind?: { what: string[]; since?: string | null } | null;
 	evaluation: { updated: number } | null;
 	/** The batch's list is being prepared on this computer (ADR-056 stage 2): how far it got; the counts are null meanwhile. */
 	preparing?: import("./resultsList").ListProgress | null;

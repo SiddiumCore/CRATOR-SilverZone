@@ -12,7 +12,7 @@ from agent.usage_events import exported, handwriting_counts
 from agent.folder_window import FolderWindowOpen
 from agent.api_drawer import forget_sheet, staged_sheet
 from agent.sheet_counts import SheetCounts
-from src.generic.finish import finish_state
+from src.generic.finish import files_behind, finish_state
 from src.generic import results_index as ri
 from agent.results_indexes import Indexes
 
@@ -28,7 +28,7 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -237,12 +237,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         key = f"hw:{Path(folder).resolve()}"
         return any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("handwriting"))
 
-    def batch_outputs(folder: Path, formats: List[str]) -> Dict[str, Any]:
+    def batch_outputs(folder: Path, formats: List[str], waiting: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
+        """A Google batch's result files once AI's answers are in: another writer of the files is waited for (review F1)."""
+        from agent.finish_jobs import WAIT_FOR_FILES
         from src.generic.export import build_outputs
 
         chosen = [str(kind).lower() for kind in formats or ["csv", "xlsx"]]
         present = present_kinds(folder, exclude=chosen)
-        return build_outputs(folder, formats=chosen + present)
+        return build_outputs(folder, formats=chosen + present, keep_locked=True, wait=WAIT_FOR_FILES, waiting=waiting)
 
     from agent.ai_batches import AiBatches, BatchBusy
     from src.generic.library import local_data_dir
@@ -983,6 +985,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "files": files,
             # How the batch's result files were last written (src/generic/finish.py): a failed or interrupted finish names its step.
             "finish": finish_state(folder),
+            # What the result files do not show yet (a change made while they could not be written; review F1).
+            "filesBehind": files_behind(folder),
             "evaluation": evaluation,
             **seal_status,
         }
@@ -1141,6 +1145,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise ValueError("not a sheet number")
         return int(value)
 
+    def corrections_while_written(folder: Path) -> None:
+        """A correction saved while the batch's result files are being written (the run's finish, a files job) may not be
+        in them: noted, so Results says the files do not show it until they are saved again (review F1)."""
+        from src.generic.finish import files_busy, note_files_behind
+
+        if files_busy(folder):
+            note_files_behind(folder, "corrections made while the result files were being written")
+
     @router.post("/runs/sheet/edit")
     async def edit_sheet(request: Request):
         body = await json_body(request)
@@ -1161,6 +1173,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 shown = index.final(index_number).get("values") or {}
                 result = ri.edit(index, index_number, values, verified)
                 runstore.write_current_counts(folder, index.statuses())  # keeps the run list (and the sidebar badge) current
+                corrections_while_written(folder)
                 corrections = sum(value != shown.get(column) for column, value in values.items())
                 return {"sheet": result["sheet"], "corrections": corrections, **list_state(index)}
 
@@ -1248,6 +1261,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 else:
                     result = ri.bulk(index, selected_sheets(body, index), action, values or None)
                 runstore.write_current_counts(folder, index.statuses())
+                corrections_while_written(folder)
                 return {**result, "state": list_state(index)}
 
         try:
@@ -1323,9 +1337,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
         return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
 
-    def start_files_job(folder: Path, formats: List[str], label: str = "") -> Dict[str, Any]:
+    def start_files_job(folder: Path, formats: List[str], label: str = "", wait: bool = False) -> Dict[str, Any]:
         """Write the batch's result files again as a job with progress (agent/finish_jobs.py): Save result files, and
-        any change that rewrites them (Column order, ADR-058). The job's result: ``files`` and the notes."""
+        any change that rewrites them (Column order, ADR-058). The job's result: ``files`` and the notes. ``wait``: after
+        a change the record already holds (review F1): never refused for another writer, the job waits for it."""
         from agent.finish_jobs import start_finish_job
 
         def done(written: Dict[str, Any]) -> Dict[str, Any]:
@@ -1334,11 +1349,37 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             return {"files": written, **output_notes(written), "fileWarnings": written.get("fileWarnings") or []}
 
         try:
-            return start_finish_job(ctx, jobs, folder, formats, done=done, label=label)
+            return start_finish_job(ctx, jobs, folder, formats, done=done, label=label, wait=wait)
         except RuntimeError:  # the run's finish, another job or another window is writing them (finish.files_lock)
             from src.generic.finish import BUSY_WORDS
 
             raise _error(409, BUSY_WORDS) from None
+
+    def files_after_change(folder: Path, formats: List[str], job: Any = None) -> Dict[str, Any]:
+        """The batch's result files written after a change its record already holds (the Intelligence switch, a column
+        order, a handwriting reading; review F1): another writer of the files is waited for (the job says so), and
+        files that still cannot be written never make the change look failed: the answer says why (``filesNotWritten``)
+        and Results keeps saying what the files do not show (``finish.note_files_behind``, noted before the change)."""
+        from agent.finish_jobs import WAIT_FOR_FILES
+        from src.generic.export import build_outputs
+        from src.generic.finish import failure_words
+
+        said: List[bool] = []
+
+        def waiting() -> None:
+            if job is not None and not said:
+                said.append(True)
+                job.message("Waiting: the result files of this batch are being written (the run's finish, Save result "
+                            "files or another CRATOR window); they are written again after that")
+
+        try:
+            # keep_locked: a file another program holds keeps its contents and is named (fileWarnings), the rest written.
+            written = build_outputs(folder, formats=formats, keep_locked=True, wait=WAIT_FOR_FILES, waiting=waiting)
+        except Exception as exc:  # never the change's failure: it is kept, and the files can be saved later
+            reason = failure_words(exc) if isinstance(exc, OSError) else (str(exc).strip() or exc.__class__.__name__)
+            return {"files": None, "filesNotWritten": f"The result files were not written: {reason} Click Save result files to write them."}
+        exported(written)
+        return {"files": written, **output_notes(written), "fileWarnings": written.get("fileWarnings") or []}
 
     router.results_indexes = indexes  # the run's watcher builds a batch's list as soon as its record is in place
     router.start_files_job = start_files_job  # type: ignore[attr-defined]  # Column order (ADR-058) starts it too
@@ -1369,21 +1410,23 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         4 November 2026); one open in another program keeps its contents and is named in the reply."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
+        from src.generic.finish import note_files_behind
+
         try:
             on = runstore.set_intelligence(folder, bool(body.get("on")))
         except ValueError as exc:
             raise _error(400, str(exc)) from None
+        # Noted at once (review F1): until files that show the switch are written, Results says they do not.
+        note_files_behind(folder, f"the Intelligence switch (now {'on' if on else 'off'})")
         cache.invalidate(folder)
-        from src.generic.export import build_outputs
-
         present = present_kinds(folder) or ["csv"]
         if body.get("background"):
-            # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056).
-            return {"ok": True, "on": on, "job": start_files_job(folder, present)}
+            # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056); it
+            # waits for another writer of the files instead of failing a switch that is made (review F1).
+            return {"ok": True, "on": on, "job": start_files_job(folder, present, wait=True)}
         # Also writes the run list counts as the screen shows them.
-        written = await run_in_threadpool(build_outputs, folder, formats=present, keep_locked=True)
-        exported(written)
-        return {"ok": True, "on": on, "files": written, "fileWarnings": written.get("fileWarnings") or [], **output_notes(written)}
+        files = await run_in_threadpool(files_after_change, folder, present)
+        return {"ok": True, "on": on, **files}
 
     @router.post("/runs/export-readings")
     async def export_run_readings(request: Request):
@@ -1446,6 +1489,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 ordered = set_column_order(folder, columns)
             except ColumnOrderError as exc:
                 raise _error(400, str(exc)) from None
+        from src.generic.finish import note_files_behind
+
+        note_files_behind(folder, "the new column order")  # until files in that order are written (review F1)
         cache.invalidate(folder)
         template: Dict[str, Any] = {"saved": False}
         if body.get("template"):
@@ -1495,21 +1541,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 template = {"saved": False, "reason": f"The template could not be saved: {exc}"}
         present = present_kinds(folder) or ["csv"]
         if body.get("background"):
-            # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056).
-            try:
-                job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order")
-            except HTTPException:
-                # The order is saved; the files are being written by another job (Save result files, another tab).
-                return {"ok": True, "columns": ordered, "template": template, "job": None,
-                        "busy": "The order is saved, but this batch's result files are being written already. When that "
-                                "ends, click Save result files to write them in the new order."}
+            # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056); it waits
+            # for another writer of the files instead of failing an order that is saved (review F1).
+            job = start_files_job(folder, present, f"Result files of {folder.name} in the new column order", wait=True)
             return {"ok": True, "columns": ordered, "template": template, "job": job}
-        try:
-            written = await run_in_threadpool(build_outputs, folder, formats=present)
-        except PermissionError:
-            raise _error(409, "The order is saved, but a result file is open in another program (Excel?). Close it and save the result files again.") from None
-        exported(written)
-        return {"ok": True, "columns": ordered, "template": template, "files": written, **output_notes(written)}
+        files = await run_in_threadpool(files_after_change, folder, present)
+        return {"ok": True, "columns": ordered, "template": template, **files}
 
     @router.get("/runs/template-columns")
     def run_template_columns(dir: str):
@@ -1706,6 +1743,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                     return {"cancelled": True}
                 if process.returncode != 0:
                     raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+                from src.generic.finish import handwriting_read_again, note_files_behind
+
+                note_files_behind(folder, "the unsure handwriting read with AI")  # until the files show it (review F1)
+                handwriting_read_again(folder)  # the run's handwriting is this reading's now (review F2)
                 try:
                     reading = json.loads(result_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -1719,12 +1760,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 }
                 record_in_summary(folder, updated)
                 cache.invalidate(folder)
-                from src.generic.export import build_outputs
-
+                # The reading is saved: the files follow, waiting for another writer; never a failed reading (review F1).
                 present = present_kinds(folder, exclude=formats)
-                written = build_outputs(folder, formats=formats + present)
-                exported(written)
-                return {"files": written, "kept": 0, "aiUnsure": reading, **output_notes(written)}
+                return {**files_after_change(folder, formats + present, job), "kept": 0, "aiUnsure": reading}
 
             try:
                 return jobs.start("handwriting", work_unsure, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
@@ -1810,6 +1848,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 if job.cancelled:
                     return {"cancelled": True}
                 raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+            from src.generic.finish import handwriting_read_again, note_files_behind
+
+            note_files_behind(folder, "the handwriting read again" if again else "the handwriting read")  # review F1
+            handwriting_read_again(folder)  # what the run's finish could not keep is read now (review F2)
             kept = 0
             if again:
                 # Checkpoint rows first: a sheet's row in handwriting.jsonl (what
@@ -1834,15 +1876,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
             record_device(folder)  # ADR-059: run.json says what read the handwriting (graphics card or processor)
             cache.invalidate(folder)
-            from src.generic.export import build_outputs
-
             # Every result file the batch already has is rebuilt too (as "Save
-            # result files" does), so none is left without the handwriting.
+            # result files" does), so none is left without the handwriting. The reading is saved: the files wait for
+            # another writer and never make it look failed (review F1).
             present = present_kinds(folder, exclude=formats)
-            written = build_outputs(folder, formats=formats + present)
+            files = files_after_change(folder, formats + present, job)
             handwriting_counts(record)
-            exported(written)
-            return {"files": written, "kept": kept, **output_notes(written)}
+            return {**files, "kept": kept}
 
         try:
             return jobs.start("handwriting", work, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")

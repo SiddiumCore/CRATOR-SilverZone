@@ -3397,10 +3397,29 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			except OSError:
 				pass
 
+		stage_kept_aside = [False]
+
+		def keep_pending_stage() -> None:
+			"""The reader's stage whose rows are not in the record yet (the finish failed, was stopped or never began): kept
+			out of this window's folder (its next run empties it) until a finish has done that step from it (review F2);
+			never deleted with them. While the run still holds the batch's folder."""
+			if not combined_mode or not handwriting_stage.exists() or not runstore_has_run(outputs_dir):
+				return
+			from src.generic.finish import KEPT_STAGES, keep_stage_until_kept, pending_handwriting
+
+			try:
+				pending = pending_handwriting(outputs_dir)
+				if pending is not None and os.path.normcase(os.path.abspath(pending["from"])) == os.path.normcase(os.path.abspath(handwriting_stage)):
+					keep_stage_until_kept(handwriting_stage, outputs_dir, local_data_dir() / KEPT_STAGES)
+					stage_kept_aside[0] = True
+			except Exception:
+				logging.getLogger(__name__).exception("The handwriting of %s could not be kept for its finish", outputs_dir)
+				stage_kept_aside[0] = True  # left where it is rather than deleted
+
 		def put_stage_away() -> None:
 			"""The handwriting reader's working folder (one small file a sheet when it was stopped): renamed at once and
 			deleted in the background, so the next run of this window starts with an empty one."""
-			if not handwriting_stage.exists():
+			if not handwriting_stage.exists() or stage_kept_aside[0]:
 				return
 			old = handwriting_stage.with_name(f"handwriting_stage.old-{_uuid.uuid4().hex[:8]}")
 			try:
@@ -3457,6 +3476,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							handle.close()
 					except Exception:
 						pass
+				keep_pending_stage()
 				with processes_lock:
 					current = processes.get(session_id)
 					if current is run_entry:  # this run's entry (its reader may never have been put in it)
