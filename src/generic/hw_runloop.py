@@ -20,10 +20,11 @@ import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, Executor, Future, wait
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Tuple, TypeVar
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, TypeVar
 
 FSYNC_SECONDS = 0.5
 FSYNC_ROWS = 64
+REVOKED = "revoked"  # a checkpoint line {"crator": "revoked", "keys": [...]}: those sheets' earlier rows no longer count
 
 T = TypeVar("T")
 
@@ -58,6 +59,17 @@ class CheckpointWriter:
             if len(self._pending) >= self._rows or time.monotonic() - self._since >= self._seconds:
                 self._commit()
 
+    def revoke(self, keys: Iterable[str]) -> None:
+        """A line that takes back the rows of ``keys`` written before it (their sheets are read again): the reader's
+        continue, the finish's partial keep and ``write_in_order`` drop them unless a later row comes. Fsynced now."""
+        with self._lock:
+            if self._closed.is_set():
+                return
+            self._handle.write(json.dumps({"crator": REVOKED, "keys": list(keys)}, ensure_ascii=False) + "\n")
+            self._handle.flush()
+            os.fsync(self._handle.fileno())
+            self._commit()
+
     def _commit(self) -> None:
         if not self._pending:
             return
@@ -82,6 +94,95 @@ class CheckpointWriter:
                 self._closed.set()
                 self._handle.close()
         self._timer.join(timeout=2.0)
+
+
+_REVOKED_FIRST = b'{"crator": "revoked"'
+
+
+def revoked_keys(line: Any) -> Optional[List[str]]:
+    """The keys a checkpoint line revokes (``CheckpointWriter.revoke``), or None when it is not such a line. ``line``:
+    bytes, a str, or an already parsed object."""
+    if isinstance(line, (bytes, bytearray)):
+        if not bytes(line).startswith(_REVOKED_FIRST):
+            return None
+        try:
+            line = json.loads(bytes(line).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
+    elif isinstance(line, str):
+        if not line.startswith(_REVOKED_FIRST.decode()):
+            return None
+        try:
+            line = json.loads(line)
+        except ValueError:
+            return None
+    if isinstance(line, dict) and line.get("crator") == REVOKED and isinstance(line.get("keys"), list):
+        return [str(key) for key in line["keys"]]
+    return None
+
+
+class Revocation:
+    """A card that gave a wrong answer (``hw_card.CardReader.wrong``): every sheet whose values came from it without
+    their own batch checked is read again on the processor and its row replaced. ``note`` records such sheets as
+    their readings come back; ``add`` writes a row, or holds it back once the card is known to be wrong;
+    ``card_wrong`` revokes, in the checkpoint at once (fsynced), the rows of such sheets already written; ``again``
+    gives the sheets to read again (held back and revoked). Thread-safe."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()  # taken before the writer's lock, never after it
+        self._counted = threading.Lock()  # alone: the writer's fsync callback takes it under the writer's lock
+        self.writer: Optional["CheckpointWriter"] = None
+        self.wrong = False
+        self._unchecked: set = set()
+        self._written: List[Tuple[Any, str]] = []
+        self._held: List[Any] = []
+        self._revoked: set = set()  # keys whose new row must not count as one more sheet read
+
+    def note(self, key: str, readings: Any) -> None:
+        if getattr(readings, "card_unchecked", False):
+            with self._lock:
+                self._unchecked.add(key)
+
+    def add(self, writer: "CheckpointWriter", item: Any, key: str, row: Dict[str, Any]) -> bool:
+        """Write ``row`` (True), or hold it back to be read again (False)."""
+        with self._lock:
+            unchecked = key in self._unchecked
+            if unchecked and self.wrong:
+                self._held.append(item)
+                return False
+            writer.add(row)
+            if unchecked:
+                self._written.append((item, key))
+            return True
+
+    def card_wrong(self) -> None:
+        # All under the lock: no row is written between the snapshot and the revoke line, and again() (so the re-reads)
+        # waits until the line is on disk. The lock is taken before the writer's here as in add(); the writer's fsync
+        # callback takes only _counted.
+        with self._lock:
+            if self.wrong:
+                return
+            self.wrong = True  # from now on add() holds such rows back: every row written before is in _written
+            keys = [key for _item, key in self._written]
+            with self._counted:
+                self._revoked.update(keys)
+            if self.writer is not None and keys:
+                self.writer.revoke(keys)
+
+    def counted_before(self, key: str) -> bool:
+        """True once for a revoked sheet's new row: that sheet was already counted as read (the progress)."""
+        with self._counted:
+            if key in self._revoked:
+                self._revoked.discard(key)
+                return True
+            return False
+
+    def again(self) -> Tuple[List[Any], List[Any]]:
+        """(held back, revoked): the sheets to read again on the processor."""
+        with self._lock:
+            if not self.wrong:
+                return [], []
+            return list(self._held), [item for item, _key in self._written]
 
 
 _PATH_FIRST = b'{"path": '
@@ -112,6 +213,12 @@ def write_in_order(final_path: Path, keys: Iterable[str], kept: Dict[str, Dict[s
         for line in handle:
             body = line.rstrip(b"\r\n")
             if body:
+                revoked = revoked_keys(body)
+                if revoked is not None:
+                    for key in revoked:
+                        index.pop(key, None)
+                    offset += len(line)
+                    continue
                 try:
                     path = _row_path(body)
                 except (ValueError, KeyError, UnicodeDecodeError):

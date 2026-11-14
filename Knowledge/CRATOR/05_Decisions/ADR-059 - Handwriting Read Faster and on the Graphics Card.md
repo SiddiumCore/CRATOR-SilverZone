@@ -77,18 +77,28 @@ through these parts.
    against the 0.90 "unclear" limit (`handwriting_local.near_decision`). Otherwise the line's own production batch is
    read again on the processor, exactly as production reads it, and that reading is used. A card whose probabilities
    differ from the processor's by less than EPS / 2 therefore decides exactly as the processor everywhere. Measured on
-   the owner's four batches: the largest difference 4.9e-4 (against 5e-3); 10-14% of lines re-read.
-12. **Self-check and audit.** The first 8 batches and every 50th after are also run on the processor inside the card
-   process; a difference over EPS / 4 drops the card.
+   the owner's four batches: the largest difference 4.9e-4 (against 5e-3). Counted honestly (review 2): 4.2-5.4% of
+   the lines have a decision within EPS (`linesNear`); with the rest of their production batch, which is read again
+   with them, 10.6-15.9% of the lines are read again on the processor (`linesReread`; the figures given before as "lines
+   re-read" were these).
+12. **Self-check and audit** (superseded by step 4, 27-29). The first 8 batches and every 50th after were also run on
+   the processor inside the card process; a difference over EPS / 4 dropped the card.
 13. **Never a lie.** ONNX Runtime's Python API silently retries on the processor when a provider fails, even while the
    session is created (seen in phase 1: a CUDA "GPU" result that was the processor's). The session's fallback is
    disabled and its real provider checked (`DmlExecutionProvider` first); otherwise the card is refused.
-14. **The card, chosen deliberately** (`hw_adapters`, DXGI, the same order DirectML's `device_id` uses): a hardware
-   adapter of NVIDIA, AMD or Intel with at least 1 GB of its own memory, the one with the most; software adapters,
-   virtual and remote displays and integrated graphics are left out. On this PC DXGI lists the RTX 4060 three times
-   (two virtual displays draw with it); DirectML runs on all three at the same speed, and the first is taken.
-15. **Watchdog.** A batch not answered in 20 s (120 s for a new shape), or a card three batches running 15 times
-   slower than its best (spilling into system memory), is dropped like a failed card.
+14. **The card, chosen deliberately** (`hw_adapters`, DXGI, the same order DirectML's `device_id` uses): of the
+   hardware adapters of NVIDIA, AMD or Intel, a card with at least 2 GiB of its own memory, the one with the most
+   (the reading's session uses ~1.3 GiB of the card's memory at its largest batches, measured; it was 1 GiB before
+   review 2); else the best of the others (graphics built into the processor, or a card with less memory), which is
+   tried and kept only while the floor (30) says it is clearly faster than the processor. Left out: software adapters
+   (the Basic Render Driver, which is also all that a remote desktop session or a card without its driver shows: "no
+   graphics card this reader can use was found") and adapters of no graphics maker. On this PC DXGI lists the RTX
+   4060 three times (two virtual displays draw with it); DirectML runs on all three at the same speed, and the first is
+   taken.
+15. **Watchdog.** A batch not answered in 20 s (120 s for a new shape: the time from sending a batch to the card's
+   answer, not the processor's check of it), a batch shape three times running 15 times slower than its best
+   (spilling into system memory; counted per shape since review 2), or a card below the floor (30) is dropped like a
+   failed card.
 16. **Fallback.** Any failure (an error from the card or its driver, the card process dying or hanging, a fault in
    this code's own threads) ends the card process; every sheet not yet answered is read again on the processor from
    the lines the coordinator still holds, and the rest of the reading uses the processor. No sheet is lost, no
@@ -96,19 +106,30 @@ through these parts.
 17. **One reading per card**: a named lock (`Local\CRATOR-handwriting-card-<LUID>`, released when the process ends);
    a second reading at the same time reads on the processor and says so.
 18. **Plain onnxruntime** (no DirectML provider): the processor, no error and nothing that looks like a fault.
-19. **Small readings** (under 40 sheets) read on the processor: starting the card costs more than it saves.
+19. **Small readings** (under 300 sheets since review 2; 40 before) read on the processor, and say so: "Reading
+   handwriting on the processor (150 sheets: the graphics card pays off from about 300 sheets)". With every batch shape
+   checked before its first use, the card's start and those checks cost more than the card saves on a few hundred
+   sheets. Measured (wall time of the whole reading, the card against the processor): with 4 reader processes 75 sheets
+   9.9 s against 8.1 s, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s, 600 sheets 33.8 s against 52.5 s;
+   with 2 reader processes 75 sheets 12.5 s against 13.7 s, 300 sheets 27.7 s against 51.0 s. A re-read of a few sheets
+   from Results and the drawer's Test (which never asks for the card) never wait for it.
 20. **What the user sees.** Settings > Processing defaults: **Read handwriting on the graphics card**: **Automatic**
    (default) / **Off**; it is sent with every run and with Results' **Read handwriting**. Under the Process screen's
    handwriting bar, the reader's latest `CRATOR_HW_DEVICE` line: "Reading handwriting on the graphics card (NVIDIA
    GeForce RTX 4060)", "Reading handwriting on the processor", "... (turned off in Settings)", "... (the graphics card
-   is in use by another reading)", "... (no graphics card with its own memory was found)", "The graphics card stopped
-   (the graphics card stopped answering); reading continues on the processor". The card's own error text never
-   reaches the screen; it is kept in `run.json`.
-21. **Recorded.** `handwriting.device.json` beside the readings, and `run.json` `handwriting.device`: `used`, `name`,
-   `reason`, `detail`, `lines`, `linesReread`, `sheetsReread`, `sheetsProcessor`, `besideMost`, `largestDrift`,
-   `audits`, `dropped`, `cardSeconds`, `output`, `outputReason`. The file is saved every 5 s while the reading runs (a
-   reading stopped part-way leaves its counts) and removed at the start of a reading (an earlier one's is not taken
-   for it); Results' **Read handwriting** writes it into `run.json` too (`hw_card.record_device`).
+   is in use by another reading)", "... (no graphics card this reader can use was found)", "... (the graphics card
+   could not be used)", "... (the graphics card reader did not start)", "The graphics card stopped (the graphics card
+   stopped answering); reading continues on the processor", "The graphics card gave a wrong answer (...); what it read
+   is read again on the processor, and reading continues on the processor". The card's own error text never reaches
+   the screen; it is kept in `run.json`.
+21. **Recorded.** `handwriting.device.json` beside the readings, and `run.json` `handwriting.device` (this reading)
+   and `handwriting.devices` (every reading of the batch: the run's, each re-read from Results, oldest first, each with
+   `reading` and `when`; kept in `.crator/handwriting.devices.jsonl`, so a run read on the card and finished by a small
+   reading on the processor says both): `used`, `name`, `reason`, `detail`, `lines`, `linesNear`, `linesReread`,
+   `sheetsReread`, `sheetsRevoked`, `sheetsProcessor`, `besideMost`, `largestDrift`, `audits`, `shapes`,
+   `auditSeconds`, `dropped`, `wrong`, `cardSeconds`, `output`, `outputReason`. The file is saved every 5 s while the
+   reading runs (a reading stopped part-way leaves its counts) and removed at the start of a reading (an earlier one's
+   is not taken for it); Results' **Read handwriting** writes it into `run.json` too (`hw_card.record_device`).
 
 ### Step 3: the card at its speed, the hybrid, flat memory (after the first measurements)
 
@@ -135,9 +156,9 @@ The coordinator was never the limit (its answering 3.9-5.4 s of the run); the ca
    for the full output on the card and the columns must be bit for bit its columns; otherwise, or when the card does
    not take the added node, the card reads the full output (record `output: full` and why), and when it cannot read at
    all the processor reads. `src/generic/models/MODELS.md` says what is done and why.
-23. **The card process keeps the card busy**: one thread receives and builds the next batches, one runs the card, one
-   runs the audits on the processor (the official model, its memory arena off), four batches in flight; the process
-   runs above normal priority (it needs at most a core).
+23. **The card process keeps the card busy**: one thread receives and builds the next batches, one runs the card,
+   four batches in flight; the process runs above normal priority (it needs at most a core). (Its processor audits
+   moved out of it in step 4: 28.)
 24. **The hybrid**: while the card is the limit (all its batches taken and 256 more lines waiting), the next sheet is
    read whole by a free reader process, exactly as without the card (identity by construction); a quarter of the
    readers stay free for the card's preparation and re-reads. It is paced by the card's own speed: one more sheet
@@ -149,6 +170,69 @@ The coordinator was never the limit (its answering 3.9-5.4 s of the run); the ca
 26. **Flat memory**: the reader no longer keeps every row; `handwriting.jsonl` is written at the end from this
    reading's rows in the checkpoint, in the sheets' order, byte for byte what the held rows gave (`write_in_order`).
    The finish step (WP-A, ADR-056) copies that file as before.
+
+### Step 4: a card that gives wrong answers (review 2, 14 November)
+
+An independent review attacked step 3 with fake cards. For a healthy card (this RTX 4060) the readings held. For the
+card the guard and the audits exist for, they did not: NaN in the card's answer passed the guard (`NaN < eps` is
+False), the unclear flag and the audit (`max(drift, nan)` keeps the old drift), so 3 of 24 values changed, none
+flagged; audits sampled batches, not batch shapes (on EBSR002 135 of 146 shapes were never audited, 28.1% of the
+lines), and what a card read before an audit tripped was kept (23 values on 15 sheets stayed changed); a card spilling
+on some shapes only was never dropped. All reproduced as tests first, then:
+
+27. **Every answer is checked as it comes** (`hw_card.answer_problem`): the batch asked for (an unknown or repeated
+   batch id is wrong), the shape (lines x frames x 96, frames = padded width / 8) and type (float32), numbers only,
+   every probability in 0..1, every frame's probabilities over all 18,710 classes summing to 1 within 1e-3 (the
+   model's third output, `ReduceSum` of its softmax, added in memory like the columns; measured 3e-7 on the card, 3e-5
+   on the processor), the reader's columns not more than that whole. Anything else is a **wrong answer**, at once, for
+   every batch. Every comparison that guards a decision is written so that a value that is not a number fails safe
+   (`near_decision`, the check's drift, the pace).
+28. **Checks against the processor, out of the card process and unseen by it** (`hw_card.audit_in_worker` in a reader
+   process: the official model, the very same input batch): the card is no longer told which batches are checked; the
+   coordinator decides after the card has answered. **The first batch of every batch shape (rows x padded width) is
+   checked before any batch of that shape is used**: DirectML prepares and runs each shape with its own kernels, so a
+   card's arithmetic can differ by shape, and later batches of the same shape run the same kernels. Batches of a shape
+   whose first check is under way wait for it. Then **one batch in 20 at random** (`AUDIT_RATE` = 0.05), held until its
+   check passes. A difference over EPS / 4 (or not a number) is a wrong answer. The card's own time no longer includes
+   any processor work, so a slow processor's checks are not the card's silence (F5); a check not back in 300 s drops
+   the card (its sheets are read on the processor).
+29. **A wrong answer revokes what the card read unchecked** (`hw_runloop.Revocation`): the card is dropped; every
+   sheet still waiting is read on the processor; every finished sheet with a value from a batch not itself checked is
+   read again on the processor and its row replaced. The rows already written are revoked in the checkpoint at once (a
+   fsynced line `{"crator": "revoked", "keys": [...]}`); the continue (`load_checkpoint`), the finish's partial keep
+   (`keep_partial_results`) and `write_in_order` drop a revoked row unless a later row for that sheet comes, so the
+   processor's row is the one that counts, also after a crash and a continue. Such a sheet is counted as read once.
+30. **The floor** (F3): over every 30 s of reading (after the first 60 s) the card must read a batch's columns at least
+   1.25 times as fast as all the reader processes would (their seconds a column, measured by the checks); twice in a
+   row below and it is dropped as "not faster than the processor". It does not depend on the card's own history, so a
+   card slow from its first batch (a small or built-in card), or spilling on some shapes, is caught.
+31. **The JPG marker** (F4): when the run's JPG copies cannot be made, the marker that lets the reader take their
+   processors is written once the readers' folder is made (it was written before the folder was made anew, and lost:
+   the reader waited to the end). Finished and failed copies wrote it already (the job writes it however it ends).
+
+**What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
+was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
+case: the card is wrong by more than 0.005 on a decision (four times the largest difference measured on this card in
+a lakh of sheets) in batches that are never checked, every batch that is checked for the rest of that reading is right,
+and every one of its answers is numbers that add up. A wrong answer anywhere in a reading takes back everything the card
+read unchecked, whenever in the reading it came. This cannot be closed further without reading every batch on the
+processor, which is reading on the processor: whether the card read a batch right can only be known by reading it
+again. What the checks bound: a card wrong on k unchecked batches of a reading (beyond each shape's first) goes
+unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A
+fault confined to fewer batches than that can pass. The rate is one number; its price is measured in the timings
+(each check reads one batch on the processor: 0.43 s of one reader process on average here).
+
+**For a layer before the model** (WP-F: identical printed text read once and reused). A sheet's lines are decided to
+go to the model in one place per path: `hw_card.lines_for_the_model(prep)` on the card path (all lines today) and
+`LocalTextReader.read` between `_analyse` and `recognise_lines` on the processor path (and the reader processes'
+`read_groups` for the guard's re-reads). A layer that answers some lines itself must (1) put its answers into the
+prepared sheet (`prep`) before the sheet reaches the card, as each line's `(text, probabilities)`, and have
+`lines_for_the_model` leave those lines out (the card reader then takes them as given: they are neither checked nor
+revoked; the layer answers for them); (2) leave `prep["groups"]` (production's batches by width) as production made
+them, or prove the processor's own readings unchanged when it changes them (a line's result depends on its padded
+width, and in the last digits on its batch mates); (3) know that fewer lines per sheet means fewer lines waiting for
+the card: the card is the limit less often, so the hybrid's pace gives the processor more sheets (nothing to change),
+and the floor compares columns per second (unchanged).
 
 ## Measurements
 
@@ -267,11 +351,16 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 
 ## Consequences and risks
 
-- The guard re-reads 10-14% of lines on the processor; with the card those re-reads and the preparation are the
-  processor's whole share.
-- A different card or driver could differ more than this one: the self-check and the audits drop it then, and the
-  readings stay the processor's.
-- `largestDrift` is from the audits (one batch in 50), not every line (1.2e-3 at most in 1 lakh, limit 2.5e-3).
+- The guard re-reads 10.6-15.9% of lines on the processor (4.2-5.4% near a decision, the rest their batch mates); with
+  the checks (every shape's first batch, one batch in 20) and the preparation that is the processor's whole share.
+- A different card or driver could differ more than this one: the answer checks and the checks against the processor
+  drop it then, and what it read unchecked is read again on the processor. What remains is said under "What is
+  guaranteed" (step 4): a card wrong only on batches never checked, while right on every one checked.
+- `largestDrift` is from the checks (every shape's first batch, then one in 20), not every line (1.2e-3 at most in a
+  lakh before review 2, limit 2.5e-3).
+- The first batch of every shape waits for its check: a reading's first minute is slower (on 150 sheets with 4
+  readers the card was no faster than the processor: 75 shapes checked, 32 s of the readers' time); over a lakh the
+  shapes are a few hundred and the checks one batch in 20.
 - The card is the limit (about 42 sheets/s with the RTX 4060 here, 30 on 6 processors): a slower card reads less, a
   faster one more; the processor's share stays the same.
 - The card process: working set ~1.0 GB, committed ~3.3 GB (most of the committed bytes are reservations, not RAM in
@@ -279,7 +368,10 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 - The hybrid gains little on this PC (the readers beside the card take processor time the card process needs; paced,
   it stops before it slows the card); it may gain more where the card itself, not its process, is the limit.
 - The column output is checked bit for bit on the first 8 batches of every reading, not on every batch (a card that
-  changed its arithmetic later in a reading would still be caught by the audits, one batch in 50, and the guard).
+  changed its arithmetic later in a reading would still be caught by the answer checks, the checks against the
+  processor and the guard).
+- Graphics built into the processor is now tried when it is all there is; while it reads it uses ~1.3 GB of the
+  computer's memory, and it is dropped within about 90 s when it is not faster than the processor.
 
 ## For the main CRATOR
 

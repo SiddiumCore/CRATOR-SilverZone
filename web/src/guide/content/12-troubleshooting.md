@@ -316,9 +316,13 @@ The line under the handwriting bar on the Process screen says why, in brackets:
 |---|---|
 | "(turned off in Settings)" | Set **Read handwriting on the graphics card** to **Automatic** in [Settings](guide:settings-handwriting-card). |
 | "(the graphics card is in use by another reading)" | Another reading had the card first. Nothing to do: this reading uses the processor, with the same readings. |
-| "(no graphics card with its own memory was found)" | The computer has graphics built into the processor only; these are not used. |
-| "The graphics card stopped (...); reading continues on the processor" | The card or its driver failed during the run, or the card became much slower (for example out of memory). Update the graphics driver; close programs that use the card (games, video editors) during a run. |
-| "Reading handwriting on the processor" with nothing in brackets | The reading has fewer than 40 sheets, or this installation reads on the processor only. |
+| "(no graphics card this reader can use was found)" | Windows shows no graphics card CRATOR can use. Either the computer has none, or its driver is not installed (Device Manager then shows only "Microsoft Basic Display Adapter"), or the computer is being used through Remote Desktop. Install the card's driver, or run CRATOR at the computer itself. |
+| "(the graphics card could not be used)" | The card or its driver refused the reader (for example a driver too old for DirectML). Update the graphics driver. |
+| "(the graphics card reader did not start)" | The part of CRATOR that drives the card did not start in time. Process again; if it repeats, set **Read handwriting on the graphics card** to **Off**. |
+| "The graphics card stopped (...); reading continues on the processor" | The words in brackets say why: the card or its driver failed, stopped answering, became much slower (for example out of memory), or was not faster than the processor (graphics built into the processor often is not). Update the graphics driver; close programs that use the card (games, video editors) during a run. |
+| "The graphics card gave a wrong answer (...); what it read is read again on the processor, and reading continues on the processor" | The card computed wrongly (its answer was not numbers that add up, or differed from the processor's on a batch checked). CRATOR stopped using it for this reading and read again on the processor every sheet it had read without a check. Update the graphics driver; if it happens again, set **Off**. |
+| "(150 sheets: the graphics card pays off from about 300 sheets)" | A small reading: on so few sheets the card's start and its checks take longer than it saves. Nothing to do. |
+| "Reading handwriting on the processor" with nothing in brackets | This installation reads on the processor only (it has no graphics card part). |
 
 The readings are the same either way; only the time changes.
 

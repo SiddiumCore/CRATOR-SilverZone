@@ -60,7 +60,7 @@ def _run(scans, template, out, device, capsys):
 
 
 def test_read_on_the_card_the_rows_are_byte_for_byte_the_processors(scans, template, baseline, tmp_path, monkeypatch, capsys):
-    _fake(monkeypatch, noise=3e-4)  # within the audit limit on look-alike groups (see test_hw_card)
+    _fake(monkeypatch, noise=1e-3)  # within the check's limit on look-alike groups (see test_hw_card)
     rows, lines, record = _run(scans, template, tmp_path / "card", "auto", capsys)
     assert rows == baseline
     assert lines[0].endswith("message=Reading handwriting on the graphics card (Test Card 8GB)")
@@ -101,7 +101,7 @@ def test_without_a_device_choice_nothing_changes(scans, template, baseline, tmp_
 def test_sheets_read_beside_a_busy_card_change_nothing_and_are_counted(scans, template, baseline, tmp_path, monkeypatch, capsys):
     """The hybrid: while the card is the limit, a free reader process reads a sheet whole, exactly as without the card.
     Every other sheet is sent beside it here (whatever the card's load), the rest to the card."""
-    _fake(monkeypatch, noise=3e-4)
+    _fake(monkeypatch, noise=1e-3)
     turns = []
 
     def alternate(card, beside, processes):
@@ -181,7 +181,23 @@ def test_results_read_handwriting_records_what_read_it_in_run_json(tmp_path):
     hw_card.write_device_file(record_dir, device)
     assert hw_card.record_device(tmp_path)
     summary = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))
-    assert summary["handwriting"]["engine"] == "local" and summary["handwriting"]["device"] == device.as_dict()
+    assert summary["handwriting"]["engine"] == "local" and summary["handwriting"]["device"] == {**device.as_dict(), "reading": "Results"}
+
+
+def test_run_json_says_what_each_reading_of_a_batch_used(tmp_path):
+    """Review 2, F6b: a run read on the card and finished by a later small reading on the processor said "processor"
+    only. Every reading is kept (the run's and each re-read), the latest as ``device``."""
+    stage, record_dir = tmp_path / "stage", tmp_path / ".crator"
+    stage.mkdir()
+    record_dir.mkdir()
+    hw_card.write_device_file(stage, hw_card.DeviceRecord(used="card", name="Test Card 8GB", lines=900, output="columns"))
+    run_record = hw_card.with_device({"engine": "local"}, stage, history=tmp_path)
+    (record_dir / "run.json").write_text(json.dumps({"handwriting": run_record}), encoding="utf-8")
+    hw_card.write_device_file(record_dir, hw_card.DeviceRecord(used="processor"))  # the rest, read from Results
+    assert hw_card.record_device(tmp_path)
+    handwriting = json.loads((record_dir / "run.json").read_text(encoding="utf-8"))["handwriting"]
+    assert [(d["reading"], d["used"]) for d in handwriting["devices"]] == [("run", "card"), ("Results", "processor")]
+    assert handwriting["device"]["used"] == "processor" and handwriting["devices"][0]["lines"] == 900
 
 
 def test_results_device_record_waits_for_another_writer_of_run_json_and_keeps_its_change(tmp_path):
@@ -236,3 +252,78 @@ def test_an_earlier_readings_device_record_is_not_taken_for_this_one(scans, temp
     monkeypatch.setattr(hw_card, "provider_available", lambda: False)
     _rows, _lines, record = _run(scans, template, out, "auto", capsys)
     assert record["used"] == "processor" and record["name"] == ""
+
+
+@pytest.fixture(scope="module")
+def many(tmp_path_factory, template):
+    """48 sheets (more batches, the same batch shapes again and again) and their reading on the processor."""
+    folder = tmp_path_factory.mktemp("many")
+    for k in range(24):
+        for source in sorted((ROOT / "inputs").glob("Input_*.jp*g")):
+            shutil.copyfile(source, folder / f"copy_{k}_{source.name}")
+    out = tmp_path_factory.mktemp("many_cpu")
+    handwriting.run_handwriting_extraction(folder, out, template, engine="local", local_processes=2, info_threads=2)
+    return folder, (out / handwriting.FINAL_FILE).read_bytes()
+
+
+def test_a_card_caught_after_giving_wrong_answers_has_what_it_read_unchecked_read_again(many, template, tmp_path, monkeypatch, capsys):
+    """Review 2, F2b: a card right on every batch shape's first (checked) batch and wrong after it; no random check
+    catches it; then an answer that is not a number does. Every sheet it read without its own batch checked is read
+    again on the processor and its row replaced: handwriting.jsonl is the processor's, byte for byte."""
+    scans, baseline = many
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    _fake(monkeypatch, bad_after=0, bad_noise=0.9, bad_seen_only=True, nan_at=5)
+    rows, lines, record = _run(scans, template, tmp_path / "wrong", "auto", capsys)
+    assert rows == baseline
+    assert record["wrong"] and record["sheetsRevoked"] > 0, record
+    assert any("gave a wrong answer" in line for line in lines)
+    checkpoint = (tmp_path / "wrong" / handwriting.CHECKPOINT_FILE).read_text(encoding="utf-8")
+    assert '{"crator": "revoked"' in checkpoint
+
+
+def test_revoked_rows_do_not_count_after_a_crash_on_continue_or_in_a_partial_keep(scans, template, baseline, tmp_path):
+    """Review 2, F2b: a crash right after the revocation: the continue reads the revoked sheets again, and a reading
+    stopped there keeps only the rows that still count."""
+    from src.generic.runstore import path_key
+
+    out = tmp_path / "crashed"
+    out.mkdir()
+    good = [json.loads(line) for line in baseline.decode("utf-8").splitlines()]
+    wrong = [dict(row, values={k: "Wrongly read" for k in row["values"]}) for row in good[:3]]
+    with (out / handwriting.CHECKPOINT_FILE).open("w", encoding="utf-8") as handle:
+        for row in wrong + good[3:]:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.write(json.dumps({"crator": "revoked", "keys": [path_key(row["path"]) for row in wrong]}) + "\n")
+    assert set(handwriting.load_checkpoint(out / handwriting.CHECKPOINT_FILE)) == {path_key(row["path"]) for row in good[3:]}
+    kept, _failed = handwriting.keep_partial_results(out, tmp_path / "partial")
+    assert kept == len(good) - 3
+    assert "Wrongly read" not in (tmp_path / "partial" / handwriting.FINAL_FILE).read_text(encoding="utf-8")
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
+    assert (out / handwriting.FINAL_FILE).read_bytes() == baseline
+
+
+def test_a_continue_reads_each_revoked_sheet_exactly_once(scans, template, baseline, tmp_path, monkeypatch):
+    """A checkpoint with a revoke line and, after it, the processor's row of one of the revoked sheets (a crash in the
+    middle of the re-reads): the continue reads the other revoked sheets, each once, and nothing else."""
+    from src.generic.runstore import path_key
+
+    out = tmp_path / "continue"
+    out.mkdir()
+    good = [json.loads(line) for line in baseline.decode("utf-8").splitlines()]
+    wrong = [dict(row, values={k: "Wrongly read" for k in row["values"]}) for row in good[:3]]
+    with (out / handwriting.CHECKPOINT_FILE).open("w", encoding="utf-8") as handle:
+        for row in wrong + good[3:]:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        handle.write(json.dumps({"crator": "revoked", "keys": [path_key(row["path"]) for row in wrong]}) + "\n")
+        handle.write(json.dumps(good[1], ensure_ascii=False) + "\n")  # read again before the crash
+    read = []
+    original = handwriting.LocalZoneReader.submit
+
+    def counting(self, crops):
+        read.append(len(crops))
+        return original(self, crops)
+
+    monkeypatch.setattr(handwriting.LocalZoneReader, "submit", counting)
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
+    assert len(read) == 2  # good[0] and good[2]: each once
+    assert (out / handwriting.FINAL_FILE).read_bytes() == baseline

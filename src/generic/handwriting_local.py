@@ -611,12 +611,14 @@ def near_decision(merged: np.ndarray, char_probs: Sequence[float], eps: float) -
     """True when a decision of this line lies within ``eps``: the two best groups of a frame (which character, or
     none, the frame reads) or a character's probability against LOW_CONFIDENCE (unclear or not). A line read on
     another device whose probabilities differ by less than eps / 2 decides exactly as here everywhere else
-    (src/generic/hw_card.py, ADR-059)."""
+    (src/generic/hw_card.py, ADR-059). Written so that a value that is not a number counts as near (read again)."""
+    if not np.isfinite(merged).all():
+        return True
     if merged.shape[1] > 1:
         two = np.partition(merged, merged.shape[1] - 2, axis=1)[:, -2:]
-        if float((two[:, 1] - two[:, 0]).min()) < eps:
+        if not (float((two[:, 1] - two[:, 0]).min(initial=np.inf)) >= eps):
             return True
-    return any(abs(p - LOW_CONFIDENCE) < eps for p in char_probs)
+    return any(not (abs(p - LOW_CONFIDENCE) >= eps) for p in char_probs)
 
 
 # ---------------------------------------------------------------------------

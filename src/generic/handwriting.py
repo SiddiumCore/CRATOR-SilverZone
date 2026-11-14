@@ -240,7 +240,8 @@ class LocalZoneReader:
             setup, self.device = hw_card.decide(device, pending)
             if setup is not None and self._pools:
                 self.card = hw_card.start_card(setup, self.device, prepare=self._card_prepare, read_groups=self._card_groups,
-                                               on_change=on_device or (lambda _record: None))
+                                               on_change=on_device or (lambda _record: None), audit=self._card_audit,
+                                               processes=lambda: self.processes)
             if on_device is not None:
                 on_device(self.device)
 
@@ -269,6 +270,11 @@ class LocalZoneReader:
         lines = {i: prep["lines"][i] for _width, members in groups for i in members}
         charsets = {i: prep["charsets"][prep["owners"][i]] for i in lines}
         return self._pool_submit(read_groups_in_worker, lines, groups, charsets)
+
+    def _card_audit(self, packed: np.ndarray, widths: List[int], rows: int, cols: Sequence[int]) -> "Future[Any]":
+        from src.generic.hw_card import audit_in_worker
+
+        return self._pool_submit(audit_in_worker, packed, widths, rows, cols)
 
     def _add_pool(self, size: int) -> None:
         self._pools.append(ProcessPoolExecutor(
@@ -616,7 +622,17 @@ def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
             continue
         if isinstance(row, dict) and row.get("path"):
             latest[_path_key(row["path"])] = row
+        else:
+            _drop_revoked(latest, row)
     return {key: row for key, row in latest.items() if not str(row.get("error") or "").strip()}
+
+
+def _drop_revoked(latest: Dict[str, Any], line: Any) -> None:
+    """A checkpoint line that takes back earlier rows (a graphics card's wrong answer, ADR-059): drop them."""
+    from src.generic.hw_runloop import revoked_keys
+
+    for key in revoked_keys(line) or ():
+        latest.pop(key, None)
 
 
 def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
@@ -642,6 +658,8 @@ def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
             continue  # a half-written last line
         if isinstance(row, dict) and row.get("path"):
             latest[_path_key(row["path"])] = row
+        else:
+            _drop_revoked(latest, row)
     if not latest:
         return 0, 0
     run_dir = Path(run_dir)
@@ -1408,6 +1426,9 @@ def run_handwriting_extraction(
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
     final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+    from src.generic.hw_runloop import Revocation
+
+    revocation = Revocation()  # a card that gives a wrong answer: what it read unchecked is read again (ADR-059)
     if device is not None:
         from src.generic.hw_card import DEVICE_FILE
 
@@ -1423,6 +1444,8 @@ def run_handwriting_extraction(
             from src.generic.hw_card import device_line, write_device_file
 
             def device_changed(record) -> None:
+                if getattr(record, "wrong", False):
+                    revocation.card_wrong()  # first: the card's unchecked rows no longer count (ADR-059)
                 emit(f"CRATOR_HW_DEVICE message={device_line(record)}")
                 write_device_file(output_dir, record)
 
@@ -1528,7 +1551,9 @@ def run_handwriting_extraction(
                     errors.append(str(exc))
             if local_future is not None:
                 try:
-                    values, uncertain, crossed = local_reader.values(local_future.result())  # type: ignore[union-attr]
+                    readings = local_future.result()
+                    revocation.note(_path_key(path), readings)
+                    values, uncertain, crossed = local_reader.values(readings)  # type: ignore[union-attr]
                     if printed_names:
                         from src.generic.printed_check import clean_printed
 
@@ -1601,10 +1626,12 @@ def run_handwriting_extraction(
 
     def durable(row: Dict[str, Any]) -> None:
         """A sheet counts as read once its row is fsynced (src/generic/hw_runloop.py: one fsync for many rows)."""
+        again = revocation.counted_before(_path_key(row["path"]))  # a sheet read again: counted once
         with lock:
-            counters["processed"] += 1
-            if row["error"]:
-                counters["failed"] += 1
+            if not again:
+                counters["processed"] += 1
+                if row["error"]:
+                    counters["failed"] += 1
             progress("error" if row["error"] else "success", Path(row["path"]).name)
         device = getattr(local_reader, "device", None)
         if device is not None and time.monotonic() - device_saved[0] >= 5.0:  # a stopped reading leaves its counts
@@ -1614,14 +1641,28 @@ def run_handwriting_extraction(
             write_device_file(output_dir, device)
 
     writer = CheckpointWriter(checkpoint_path, durable)
+    revocation.writer = writer
     read_counts = {"offline": 0, "ai": 0}  # this reading's rows are not kept in memory: handwriting.jsonl is written from the checkpoint
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
             for path, future in completed_in_window(executor, work, pending, 4 * workers):
                 row = future.result()
-                for name in read_counts:
-                    read_counts[name] += (row.get("reading") or {}).get(name, 0)
-                writer.add(row)
+                if revocation.add(writer, path, _path_key(path), row):
+                    for name in read_counts:
+                        read_counts[name] += (row.get("reading") or {}).get(name, 0)
+            if getattr(local_reader, "card", None) is not None:
+                local_reader.card.close()  # no answer after this: a wrong one is known before the re-reads below
+            held, revoked = revocation.again()  # the card gave a wrong answer: its unchecked sheets on the processor
+            if held or revoked:
+                local_reader.device.sheetsRevoked = len(held) + len(revoked)  # type: ignore[union-attr]
+                emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading again on the processor: {len(held) + len(revoked)} sheets")
+                held_keys = {_path_key(path) for path in held}
+                for path, future in completed_in_window(executor, work, held + revoked, 4 * workers):
+                    row = future.result()
+                    writer.add(row)
+                    if _path_key(path) in held_keys:  # never written before: its reading counts now
+                        for name in read_counts:
+                            read_counts[name] += (row.get("reading") or {}).get(name, 0)
     finally:
         writer.close()
         align_pool.shutdown(wait=True, cancel_futures=True)
