@@ -97,6 +97,12 @@ def test_without_the_graphics_card_part_nothing_is_tried():
     assert result["todo"] == ""
 
 
+def test_on_a_mac_the_processor_reads_and_nothing_is_listed_or_offered():
+    result = hw_check.describe(hw_check.diagnose([RTX], True, DRIVERS, windows=False))
+    assert result["status"] == hw_check.NOT_INSTALLED and result["adapters"] == [] and result["card"] is None
+    assert result["summary"] == "On this computer CRATOR reads handwriting on the processor: the graphics card is used on Windows only."
+
+
 def test_a_driver_is_matched_by_maker_and_name_or_the_makers_only_one():
     assert hw_check.driver_for(RTX, DRIVERS).version == "32.0.15.6094"
     assert hw_check.driver_for(RTX, [("NVIDIA GeForce RTX 4060 Laptop GPU", 0x10DE, Driver("1.2.3.4", ""))]).version == "1.2.3.4"

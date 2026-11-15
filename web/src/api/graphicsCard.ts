@@ -26,6 +26,8 @@ export type GraphicsCardState = {
 	details: string[];
 	todo: string;
 	package: boolean;
+	/** False on a Mac: the processor reads, nothing is listed or checked. */
+	windows?: boolean;
 	adapters: GraphicsAdapter[];
 	card: { name: string; maker: string; memory: string; weak: boolean } | null;
 	/** The last check's facts (kept for support; its ``detail`` holds the driver's own words and is never shown). */

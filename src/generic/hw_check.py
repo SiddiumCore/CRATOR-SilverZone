@@ -149,12 +149,16 @@ def nvidia_version(version: str) -> str:
     return f"{int(digits[:3])}.{digits[3:]}"
 
 
-def diagnose(adapters=None, provider: Optional[bool] = None, installed=None) -> Dict[str, Any]:
+def diagnose(adapters=None, provider: Optional[bool] = None, installed=None, windows: Optional[bool] = None) -> Dict[str, Any]:
     """The adapters Windows lists, the one Automatic would use and why each other one is not used, and whether this
-    copy has the graphics-card part. ``adapters`` / ``provider`` / ``installed`` (the drivers): given by tests."""
+    copy has the graphics-card part. ``adapters`` / ``provider`` / ``installed`` (the drivers) / ``windows``: given by
+    tests."""
     from src.generic.hw_adapters import MIN_DEDICATED, choose, list_adapters
     from src.generic.hw_card import provider_available
 
+    windows = sys.platform == "win32" if windows is None else bool(windows)
+    if not windows:  # DirectML is Windows' own: on a Mac the processor reads, nothing to list or check
+        return {"package": False, "adapters": [], "card": None, "windows": False}
     adapters = list_adapters() if adapters is None else list(adapters)
     provider = provider_available() if provider is None else bool(provider)
     installed = drivers() if installed is None else list(installed)
@@ -177,7 +181,7 @@ def diagnose(adapters=None, provider: Optional[bool] = None, installed=None) -> 
     if chosen is not None:
         card = {"name": chosen.name, "maker": chosen.maker, "memory": memory_words(chosen.dedicated),
                 "weak": chosen.dedicated < MIN_DEDICATED}
-    return {"package": provider, "adapters": listed, "card": card}
+    return {"package": provider, "adapters": listed, "card": card, "windows": True}
 
 
 def _adapter_note(adapter, chosen, provider: bool) -> str:
@@ -205,6 +209,9 @@ def describe(diagnosis: Dict[str, Any], check: Optional[Dict[str, Any]] = None) 
     facts of a check of this same card (None: not checked)."""
     card = diagnosis.get("card")
     out = {**diagnosis, "checked": check, "details": [], "todo": ""}
+    if diagnosis.get("windows") is False:
+        out.update(status=NOT_INSTALLED, summary="On this computer CRATOR reads handwriting on the processor: the graphics card is used on Windows only.")
+        return out
     if not diagnosis.get("package"):
         out.update(status=NOT_INSTALLED,
                    summary="This copy of CRATOR reads handwriting on the processor only: its graphics-card part is not installed.")
