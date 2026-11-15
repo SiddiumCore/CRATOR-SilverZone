@@ -143,7 +143,9 @@ def test_a_reading_saved_while_the_files_are_being_written_is_not_a_failed_readi
         assert started.status_code == 200, started.text
         waiting = _job(unsure_client, started.json()["id"], lambda job: "Waiting: the result files" in (job.get("message") or "") or job["state"] != "running")
         assert waiting["state"] == "running", waiting
-        assert "the unsure handwriting read with AI" in unsure_client.get("/api/runs/summary", params={"dir": run}).json()["filesBehind"]["what"]
+        # AI's answers go into handwriting.jsonl under the files lock, after the other writer (WP-A's read of 0c27c16):
+        # meanwhile whole under their own name, never only in a temporary file.
+        assert list((out / ".crator").glob("handwriting.ai-answers-*.jsonl.merging"))
     job = _finish(unsure_client, started.json()["id"])
     assert job["state"] == "done" and job["result"]["files"]["csv"], job
     assert unsure_client.get("/api/runs/summary", params={"dir": run}).json()["filesBehind"] is None

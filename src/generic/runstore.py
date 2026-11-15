@@ -949,7 +949,13 @@ def _append_audit(folder: Path, rows: List[Dict[str, Any]]) -> None:
                     lines.seek(_AUDIT_COPIED.get(str(waiting), 0))  # what an earlier copy put in already: never twice
                     data = lines.read()
                     copied_to = lines.tell()
-                handle.write(data.decode("utf-8").replace("\r\n", "\n"))  # the text handle writes its own line ends
+                try:
+                    text = data.decode("utf-8")
+                except UnicodeDecodeError:  # not what CRATOR wrote (WP-A's re-check, 3): copied with marks, and said
+                    logging.getLogger(__name__).warning("%s held bytes that are not UTF-8: copied into %s with marks",
+                                                        waiting, AUDIT_FILE)
+                    text = data.decode("utf-8", errors="replace")
+                handle.write(text.replace("\r\n", "\n"))  # the text handle writes its own line ends
             for chunk in _audit_chunks(rows):
                 handle.write(chunk)
         if earlier:
@@ -958,11 +964,14 @@ def _append_audit(folder: Path, rows: List[Dict[str, Any]]) -> None:
     except OSError as error:
         logging.getLogger(__name__).warning("%s could not take %d audit line(s) just now (%s): kept in %s, added later",
                                             folder / AUDIT_FILE, len(rows), error, AUDIT_WAITING)
+    except Exception:  # never raises: the correction is saved (WP-A's re-check, 3)
+        logging.getLogger(__name__).exception("The audit lines of a saved correction in %s could not be written", folder)
+        return
     try:
         with waiting.open("a", encoding="utf-8") as handle:
             for chunk in _audit_chunks(rows):
                 handle.write(chunk)
-    except OSError:
+    except Exception:
         logging.getLogger(__name__).exception("The audit lines of a saved correction in %s could not be kept", folder)
 
 

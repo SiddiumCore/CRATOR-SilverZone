@@ -74,7 +74,29 @@ def put_kept_answers_in_place(record: Path, result_path: Path) -> None:
         kept = ""
     if not kept or not (Path(record) / kept).is_file():
         raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
-    put_kept_in(Path(record), Path(record) / kept, "AI's answers were read and are")
+    from src.generic.finish import FILES_WRITER_WAIT
+
+    put_kept_in(Path(record), Path(record) / kept, "AI's answers were read and are", wait=FILES_WRITER_WAIT)  # a job's thread
+
+
+def merge_waiting(log_text: str) -> str:
+    """The words of a Read with AI's merge waiting for the batch's files lock while that is the worker's last stage
+    (src/generic/handwriting.py), else ""."""
+    parts = log_text.rsplit("CRATOR_STAGE ", 1)
+    line = parts[1].split("\n", 1)[0].strip() if len(parts) == 2 else ""
+    words = line.split("message=", 1)[1] if "message=" in line else ""
+    return words if words.startswith("Waiting: the result files") else ""
+
+
+def keep_merging(record: Path) -> None:
+    """A Read with AI stopped while its merge waited for the batch's files lock (src/generic/handwriting.py): its answers,
+    whole under "<kept answers file>.merging", become that kept answers file, put in before the next reading."""
+    for merging in Path(record).glob(KEPT_ANSWERS + ".merging"):
+        try:
+            merging.replace(merging.with_suffix(""))
+        except OSError:
+            logging.getLogger(__name__).warning("AI's answers in %s could not be renamed; rename it without .merging",
+                                                merging, exc_info=True)
 
 
 def kept_base(kept: Path) -> str:
@@ -83,34 +105,46 @@ def kept_base(kept: Path) -> str:
     return base if len(base) == 16 and all(char in "0123456789abcdef" for char in base) else ""
 
 
-def put_kept_in(record: Path, kept: Path, said: str) -> None:
+def put_kept_in(record: Path, kept: Path, said: str, wait: float = 0.0) -> None:
     """``kept`` (a Read with AI's answers that could not go in) replaces handwriting.jsonl only while it is the very file
     those answers were merged into (its digest, in the name): never over rows written since, such as the run's
-    handwriting a Save result files put in (WP-A's re-check, point 2). Else, or held, ``RuntimeError`` with words."""
+    handwriting a Save result files put in (WP-A's re-check, point 2). The check and the replace under the batch's files
+    lock (Save result files writes handwriting.jsonl under it), waited for ``wait`` seconds; nothing else is held here.
+    Else, held, or the files being written past the wait: ``RuntimeError`` with words."""
+    from src.generic.finish import FilesBusy, files_lock
     from src.generic.handwriting import FINAL_FILE
     from src.generic.patient_io import file_digest_hex, replace_patiently
 
     final = Path(record) / FINAL_FILE
     try:
-        now: Optional[str] = file_digest_hex(final)  # a missing file: the digest of no bytes
-    except OSError:
-        now = None
-    if now is not None and kept_base(kept) != now:
-        why = ("the batch's handwriting was written again since that reading began (for example Save result files putting "
-               "the run's handwriting in)" if kept_base(kept) else "it is not known which handwriting they were merged into")
+        with files_lock(Path(record).parent, wait=wait):
+            try:
+                now: Optional[str] = file_digest_hex(final)  # a missing file: the digest of no bytes
+            except OSError:
+                now = None
+            if now is not None and kept_base(kept) != now:
+                why = ("the batch's handwriting was written again since that reading began (for example Save result files "
+                       "putting the run's handwriting in)" if kept_base(kept) else
+                       "it is not known which handwriting they were merged into")
+                raise RuntimeError(
+                    f"{said} saved in the batch's .crator folder as {kept.name}, but {why}, so they are not put over it: "
+                    f"that could drop what was written since. No handwriting of this batch is read until this is settled. "
+                    f"To read the unsure boxes with AI again (paid again), rename {kept.name} to {kept.name}.superseded.")
+            try:
+                if now is None:
+                    raise PermissionError(13, "held", str(final))
+                replace_patiently(kept, final)
+            except OSError:
+                raise RuntimeError(
+                    f"{said} saved in the batch's .crator folder as {kept.name}, but another program keeps {FINAL_FILE} "
+                    f"there open, so they are not in the results yet and nothing is read with AI until they are. Close "
+                    "that program and try again. Do not read with AI again: these answers are already paid for.") from None
+    except FilesBusy:
         raise RuntimeError(
-            f"{said} saved in the batch's .crator folder as {kept.name}, but {why}, so they are not put over it: that "
-            f"could drop what was written since. No handwriting of this batch is read until this is settled. To read "
-            f"the unsure boxes with AI again (paid again), rename {kept.name} to {kept.name}.superseded.")
-    try:
-        if now is None:
-            raise PermissionError(13, "held", str(final))
-        replace_patiently(kept, final)
-    except OSError:
-        raise RuntimeError(
-            f"{said} saved in the batch's .crator folder as {kept.name}, but another program keeps {FINAL_FILE} there "
-            f"open, so they are not in the results yet and nothing is read with AI until they are. Close that program "
-            "and try again. Do not read with AI again: these answers are already paid for.") from None
+            f"{said} saved in the batch's .crator folder as {kept.name}, but the result files of this batch are being "
+            "written just now, so they are not in the results yet and no handwriting of this batch is read until they "
+            "are. Try again when the result files are written. Do not read with AI again: these answers are already "
+            "paid for.") from None
 
 
 KEPT_ANSWERS = "handwriting.ai-answers-*.jsonl"  # src/generic/handwriting.py: a Read with AI merge that could not go in
@@ -129,12 +163,16 @@ def put_kept_answers_first(folder: Path) -> None:
     if not found:
         return
     newest = found[-1]
-    put_kept_in(record, newest, "AI's answers of an earlier Read with AI are")
     for older in found[:-1]:
+        # A newer kept answers file holds every answer of an older one: the older ones go at once, never one refusal
+        # each (WP-A's re-check of 0c27c16).
         try:
             older.rename(older.with_name(older.name + ".superseded"))
         except OSError:
             pass
+    # A request's (or the run's watcher's, holding the batch's run lock: the order RUN, FILES) look: the files lock is
+    # not waited for; a files write going on is said.
+    put_kept_in(record, newest, "AI's answers of an earlier Read with AI are")
     note_files_behind(folder, "the unsure handwriting read with AI")  # the files do not show them yet (review F1)
     handwriting_read_again(folder)  # these answers are the batch's reading now (review F2)
 
@@ -1942,6 +1980,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         if matches:
                             last = matches[-1]
                             job.progress(int(last[0]), int(last[1]), f"{last[2]} failed")
+                        if merge_waiting(text):  # its answers wait for a writer of the batch's result files: said
+                            job.message(merge_waiting(text))
                         if job.cancelled:
                             ctx.terminate_tree(process)
                             break
@@ -1950,8 +1990,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         process.wait(timeout=15)
                     except subprocess.TimeoutExpired:
                         pass
+                    keep_merging(record)  # stopped while its merge waited for the files lock: kept, put in first next time
                     return {"cancelled": True}
                 if process.returncode != 0:
+                    keep_merging(record)
                     put_kept_answers_in_place(record, result_path)
                 from src.generic.finish import handwriting_read_again, note_files_behind
 

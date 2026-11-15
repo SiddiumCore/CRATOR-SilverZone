@@ -83,6 +83,12 @@ def files_lock(output_dir: Path, wait: float = 0.0, waiting: Optional[Callable[[
         yield
 
 
+# How long background work that must write handwriting.jsonl (a Read with AI's merge, its kept answers put in) waits for
+# a writer of the batch's result files: as the run's own record swap (run_folders.swap_record), a files write at 1 lakh
+# sheets (Excel, Access) takes minutes.
+FILES_WRITER_WAIT = 3600.0
+
+
 def files_busy(output_dir: Path) -> bool:
     """Whether a writer holds the batch's result files now (``files_lock``). Never makes the lock file."""
     from src.generic import batch_lock
@@ -105,7 +111,12 @@ def note_files_behind(output_dir: Path, what: str) -> None:
 
     try:
         retried(_note_now, output_dir, [str(what)])
-    except OSError:
+    except Exception as error:  # held past the waits; or a note that is not what it should be (WP-A's re-check, 3)
+        if not isinstance(error, OSError):
+            import logging
+
+            logging.getLogger(__name__).warning("The files-behind note of %s could not be written (%r): kept in memory",
+                                                output_dir, error)
         # Never dropped without a word: kept in this process and shown by Results (``files_behind``) until a write of
         # the files that began after this change is recorded done.
         with _UNSAVED_LOCK:
@@ -171,7 +182,7 @@ def _unsaved_note(output_dir: Path) -> Optional[Tuple[float, List[str]]]:
         return None
     try:  # once more into the note itself (it survives a restart then): a look of Results' never waits long for it
         _note_now(output_dir, unsaved[1], wait=0.5)
-    except OSError:
+    except Exception:  # held; or a note that is not what it should be: still said from memory
         return unsaved
     with _UNSAVED_LOCK:
         if _UNSAVED_NOTES.get(_note_key(output_dir)) == unsaved:
@@ -226,7 +237,7 @@ def _files_caught_up(output_dir: Path, seen: int) -> None:
             state = _read_behind(path, strict=True)  # not read just now: the note stays (never cleared unseen)
             if state is not None and int(state.get("n") or 0) == seen:
                 path.unlink(missing_ok=True)
-    except OSError:
+    except (OSError, TypeError, ValueError):  # held, or not a note: it stays (the files are written)
         pass
 
 
@@ -603,6 +614,12 @@ def handwriting_read_again(output_dir: Path) -> Optional[str]:
 
     try:
         return settle()
+    except Exception:  # the files lock past its wait (FilesBusy), a finish.json that is not one: the reading is in
+        import logging
+
+        logging.getLogger(__name__).exception("That a reading of %s replaced the run's handwriting could not be recorded",
+                                              output_dir)
+        return READ_AGAIN_UNRECORDED
     finally:
         # Whatever finish.json said or could take: every stage the agent kept for this run goes too (found by the run's
         # id, H1), so the next finish never puts its older rows over this newer reading (WP-A's re-check, point 1).
@@ -620,15 +637,16 @@ def _let_go_kept(output_dir: Path) -> None:
 
     try:
         stages = kept_stages(_run_id_of(output_dir, None))
-    except OSError:
-        logging.getLogger(__name__).warning("The run of %s could not be read to let its kept handwriting go", output_dir)
+    except Exception:  # run.json held past its waits, or not JSON (WP-A's re-check, 3): logged, never a failed reading
+        logging.getLogger(__name__).warning("The run of %s could not be read to let its kept handwriting go", output_dir,
+                                            exc_info=True)
         return
     for stage in stages:
         shutil.rmtree(stage, ignore_errors=True)
         if stage.exists():
             try:
                 (stage / LET_GO).write_text("A newer reading of the batch replaced this stage's rows.", encoding="utf-8")
-            except OSError:
+            except Exception:
                 logging.getLogger(__name__).exception("A kept stage of %s could neither go nor be marked: %s", output_dir, stage)
 
 
