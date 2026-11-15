@@ -412,7 +412,10 @@ Read this file first when continuing the project. It contains the current design
   - **The handwriting reader's start** (16 November 2026, ADR-056 addendum, branch `wp-i`): on the owner's run of
     1,09,080 sheets the first handwriting sheet came about 70 s after the click: every sheet's key (`path_key`, a
     resolved path) was worked out three times before it (old, also in 2.3.3). Now once a reading, none before a new
-    reading's first sheet; readings unchanged. Through the agent: _to be filled (phase 2)_.
+    reading's first sheet; readings unchanged. Through the agent at 1,09,080 sheets the first handwriting sheet 81.1 s
+    after the click before, 6.8 s after (the card process 25.3 s to 1.4 s, the readers 75.6 s to 2.2 s); MBDL001 read by
+    both: every result file the same (the Excel cell for cell but Run info's own); a reading killed and continued gave
+    the same `handwriting.jsonl` and counts as one not stopped.
   - **Planning figure (the owner, 15 November 2026):** real runs will be over 2 lakh sheets. The largest run made is
     1,09,080 sheets; every cost measured is flat or grows with the number of sheets; a single run of 2 lakh sheets has
     not been made.

@@ -2776,8 +2776,9 @@ neither did the output excel formed. Large data should not do this to CRATOR." (
 - A quiet log; a growing log is read from where it was left; clean-ups run in the background.
 - The locks of a batch, in this order only: the run, then the files, then run.json (a leaf). See ADR-056 item 22.
 - **The handwriting reader works out each sheet's key once** (`src/generic/handwriting.py` `SheetKeys`, ADR-056
-  addendum of 16 November 2026): none before a new reading's first sheet (before: `path_key` three times a sheet, about
-  a minute at 1,09,080 sheets, and seven more a sheet later); the key itself is unchanged. Port it with this item.
+  addendum of 16 November 2026): none before a new reading's first sheet (before: `path_key` three times a sheet, and
+  seven more a sheet later; at 1,09,080 sheets the first handwriting sheet 81.1 s after the click, now 6.8 s); the key
+  itself is unchanged. Port it with this item.
 
 ### Code to port
 
