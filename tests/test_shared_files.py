@@ -365,3 +365,39 @@ def test_a_list_not_read_is_never_said_to_hold_no_batch(tmp_path):
             registry.is_known(tmp_path / "batch1")
         with pytest.raises(PermissionError):
             registry.dirs()
+
+
+# ------------------------------------------------------------------------------------------------ templates
+
+
+def test_result_files_never_lose_the_templates_columns_when_its_copy_cannot_be_read_just_now(tmp_path):
+    from src.generic import overlay
+    from tests.test_runstore import _make_run
+
+    out = _make_run(tmp_path, [tmp_path / "a.jpg"])
+    template = runstore.run_dir(out) / "template" / "template.json"
+    _summary, sheets = runstore.load_run(out)
+    identity = list(overlay.Layers(out).identity)
+    assert identity  # the template's roll number field
+    with held(template):
+        with pytest.raises(PermissionError):
+            overlay.Layers(out)  # never a finish's files without the template's columns and checks
+    runstore._BASE_CACHE.clear()
+    with held(template):
+        with pytest.raises(PermissionError):
+            runstore.load_run(out)
+    with held(template, seconds=0.05):
+        assert list(overlay.Layers(out).identity) == identity
+    assert list(runstore._base_layer(out)[3]) == identity  # what was kept is the template as it is
+
+
+def test_a_template_saved_while_a_reader_has_it_open_is_saved(tmp_path):
+    from src.engine.template_documents import read_template, write_template
+
+    folder = tmp_path / "template"
+    write_template(folder, {"name": "one"}, protect=False)
+    with read_open(folder / "template.json", seconds=0.3):  # a run's checks reading it at that instant
+        write_template(folder, {"name": "two"}, protect=False)
+    assert read_template(folder) == {"name": "two"}
+    with held(folder / "template.json", seconds=0.05):
+        assert read_template(folder) == {"name": "two"}

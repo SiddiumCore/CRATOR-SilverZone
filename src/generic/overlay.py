@@ -107,7 +107,7 @@ class Layers:
         summary = read_summary(output_dir)
         try:
             _document, meta = load_template_meta(output_dir)
-        except (OSError, json.JSONDecodeError):
+        except (FileNotFoundError, json.JSONDecodeError):  # a refused read is raised: never files without its columns
             meta = None
         from src.generic.fields import answer_columns, checked_columns, quiet_columns, same_value_columns, zone_columns
         from src.generic.handwriting_plan import printed_columns

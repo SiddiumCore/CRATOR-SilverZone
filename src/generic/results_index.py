@@ -569,6 +569,10 @@ class Batch:
             self.document = load_template_meta(self.output_dir)[0]
         except TemplateLocked:
             raise
+        except OSError as exc:
+            if not isinstance(exc, FileNotFoundError):
+                raise  # not readable just now: never kept for this record as a template without its page
+            self.document = {}
         except Exception:
             self.document = {}
         from src.generic.handwriting_plan import ai_unsure_zones

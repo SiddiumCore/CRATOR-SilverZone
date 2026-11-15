@@ -467,7 +467,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl")).bind({str(row.get("path", "")) for row in rows})
     try:
         _document, meta = load_template_meta(output_dir)
-    except (OSError, json.JSONDecodeError):
+    except (FileNotFoundError, json.JSONDecodeError):  # a refused read is raised: never kept as "no template"
         meta = None
     identity = identity_columns(meta)
     from src.generic.fields import answer_columns, checked_columns, quiet_columns, same_value_columns, zone_columns
