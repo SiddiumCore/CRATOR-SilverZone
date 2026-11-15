@@ -340,14 +340,15 @@ Read this file first when continuing the project. It contains the current design
   start with no sign of work, then no Results and no Excel file after it; the scans moved once read; the sheet count in
   the file names; the column order kept in the template; offline handwriting much faster, on the graphics card where
   there is one. Built on work branches, each change reviewed by another engineer, merged on `wp-a` (last tip
-  TODO-FIGURES: `779d8ba`, the UI build with the graphics card panel, plus the speed probe's fix found by the 1-lakh
-  run).
+  `922d185`: `779d8ba`, the UI build with the graphics card panel, plus the speed probe's fix found by the 1-lakh run;
+  the documents on top).
   - **Large runs** (ADR-056): Start answers at once (*Preparing*, Stop at any moment; the scans listed once); the
     record is written as the sheets are read and the batch is on Results as soon as its record is in place; the result
     files are written by a finish process of their own, in steps (`.crator/finish.json`), under the batch's locks in
     one order (the run, a Read with AI's merge, the files, run.json); **Save result files** is a job with its progress;
     a full Excel worksheet goes on in "Results (2)". Before, on 1,09,080 hard-linked MBDL001 sheets: the first sheet
-    103-106 s after the click, the files in 76 s with the agent at 3.42 GB. After: TODO-FIGURES (the 1-lakh run).
+    103-106 s after the click, the files in 76 s with the agent at 3.42 GB. After: the first sheet 0.1 min after the
+    click, the agent at 231-374 MB throughout (the 1-lakh run below).
   - **Results at a lakh** (ADR-056 stage 2, ADR-060): a per-batch index on this computer
     (`<local data>/results-index/`); the screen fetches only the rows in view; "preparing" is never an answer that
     something was done; a correction made while a reading is added is written at once. On 1,09,080 sheets: a filtered
@@ -392,9 +393,48 @@ Read this file first when continuing the project. It contains the current design
     (674,560 cells in all, cell for cell; Run info's Output folder, Started and Processing speed are the run's own) and
     Access (8,427 rows); the file names differ by the count only (`M1_2727`, `E2_1986`, `E4_2425`). With the switch on
     the scans went to Processed_files and Error_files (2,726 + 1, 1,967 + 19, 2,424 + 1) in under 5 s each.
-  - Version `2.4.0` in `agent/version.py` and both smoke scripts. Checks: TODO-FIGURES (the full suite on the final
-    tip; the 1-lakh run). On `779d8ba`: web tests 9 + 136, `tsc` clean, Guide check clean (16 chapters, 655 ids,
-    71 screenshots). The owner's `omr` environment holds `onnxruntime-directml` 1.23.0 in place of `onnxruntime` 1.23.2
+  - **The 1-lakh run** (15 November 2026, `779d8ba` exported, a private agent as the owner runs it: 1,09,080 hard links
+    of MBDL001's sheets in 40 bundle folders, Balanced, 10 bubble workers, JPG copies, handwriting offline, Results
+    worked throughout). Minutes from the click: the first sheet read 0.1; JPG copies done 15.3; bubbles 18.6 (about 94
+    a second); handwriting 63.3; the result files written 65.2; the move done 66.7 (88 s; 1,09,040 + 40, the 40 the
+    sheets without alignment markers). Memory, highest per 5 minutes: the agent 231-374 MB, the bubble reader up to
+    769 MB, the handwriting coordinator 277-695 MB with no trend, the card process 568-636 MB flat, the readers 3.9 GB
+    (8) during the bubbles and up to 17.1 GB (17) after. Results: the first open 51.4 s while the run read (the list
+    built), later opens 0.46-0.50 s, a correction 0.36-0.41 s; through the end of the handwriting, the finish and the
+    move 808 actions with no failure, no page error and no broken picture, all 209 corrections saved; the finished
+    batch's first rows in 0.24 s. One correction at the handover from the handwriting to the files answered after
+    49.6 s (saved): it was the first request to see the new reading and waited for the list to take it in. Stated as a
+    limit of 2.4.0, fixed next (ADR-060, Next steps): "A correction made at the moment a reading's handwriting is put
+    into a large batch's record can wait until the list has taken that reading in: at 1,09,080 sheets about 25 s on a
+    quiet PC and up to about a minute while the result files are being written. It is saved. Corrections made after
+    that moment are written at once." Next round, in this order (ADR-060, Next steps): that fix; the list prepared
+    before anyone asks (the handwriting folded in when it lands); the first rows shown at once while the list is built.
+  - **Planning figure (the owner, 15 November 2026):** real runs will be over 2 lakh sheets. The largest run made is
+    1,09,080 sheets; every cost measured is flat or grows with the number of sheets; a single run of 2 lakh sheets has
+    not been made.
+  - **The speed probe's fault, found by that run** (ADR-059): fed by the bubbles, no handwriting sheet had finished 60 s
+    after the card started, the settle divided by that near-zero rate (about 1,200 s), and the next "with" window then
+    started in the future, so every probe made a long processor stretch: 78,417 of 1,09,040 sheets (72%) were read on
+    the processor (30-31 a second with 17 readers; the card about 51); the card was never dropped (3,15,311 lines,
+    largest drift 1.03e-3 in 824 checks). No reading was affected; without the fault the handwriting would have ended at
+    about 44 min. Fixed (WP-D): the settle capped at 60 s, the "with" window never in the future and without dead time,
+    at least 50 sheets in it before a probe starts, "no verdict" never a failure. Proving runs on `922d185` through the
+    agent: (a) 40,905 sheets: 89.1% read by the card, 0.6% in the probe's stretch, 10.3% beside it on the processor;
+    one probe at 115.8 s, "faster with the card" (32.45 against 16.38 x 1.13 = 18.5 a second); the handwriting 51-52
+    a second after the bubbles (30 before the fix); the result files at 16.84 min. (d) 59,994 sheets, alone: two
+    probes, both "faster" (at 126.8 s and 1,038.4 s; stretches of 11.6 s and 11.0 s); 88.7% by the card, 1.0% in the
+    stretches, 10.3% beside, none read again; the result files at 24.48 min; at those rates 1,09,080 sheets would have
+    their result files at about 44-45 min (65.2 before the fix). (b) MBDL001 (2,727 sheets): every sheet identical, no
+    probe (too small), 1.35 min. (c) emulated four processors: the card on 217 s against 267 s with it off; the probe
+    "as fast", the card kept. Known (ADR-059 item 35): on four processors, while the bubbles run, the probe's corrected
+    figure sits at the card's own rate; over a lakh on such a PC (about twenty probes) roughly a quarter's chance that
+    the card is dropped, costing the handwriting's tail its 19%; next step: no "slower" verdict from a window in which
+    the bubbles were still being read.
+  - Version `2.4.0` in `agent/version.py` and both smoke scripts. Full suite on the last tip `922d185`, in the `omr`
+    environment as delivered: 12,765 passed (12,756 in the run; 9 more alone: the installer test, which refuses a
+    source copy in a folder as deep as the scratchpad's, and the 8 updater redirect tests, which fail only with the
+    dead proxy variables that keep AI blocked in these checks), 9 skipped, 2 expected failures; web tests 9 + 136,
+    `tsc` clean, Guide check clean (16 chapters, 655 ids, 71 screenshots). The owner's `omr` environment holds `onnxruntime-directml` 1.23.0 in place of `onnxruntime` 1.23.2
     since 15 November 2026 (his go; the rollback wheels kept); merged into `launch` once all passes. For the main
     CRATOR: `Update_this.md` items 37-45.
 

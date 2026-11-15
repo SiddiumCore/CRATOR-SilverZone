@@ -175,10 +175,16 @@ tags: [crator, history/releases]
   graphics card; Do not read this value and printed values read once where the processor reads; AI's e-mail
   addresses tidied and a doubtful letter settled by the parent's name; files replaced while they are read never taken
   for missing; Settings' This computer's graphics card panel with Check now (the owner, 15 November). Last tip on
-  `wp-a`: TODO-FIGURES (`779d8ba`, the UI build on the merge of the panel, plus the speed probe's fix the 1-lakh run
+  `wp-a`: `922d185` (`779d8ba`, the UI build on the merge of the panel, plus the speed probe's fix the 1-lakh run
   found). The owner's four batches against 2.3.3 (switch off
   and on): 0 differences in the record, CSV, Excel cell for cell (but Run info's Output folder, Started and Processing
-  speed) and Access; names differ by the count only. Checks still to come: TODO-FIGURES (the full suite on the final
-  tip, the 1-lakh run). Build, signing and the package: TODO-FIGURES.
+  speed) and Access; names differ by the count only. The 1-lakh run on `779d8ba` (1,09,080 sheets): first sheet 0.1
+  min after the click, result files at 65.2 min, move done at 66.7; Results worked throughout (808 actions, no failure);
+  it found the speed probe's fault (72% of the handwriting on the processor, no reading affected), fixed before
+  delivery; one correction at the finish's handover waited 49.6 s (saved), stated as a limit (ADR-060, Next steps).
+  The fix proven on 40,905 and 59,994 sheets (about 89% read by the card, every probe right), MBDL001 identical on all
+  2,727 sheets, four processors with the card kept. Full suite on `922d185` in the delivered `omr` environment: 12,765
+  passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean. Build, signing and the
+  package: TODO-FIGURES.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

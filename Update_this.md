@@ -2799,8 +2799,10 @@ files as a job), Troubleshooting (a failed step).
 ### Verified
 
 `tests/test_sheet_list.py`, `tests/test_finish.py`, `tests/test_files_behind.py`, `tests/test_run_handwriting_kept.py`,
-`tests/test_large_runs_agent.py`, `tests/test_record_sink.py`; web `tests/LargeRuns.test.ts`. The 1-lakh run: the first
-sheet read TODO-FIGURES s after the click, the result files of 1,09,080 sheets written in TODO-FIGURES.
+`tests/test_large_runs_agent.py`, `tests/test_record_sink.py`; web `tests/LargeRuns.test.ts`. The 1-lakh run (15 November
+2026, 1,09,080 sheets in 40 bundle folders, a private agent as the owner runs it): the first sheet read 0.1 min after
+the click (before: 103-106 s), the bubbles done at 18.6 min, the handwriting at 63.3, the result files written at 65.2
+(1.9 min after the handwriting); the agent stayed at 231-374 MB (before: 3.42 GB at the finish).
 
 ## 38. Results at a lakh of sheets
 
@@ -2847,7 +2849,34 @@ main CRATOR": everything). Evaluate's checked-sheet previews read the index (`In
 `tests/ResultsListErrors.test.ts`, `tests/MomentaryRefusals.test.ts`. Measured on a record of 1,09,080 sheets
 (15 November 2026, inside the agent): a list page with a filter 50 ms, a sheet 5 ms, a correction 14 ms, the summary
 16 ms; beside 22 busy processes 76 / 8 / 16 / 25 ms. The list built from empty in 25 s (14% more than before the
-guarantees of ADR-060: a durable build, content digests); the update after a whole reading 26 s.
+guarantees of ADR-060: a durable build, content digests); the update after a whole reading 26 s. In the 1-lakh run
+(15 November 2026, the owner's way, a Results page worked throughout): the first open 51.4 s while the run read (the
+list built), later opens 0.46-0.50 s, a filter 0.07-0.13 s, a search 0.31-0.35 s, a sheet 0.14-0.18 s, a correction
+0.36-0.41 s; through the end of the handwriting, the finish and the move 808 actions with no failure, no page error and
+no broken picture, all 209 corrections saved; the finished batch's first rows in 0.24 s.
+
+### Known, not fixed
+
+A correction, a bulk action or its Undo that is the first request to look after a reading's `handwriting.jsonl` was
+written again waits for the whole fold (`for_change` goes beside a fold only when one is already running; `use()` starts
+it and, as an action, waits): in the 1-lakh run one correction at the finish's handover answered after 49.6 s (saved).
+Stated as: "A correction made at the moment a reading's handwriting is put into a large batch's record can wait until the
+list has taken that reading in: at 1,09,080 sheets about 25 s on a quiet PC and up to about a minute while the result
+files are being written. It is saved. Corrections made after that moment are written at once." The fix (SilverZone
+ADR-060, Next steps): one non-waiting look in `for_change` that starts the fold itself, then beside it; port the fix with
+the index, not the limit.
+
+Next, in this order after that fix (SilverZone ADR-060, Next steps; the owner asked why Results cannot show its first
+rows at once when it shows only about 400):
+
+- **Prepare the list before anyone asks.** The build already starts when the bubbles' record is in place (`prebuild`);
+  a Results opened at that very moment waits for it (51.4 s at 1,09,080 sheets beside the handwriting; about 25 s on a
+  quiet PC; 0.46-0.50 s once built). To add: the fold of the run's handwriting started by the agent when it lands in the
+  record, not by the first request that looks; one non-waiting start, never a wait under a lock a screen needs.
+- **Show the first rows at once when the list is not ready**: the first page (about 400 rows in the record's order)
+  read from the head of the record with its handwriting and corrections; counts, filters, search, other orders and
+  "n of m" when the list is ready; until then no filters, search, sorting, Select all, actions over the batch or a
+  filtered selection, and no corrections; one line above the rows says so.
 
 ## 39. Result columns: the order kept safely in the template, ticks, columns left out, Replace on import
 
@@ -2907,6 +2936,16 @@ One possible solution is we run this on the GPU, if the computer supports it." (
   (28 processors, RTX 4060) 45.3 with the card, 33.9 without, 22.0 with 2.3.3; six processors 26.0 / 15.8 (2.3.3 about
   9.7, 1,000 sheets of one batch); eight 29.0 / 21.5; four 11.7 / 9.6. *Balanced* and *Maximum* give the same on four,
   six and eight processors. A per-box variant was measured slower and is not built.
+- **The speed probe in a real run** (found by the 1-lakh run, 15 November 2026; port the card with the fix): fed by the
+  bubbles, no handwriting sheet had finished 60 s after the card started, the settle divided by that near-zero rate
+  (about 1,200 s), and after it the next "with" window started in the future, so every probe made a long processor
+  stretch: 72% of the sheets were read on the processor (about 30 a second; the card about 51). No reading was
+  affected. The fix (SilverZone ADR-059, `hw_card.SpeedProbe`): the settle capped at 60 s, the "with" window never in
+  the future and without dead time, at least 50 sheets in it before a probe starts, "no verdict" never a failure.
+  Proven on 40,905 and 59,994 sheets through the agent: 88.7-89.1% read by the card, 0.6-1.0% in the probes' stretches
+  (11-12 s each), every probe "faster with the card"; the handwriting 48-53 sheets a second after the bubbles. MBDL001
+  (2,727 sheets): every sheet identical, no probe. Emulated four processors: 217 s with the card against 267 s without;
+  the probe "as fast", the card kept.
 
 ### Code to port
 
@@ -2920,6 +2959,18 @@ the packaging change (SilverZone ADR-059 "Packaging"), and Settings' graphics ca
 `tests/test_handwriting_speed.py`, `tests/test_hw_reader.py`, `tests/test_hw_agent.py`, `tests/test_hw_card.py` (with
 `tests/fake_card.py`); web `tests/HandwritingCard.test.ts`. On the owner's four batches the processor's readings are
 byte for byte 2.3.3's.
+
+### Known (the card's speed probe, after the fix)
+
+- The device record does not yet say why a run had no probe: a run always fed more slowly than the card reads keeps the
+  card without a verdict (which is right), but the record does not name that reason.
+- On a PC with a strong card and a very weak processor, the measure, sized by the card's rate, can leave the processor
+  fewer than 50 sheets, so every probe gives no verdict (about 4% of the run's time spent on probes for nothing).
+- On four processors, while the bubbles are read, the probe's corrected figure for the processor sits at the card's own
+  rate: over a lakh of sheets on such a PC (about twenty probes) there is roughly a quarter's chance that the card is
+  dropped, costing the handwriting's tail its 19%. Next step: no "slower" verdict from a window in which the bubbles were
+  still being read.
+- All three are SilverZone ADR-059's next steps; port the probe with them, or with their fixes when made.
 
 ## 41. "Do not read this value"
 
@@ -3081,7 +3132,9 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 tests 9 + 25 passed, `tsc` clean, Guide check clean. After item 31: Python suite 11,602 passed (9 skipped, 2 expected failures), web
 tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots). After item 31's afternoon changes:
 Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 passed, `tsc` clean, Guide check clean.
-After items 37-45 (SilverZone 2.4.0, 15 November 2026, last tip TODO-FIGURES): Python suite TODO-FIGURES, web tests
+After items 37-45 (SilverZone 2.4.0, 15 November 2026, last tip `922d185`): Python suite 12,765 passed (9 skipped, 2
+expected failures; 9 of them passed alone: the installer test needs a source folder of ordinary depth, the 8 updater
+redirect tests no proxy variables), web tests
 9 + 136 passed, `tsc` clean, Guide check clean (16 chapters, 655 ids, 71 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,

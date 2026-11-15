@@ -72,11 +72,19 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[Knowledge/CRATOR/05_Decisions/ADR-062 - E-mail Letter Settled by the Parent's Name, AI E-mails Tidied|ADR-062]]);
   a file replaced while it is read is never taken for missing; Settings' **This computer's graphics card** panel with
   Check now (ADR-059 item 36; on this PC's RTX 4060 about 3 times as fast as the processor on CRATOR's test sheets,
-  every value the same). Last tip TODO-FIGURES (`779d8ba` plus the speed probe's fix found by the 1-lakh run). The
+  every value the same). Last tip `922d185` (`779d8ba` plus the speed probe's fix found by the 1-lakh run). The
   owner's four batches against
   2.3.3, the scans-move switch off and on: 0 differences in the record, CSV, Excel (but Run info's three run facts) and
-  Access; file names differ by the count only. Still to come: TODO-FIGURES (the full suite on the final tip, the
-  1-lakh run). For the main CRATOR: `Update_this.md` items 37-45.
+  Access; file names differ by the count only. The 1-lakh run (1,09,080 sheets, 15 November): the first sheet 0.1 min
+  after the click, the result files at 65.2 min, the agent at most 374 MB, Results worked throughout (808 actions, no
+  failure, all 209 corrections saved); it found the speed probe's fault (72% of the handwriting read on the processor;
+  no reading affected), fixed. Stated limit: a correction made at the moment a reading's handwriting is put into a large
+  batch's record can wait up to about a minute (saved; ADR-060, Next steps). The fix proven on 40,905 and 59,994
+  sheets (about 89% read by the card, every probe right; 1,09,080 sheets at those rates about 44-45 min to the result
+  files); MBDL001 identical on all 2,727 sheets; on four processors the card kept (217 s against 267 s). Full suite on
+  the last tip 12,765 passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean.
+  Next: the merge into `launch`, then the build and the owner's signing. For the main CRATOR: `Update_this.md` items
+  37-45.
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)

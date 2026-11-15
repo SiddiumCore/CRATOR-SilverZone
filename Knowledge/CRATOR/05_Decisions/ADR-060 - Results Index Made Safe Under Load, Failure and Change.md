@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [windows, macos]
-last_verified: 2026-11-14
+last_verified: 2026-11-15
 tags: [crator, decision/adr, results, large-runs, performance, reliability]
 ---
 
@@ -151,6 +151,47 @@ window (no heavy runs while the owner works).
   wait, Undo / Mark verified / Copy file names are refused with the words and nothing changes; Evaluate's master-sheet
   dialog says it; a Shift-click range on a changed list selects nothing and says to select again; pages of two versions
   are never drawn. 16 of 16 on this change; on `febaa40`'s screen the range, the pages and the dialog fail.
+
+## Next steps
+
+- **A correction that is the first to see a new reading waits for its fold (stated limit of 2.4.0, fix next; task
+  master, 15 November 2026).** Found in the 1-lakh run (1,09,080 sheets, 15 November): one correction, made at the
+  moment the finish put the run's handwriting into the record (64.75 min from the click), answered after 49.6 s
+  (saved, HTTP 200); 808 other actions through the end of the handwriting, the finish and the move were all under
+  1.1 s. Why: `for_change` writes beside a fold only when it finds one already running; this correction was the first
+  request to look after `handwriting.jsonl` was written again, so `use()` started the fold itself and, as an action,
+  waited for all of it (26 s at that size on a quiet PC; about 48 s beside the finish's files step). No lock a screen
+  needs was held meanwhile (the summary and the list's progress answered throughout). The same holds for a bulk action
+  or Undo that is the first to look, and for another PC's large edits.json change (an "edits" fold over `SYNC_LIMIT`).
+  Stated as: "A correction made at the moment a reading's handwriting is put into a large batch's record can wait until
+  the list has taken that reading in: at 1,09,080 sheets about 25 s on a quiet PC and up to about a minute while the
+  result files are being written. It is saved. Corrections made after that moment are written at once."
+  The fix: `for_change` first makes one non-waiting look under the batch's index lock and, when no task runs and the
+  record says the handwriting was written again, starts the fold itself; then it goes beside it as now (its rows'
+  places in about 2-3 s). Its test in `tests/test_results_while_updated.py`: `handwriting.jsonl` replaced, the fold
+  slowed, a correction made at once returns before the fold ends and is in the list after it. Two cautions: `_state()`
+  has side effects (it opens an existing index, resets the verify flag, can raise `Stale`), so on any error the look
+  leaves everything to `use()`; and a finished task that carries an error is cleared only by `use()` (which records the
+  failure), never by the look.
+- **Prepare the list before anyone asks** (the owner, 15 November 2026: why Results cannot show its first rows at once
+  when it shows only about 400). Already: the run's watcher starts the batch's build when the bubbles' record is in
+  place (`prebuild`, ADR-056 stage 2), so Results opened a while later opens at once (0.46-0.50 s at 1,09,080 sheets);
+  opened at that very moment it waits for the build (51.4 s in the 1-lakh run, beside the handwriting; about 25 s on a
+  quiet PC). To add: the agent also starts the fold of the run's handwriting when it lands in the record (the finish's
+  handwriting step), instead of leaving it to the first request that looks (the 49.6 s correction above). Cost: none
+  beyond today's (the same fold runs at the first look anyway; the build already runs beside the handwriting). Needs the
+  same care as the `for_change` fix: one non-waiting start under the batch's index lock (when no task runs and the record
+  says so), never a wait under a lock a screen's request needs, the finish never waiting for the list.
+- **Show the first rows at once when the list is not ready.** While the list is being built, the first page (about 400
+  rows in the record's order) is read straight from the head of the record (`sheets.jsonl`'s first lines, their
+  handwriting rows and their corrections from `edits.json`) and shown at once; the counts, the filters, the search, any
+  other order and the position "n of m" appear when the list is ready. Not offered until then: filters, search, sorting,
+  Select all and every action over the whole batch or a selection by filter (bulk actions, Export selected, Copy file
+  names), and corrections (a sheet opens to be looked at; its correction waits for the list, or is written beside it
+  once the `for_change` look exists). The page says so in one line above the rows: "Showing the first 400 sheets in the
+  order they were read. The full list, its counts, filters and search are being prepared: n of m sheets."
+- Order for the next round (task master, 15 November 2026): the `for_change` fix, then preparing the list before anyone
+  asks, then the first rows at once.
 
 ## For the main CRATOR
 
