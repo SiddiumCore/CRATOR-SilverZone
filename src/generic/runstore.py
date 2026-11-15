@@ -891,13 +891,54 @@ def _edits_stat(folder: Path) -> Optional[Tuple[int, int]]:
 
 
 def _commit_edits(folder: Path, edits: Dict[str, Any], audit_rows: List[Dict[str, Any]]) -> Optional[Tuple[int, int]]:
-    """The single write of edits.json (plus its audit lines); call with ``_EDIT_LOCK`` held."""
+    """The single write of edits.json (plus its audit lines); call with ``_EDIT_LOCK`` held. Once edits.json is written
+    nothing raises: the correction IS saved (WP-A's review, H2)."""
     _write_json_atomic(folder / "edits.json", edits)
     if audit_rows:
-        with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
-            for start in range(0, len(audit_rows), 1000):  # the same lines, never one string of a lakh of them
-                handle.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in audit_rows[start:start + 1000]))
+        _append_audit(folder, audit_rows)
     return _edits_stat(folder)
+
+
+AUDIT_FILE = "audit.jsonl"
+AUDIT_WAITING = "audit.waiting.jsonl"  # audit lines audit.jsonl could not take yet (held), in order
+
+
+def _audit_chunks(rows: List[Dict[str, Any]]) -> Iterator[str]:
+    for start in range(0, len(rows), 1000):  # the same lines, never one string of a lakh of them
+        yield "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows[start:start + 1000])
+
+
+def _append_audit(folder: Path, rows: List[Dict[str, Any]]) -> None:
+    """The audit lines of a saved correction. audit.jsonl held (another program, for longer than the short waits under
+    the corrections lock): the lines wait in ``audit.waiting.jsonl`` and go into audit.jsonl, in order, before the next
+    lines it takes. Never raises (the correction is saved; the owner can do nothing about an audit line): the log says
+    what happened."""
+    import logging
+    import shutil
+
+    from src.generic.patient_io import open_patiently
+
+    waiting = folder / AUDIT_WAITING
+    try:
+        with open_patiently(folder / AUDIT_FILE, "a", encoding="utf-8") as handle:
+            earlier = waiting.is_file()
+            if earlier:
+                with waiting.open("r", encoding="utf-8") as lines:
+                    shutil.copyfileobj(lines, handle)
+            for chunk in _audit_chunks(rows):
+                handle.write(chunk)
+        if earlier:
+            waiting.unlink(missing_ok=True)
+        return
+    except OSError as error:
+        logging.getLogger(__name__).warning("%s could not take %d audit line(s) just now (%s): kept in %s, added later",
+                                            folder / AUDIT_FILE, len(rows), error, AUDIT_WAITING)
+    try:
+        with waiting.open("a", encoding="utf-8") as handle:
+            for chunk in _audit_chunks(rows):
+                handle.write(chunk)
+    except OSError:
+        logging.getLogger(__name__).exception("The audit lines of a saved correction in %s could not be kept", folder)
 
 
 def save_edit(
