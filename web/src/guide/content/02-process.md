@@ -325,6 +325,7 @@ What stays where it is, and why:
 - A scan CRATOR did not read: one added while the batch was read, a sheet of a stopped run, a PDF or other format CRATOR does not read. A folder that still holds one keeps all its files.
 - A scan open in another program, or that CRATOR may not remove (no permission): it stays, with the reason, and **Try again** moves it later. A read-only scan is moved as Explorer moves it (the copy keeps the read-only attribute).
 - A scan changed since it was read, a link to another folder, or one whose new path would be too long for Windows (a folder over 247 characters, a file over 259): it stays for good, with the reason, and no **Try again** is offered for it; everything else moves.
+- A sheet whose file could not be looked at when it was read: the batch has no record of what its scan was, so a file of that name is never moved on its name alone. It stays for good, "with no record of what it was when it was read".
 - A name already taken in **Processed_files** or **Error_files** is never overwritten: the scan gets a number, `EBDL0020001 (2).jpg`. Every file saved under a number is counted, and **List** on the line opens a list of them and of the other files that went with their folders.
 - If the drive of the scanned sheets folder goes away while the scans move, the move stops ("The drive of the scanned sheets folder is not available ...") and **Try again** goes on later.
 

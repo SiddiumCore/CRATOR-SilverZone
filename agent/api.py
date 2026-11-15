@@ -1125,7 +1125,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     @router.get("/runs/sheet/image")
     def run_sheet_image(dir: str, i: int, w: int = 1240, aligned: int = 1, extent: int = 0):
         folder = known_run(dir)
-        with indexes.use(folder) as index:
+        # Only the sheet's record line: answered while a reading or a correction is folded in (never "preparing").
+        with indexes.use(folder, base_only=True) as index:
             if not index.has(int(i)):
                 raise _error(404, "Sheet not found in this run.")
             sheet = index.base_row(int(i))  # its scan, where it was read, its fingerprint, how it was straightened
@@ -1645,7 +1646,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if target is None:
                 raise _error(404, "That file has not been created yet.")
         elif which == "sheet":
-            with indexes.use(folder) as index:
+            with indexes.use(folder, base_only=True) as index:  # its record line only (as the picture)
                 number = int(body.get("i", -1))
                 if not index.has(number):
                     raise _error(404, "Sheet not found.")

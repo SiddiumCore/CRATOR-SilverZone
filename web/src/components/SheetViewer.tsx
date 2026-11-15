@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowsIn, CornersOut, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import type { Issue, Overlay, OverlayField } from "../api/platform";
 import { IconButton, Spinner, useElementSize } from "../ui";
+import { PICTURE_TRIES, PICTURE_TRIES_WHILE_UPDATING, pictureDelay, transientPicture } from "../lib/pictureRetry";
 
 /** What the viewer shows next: one column's field, or (``fit``) the whole page (an OK sheet; owner, 1 November 2026). */
 export type ViewerFocus = { column: string; nonce: number } | { fit: true; nonce: number } | null;
@@ -69,17 +70,42 @@ export function SheetViewer({
 	// Why the agent did not give the picture (its answer's words, e.g. "The scan of this sheet is not available ...":
 	// a sheet whose own scan cannot be found is never shown with another file, ADR-057).
 	const [failedWhy, setFailedWhy] = useState<{ src: string; text: string } | null>(null);
+	// A picture the agent could not give for a moment (the batch's list being updated as a reading or a finish step
+	// ends: 409; the agent busy: 5xx; the connection dropped) is asked again by itself, the spinner shown meanwhile;
+	// only a definite answer (the scan not available: 404) or a picture still refused after the last try shows the
+	// error (WINDOW2 item 3: a refused picture stayed broken on screen).
+	const [retry, setRetry] = useState<{ src: string; n: number } | null>(null);
+	const attempt = imageUrl && retry?.src === imageUrl ? retry.n : 0;
+	const shownSrc = imageUrl && attempt ? `${imageUrl}${imageUrl.includes("?") ? "&" : "?"}again=${attempt}` : imageUrl;
 	const imageReady = Boolean(imageUrl) && loadedSrc === imageUrl;
 	const imageFailed = Boolean(imageUrl) && failedSrc === imageUrl;
 	const imageFailedWhy = imageFailed && failedWhy?.src === imageUrl ? failedWhy.text : null;
-	const imageError = (src: string) => {
-		setFailedSrc(src);
-		void fetch(src)
-			.then(async (answer) => (answer.ok ? null : ((await answer.json()) as { detail?: unknown })))
-			.then((body) => {
-				if (body && typeof body.detail === "string" && body.detail) setFailedWhy({ src, text: body.detail });
+	const currentSrc = useRef(imageUrl);
+	currentSrc.current = imageUrl;
+	const imageError = (src: string, tried: string, n: number) => {
+		// `listUpdating`: the agent said the batch's list is being updated (a reading or corrections added: 26 s at
+		// 1,09,080 sheets measured): asked again every second for as long as that goes on, not a fixed number of times.
+		const again = (listUpdating = false) => {
+			if (currentSrc.current !== src) return; // another sheet is shown now
+			if (n >= (listUpdating ? PICTURE_TRIES_WHILE_UPDATING : PICTURE_TRIES)) {
+				setFailedSrc(src);
+				setFailedWhy({ src, text: "CRATOR could not give the picture just now. Open the sheet again in a moment" });
+				return;
+			}
+			window.setTimeout(() => currentSrc.current === src && setRetry({ src, n: n + 1 }), listUpdating ? 1000 : pictureDelay(n));
+		};
+		void fetch(tried)
+			.then(async (answer) => {
+				if (answer.ok) return again(); // given now: shown on the next try
+				const body = (await answer.json().catch(() => null)) as { detail?: unknown; code?: unknown } | null;
+				if (!transientPicture(answer.status)) {
+					setFailedSrc(src);
+					if (body && typeof body.detail === "string" && body.detail) setFailedWhy({ src, text: body.detail });
+					return;
+				}
+				again(body?.code === "list_preparing");
 			})
-			.catch(() => undefined);
+			.catch(() => again());
 	};
 	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
 	// The stage is the shown area: the frame, or the frame plus zones outside it.
@@ -216,15 +242,15 @@ export function SheetViewer({
 					transition: animate ? "transform 320ms var(--ease-out)" : "none",
 				}}
 			>
-				{imageUrl && (
+				{imageUrl && shownSrc && (
 					<img
-						src={imageUrl}
+						src={shownSrc}
 						alt="Scanned sheet"
 						draggable={false}
 						width={pageW}
 						height={pageH}
 						onLoad={() => setLoadedSrc(imageUrl)}
-						onError={() => imageError(imageUrl)}
+						onError={() => imageError(imageUrl, shownSrc, attempt)}
 						style={{ opacity: imageReady ? 1 : 0 }}
 					/>
 				)}

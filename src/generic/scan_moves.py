@@ -47,7 +47,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.generic.sheet_files import (
     ERROR_NAME, MARKER, PLAN_FILE, PROCESSED_NAME, PROGRESS_FILE, READ_WAITS, REGISTRY, SKIPPED_NAMES, STATE_FILE,
-    crator_folder_of, moves_folder, path_text_key, read_bytes_patiently, registry_lines, registry_path,
+    crator_folder_of, moves_folder, open_patiently, path_text_key, read_bytes_patiently, registry_lines, registry_path,
     scan_fingerprint, scans_key, skip_dir,
 )
 
@@ -94,6 +94,14 @@ COPY_DIFFERS = "the copy did not match"
 # Reasons that can change (Try again may move the scan); the others are permanent (a link, a path too long, a scan
 # changed or gone): no Try again is offered for them, nor a warning before every run of the folder.
 RETRYABLE = frozenset({IN_USE, NO_PERMISSION, NOT_REMOVED, UNAVAILABLE, COPY_DIFFERS})
+# A sheet whose record holds neither its size and time nor its bytes as read ("scan", "sha256": a file that could not
+# be looked at when it was read, or a record older than 2.2.0): nothing proves that a file at its place is its scan, so
+# it is never moved on its name (review of 15 November 2026). For good: no Try again.
+NO_PROOF = "with no record of what it was when it was read (its size, time or contents)"
+# Move now on a batch none of whose sheets has that proof: not offered, and refused, with what to do.
+OLD_RECORD = ("The scans of this batch stay where they are: the CRATOR that read it kept no record of what each scan was "
+              "(its size, time or contents), so nothing would prove that a file there is the scan that was read. To "
+              "move them, process the batch again with this version.")
 SCANS_GONE = ("The drive of the scanned sheets folder is not available: what moved stays moved, the rest stays in the "
               "scanned sheets folder.")
 MOVED_LIST = "moved-files.txt"
@@ -599,6 +607,35 @@ def request_move(output_dir: Path, scans: Path, processed: Optional[str], errors
     return state
 
 
+def unprovable(output_dir: Path) -> bool:
+    """Whether the batch's record holds no proof of any sheet's scan (no "scan", no "sha256" in any line: a record
+    older than 2.2.0, or every file unreadable when it was read): Move now is then not offered and is refused
+    (``OLD_RECORD``). Streamed, and ends at the first line with proof (at once for any record since 2.2.0). A record
+    that cannot be read now raises OSError (never "it has proof")."""
+    from src.generic.runstore import run_dir
+
+    try:
+        handle = open_patiently(run_dir(Path(output_dir)) / "sheets.jsonl", "r", encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return False
+    seen = False
+    with handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            seen = True
+            head = line[:4096]
+            if _FIELDS["scan"].search(head) or _FIELDS["sha256"].search(head):
+                return False
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and (row.get("scan") or row.get("sha256")):
+                return False
+    return seen
+
+
 LOST_STATE = ("The record of this move was cut short (the computer stopped while the scans were moved). What moved "
               "stays moved; Try again goes on.")
 UNREAD_STATE = ("The record of this move cannot be read just now (another program has it open); it is read again in a "
@@ -1007,6 +1044,10 @@ class Mover:
                 line["keep"] = OUTSIDE
                 yield line
                 continue
+            if not row.get("scan") and not row.get("sha256"):
+                line["keep"] = NO_PROOF  # nothing to recognise its scan by: never moved on its name
+                yield line
+                continue
             kind = ERRORS if row.get("status") == "error" else PROCESSED
             place = target_place(rel, prefix)
             folder, _, name = place.rpartition("/")
@@ -1171,6 +1212,10 @@ class Mover:
     def _move_one(self, key: Any, kind: str, source: Path, place: str, fingerprint: str, sha: Optional[str]) -> None:
         """Move one file, or leave it with its reason. Raises ``_Deferred`` (open, no permission: tried again later)
         or ``MoveStopped``."""
+        if not fingerprint and not sha:
+            # Nothing to recognise it by (a plan made before such lines were kept from the start): never on its name.
+            self._record(key, "kept", w=NO_PROOF)
+            return
         root = self._root_ready(kind)
         target = self._target(root, place)
         source_there = os.path.lexists(source)

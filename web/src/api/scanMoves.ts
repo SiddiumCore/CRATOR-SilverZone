@@ -35,9 +35,11 @@ export type ScanMoves = {
 	running: boolean;
 };
 
-/** ``movedWith``: the scans of this batch were moved with another batch that read the same scans (no Move now). */
+/** ``movedWith``: the scans of this batch were moved with another batch that read the same scans (no Move now).
+ * ``noMove``: why Move now is not offered for this batch (its record, made by an older CRATOR, cannot prove which file
+ * is each sheet's scan). */
 export const getScanMoves = (dir: string) =>
-	getJson<{ moves: ScanMoves | null; off: string | null; canMove?: boolean; movedWith?: string | null }>("/api/runs/moves", { dir });
+	getJson<{ moves: ScanMoves | null; off: string | null; canMove?: boolean; movedWith?: string | null; noMove?: string | null }>("/api/runs/moves", { dir });
 
 /** Try again (scans left behind) or Move now (a batch never moved: to these folders, or the default ones). */
 export const moveScansAgain = (dir: string, folders: { processedDir?: string | null; errorDir?: string | null } = {}) =>
