@@ -93,6 +93,16 @@ def prepare(gray: np.ndarray, streaks: Optional[np.ndarray] = None) -> Dict[str,
     return out
 
 
+def with_streaks(prepared: Dict[str, Any], streaks: Optional[np.ndarray]) -> Dict[str, Any]:
+    """``prepare(gray, streaks)`` for a box already made ready without them (``prepared = prepare(gray)``): the same
+    dict, its streak columns set by ``prepare``'s own rule (nothing else in it depends on them)."""
+    out = dict(prepared)
+    out["streaks"] = None
+    if streaks is not None and len(streaks) == prepared["any"].shape[1] and np.any(streaks):
+        out["streaks"] = np.asarray(streaks, bool)
+    return out
+
+
 def kept(prepared: Dict[str, Any]) -> Dict[str, Any]:
     """What a stored print keeps (no page context: its streaks are not needed once stored)."""
     return {k: v for k, v in prepared.items() if k != "streaks"}
@@ -199,14 +209,17 @@ def _joined(new_any: np.ndarray, ex_any: np.ndarray) -> int:
     both = (ex_lab > 0) & (new_lab > 0)
     if not both.any():
         return 0
-    pairs = np.stack([new_lab[both], ex_lab[both]], axis=1)
-    uniq, counts = np.unique(pairs, axis=0, return_counts=True)
+    # The (new piece, stored piece) pairs and their pixels: one integer key per pair (new * n_ex + stored), the same
+    # pairs in the same order as a row-wise unique of the pairs, without its structured view (WP-F cap study).
+    keys = new_lab[both].astype(np.int64) * n_ex + ex_lab[both]
+    uniq, counts = np.unique(keys, return_counts=True)
     areas = ex_st[:, cv2.CC_STAT_AREA]
-    covered: Dict[int, int] = {}
-    for (nl, el), c in zip(uniq.tolist(), counts.tolist()):
-        if areas[el] >= JOIN_MIN and c >= JOIN_SHARE * areas[el]:
-            covered[nl] = covered.get(nl, 0) + 1
-    return int(sum(k - 1 for k in covered.values() if k > 1))
+    el = uniq % n_ex
+    ok = (areas[el] >= JOIN_MIN) & (counts >= JOIN_SHARE * areas[el])
+    if not ok.any():
+        return 0
+    _nl, per_new = np.unique(uniq[ok] // n_ex, return_counts=True)
+    return int((per_new[per_new > 1] - 1).sum())
 
 
 def _page_streak_pixels(new: Dict[str, Any], print_rows: Tuple[int, int]) -> np.ndarray:
@@ -233,6 +246,17 @@ def _page_streak_pixels(new: Dict[str, Any], print_rows: Tuple[int, int]) -> np.
 
 def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The five differences (pixels) between a new box and a stored print; None when either holds no print."""
+    return _differences(new, ex, early=False)
+
+
+def same_print(new: Dict[str, Any], ex: Dict[str, Any]) -> bool:
+    """``same(compare(new, ex))``, answered as soon as one difference is not 0 (the later ones are not measured: the
+    answer cannot change; WP-F cap study)."""
+    return same(_differences(new, ex, early=True))
+
+
+def _differences(new: Dict[str, Any], ex: Dict[str, Any], early: bool) -> Optional[Dict[str, Any]]:
+    """``compare``; ``early``: None as soon as a difference is not 0."""
     pl = place(new, ex)
     if pl is None:
         return None
@@ -273,14 +297,27 @@ def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]
         streak = streak | _page_streak_pixels(new, (int(np.floor(y0 + pl["dy"])), int(np.ceil(y1 + pl["dy"]))))
     k = np.ones((2 * TOL + 1, 2 * TOL + 1), np.uint8)
     extra = ((new["any"] & (1 - cv2.dilate(ex_any, k))) | (new["any"] & (1 - covered))) & (1 - streak)
+    out = {"extra": _pieces(extra)}
+    if early and out["extra"]:
+        return None
     missing = ex_strong & (1 - cv2.dilate(new["any"], k))
+    out["missing"] = _pieces(missing)
+    if early and out["missing"]:
+        return None
     inner = cv2.erode(covered, np.ones((3, 3), np.uint8)) & (1 - cv2.dilate(streak, np.ones((1, 3), np.uint8)))
     sd = cv2.GaussianBlur(new["norm"], (3, 3), 0.6) - cv2.GaussianBlur(ex_norm, (3, 3), 0.6)
     sq = np.ones((2, 2), np.uint8)
     darker = cv2.morphologyEx(((sd > SHAPE_T) & (inner > 0)).astype(np.uint8), cv2.MORPH_OPEN, sq)
+    out["darker"] = _pieces(darker)
+    if early and out["darker"]:
+        return None
     lighter = cv2.morphologyEx(((sd < -SHAPE_T) & (inner > 0)).astype(np.uint8), cv2.MORPH_OPEN, sq)
-    return {"extra": _pieces(extra), "missing": _pieces(missing), "darker": _pieces(darker), "lighter": _pieces(lighter),
-            "joined": _joined(new["any"] & (1 - streak), ex_any), "dx": round(float(pl["dx"]), 2), "dy": round(float(pl["dy"]), 2)}
+    out["lighter"] = _pieces(lighter)
+    if early and out["lighter"]:
+        return None
+    out["joined"] = _joined(new["any"] & (1 - streak), ex_any)
+    out.update(dx=round(float(pl["dx"]), 2), dy=round(float(pl["dy"]), 2))
+    return out
 
 
 def same(difference: Optional[Dict[str, Any]]) -> bool:

@@ -116,7 +116,7 @@ class PrintLibrary:
         shortlist (the caller compares again with more when it is not)."""
         found_list = self.shortlist(column, prepared)
         for candidate in found_list[:1] if first_only else found_list:
-            if print_compare.same(print_compare.compare(prepared, candidate.prepared)):
+            if print_compare.same_print(prepared, candidate.prepared):
                 with self._lock:
                     if candidate.retired:
                         continue
