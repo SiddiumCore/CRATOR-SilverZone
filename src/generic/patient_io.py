@@ -64,6 +64,24 @@ def holding() -> Iterator[None]:
         _local.holding -= 1
 
 
+class HoldingLock:
+    """A re-entrant lock a screen's request can need: while a thread holds it, its reads and replaces never wait long
+    (``holding``), whatever work the thread does (a template import in a job, a save in a request)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+
+    def __enter__(self) -> "HoldingLock":
+        self._lock.acquire()
+        _local.holding = getattr(_local, "holding", 0) + 1
+        return self
+
+    def __exit__(self, *exc: Any) -> bool:
+        _local.holding -= 1
+        self._lock.release()
+        return False
+
+
 def retried(action: Any, *args: Any, seconds: float = 10.0) -> Any:
     """``action(*args)``; in background work, one refused (PermissionError) after its short waits under its lock is
     tried again with the lock let go between tries (``action`` takes it itself), for about ``seconds`` in all. A

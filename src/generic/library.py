@@ -51,6 +51,7 @@ from src.generic.fields import (
     second_mark,
 )
 from src.generic.handwriting_plan import readers_summary
+from src.generic.patient_io import HoldingLock
 
 TEMPLATE_FILE = PLAIN_NAME
 THUMBNAIL_FILE = "thumbnail.jpg"
@@ -59,7 +60,9 @@ MARKER_FILE = "omr_marker.jpg"
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 ALLOWED_ASSET_SUFFIXES = {".jpg", ".jpeg", ".png", ".json", ".pdf", ".webp"}
 MAX_IMPORT_BYTES = 60 * 1024 * 1024
-_LOCK = threading.RLock()
+# The library's lock: the template list needs it, so whoever holds it never waits long on a file (patient_io.holding:
+# about 1.4 s, never a job's 10 s; WP-A's review, L4).
+_LOCK = HoldingLock()
 
 
 def _sandboxed() -> None:
