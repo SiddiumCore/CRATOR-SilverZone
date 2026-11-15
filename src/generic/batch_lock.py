@@ -48,6 +48,11 @@ LOCK_FILE = ".crator.lock"
 FILES_AT = 0x7FFFFFF0
 SUMMARY_AT = 0x7FFFFFE0
 RUN_AT = 0x7FFFFFD0
+# A Read with AI's merge (src/generic/handwriting.py) holds MERGE from before its answers file "<kept>.merging" exists
+# until that is in handwriting.jsonl or kept, and waits for FILES under it; the agent only tries it, without waiting and
+# holding nothing a merge needs, to adopt a .merging file whose merge has ended (agent/api.keep_merging). The system lets
+# it go when the merge's process ends, also killed or left behind by a closed agent. MERGE comes before FILES.
+MERGE_AT = 0x7FFFFFC0
 RUN_BUSY_WORDS = ("This batch is being processed in another CRATOR window or on another computer. Start again when "
                   "that run has ended, or choose another output folder.")
 
