@@ -163,8 +163,9 @@ The coordinator was never the limit (its answering 3.9-5.4 s of the run); the ca
    read whole by a free reader process, exactly as without the card (identity by construction); a quarter of the
    readers stay free for the card's preparation and re-reads. It is paced by the card's own speed: one more sheet
    beside the card while each batch shape keeps its quiet time (median within 10%), half as many when it is 20%
-   slower. Measured on 4,713 sheets: 12 readers always beside the card read 1,166-1,243 sheets but slowed the card
-   from 1.50 to 2.0 ms a line (40.9-41.3 sheets/s against 42.1-42.9 for the card alone); paced, 43.3.
+   slower. Measured on 4,713 sheets (step 3, before the probe): 12 readers always beside the card read 1,166-1,243
+   sheets but slowed the card from 1.50 to 2.0 ms a line; paced, the run was about 3% faster than the card alone. (The
+   rates of the time are left out: the clean figures of the final code are under Measurements.)
 25. **The slow-card watchdog per batch shape**: a batch is compared with the same shape's best and never counted when
    under 0.5 s (a reading was dropped by the first rule, which compared small batches with large ones).
 26. **Flat memory**: the reader no longer keeps every row; `handwriting.jsonl` is written at the end from this
@@ -216,8 +217,8 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    column, measured by the checks). It judged the card alone against an estimate of the processor that was not the
    run: 16 readers at the speed of one check made while the others idled overstated the processor 1.35 to 2.1 times,
    and the readers' other work (preparing every sheet, the guard's re-reads, the checks, sheets beside the card) was
-   left out. It sat at the line for a card that made the run 1.5-1.7 times faster (today's template) and dropped one
-   that made it about 20% faster (printed values read once: the card short of work, its batches smaller).
+   left out. In the last window's runs it sat at the line for a card that made the run about 1.5 times faster and
+   dropped one that made it faster (printed values read once, the card short of work); the probe (item 33) replaced it.
 31. **The JPG marker** (F4): when the run's JPG copies cannot be made, the marker that lets the reader take their
    processors is written once the readers' folder is made (it was written before the folder was made anew, and lost:
    the reader waited to the end). Finished and failed copies wrote it already (the job writes it however it ends).
@@ -274,8 +275,11 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    (`sheetsAudit`). The checks do not depend on it: a probe only sends sheets to the processor, whose readings are the
    processor's; every batch the card does read is validated and checked as before (shown by
    `test_the_probe_changes_no_check`). A card merely waiting for work gives the same rate with and without it and is
-   kept. Its price: a probe of T seconds costs T x (1 - without / with); measured in the last window (to be written
-   with the figures).
+   kept. Its price: a probe of T seconds costs T x (1 - without / with); measured on 4,713-sheet runs 0.6-3.2% of the
+   run, on 1,000-sheet runs on 4 processors 6-11% (the probe is a larger share of a short run), and over a long run
+   0.3-1.5% (one probe every 5 or 15 minutes). In the clean runs of the final code every probe found the run faster
+   with the card (this PC 47-49 against 25-30, six 28.5-29.6 against 13.8, four 14-15 against 8.0-8.4 sheets a second,
+   before the factor of item 35).
    **What the probe cannot see.** It compares two stretches of the same run, a minute apart: whatever changes between
    them changes the comparison (another program starting, the bubble reading ending and the readers growing, the
    printed values' prints being learned early in a batch, a folder of different sheets). Two probes in a row and a 5%
@@ -294,14 +298,15 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
    it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
    or without it; with the card at least 64 + readers as before (`handwriting.run_handwriting_extraction`). Measured on
-   this PC, 16 readers, the template as it will be, on the processor: 18 threads 22.7 sheets a second, 32 threads 31.2.
+   this PC, 16 readers, the template as it will be, on the processor: 18 threads 22.7 sheets a second, 32 threads 31.2
+   (WP-F's driver, 9d60d16); the final code with the rule's 34 threads and WP-F's cheaper comparisons: 33.2-33.35 (clean).
 35. **Printed values read once only where the card is not in use (rule R, task master, 15 November; as ruled again,
-   R2, the same evening).** Measured (block A, 15 November; code cdf0c7d; sheets a second, the template as it will be
-   against the same template with "read it once" unticked; with an instrumented driver that ran 5-9% low): on the
-   processor alone the layer (ADR-061) gains 23-26% on 4, 6 and 8 logical processors (four 9.1 against 7.3, six 14.6
-   against 11.5, eight 19.2 against 15.6) and 4% on this PC (28.5 against 27.4: its comparisons in the coordinator are
-   the limit); with the card it never pays: four 10.7 against 10.6 (noise), six 20.4 against 23.7 (-14%), eight 22.6
-   against 25.6 (-12%), this PC 31.0 against 40.5 (-24%). Its audits read whole sheets on the processor (17% of the
+   R2, the same evening).** Measured (block A, 15 November; code cdf0c7d; the template as it will be against the same
+   template with "read it once" unticked; with a driver that carried a sampler, so only as ratios within one limit; the
+   clean rates are under Measurements): on the processor alone the layer (ADR-061) gains 23-26% on 4, 6 and 8 logical
+   processors and 4% on this PC (its comparisons in the coordinator were the limit; with WP-F's cheaper comparisons
+   about 15%: 33.3 clean against about 28.8); with the card it never pays: a wash on four, -14% on six, -12% on eight,
+   -24% on this PC. Its audits read whole sheets on the processor (17% of the
    sheets on six and this PC), what the card read unchecked teaches no print, and its comparisons move the limit to the
    coordinator. So: **one question per new sheet**, asked before the sheet is planned (`LocalZoneReader.route`; its
    answer goes with the sheet to `submit`, so a sheet's plan and its route never disagree): is the card in use?
@@ -330,11 +335,15 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      wrongly by about that much. The plain stretch reads higher than a whole processor run on small PCs (six 13.88
      against about 12 for the same template unticked over a whole run): the stretch's sheets were made ready ahead
      (aligned, cut, the printed-details check done) by the many sheet threads of a card run (64 + readers), so in the
-     stretch the readers only read; the factor is measured against the stretch, so it carries that.
+     stretch the readers only read; the factor is measured against the stretch, so it carries that. A batch whose
+     ticked values never repeat (every print different, or every sheet written on) gets nothing from the layer, so the
+     factor over-credits the processor there and a card up to about 7% faster than the plain processor could be dropped
+     wrongly. After a drop the layer starts cold under the card run's 64 + readers sheet threads: about 46 more sheets
+     read in full on this PC and about 58 on six, once per drop (WP-F's review).
    - Sheets in flight at a drop (planned without the layer) are read whole and plain on the processor as before; a sheet
      routed to the card whose card is dropped before it is read goes to the processor whole and plain too.
    - Said where it is seen: the reuse record (`sheets`: planned with the layer, and without it with why, "the graphics
-     card read these" (the card in use); a sheet read again after a wrong answer is planned, and counted, again), the
+     card was in use"; a sheet read again after a wrong answer is planned, and counted, again), the
      device record (`readOnce`, `sheetsEveryValueRead`, each probe's `factor`) and the device line ("printed values are
      read on every sheet while the card is in use"). The thread rule (item 34) is unchanged.
    - Fail closed: a reader that has a card but cannot be asked where a sheet goes (no `route`; never the real reader)
@@ -407,39 +416,40 @@ run under plain `onnxruntime` ("Reading handwriting on the processor", nothing i
 fault). A card reading started while another held the card read on the processor ("the graphics card is in use by
 another reading"), so with the processor's own readings.
 
-**Speed: the handwriting pass after the bubbles** (every sheet's straightening staged, nothing else running; this
-PC: 28 logical processors, RTX 4060, 4,713 sheets of MBDL001 + EBDL002, 16 readers, each run twice; a 6-processor
-PC emulated by pinning the whole reading to 6 logical processors, EBDL002's 1,986 sheets, the readers each version
-takes there once the bubbles and JPG copies are done):
+**Speed, clean, the final code** (15 November, export of faf0cbe = rule R + WP-F's cheaper comparisons; the
+template as it will be; the handwriting pass after the bubbles, every sheet's straightening staged, timed around the
+whole pass with no sampler (WP-F's method, `w3c.py`); sheets a second, whole run / steady (first rows to the last);
+4,713 sheets of the four batches on this PC and on 6 processors, the first 1,000 sheets of EBDL002 on 4 and 8; a
+smaller PC emulated by pinning the whole reading to its processors, with the readers the app gives it):
 
-| | This PC | 1,07,000 sheets | 6 processors | 1,07,000 sheets |
-|---|---|---|---|---|
-| Before (`launch`) | 21.3 / 21.0 sheets/s | 1 h 24 min | 2 readers: 5.9 sheets/s | 5 h 0 min |
-| Step 1 | 22.3 / 22.5 | 1 h 20 min | 4 readers: 9.8 | 3 h 3 min |
-| Step 2, the card (first build) | 22.7 / 23.6 | 1 h 17 min | 4 readers + card: 19.9 | 1 h 30 min |
-| Step 3, the card (columns, audits beside, paced hybrid), merged | **42.4 / 41.9** | **42 min** | 4 readers + card: **30.3** | **59 min** |
+| PC (readers) | with the card | on the processor | 2.3.3 (launch, the template of today, processor) |
+|---|---|---|---|
+| This PC, 28 processors (16) | 43.4-43.7 / **45.3** | 33.2-33.35 / **33.8-34.1** | 21.6 / **22.0** |
+| 8 processors (6) | 26.8-26.9 / **29.0** | 20.8 / **21.5** | - |
+| 6 processors (4) | 25.4 / **26.0** | 15.6 / **15.8** | 9.5 / **9.7** (1,000 sheets of one batch: approximate) |
+| 4 processors (2) | 11.1-11.5 / **11.7** | 9.4 / **9.6** | - |
 
-On this PC the readers were already 16 before; step 1's gain there is the coordinator's processor time (2.6 cores
-before, 1.3 after, 0.8 with the card). With the card the card is the limit on both PCs: its own time was 153 s of
-200-208 s here and 73 s of 100 s on 6 processors; 11.4% of lines were re-read on the processor (the guard), and the
-processor's share per sheet is ~80 ms (crops 7, line tests 21, printed check 26, re-reads 26) against ~350 ms before.
+With the card the template as it will be reads as fast as the same template with "read it once" unticked (this PC
+43.5 against 43.6, six 25.4 against 25.6: item 35). For a long run quote the steady rates. Every probe found the run
+faster with the card; no card was dropped.
 
-After step 3 (merged; 4,713 sheets, 16 readers): the card's own time 93.7-95.4 s of 111-113 s (it is still the limit),
-50,062-50,391 lines on the card and 1,002-1,018 sheets read beside it (the pace allowed at most 16-27), 11.5% of lines
-re-read, the coordinator 2.2 cores. The card process: working set 1.0-1.1 GB, committed 3.2-3.3 GB (before: 1.7 and
-4.1); of the committed bytes ~0.75 GB is NumPy's OpenBLAS reserving per-thread buffers (every process that imports NumPy
-does) and ~1.9 GB the DirectML session's reservations, not memory in use. On 6 processors: the card's own time 56.3 s
-of 65.6 s; there the processor is short too (the coordinator 1.2 cores, the card process and 4 readers on 6).
+**The onnxruntime package** (15 November, card off, the processor only): onnxruntime-directml 1.23.0 against plain
+onnxruntime 1.23.2 against plain 1.23.0 (the card's environment with only the package swapped): within 1% on this PC
+(21.2-21.5 sheets a second each, today's template) and on 6 processors (9.33 against 9.35); the readings identical on
+every sheet. A PC without a card loses nothing to the card's package.
 
-**What limits it now, and the ceiling.** The card: on this PC it reads 671 lines a second of its own time when nothing
-else runs (the phase 1 prototype: 633) and 500-550 while the run's other work shares the processor; at 13.6 lines a
-sheet that is 49 sheets/s at best and 40-43 measured. What would lift it: the two long printed values (44% of the
-model's work; outside the identity rule: they change the model's input, and need the owner's old/new review), exact
-batch rows (+3%, many more batch shapes for DirectML to prepare), a faster card (the work is the card's), CUDA (25%
-faster in phase 1, rejected for its size and numerics). Not the guard (EPS 0.005 changed nothing), the coordinator
-(answering 4-5 s of a run) or the batching (74% full).
+**A lesson: a timing run carries no sampler.** The runs of the afternoon carried a stack sampler and a process scan in
+the coordinator and a timing file written per sheet in every reader process. WP-F's own script on the same code and
+processor speed read 31.05 sheets a second where they read 28.4: they cost about 9% where the coordinator is the limit
+and about 5% elsewhere. Comparisons within one limit held; their rates are left out here. Where the limit sits is
+measured on separate runs marked as such, never quoted as rates.
 
-**1 lakh soak, step 3 merged, as the owner runs it** (a private agent of the integration line + this ADR, the
+**E (one batch per box, the card's lines grouped by value), measured and parked** (branch wp-d-e): slower than the
+whole-sheet path with the same driver (4 processors 9.4-9.6 against 10.7, 6 processors 19.6 against 20.3-20.5 sheets a
+second); not taken.
+
+**1 lakh soak, step 3 merged, as the owner runs it** (earlier code, before the probe and rule R; the 1-lakh run on the
+final code replaces it) (a private agent of the integration line + this ADR, the
 onnxruntime-directml venv; 1,09,080 hard-linked copies of the four batches in 40 bundle folders, a bundle batch,
 JPG copies on, Balanced: 10 bubble workers, 7 readers then 16, the card on Automatic): JPG copies done at 16.2 min,
 bubbles at 19.7, handwriting at 47.0 (27 min behind the bubbles), the run with its result files at 48.5. Handwriting
@@ -506,8 +516,8 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 - The first batch of every shape waits for its check: a reading's first minute is slower (on 150 sheets with 4
   readers the card was no faster than the processor: 75 shapes checked, 32 s of the readers' time); over a lakh the
   shapes are a few hundred and the checks one batch in 20.
-- The card is the limit (about 42 sheets/s with the RTX 4060 here, 30 on 6 processors): a slower card reads less, a
-  faster one more; the processor's share stays the same.
+- The card is the limit (about 45 sheets/s steady with the RTX 4060 here, 26 on 6 processors): a slower card reads
+  less, a faster one more; the processor's share stays the same.
 - The card process: working set ~1.0 GB, committed ~3.3 GB (most of the committed bytes are reservations, not RAM in
   use); the card ~1.4 GB of its memory. Each reader process ~370 MB (unchanged by this ADR).
 - The hybrid gains little on this PC (the readers beside the card take processor time the card process needs; paced,

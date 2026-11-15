@@ -11,9 +11,10 @@ A printed value is read once and reused only when all of these hold:
 Per sheet (``decide``, in the sheet's thread, never the main thread): the page's scanner streaks, each box made ready
 and compared with the library; the boxes reused are skipped by the model (``skip``, ADR-061 step 1: every other value
 reads exactly as without them) and given their print's reading. Once the readings are back (``learned``) the boxes the
-model read count for their print or become new prints, when their reading is equal to the processor's (not a value the
-graphics card gave in a batch the processor did not check: ``card_unchecked_crops``). A sheet with an audit is read on
-the processor (``SheetPlan.processor``), so every audit counts."""
+model read count for their print or become new prints. The layer runs only where the processor reads (ADR-059 item
+35: no card in the reading, or the card was dropped), so every reading that teaches is the processor's; a value the
+card gave unchecked (``card_unchecked_crops``) would teach nothing, a safety net never reached. A sheet with an audit
+is read on the processor (``SheetPlan.processor``)."""
 
 from __future__ import annotations
 
@@ -50,8 +51,8 @@ class SheetPlan:
 
     @property
     def processor(self) -> bool:
-        """The sheet holds an audit: it is read on the processor (an audit the card read unchecked would teach
-        nothing)."""
+        """The sheet holds an audit: it is read on the processor (under ADR-059 item 35 every sheet with a plan is:
+        the card is not in use)."""
         return any(audited for _column, _prepared, _matched, audited in self.pending)
 
 
@@ -254,7 +255,7 @@ def record_read_once(results_folder: Path) -> bool:
 def write_record(output_dir: Path, reuse: Optional[PrintReuse], refused: Dict[str, str]) -> Path:
     """What reading printed values once did in this reading (per value: boxes reused, audited, read, blank, written
     on; prints kept and established; prints retired, and why), the sheets planned with it and without it, and why
-    (ADR-059 item 35: "the graphics card read these"), and the values set so that were not read once, with why:
+    (ADR-059 item 35: "the graphics card was in use"), and the values set so that were not read once, with why:
     ``handwriting.reuse.json`` beside ``handwriting.jsonl``. Counts only."""
     summary = reuse.summary() if reuse is not None else {"values": {}, "sheetsAuditedOnProcessor": 0}
     record = {"version": 1, "readOnce": summary["values"], "sheetsAuditedOnProcessor": summary["sheetsAuditedOnProcessor"],

@@ -23,7 +23,7 @@ from tests.test_print_reuse import _read, _same_as_read, _sheets, _small_card_re
 
 needs_reader = pytest.mark.skipif(not hl.available(), reason="the offline reader is not installed")
 
-CARD_READ = "the graphics card read these"  # why a sheet is planned without the layer (the reuse record)
+CARD_READ = "the graphics card was in use"  # why a sheet is planned without the layer (the reuse record)
 
 
 def _watch(monkeypatch, before_submit=None):

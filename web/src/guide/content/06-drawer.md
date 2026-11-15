@@ -542,7 +542,7 @@ Give each value's box room around its print, about 10 pixels below it: the print
 ### A value not read, and printed values read once {#drawer-read-once}
 <!-- keywords: do not read, not read, skip value, school name not needed, read once, same print, printed subject, faster handwriting, reuse, notRead, reused -->
 
-Two choices under each value of a zone make the handwriting reading faster.
+Two choices under each value of a zone save reading time. "Read it once" is used when the processor reads the handwriting; while a graphics card is in use, every value is read, because that is faster there.
 
 **Do not read this value.** For a value you do not need (for example a school's name printed on every sheet). Its box stays where it is, so every other value is read exactly as before, and the printed-details check still looks at the whole zone; only this value is never read, on this computer or with AI. Its column is blank on every sheet, never flagged and never in `Handwriting To Check`; the Results screen shows it as *not read*. Leave the column out of the result files with **Column order** (see [Column order](guide:results-column-order)). A batch read again after you tick it has the value blank too.
 
@@ -556,7 +556,7 @@ The first two sheets after that, and every 20th one, are read anyway, as a check
 
 What it cannot see: a hair-thin line drawn exactly along the edge of a printed letter, changing no letter. Two scans of the same sheet differ by that much. Every cut, overwrite, word written over or beside the print, whitener and sticker is seen, and that sheet is read.
 
-Reading printed values once is on wherever a value is ticked. **Settings** has a switch that turns it off for every template. Each batch starts with nothing read yet: stopping, continuing or reading a batch again from the Results screen starts again from the first sheets. With the graphics card, a print learns only from readings made on the processor or checked against it, and its checks are read on the processor: a batch's first few hundred sheets are read in full before most prints are given. The batch's `.crator` folder keeps a count of what was read once (`handwriting.reuse.json`).
+Reading printed values once is on wherever a value is ticked. **Settings** has a switch that turns it off for every template. Each batch starts with nothing read yet: stopping, continuing or reading a batch again from the Results screen starts again from the first sheets. While a graphics card is in use every value is read on every sheet (that is faster there); printed values are read once only when the processor reads alone (no card, or after the card is stopped), and then a print learns only from the processor's readings. The batch's `.crator` folder keeps a count of what was read once (`handwriting.reuse.json`).
 
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->

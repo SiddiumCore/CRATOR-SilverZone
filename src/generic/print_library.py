@@ -23,10 +23,10 @@ Measured with these numbers on the owner's three batches (7,117 sheets, simulati
 reused with a letter or digit other than the model's own reading of the box except where the model misread the print
 (a dropped first letter, "1" for "I"); the other changes give back a space the model dropped.
 
-Only readings equal to the processor's teach (task master, 14 November 2026, after WP-D's review): a reading made on
-the processor, or one the graphics card gave in a batch the processor checked (ADR-059). A reading the card gave
-unchecked neither makes a print nor counts for one (``learn(unchecked=True)``), so a value given to many sheets comes
-from readings equal to the processor's whatever the card does; the caller reads audits on the processor.
+Only readings made on the processor teach: the layer runs only where the processor reads (ADR-059 item 35: no card
+in the reading, or the card was dropped). A reading the graphics card gave in a batch the processor did not check
+would neither make a print nor count for one (``learn(unchecked=True)``): a safety net, never reached while that holds;
+the caller reads audits on the processor.
 
 Thread-safe; the comparisons run outside the lock. A print keeps the box's prepared picture (``print_compare.kept``)
 and its readings, in memory only."""
@@ -161,7 +161,8 @@ class PrintLibrary:
               audited: bool = False) -> str:
         """The model's reading of a box came back (read, or audited): it counts for ``matched``, or for the print the
         box is the same as now, or makes a new print. ``unchecked``: the graphics card gave it in a batch the processor
-        did not check: it teaches nothing. Returns what happened (for the counts)."""
+        did not check: it teaches nothing (never reached under ADR-059 item 35; kept as the safety net). Returns what
+        happened (for the counts)."""
         if unchecked:
             with self._lock:
                 self.counts[column]["notTaughtByCard"] += 1
