@@ -61,7 +61,11 @@ def read_template_text(folder_or_file: Path, *, encoding: str = "utf-8-sig") -> 
     codec = _codec
     if path.suffix.lower() == ".locked" and codec is None:
         raise TemplateLocked()
-    data = path.read_bytes()
+    from src.generic.patient_io import read_bytes_patiently
+
+    # On Windows a file cannot be opened at the instant it is replaced, nor while another program holds it unshared:
+    # waited out (a screen about 0.2 s, background work about 10 s: src/generic/patient_io.py).
+    data = read_bytes_patiently(path)
     if path.suffix.lower() == ".locked":
         try:
             data = codec.decode(data)
@@ -126,7 +130,11 @@ def write_template(
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-        os.replace(temp, target)
+        from src.generic.patient_io import LOCKED_WAITS, replace_patiently
+
+        # Refused while a reader holds the template (a run's checks): tried again, briefly (a save holds the library's
+        # lock, which the template list needs).
+        replace_patiently(temp, target, LOCKED_WAITS)
         (folder / other).unlink(missing_ok=True)
     finally:
         temp.unlink(missing_ok=True)

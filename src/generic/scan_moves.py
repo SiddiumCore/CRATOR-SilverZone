@@ -46,8 +46,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from src.generic.sheet_files import (
-    ERROR_NAME, MARKER, PLAN_FILE, PROCESSED_NAME, PROGRESS_FILE, REGISTRY, SKIPPED_NAMES, STATE_FILE, crator_folder_of,
-    moves_folder, path_text_key, read_json, registry_lines, registry_path, scan_fingerprint, scans_key, skip_dir,
+    ERROR_NAME, MARKER, PLAN_FILE, PROCESSED_NAME, PROGRESS_FILE, READ_WAITS, REGISTRY, SKIPPED_NAMES, STATE_FILE,
+    crator_folder_of, moves_folder, open_patiently, path_text_key, read_bytes_patiently, registry_lines, registry_path,
+    scan_fingerprint, scans_key, skip_dir,
 )
 
 FORMAT = 1
@@ -93,6 +94,14 @@ COPY_DIFFERS = "the copy did not match"
 # Reasons that can change (Try again may move the scan); the others are permanent (a link, a path too long, a scan
 # changed or gone): no Try again is offered for them, nor a warning before every run of the folder.
 RETRYABLE = frozenset({IN_USE, NO_PERMISSION, NOT_REMOVED, UNAVAILABLE, COPY_DIFFERS})
+# A sheet whose record holds neither its size and time nor its bytes as read ("scan", "sha256": a file that could not
+# be looked at when it was read, or a record older than 2.2.0): nothing proves that a file at its place is its scan, so
+# it is never moved on its name (review of 15 November 2026). For good: no Try again.
+NO_PROOF = "with no record of what it was when it was read (its size, time or contents)"
+# Move now on a batch none of whose sheets has that proof: not offered, and refused, with what to do.
+OLD_RECORD = ("The scans of this batch stay where they are: the CRATOR that read it kept no record of what each scan was "
+              "(its size, time or contents), so nothing would prove that a file there is the scan that was read. To "
+              "move them, process the batch again with this version.")
 SCANS_GONE = ("The drive of the scanned sheets folder is not available: what moved stays moved, the rest stays in the "
               "scanned sheets folder.")
 MOVED_LIST = "moved-files.txt"
@@ -115,9 +124,23 @@ def now_text() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def write_json(path: Path, payload: Any) -> None:
-    """Atomic and durable JSON: a temporary file of its own, flushed to disk, then a replace (tried again while a reader
-    holds the file). After a power cut the file is the old one or the new one, never empty."""
+# On Windows a file that a reader holds open cannot be replaced, and a file cannot be opened at the instant it is
+# replaced (or while another program holds it unshared): both are refused with PermissionError and pass in well under a
+# millisecond when the other side is CRATOR's own (review of 15 November 2026). The waits before trying again (a
+# reader: ``sheet_files.READ_WAITS``, about 0.2 s in all):
+WRITE_WAITS = READ_WAITS + (0.25,) * 37  # a write that must go in: about 9.5 s in all, quickly at first
+QUICK_WAITS = (0.001, 0.002)  # the mover's counts while it moves: never held up by a reader
+MOVER_WAITS = READ_WAITS + (0.25,) * 20  # the mover reading its own record: about 5 s
+LOOK_AGAIN = (0.005, 0.02)  # a state missing or damaged is looked at again before it is believed
+LOCK_WAITS = (0.002, 0.005, 0.01, 0.02, 0.05)  # the mover taking the move's lock while a reader looks at it
+
+
+def write_json(path: Path, payload: Any, patient: bool = True) -> bool:
+    """Atomic and durable JSON: a temporary file of its own, flushed to disk, then a replace. After a power cut the
+    file is the old one or the new one, never empty. A replace refused while a reader holds the file is tried again
+    (``WRITE_WAITS``; PermissionError after them). ``patient=False`` (the mover's counts while it moves): tried again
+    only for a few milliseconds, then left (False; the next counts go in half a second later), so that no reader
+    ever holds the mover up."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -125,15 +148,19 @@ def write_json(path: Path, payload: Any) -> None:
         handle.write(json.dumps(payload, ensure_ascii=False, indent=1))
         handle.flush()
         os.fsync(handle.fileno())
-    for attempt in range(20):
+    waits = WRITE_WAITS if patient else QUICK_WAITS
+    for attempt in range(len(waits) + 1):
         try:
             os.replace(temp, path)
-            return
+            return True
         except PermissionError:
-            if attempt == 19:
+            if attempt == len(waits):
                 temp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05 * (attempt + 1))
+                if patient:
+                    raise
+                return False
+            time.sleep(waits[attempt])
+    return False
 
 
 def write_lines_durably(path: Path, lines: Iterable[Dict[str, Any]]) -> None:
@@ -147,11 +174,20 @@ def write_lines_durably(path: Path, lines: Iterable[Dict[str, Any]]) -> None:
     os.replace(temp, path)
 
 
-def read_lines(path: Path) -> List[Dict[str, Any]]:
+def read_lines(path: Path, strict: bool = False, missing_ok: bool = True) -> List[Dict[str, Any]]:
+    """A JSON-lines file's lines (a half-written last one left out). ``strict`` (the mover reading its own record): a
+    file that cannot be read is an error (``MOVER_WAITS`` first), never read as empty; ``missing_ok=False``: nor a
+    missing one."""
     rows: List[Dict[str, Any]] = []
     try:
-        data = Path(path).read_bytes()
+        data = read_bytes_patiently(path, MOVER_WAITS) if strict else Path(path).read_bytes()
+    except FileNotFoundError:
+        if strict and not missing_ok:
+            raise
+        return rows
     except OSError:
+        if strict:
+            raise
         return rows
     for raw in data.splitlines():
         try:
@@ -476,15 +512,25 @@ class MoveLock:
         self.fd = None
 
 
-def locked(output_dir: Path) -> bool:
-    """Whether some process is moving this batch's scans right now."""
+def lock_state(output_dir: Path) -> Optional[bool]:
+    """Whether some process is moving this batch's scans right now (it holds the move's lock); None when that cannot
+    be told (the lock cannot be opened). A look takes the lock for an instant when nobody holds it (a mover starting
+    then tries again: ``Mover.run``)."""
     lock = MoveLock(moves_folder(output_dir))
     if not lock.path.exists():
         return False
-    if lock.acquire():
-        lock.release()
-        return False
+    try:
+        if lock.acquire():
+            lock.release()
+            return False
+    except OSError:
+        return None
     return True
+
+
+def locked(output_dir: Path) -> bool:
+    """Whether some process is moving this batch's scans right now (False when that cannot be told)."""
+    return lock_state(output_dir) is True
 
 
 # ---------------------------------------------------------------------------------------------------- the journal
@@ -546,8 +592,10 @@ def request_move(output_dir: Path, scans: Path, processed: Optional[str], errors
     ``run_started``: when the run began (epoch seconds): files new since then are never taken for done work."""
     folder = moves_folder(output_dir)
     state = read_state(output_dir) or {}
-    if unfinished(state) and (folder / PLAN_FILE).exists():
-        return state  # an earlier request of this batch is still going: it is finished first, as planned
+    if state.get("unread") or (unfinished(state) and (folder / PLAN_FILE).exists()):
+        # An earlier request of this batch is still going: it is finished first, as planned. A state that could not
+        # be read now is never written over (the mover reads it when it can).
+        return state
     roots = chosen_roots(Path(scans), processed, errors)
     state = {
         "format": FORMAT, "state": "waiting", "message": "", "scans": str(scans),
@@ -559,24 +607,129 @@ def request_move(output_dir: Path, scans: Path, processed: Optional[str], errors
     return state
 
 
+def unprovable(output_dir: Path) -> bool:
+    """Whether the batch's record holds no proof of any sheet's scan (no "scan", no "sha256" in any line: a record
+    older than 2.2.0, or every file unreadable when it was read): Move now is then not offered and is refused
+    (``OLD_RECORD``). Streamed, and ends at the first line with proof (at once for any record since 2.2.0). A record
+    that cannot be read now raises OSError (never "it has proof")."""
+    from src.generic.runstore import run_dir
+
+    try:
+        handle = open_patiently(run_dir(Path(output_dir)) / "sheets.jsonl", "r", encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return False
+    seen = False
+    with handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            seen = True
+            head = line[:4096]
+            if _FIELDS["scan"].search(head) or _FIELDS["sha256"].search(head):
+                return False
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and (row.get("scan") or row.get("sha256")):
+                return False
+    return seen
+
+
 LOST_STATE = ("The record of this move was cut short (the computer stopped while the scans were moved). What moved "
               "stays moved; Try again goes on.")
+UNREAD_STATE = ("The record of this move cannot be read just now (another program has it open); it is read again in a "
+                "moment.")
+
+
+def read_state_file(folder: Path, waits: Iterable[float] = READ_WAITS) -> Tuple[Optional[Dict[str, Any]], str]:
+    """A move's ``state.json`` and how the read went: "read"; "missing"; "damaged" (a file that is not a state: what a
+    power cut can leave on a drive that does not keep the order of writes); "unread" (it could not be opened now, the
+    ``waits`` over). A state missing beside a plan, or damaged, is looked at again (``LOOK_AGAIN``) before it is
+    believed; one missing with no plan (no move asked for: the usual answer) at once."""
+    folder = Path(folder)
+    how = "missing"
+    for look in (*LOOK_AGAIN, None):
+        try:
+            data = read_bytes_patiently(folder / STATE_FILE, waits)
+        except FileNotFoundError:
+            how = "missing"
+            if not (folder / PLAN_FILE).exists():
+                return None, how
+        except OSError:
+            return None, "unread"
+        else:
+            try:
+                value = json.loads(data.decode("utf-8"))
+            except ValueError:
+                value = None
+            if isinstance(value, dict) and value.get("state"):
+                return value, "read"
+            how = "damaged"
+        if look is not None:
+            time.sleep(look)
+    return None, how
+
+
+def read_plan_header(folder: Path, waits: Iterable[float] = READ_WAITS) -> Tuple[Optional[Dict[str, Any]], str]:
+    """The first line of a move's plan and how the read went ("read", "missing", "damaged", "unread")."""
+    path = Path(folder) / PLAN_FILE
+    waits = tuple(waits)
+    for attempt in range(len(waits) + 1):
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                line = handle.readline()
+            break
+        except FileNotFoundError:
+            return None, "missing"
+        except PermissionError:
+            if attempt == len(waits):
+                return None, "unread"
+            time.sleep(waits[attempt])
+        except OSError:
+            return None, "unread"
+    try:
+        header = json.loads(line or "null")
+    except ValueError:
+        return None, "damaged"
+    return (header, "read") if isinstance(header, dict) else (None, "damaged")
+
+
+def _from_plan(header: Optional[Dict[str, Any]], **fields: Any) -> Dict[str, Any]:
+    header = header or {}
+    roots = header.get("roots") or {}
+    return {"format": FORMAT, "scans": header.get("scans"),
+            "roots": {"processed": roots.get(PROCESSED), "errors": roots.get(ERRORS)},
+            "runCreated": header.get("runCreated"), **fields}
+
+
+def lost_state(header: Dict[str, Any]) -> Dict[str, Any]:
+    """A move whose plan is there and whose state was lost for good (a power cut): stopped part way, Try again."""
+    return _from_plan(header, state="stopped", message=LOST_STATE, recovered=True)
 
 
 def read_state(output_dir: Path) -> Optional[Dict[str, Any]]:
-    """The move's state. What cannot be lost decides: a plan (written whole and flushed before anything moved) without
-    a readable state (a power cut) is a move not over, "stopped", whatever else says otherwise."""
+    """The move's state, for those who look at it (the screens, the checks before a run, CRATOR starting).
+
+    What cannot be lost decides: a plan (written whole and flushed before anything moved) whose state is missing or
+    damaged on disk (a power cut), looked at again, while no process is at the move (its lock is free), is a move cut
+    short: "stopped" (``recovered``). A state that could not be read at this instant (on Windows a file being
+    replaced, or held unshared by another program, cannot be opened) is never taken for that, nor is a lost one while
+    a process is at the move: the answer is then "moving" when a process holds the move's lock, else "unread"
+    (neither over nor going on). Both carry ``unread``: nothing is decided on them and nobody writes over them."""
     folder = moves_folder(output_dir)
-    state = read_json(folder / STATE_FILE)
-    if state is not None and state.get("state"):
+    state, how = read_state_file(folder)
+    if state is not None:
         return state
-    header = plan_header(folder)
-    if header is None:
-        return state
-    roots = header.get("roots") or {}
-    return {"format": FORMAT, "state": "stopped", "message": LOST_STATE, "scans": header.get("scans"),
-            "roots": {"processed": roots.get(PROCESSED), "errors": roots.get(ERRORS)},
-            "runCreated": header.get("runCreated"), "recovered": True}
+    header, plan = read_plan_header(folder)
+    if how != "unread" and plan in ("missing", "damaged"):
+        return None  # nothing planned: nothing moved (a request lost before its plan, as before)
+    alive = lock_state(output_dir)
+    if how == "unread" or plan != "read" or alive is not False:
+        if alive:
+            return _from_plan(header, state="moving", message="", unread=True)
+        return _from_plan(header, state="unread", message=UNREAD_STATE, unread=True)
+    return lost_state(header)
 
 
 def end_cut_short(output_dir: Path, error: BaseException) -> Optional[Dict[str, Any]]:
@@ -584,7 +737,7 @@ def end_cut_short(output_dir: Path, error: BaseException) -> Optional[Dict[str, 
     or failed when nothing was planned), with the reason and Try again. None when even that cannot be written: the
     state then still says waiting/moving, which blocks nothing without a job or a lock at it (``FileMoves``)."""
     state = read_state(output_dir)
-    if not state or not unfinished(state) or state.get("state") == "stopped":
+    if not state or state.get("unread") or not unfinished(state) or state.get("state") == "stopped":
         return state
     folder = moves_folder(output_dir)
     planned = (folder / PLAN_FILE).exists()
@@ -600,13 +753,8 @@ def end_cut_short(output_dir: Path, error: BaseException) -> Optional[Dict[str, 
     return state
 
 def plan_header(folder: Path) -> Optional[Dict[str, Any]]:
-    """The first line of a move's plan (None without a plan)."""
-    try:
-        with open(Path(folder) / PLAN_FILE, "r", encoding="utf-8") as handle:
-            header = json.loads(handle.readline() or "null")
-    except (OSError, ValueError):
-        return None
-    return header if isinstance(header, dict) else None
+    """The first line of a move's plan (None without a plan, or when it cannot be read)."""
+    return read_plan_header(folder)[0]
 
 
 def describe_error(error: BaseException) -> str:
@@ -632,8 +780,8 @@ def retry(output_dir: Path) -> Optional[Dict[str, Any]]:
     state = read_state(output_dir)
     if not state:
         return None
-    if state.get("state") == "off":
-        return state
+    if state.get("state") == "off" or state.get("unread"):
+        return state  # a state not read is never written over: the mover reads it when it can
     state.pop("recovered", None)
     state["state"] = "waiting"
     state["message"] = ""
@@ -695,7 +843,9 @@ class Mover:
             return
         self._state_at = now
         self.state["updated"] = now_text()
-        write_json(self.folder / STATE_FILE, self.state)
+        # The counts while moving never wait for a reader of the state (they go in with the next ones, half a second
+        # later); a state the move depends on (moving, its end) waits for the reader to let go, and is written.
+        write_json(self.folder / STATE_FILE, self.state, patient=force)
         if self.on_state is not None:
             try:
                 self.on_state(dict(self.state))
@@ -730,7 +880,18 @@ class Mover:
             text.append("Scans saved under another name (the name was taken there):")
             text += [f"{entry['p']}\t->\t{self._target(self.roots.get(entry['k'], Path('.')), self._place(entry['i'], entry))}" for entry in renamed]
         try:
-            (self.folder / MOVED_LIST).write_text("\n".join(text) + "\n", encoding="utf-8-sig")
+            # Whole or not at all (a temporary file, then a replace): one opening the list meanwhile reads the last one.
+            temp = self.folder / f"{MOVED_LIST}.{os.getpid()}.tmp"
+            temp.write_text("\n".join(text) + "\n", encoding="utf-8-sig")
+            for attempt in range(len(WRITE_WAITS) + 1):
+                try:
+                    os.replace(temp, self.folder / MOVED_LIST)
+                    break
+                except PermissionError:
+                    if attempt == len(WRITE_WAITS):
+                        temp.unlink(missing_ok=True)
+                        raise
+                    time.sleep(WRITE_WAITS[attempt])
             self.state["listFile"] = str(self.folder / MOVED_LIST)
         except OSError:
             pass
@@ -739,8 +900,14 @@ class Mover:
 
     def run(self) -> Dict[str, Any]:
         lock = MoveLock(self.folder)
-        if not lock.acquire():
-            return {"state": "busy", "message": "Another CRATOR is moving these scans."}
+        # A reader's look at the lock (``lock_state``) holds it for an instant: taken again after a few milliseconds
+        # before another process is taken to be at the move.
+        for wait in (*LOCK_WAITS, None):
+            if lock.acquire():
+                break
+            if wait is None:
+                return {"state": "busy", "message": "Another CRATOR is moving these scans."}
+            time.sleep(wait)
         try:
             return self._run()
         finally:
@@ -748,9 +915,17 @@ class Mover:
             lock.release()
 
     def _run(self) -> Dict[str, Any]:
-        state = read_state(self.output_dir)
-        if not state:
-            return {"state": "none"}
+        # Under the move's lock: nobody else is at it, so a state lost for good is a move cut short. One not read even
+        # after a few seconds (another program holds it) decides nothing and is not written over: the move goes on
+        # when it can be read (Try again, or the next start).
+        state, how = read_state_file(self.folder, MOVER_WAITS)
+        if state is None:
+            header, plan = read_plan_header(self.folder, MOVER_WAITS)
+            if how == "unread" or plan == "unread":
+                return {"state": "unread", "message": UNREAD_STATE, "unread": True}
+            if header is None:
+                return {"state": "none"}
+            state = lost_state(header)
         self.state = dict(state)
         if not unfinished(state):
             return dict(state)
@@ -869,6 +1044,10 @@ class Mover:
                 line["keep"] = OUTSIDE
                 yield line
                 continue
+            if not row.get("scan") and not row.get("sha256"):
+                line["keep"] = NO_PROOF  # nothing to recognise its scan by: never moved on its name
+                yield line
+                continue
             kind = ERRORS if row.get("status") == "error" else PROCESSED
             place = target_place(rel, prefix)
             folder, _, name = place.rpartition("/")
@@ -921,11 +1100,13 @@ class Mover:
             return scans.name, total
         return None, total
     def _load(self) -> None:
-        lines = read_lines(self.folder / PLAN_FILE)
+        # A plan or progress that cannot be read (held by another program) stops the move with the reason, never
+        # reads as empty (an empty plan would end the move "done" with nothing moved).
+        lines = read_lines(self.folder / PLAN_FILE, strict=True, missing_ok=False)
         self.header = lines[0] if lines else {}
         self.roots = {kind: Path(path) for kind, path in (self.header.get("roots") or {}).items()}
         self.entries = [line for line in lines[1:] if "i" in line]
-        for item in read_lines(self.folder / PROGRESS_FILE):
+        for item in read_lines(self.folder / PROGRESS_FILE, strict=True):
             key = ("x", item.get("x"), item.get("n")) if "n" in item else item.get("i")
             if key is None:
                 continue
@@ -1031,6 +1212,10 @@ class Mover:
     def _move_one(self, key: Any, kind: str, source: Path, place: str, fingerprint: str, sha: Optional[str]) -> None:
         """Move one file, or leave it with its reason. Raises ``_Deferred`` (open, no permission: tried again later)
         or ``MoveStopped``."""
+        if not fingerprint and not sha:
+            # Nothing to recognise it by (a plan made before such lines were kept from the start): never on its name.
+            self._record(key, "kept", w=NO_PROOF)
+            return
         root = self._root_ready(kind)
         target = self._target(root, place)
         source_there = os.path.lexists(source)
@@ -1313,7 +1498,7 @@ class Mover:
         plans = sorted(self.folder.glob("extra-*.jsonl"), key=lambda path: int(path.stem.split("-")[1]))
         listed: Set[str] = set()
         for plan in plans:
-            listed.update(path_text_key(line["p"]) for line in read_lines(plan)[1:] if "n" in line)
+            listed.update(path_text_key(line["p"]) for line in read_lines(plan, strict=True)[1:] if "n" in line)
             self._carry_extra(plan)
             if self.stop.is_set():
                 return
@@ -1352,7 +1537,7 @@ class Mover:
         return any(path_text_key(folder) != path_text_key(scans) and folder.is_dir() for folder in cut)
 
     def _carry_extra(self, plan: Path) -> None:
-        lines = read_lines(plan)
+        lines = read_lines(plan, strict=True)
         if not lines:
             return
         number = int(plan.stem.split("-")[1])

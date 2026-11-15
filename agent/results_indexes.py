@@ -89,6 +89,7 @@ class _Task:
         self.cancel = threading.Event()
         self.finished = threading.Event()
         self.error: Optional[str] = None
+        self.momentary = False  # its error was a file held for a moment (PermissionError): never kept as the batch's
         self.record_error = False
         self.thread: Optional[threading.Thread] = None
         self.handwriting: Optional[ri.OffsetHandwriting] = None  # a reading being folded in: its rows' new places
@@ -115,6 +116,12 @@ class _Entry:
         self.verify = False  # compare edits.json's bytes on the next look (the screen opened the batch)
         self.memory_bytes = 0  # about how much its list takes, kept in memory
         self.used_at = time.monotonic()
+
+
+def _momentary(exc: BaseException) -> bool:
+    """A record file held for a moment (refused, PermissionError) rather than a record that is not there: the next
+    request builds again, never "Is its drive or network folder connected?" until a record file changes."""
+    return isinstance(exc, PermissionError) or isinstance(getattr(exc, "__cause__", None), PermissionError)
 
 
 def _message_of(exc: BaseException) -> str:
@@ -308,11 +315,16 @@ class Indexes:
 
     # ------------------------------------------------------------------ use
     @contextlib.contextmanager
-    def use(self, folder: Path, why: str = "open", wait: float = WAIT_S, verify: bool = False) -> Iterator[ri.Index]:
+    def use(self, folder: Path, why: str = "open", wait: float = WAIT_S, verify: bool = False,
+            base_only: bool = False) -> Iterator[ri.Index]:
         """A current index of the batch, the batch's lock held while the caller uses it. Raises ``Preparing`` when the
         list is being prepared and not ready in time: a list read (``wait`` up to ``WAIT_S``) waits that long from the
         start of that work, an action (a longer ``wait``) that long from now, as long as work goes on. ``verify``: the
-        screen opened the batch (edits.json's bytes are compared with the digest now)."""
+        screen opened the batch (edits.json's bytes are compared with the digest now). ``base_only``: the caller reads
+        only sheets' record lines (``base_row``: the scan, its place, how it was straightened), which a reading or a
+        correction being folded in never changes: while such work runs on this computer's disk the list as last
+        committed answers at once (WAL), never "preparing" (a picture asked the moment a reading ended was refused and
+        the screen kept a broken picture: WINDOW2, item 3)."""
         folder = Path(folder)
         entry = self._entry(folder)
         entry.used_at = time.monotonic()
@@ -322,13 +334,20 @@ class Indexes:
         asked_at = time.monotonic()
         for _attempt in range(8):
             task = entry.task
+            if base_only and task is not None and not task.finished.is_set() and task.kind in ("handwriting", "edits"):
+                with entry.lock:
+                    if (entry.task is task and not task.finished.is_set() and entry.index is not None
+                            and entry.path is not None and not entry.force):
+                        yield entry.index  # the fold writes through its own connection: this one reads the last commit
+                        return
             if task is not None and not task.finished.is_set():
                 self._wait_for(task, asked_at, wait)
             with entry.lock:
                 if entry.task is not None and entry.task.finished.is_set():
                     finished, entry.task = entry.task, None
                     if finished.error:
-                        entry.failed, entry.failed_signature = finished.error, ri.record_signature(folder)
+                        entry.failed = finished.error
+                        entry.failed_signature = None if finished.momentary else ri.record_signature(folder)
                 if entry.task is not None:
                     continue
                 try:
@@ -353,6 +372,8 @@ class Indexes:
                         raise
                     continue
                 except (OSError, ri.RecordUnreadable) as exc:
+                    if _momentary(exc):  # held for a moment: "Preparing", asked again by the screen
+                        raise Preparing(self._progress(entry, why)) from exc
                     raise Failed(self._record_words(exc)) from exc
                 if state == "current":
                     try:
@@ -543,6 +564,7 @@ class Indexes:
             except (OSError, ri.RecordUnreadable) as exc:
                 log.warning("The record of a batch could not be read for its Results list: %s", exc)
                 task.error = self._record_words(exc)
+                task.momentary = _momentary(exc)
             except sqlite3.DatabaseError as exc:
                 # The index file failed under the update: built again once, then kept in memory (never a loop).
                 log.warning("The Results index failed while it was updated: %s", exc)
@@ -555,7 +577,10 @@ class Indexes:
             finally:
                 task.finished.set()
 
-        task.thread = threading.Thread(target=work, name=f"crator-results-index-{kind}", daemon=True)
+        from src.generic.patient_io import in_background
+
+        # A build or a fold-in nobody waits on read by read: a record file held a moment is waited for (about 10 s).
+        task.thread = threading.Thread(target=in_background, args=(work,), name=f"crator-results-index-{kind}", daemon=True)
         task.thread.start()
 
     def _fold(self, entry: _Entry, task: _Task, report: Callable[[int, int], None]) -> None:

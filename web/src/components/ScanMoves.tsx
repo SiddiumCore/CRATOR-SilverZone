@@ -79,6 +79,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
 	const [movedWith, setMovedWith] = useState<string | null>(null);
+	const [noMove, setNoMove] = useState<string | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const [misses, setMisses] = useState(0);
@@ -89,6 +90,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 			if (!answer.moves) setMisses((count) => count + 1);
 			setCanMove(Boolean(answer.canMove));
 			setMovedWith(answer.movedWith ?? null);
+			setNoMove(answer.noMove ?? null);
 		} catch {
 			/* an older agent, or the batch is gone: nothing to show */
 		} finally {
@@ -102,10 +104,12 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 		void load();
 	}, [dir]); // eslint-disable-line react-hooks/exhaustive-deps
 	const active = Boolean(moves && (ACTIVE.has(moves.state) || moves.running));
-	usePolling(load, 1000, active || (waitForStart && !moves && misses < 15));
+	// Not read just now (another program has the move's record open): said, and looked at again; nothing is settled.
+	const unread = moves?.state === "unread";
+	usePolling(load, 1000, active || unread || (waitForStart && !moves && misses < 15));
 	const settled = useRef("");
 	useEffect(() => {
-		if (!moves || active) return;
+		if (!moves || active || unread) return;
 		const mark = `${dir}|${moves.finished ?? moves.state}`;
 		if (settled.current === mark) return;
 		settled.current = mark;
@@ -128,6 +132,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	if (!loaded) return null;
 	if (!moves) {
 		if (movedWith && offerMove) return <p className="small muted">{movedWith}</p>;
+		if (noMove && offerMove) return <p className="small muted">{noMove}</p>;
 		if (!canMove || !offerMove) return null;
 		return (
 			<p className="small muted row wrap gap-2">
@@ -143,13 +148,13 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 			<div className="col gap-2">
 				<ProgressBar value={moved} max={Math.max(1, total)} indeterminate={!total} label="Moving the scans" />
 				<p className="small secondary-text">
-					{moves.state === "waiting" && !moved ? "The scans are moved when the JPG copies are made." : `Moving the scans: ${formatNumber(moved)} of ${formatNumber(total)}`}
+					{moves.state === "waiting" && !moved ? "The scans are moved when the JPG copies are made." : total ? `Moving the scans: ${formatNumber(moved)} of ${formatNumber(total)}` : "Moving the scans"}
 				</p>
 			</div>
 		);
 	}
 	const tryAgain = <Button size="sm" icon={<ArrowClockwise size={14} />} onClick={() => void again()} loading={asking}>Try again</Button>;
-	if (moves.state === "off") return <Notice tone="info">{moves.message}</Notice>;
+	if (moves.state === "off" || unread) return <Notice tone="info">{moves.message}</Notice>;
 	if (moves.state === "failed" || moves.state === "stopped") {
 		return <Notice tone="warning" title="Not every scan was moved" action={tryAgain}>{moves.message} {moved ? `${formatNumber(moved)} of ${formatNumber(total)} were moved.` : ""}</Notice>;
 	}

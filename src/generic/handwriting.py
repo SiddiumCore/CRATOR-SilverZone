@@ -776,16 +776,22 @@ def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
         return 0, 0
     run_dir = Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
+    from src.generic.patient_io import replace_patiently
+
+    # Written beside, then put in place (a reader never sees half a file; a replace refused while Results reads the
+    # file is tried again, about 9.5 s).
     target = run_dir / CHECKPOINT_FILE
-    target.write_bytes(checkpoint.read_bytes())
-    end_partial_line(target)
+    copied = run_dir / (CHECKPOINT_FILE + ".tmp")
+    copied.write_bytes(checkpoint.read_bytes())
+    end_partial_line(copied)
+    replace_patiently(copied, target)
     temp = run_dir / (FINAL_FILE + ".tmp")
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in latest.values():
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         handle.flush()
         os.fsync(handle.fileno())  # whole on the disk before it is the record's (the run's finish, review F2)
-    os.replace(temp, run_dir / FINAL_FILE)
+    replace_patiently(temp, run_dir / FINAL_FILE)
     failed = sum(1 for row in latest.values() if str(row.get("error") or "").strip())
     return len(latest) - failed, failed
 
@@ -860,11 +866,13 @@ def keep_earlier_values(run_dir: Path, earlier: Sequence[Dict[str, Any]]) -> int
         rows.append(row)
     if not kept:
         return 0
+    from src.generic.patient_io import replace_patiently
+
     temp = final_path.with_suffix(".jsonl.tmp")
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    replace_patiently(temp, final_path)  # refused while Results reads handwriting.jsonl: tried again
     checkpoint = run_dir / CHECKPOINT_FILE
     end_partial_line(checkpoint)
     with checkpoint.open("a", encoding="utf-8", newline="\n") as handle:
@@ -1407,7 +1415,18 @@ def _run_ai_unsure_extraction(
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in merged:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    from src.generic.patient_io import replace_patiently
+
+    try:
+        replace_patiently(temp, final_path)  # refused while Results reads handwriting.jsonl: tried again (about 9.5 s)
+    except PermissionError:
+        # Still held: AI's answers (paid) are kept whole under a name of their own, never only in a .tmp file the next
+        # pass writes over; the job is told which (agent/api.py puts it in place itself, or says what to do).
+        kept = final_path.with_name(f"{final_path.stem}.ai-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl")
+        os.replace(temp, kept)
+        result_path.write_text(json.dumps({"keptAnswers": kept.name, "sheetsRead": counters["sheets"],
+                                           "boxesReplaced": counters["boxes"], "failed": counters["failed"]}), encoding="utf-8")
+        raise
     result = {
         "sheetsRead": counters["sheets"], "boxesReplaced": counters["boxes"],
         "failed": counters["failed"], "when": datetime.now(timezone.utc).isoformat(),

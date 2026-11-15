@@ -325,6 +325,9 @@ def main():
     from src.utils.power import keep_full_speed
 
     keep_full_speed()  # a batch the user waits for is not background work (src/utils/power.py)
+    from src.generic.patient_io import set_background_process
+
+    set_background_process()  # a worker's reads wait for a file held a moment (about 10 s) rather than fail its step
     if len(sys.argv) >= 2 and sys.argv[1] == "--self-test":
         # Release smoke test: everything a frozen build can be missing (src/utils/self_test.py)
         from src.utils.self_test import main as self_test

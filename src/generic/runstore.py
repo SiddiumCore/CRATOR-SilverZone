@@ -78,7 +78,10 @@ def read_summary(output_dir: Path) -> Dict[str, Any]:
     path = run_dir(output_dir) / "run.json"
     if not path.is_file():
         raise RunNotFound(f"No CRATOR results were found in {output_dir}")
-    return json.loads(path.read_text(encoding="utf-8"))
+    from src.generic.patient_io import read_bytes_patiently
+
+    # An instant it is replaced (a name, the column order, the handwriting record) is waited out, never an error.
+    return json.loads(read_bytes_patiently(path).decode("utf-8"))
 
 
 COUNTS_FILE = "counts.json"
@@ -122,14 +125,26 @@ def current_counts(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -
     return base
 
 
+def _edits_bytes(output_dir: Path) -> Optional[bytes]:
+    """edits.json's bytes (None: there is none). An instant it cannot be opened (Windows: while it is replaced, or while
+    another program holds it) is waited out (``patient_io.READ_WAITS``); after that a PermissionError, never "no
+    corrections": a correction saved from that read would drop every other one, result files would leave them out."""
+    from src.generic.patient_io import read_bytes_patiently
+
+    try:
+        return read_bytes_patiently(run_dir(output_dir) / "edits.json")
+    except FileNotFoundError:
+        return None
+
+
 def read_edits(output_dir: Path) -> Dict[str, Any]:
-    path = run_dir(output_dir) / "edits.json"
-    if not path.is_file():
+    data = _edits_bytes(output_dir)
+    if data is None:
         return {}
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(data.decode("utf-8"))
         return payload if isinstance(payload, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except json.JSONDecodeError:
         return {}
 
 
@@ -150,10 +165,8 @@ def edits_digest(edits: Dict[str, Any]) -> int:
 
 def read_edits_digest(output_dir: Path) -> Tuple[Dict[str, Any], int]:
     """``read_edits`` and the digest of the very bytes it parsed (one read)."""
-    path = run_dir(output_dir) / "edits.json"
-    try:
-        data = path.read_bytes()
-    except OSError:
+    data = _edits_bytes(output_dir)
+    if data is None:
         return {}, 0
     try:
         payload = json.loads(data.decode("utf-8"))
@@ -177,7 +190,9 @@ def summary_lock(output_dir: Path, wait: float = 15.0) -> Iterator[None]:
     def busy() -> BaseException:
         return TimeoutError("run.json is being written by another part of CRATOR; try again in a moment.")
 
-    with batch_lock.hold(output_dir, batch_lock.SUMMARY_AT, wait=wait, busy=busy):
+    from src.generic.patient_io import holding
+
+    with batch_lock.hold(output_dir, batch_lock.SUMMARY_AT, wait=wait, busy=busy), holding():  # short waits under it
         yield
 
 
@@ -307,9 +322,19 @@ def check_hidden(raw: Any, layout: Sequence[Any]) -> Dict[str, List[str]]:
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
-    temp = path.with_suffix(path.suffix + ".tmp")
+    # A temporary file of its own: the finish process and the agent both write counts.json (one temp file shared by two
+    # writers could be emptied or replaced under the other).
+    temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, path)
+    from src.generic.patient_io import replace_patiently
+
+    # Windows refuses the replace while a reader holds the file (a result file's writer reading edits.json, the
+    # Results list's look at it): tried again (about 9.5 s), then the temporary file goes and the error is raised.
+    try:
+        replace_patiently(temp, path)
+    except PermissionError:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 LABEL_LIMIT = 120
@@ -446,7 +471,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl")).bind({str(row.get("path", "")) for row in rows})
     try:
         _document, meta = load_template_meta(output_dir)
-    except (OSError, json.JSONDecodeError):
+    except (FileNotFoundError, json.JSONDecodeError):  # a refused read is raised: never kept as "no template"
         meta = None
     identity = identity_columns(meta)
     from src.generic.fields import answer_columns, checked_columns, quiet_columns, same_value_columns, zone_columns
@@ -851,6 +876,12 @@ def _restore_entry(edits: Dict[str, Any], key: str, base_values: Dict[str, Any],
     return audit_rows, changed
 
 
+def _holding() -> Any:
+    from src.generic.patient_io import holding
+
+    return holding()
+
+
 def _edits_stat(folder: Path) -> Optional[Tuple[int, int]]:
     try:
         stat = (folder / "edits.json").stat()
@@ -860,13 +891,54 @@ def _edits_stat(folder: Path) -> Optional[Tuple[int, int]]:
 
 
 def _commit_edits(folder: Path, edits: Dict[str, Any], audit_rows: List[Dict[str, Any]]) -> Optional[Tuple[int, int]]:
-    """The single write of edits.json (plus its audit lines); call with ``_EDIT_LOCK`` held."""
+    """The single write of edits.json (plus its audit lines); call with ``_EDIT_LOCK`` held. Once edits.json is written
+    nothing raises: the correction IS saved (WP-A's review, H2)."""
     _write_json_atomic(folder / "edits.json", edits)
     if audit_rows:
-        with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
-            for start in range(0, len(audit_rows), 1000):  # the same lines, never one string of a lakh of them
-                handle.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in audit_rows[start:start + 1000]))
+        _append_audit(folder, audit_rows)
     return _edits_stat(folder)
+
+
+AUDIT_FILE = "audit.jsonl"
+AUDIT_WAITING = "audit.waiting.jsonl"  # audit lines audit.jsonl could not take yet (held), in order
+
+
+def _audit_chunks(rows: List[Dict[str, Any]]) -> Iterator[str]:
+    for start in range(0, len(rows), 1000):  # the same lines, never one string of a lakh of them
+        yield "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows[start:start + 1000])
+
+
+def _append_audit(folder: Path, rows: List[Dict[str, Any]]) -> None:
+    """The audit lines of a saved correction. audit.jsonl held (another program, for longer than the short waits under
+    the corrections lock): the lines wait in ``audit.waiting.jsonl`` and go into audit.jsonl, in order, before the next
+    lines it takes. Never raises (the correction is saved; the owner can do nothing about an audit line): the log says
+    what happened."""
+    import logging
+    import shutil
+
+    from src.generic.patient_io import open_patiently
+
+    waiting = folder / AUDIT_WAITING
+    try:
+        with open_patiently(folder / AUDIT_FILE, "a", encoding="utf-8") as handle:
+            earlier = waiting.is_file()
+            if earlier:
+                with waiting.open("r", encoding="utf-8") as lines:
+                    shutil.copyfileobj(lines, handle)
+            for chunk in _audit_chunks(rows):
+                handle.write(chunk)
+        if earlier:
+            waiting.unlink(missing_ok=True)
+        return
+    except OSError as error:
+        logging.getLogger(__name__).warning("%s could not take %d audit line(s) just now (%s): kept in %s, added later",
+                                            folder / AUDIT_FILE, len(rows), error, AUDIT_WAITING)
+    try:
+        with waiting.open("a", encoding="utf-8") as handle:
+            for chunk in _audit_chunks(rows):
+                handle.write(chunk)
+    except OSError:
+        logging.getLogger(__name__).exception("The audit lines of a saved correction in %s could not be kept", folder)
 
 
 def save_edit(
@@ -906,7 +978,7 @@ def save_edit_and_reload(
     key = _sheet_key(row)
     base_values = base.values(row)
     now = datetime.now(timezone.utc).isoformat()
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         before = _edits_stat(folder)  # edits.json as this correction found it (the Results index checks it was its own)
         edits, found_digest = read_edits_digest(output_dir)
         entry = copy.deepcopy(edits.get(key) or {})
@@ -961,7 +1033,7 @@ def bulk_edit(
         raise ValueError("No sheets were selected.")
     now = datetime.now(timezone.utc).isoformat()
     via = "revert" if action == "revert" else "bulk"
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         found_stat = _edits_stat(folder)
         edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []
@@ -1062,7 +1134,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     columns = [str(column) for column in record.get("columns") or []]
     base = base or _BaseView(output_dir)
     now = datetime.now(timezone.utc).isoformat()
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         found_stat = _edits_stat(folder)
         edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []

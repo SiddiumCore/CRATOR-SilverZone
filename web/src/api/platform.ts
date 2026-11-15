@@ -414,6 +414,8 @@ export type RunSummary = {
 	handwriting?: RunHandwriting | null;
 	/** Its Google batch (AI at half price): waiting, finished, or null (older agents: missing). */
 	aiBatch?: AiBatch | null;
+	/** Its Google batch's state could not be read just now (aiBatch null): the screen asks for it again. */
+	aiBatchUnread?: boolean;
 	/** Every column of the result files in order, CRATOR's own among the template's (older agents: missing). */
 	resultColumns?: ResultColumn[];
 	files: Record<string, string>;

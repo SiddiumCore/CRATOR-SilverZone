@@ -84,8 +84,10 @@ class JobManager:
             self._trim()
 
         def runner() -> None:
+            from src.generic.patient_io import in_background
+
             try:
-                result = function(context)
+                result = in_background(function, context)  # nobody waits on a job's reads: a file held a moment is waited for
                 with self._lock:
                     job["result"] = result
                     job["state"] = "cancelled" if context.cancelled else "done"
