@@ -481,3 +481,16 @@ def test_a_new_record_that_cannot_go_in_never_leaves_the_batch_without_one(tmp_p
             swap_in_record(staging, final, previous, seconds=1.0, sleep=pause, clock=lambda: now[0])
     assert (final / "run.json").read_text(encoding="utf-8") == "old"  # the batch still has its record
     assert (staging / "run.json").read_text(encoding="utf-8") == "new"
+
+
+# ------------------------------------------------------------------------------------------------ the grading record
+
+
+def test_a_grading_record_read_by_evaluate_at_that_instant_is_still_saved(tmp_path):
+    from src.scoring.pipeline import _write_json_atomic
+
+    record = tmp_path / "evaluation_result.json"
+    record.write_text("{}", encoding="utf-8")
+    with read_open(record, seconds=0.3):  # Evaluate's screen reading the last grading
+        _write_json_atomic(record, {"students": 2})
+    assert json.loads(record.read_text(encoding="utf-8")) == {"students": 2}

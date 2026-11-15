@@ -112,7 +112,9 @@ def _write_json_atomic(path: Path, payload: Any, compact: bool = False) -> None:
                 json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
             else:
                 json.dump(payload, handle, ensure_ascii=False, indent=1)
-        os.replace(temp, path)
+        from src.generic.patient_io import replace_patiently
+
+        replace_patiently(temp, path)  # refused while Evaluate's screen reads the grading record: tried again
     except BaseException:
         _discard(temp)
         raise
