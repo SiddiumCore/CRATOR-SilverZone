@@ -74,6 +74,19 @@ def mark_done(path: Path) -> None:
 		pass
 
 
+_STATUS_LOCKS: Dict[str, Any] = {}
+_STATUS_LOCKS_GUARD = threading.Lock()
+FINAL_STATES = ("done", "error", "stopped")
+
+
+def status_lock(path: Path) -> Any:
+	"""The lock of one window's status.json (only the agent writes it: its watcher, Start and the handwriting stop, all
+	threads of this process). Every change is made under it; a read-change-write holds it throughout."""
+	key = os.path.normcase(os.path.abspath(str(path)))
+	with _STATUS_LOCKS_GUARD:
+		return _STATUS_LOCKS.setdefault(key, threading.RLock())
+
+
 def write_status_file(path: Path, status: Dict[str, Any]) -> None:
 	"""A window's status.json, written whole then renamed: a status poll never reads half of it (an empty or broken file
 	read as "Nothing is running" while the run goes on, or its last word lost). A rename refused while a poll reads it is
@@ -81,13 +94,14 @@ def write_status_file(path: Path, status: Dict[str, Any]) -> None:
 	from src.generic.patient_io import replace_patiently
 
 	path = Path(path)
-	temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-	temp.write_text(json.dumps(status), encoding="utf-8")
-	try:
-		replace_patiently(temp, path)
-	except PermissionError:
-		temp.unlink(missing_ok=True)
-		raise
+	with status_lock(path):
+		temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+		temp.write_text(json.dumps(status), encoding="utf-8")
+		try:
+			replace_patiently(temp, path)
+		except PermissionError:
+			temp.unlink(missing_ok=True)
+			raise
 
 
 def read_status_file(path: Path) -> Any:
@@ -95,6 +109,61 @@ def read_status_file(path: Path) -> Any:
 	from src.generic.patient_io import read_bytes_patiently
 
 	return json.loads(read_bytes_patiently(path).decode("utf-8"))
+
+def start_log(path: Path) -> None:
+	"""A run's log starts empty: the last run's is removed, or, while something holds it (the screen reading the last
+	run's progress at that instant, a leftover reader process), emptied instead: never a Start refused for it."""
+	try:
+		Path(path).unlink(missing_ok=True)
+	except PermissionError:
+		with Path(path).open("wb"):
+			pass
+
+
+class AiKeyUnreadable(PermissionError):
+	"""The AI key file is there and could not be read just now (being written, or held by another program). Its words
+	never hold the key or any part of it."""
+
+	WORDS = ("The AI key file (gemini_config.json) could not be read just now: it is being written, another program has "
+	         "it open, or it is not complete. Nothing was started. Try again in a moment; if this stays, set up AI again "
+	         "in Settings.")
+
+	def __init__(self) -> None:
+		super().__init__(self.WORDS)
+
+
+def read_ai_key_file(path: Path) -> Any:
+	"""The AI key file's JSON (None: no file, or one that cannot be opened for another reason, as before). A file refused
+	just now (being replaced, or held) is waited for (patient_io's waits); one read half-written (the daily rotation
+	writing it in place) is read again a few times; then ``AiKeyUnreadable``. Read with ``Path.read_text`` as before (the
+	tests' guards of the key files see it). Its contents are never logged."""
+	from src.generic.patient_io import read_waits
+
+	for attempt in range(6):
+		waits = read_waits()
+		for wait in range(len(waits) + 1):
+			try:
+				text = Path(path).read_text(encoding="utf-8")
+				break
+			except FileNotFoundError:
+				return None
+			except PermissionError:
+				if wait == len(waits):
+					raise AiKeyUnreadable() from None
+				time.sleep(waits[wait])
+			except UnicodeDecodeError:
+				text = ""  # half written: read again below
+				break
+			except OSError:
+				return None
+		try:
+			return json.loads(text)
+		except ValueError:  # half written (or not complete): read again, about 1.5 s in all
+			if attempt == 5:
+				raise AiKeyUnreadable() from None
+			time.sleep(0.1 * (attempt + 1))
+	return None
+
 
 def decode_credential_blob(blob: Any) -> str:
 	"""The text of a Credential Manager secret.
@@ -480,6 +549,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	async def damaged_model_error(request: Request, exc: ModelFileError):
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+	@app.exception_handler(AiKeyUnreadable)
+	async def ai_key_unreadable(request: Request, exc: AiKeyUnreadable):
+		return JSONResponse(status_code=409, content={"detail": AiKeyUnreadable.WORDS})
+
 	@app.exception_handler(TemplateLocked)
 	async def protected_template_error(request: Request, exc: TemplateLocked):
 		metrics.fault(exc, protected_template_error)
@@ -580,16 +653,22 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# through to the repository-root Windows gemini_config.json.
 			return "", "none"
 		config_value, config_time = "", 0.0
+		# Only a file that is not there means no key in it: one not readable just now raises AiKeyUnreadable (never a run
+		# with AI silently off, nor an older stored key taken instead of the file's).
+		config_payload = read_ai_key_file(gemini_config_path)
 		try:
-			config_payload = json.loads(gemini_config_path.read_text(encoding="utf-8"))
 			config_value = (
 				str(config_payload.get("gemini_api_key", "")).strip()
 				if isinstance(config_payload, dict)
 				else ""
 			)
 			config_time = gemini_config_path.stat().st_mtime if config_value else 0.0
-		except (OSError, ValueError, TypeError):
-			pass
+		except FileNotFoundError:
+			config_value, config_time = "", 0.0
+		except PermissionError:
+			raise AiKeyUnreadable() from None
+		except (OSError, TypeError):
+			config_time = 0.0
 		stored, stored_time = windows_gemini_credential()
 		# A tie (both save times unknown) keeps the file, as before.
 		if stored and (not config_value or stored_time > config_time):
@@ -1865,7 +1944,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 	@app.get("/gemini/settings")
 	def get_gemini_settings():
-		api_key, source = get_gemini_api_key()
+		try:
+			api_key, source = get_gemini_api_key()
+		except AiKeyUnreadable:
+			raise HTTPException(status_code=409, detail=AiKeyUnreadable.WORDS) from None
 		return {
 			"configured": bool(api_key),
 			"source": source,
@@ -2393,16 +2475,21 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		except OSError:
 			pass
 		terminate_child(contact_proc, wait_for_exit=False)
-		try:
-			status = read_status_file(info.working_dir / "status.json")
-			unread = False
-		except Exception:
-			status = {"state": "running", "mode": "combined", "omrState": "running"}
-			unread = True  # said to the screen, never written over the run's own status
-		status["contactState"] = "stopping"
-		status["warnings"] = ["Handwriting stop requested; sheets already read are kept and the rest left blank."]
-		if not unread:
-			write_status_file(info.working_dir / "status.json", status)
+		status_path = info.working_dir / "status.json"
+		with status_lock(status_path):  # the watcher's changes wait: never one of them undone by this one
+			try:
+				status = read_status_file(status_path)
+				unread = False
+			except Exception:
+				status = {"state": "running", "mode": "combined", "omrState": "running"}
+				unread = True  # said to the screen, never written over the run's own status
+			if status.get("state") in FINAL_STATES or processes.get(session_id) is not proc_info:
+				return attach_progress(session_id, status)  # the run ended meanwhile: its own last word stays
+			status["contactState"] = "stopping"
+			status["warnings"] = list(dict.fromkeys(list(status.get("warnings") or [])
+			                                        + ["Handwriting stop requested; sheets already read are kept and the rest left blank."]))
+			if not unread:
+				write_status_file(status_path, status)
 		return attach_progress(session_id, status)
 
 	def require_template_export():
@@ -3024,8 +3111,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						pass
 				raise HTTPException(status_code=409, detail=read_elsewhere)
 			try:
-				log_file.unlink(missing_ok=True)
-				contact_log_file.unlink(missing_ok=True)
+				start_log(log_file)
+				start_log(contact_log_file)
 				log_fh = log_file.open("ab", buffering=0)
 			except Exception as exc:
 				metrics.fault(exc, start_run)
@@ -3237,6 +3324,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				current["proc"] = proc
 				current["contact_proc"] = contact_proc
 				current["state"] = "running"
+			with status_lock(status_file):
 				try:
 					status = read_status_file(status_file)
 				except Exception:
@@ -3296,8 +3384,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return {"exit": code, "step": None, "error": BUSY_WORDS}
 			try:
 				recorded = read_finish(outputs_dir) or {}
-			except OSError:  # held by another program past its waits: the finish ended as its exit says; Results reads the rest
-				recorded = {"warnings": ["How the result files were written could not be read just now: see the batch on the Results screen."]}
+			except OSError:  # held by another program past its waits: the finish ended as its exit says
+				recorded = {}
+			if code == 0 and recorded.get("state") != "done":
+				# finish.json does not hold this finish (it could not be written, or read now): its words from its own
+				# lines in run.log (a file kept because it was open, how it was recorded), never a silent end.
+				recorded = {**recorded, "warnings": read_run_warnings(log_file) or [
+					"How the result files were written could not be read just now: see the batch on the Results screen."]}
 			recorded["exit"] = code
 			return recorded
 
@@ -3357,15 +3450,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if combined_mode:
 				# The status as it is: a handwriting reading stopped earlier stays "stopping" (it showed "running" again,
 				# and with it "Stop handwriting only").
-				try:
-					intermediate = read_status_file(status_file)
-				except Exception:
-					intermediate = dict(initial_status)
-				intermediate["omrState"] = "done" if rc == 0 else ("stopped" if stop_requested else "error")
-				intermediate["progress"] = read_run_progress(log_file, force_done=rc == 0)
 				with processes_lock:
 					current_info = processes.get(session_id, {})
 					stop_requested = bool(current_info.get("stop_requested"))
+				with status_lock(status_file):  # read and written under the session's lock (the stop's change kept)
+					try:
+						intermediate = read_status_file(status_file)
+					except Exception:
+						intermediate = dict(initial_status)
+					intermediate["omrState"] = "done" if rc == 0 else ("stopped" if stop_requested else "error")
+					intermediate["progress"] = read_run_progress(log_file, force_done=rc == 0)
 					if stop_requested:
 						intermediate.update({"state": "stopped", "omrState": "stopped", "contactState": "stopped"})
 					write_status_file(status_file, intermediate)
@@ -3381,6 +3475,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			elif rc != 0:
 				state = {"state": "error", "omrState": "error", "returnCode": rc,
 						 "contactState": ("stopped" if contact_rc != 0 else "done") if combined_mode else None}
+				said = read_run_warnings(log_file)  # what the reader said before it ended (a record it could not put in place)
+				if said:
+					state["warnings"] = said
 			else:
 				contact_state = ("stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error")) if combined_mode else None
 				# The sheets are read and their record is in place: the batch is in Results from now on, also when its
@@ -3509,7 +3606,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			from src.generic.finish import KEPT_STAGES, keep_stage_until_kept, pending_handwriting
 
 			try:
-				pending = pending_handwriting(outputs_dir)
+				try:
+					pending = pending_handwriting(outputs_dir)
+				except OSError:  # finish.json not readable: the stage is kept aside all the same (never emptied)
+					pending = {"from": handwriting_stage}
 				if pending is not None and os.path.normcase(os.path.abspath(pending["from"])) == os.path.normcase(os.path.abspath(handwriting_stage)):
 					keep_stage_until_kept(handwriting_stage, outputs_dir, local_data_dir() / KEPT_STAGES)
 					stage_kept_aside[0] = True
@@ -3651,7 +3751,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
 				compress_error = f"JPG compression could not start: {exc}"
 				compression_job["none"] = True
-		watcher_thread = threading.Thread(target=watcher, daemon=False)
+		from src.generic.patient_io import in_background
+
+		watcher_thread = threading.Thread(target=in_background, args=(watcher,), daemon=False)  # its reads wait ~10 s
 		with processes_lock:
 			current = processes.get(session_id)
 			if current is run_entry:
