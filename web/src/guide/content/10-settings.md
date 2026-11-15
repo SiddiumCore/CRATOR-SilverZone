@@ -16,7 +16,7 @@ keywords: [settings, preferences, options, configuration, theme, dark mode, defa
 | Panel | What it sets |
 |---|---|
 | **Appearance** | Light or dark theme. |
-| **Processing defaults** | Result files, **Handwriting** (**As set in the template**, **Offline only** or **Off**) and **Processing performance**. |
+| **Processing defaults** | Result files, **Handwriting** (**As set in the template**, **Offline only** or **Off**), **Read handwriting on the graphics card** with the card CRATOR found and **Check now**, and **Processing performance**. |
 | **AI handwriting (optional)** | Whether AI is set up for reading handwriting, how to add the key, and (once it is set up) **AI requests at once**. |
 | **Templates** | Where your templates are saved, with **Open folder**. |
 
@@ -76,6 +76,29 @@ Where handwriting read **offline** is read: **Automatic** (the default) or **Off
 - One reading at a time uses the card: a second reading started at the same time reads on the processor.
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
 - With printed values ticked **read it once**, every value is read on every sheet while the graphics card is in use (that is faster there); they are read once only when the processor reads alone (no card, or after the card is stopped). When CRATOR measures whether the card is faster, it counts the time reading once would save.
+
+### This computer's graphics card, and Check now {#settings-graphics-check}
+<!-- keywords: check now, graphics card check, which graphics card, graphics driver, update driver, driver version, GPU, video card, NVIDIA, AMD, Intel, graphics built into the processor, card not used, card not found -->
+
+Under **Read handwriting on the graphics card**, **This computer's graphics card** says which graphics card CRATOR found and whether it can read handwriting on it, for example "NVIDIA GeForce RTX 4060: Automatic reads handwriting on it in runs of 300 sheets or more; not checked yet." When there is something to do, the line under it says what.
+
+- **What CRATOR found** (click to open) lists every display adapter Windows reports, with its own memory, its driver's version and date (for NVIDIA also NVIDIA's own number, the one on NVIDIA's site), and whether Automatic uses it or why not: "Automatic uses this one", "less memory of its own than the ...: not used", "the same card again (a display it draws for): used once", "Windows' own display without a graphics card driver: not used", "a virtual or remote display, not a graphics card: not used". After a check it also says what the check found.
+- **Check now** tests the card for real, in about a minute: CRATOR starts the graphics card exactly as a run does, reads generated test sheets on it (invented words drawn by CRATOR, never your scans) and the same sheets on the processor, and compares every value; as in a run, each kind of batch the card reads is checked against the processor before it is used. It also counts the test sheets each reads a second, the processor with as many reader processes as a run uses on this computer. While it runs the button says **Checking…** and the step under it. The result and its time stay until the next check. Press **Check now** again after updating the graphics driver.
+- Not while CRATOR reads sheets: during a run, or while **Read handwriting** reads a batch from Results, the button is greyed: "CRATOR is reading sheets on this computer: check the graphics card after that reading ends." A run started during a check stops the check, so the card is the run's: "The check was stopped: a reading started."
+- **Off** above keeps the card out of the readings; **Check now** still tests it.
+
+| What it says | Meaning, and what to do |
+|---|---|
+| "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor here." | The card works and is faster here. Nothing to do. |
+| "...: CRATOR can read handwriting on it, about as fast as the processor here." | It works but gains little; a run keeps it only while the run is not slower with it. |
+| "...: it works, but it read the test sheets more slowly than the processor here." | A run tries it and switches it off within about three minutes when the run is slower with it. To keep it out of every reading, set **Off**. |
+| "...: CRATOR could not use it (...)" | The words in brackets are the reason CRATOR got, the same as on the Process screen (see [Handwriting is read on the processor although the computer has a graphics card](guide:troubleshooting-handwriting-card)). Update the graphics driver from the maker's site (nvidia.com, amd.com or intel.com), restart the computer if it asks you to, then press **Check now** again. Until then handwriting is read on the processor. |
+| "...: Automatic tries it in runs of 300 sheets or more; not checked yet." for graphics built into the processor or a card with less than 2 GB of its own memory | Each run tries it and switches it off when the run is slower with it. **Check now** shows whether it is faster here. |
+| "No graphics card CRATOR can use was found: handwriting is read on the processor." | If the computer has a graphics card, install or update its driver from the maker's site, then press **Check now**. Through Remote Desktop Windows shows no graphics card: run CRATOR at the computer itself. |
+| "This copy of CRATOR reads handwriting on the processor only: its graphics-card part is not installed." | This installation reads on the processor; only the speed differs. Nothing to do. |
+| "...: in use by another reading; check again after it ends." | Another reading had the card at that moment. |
+
+The speed is that of the test sheets at that moment: programs running beside CRATOR change it, and a run's own sheets may differ. A run measures its own speed as it goes and switches the card off when the run is slower with it.
 
 ### Printed values read once {#settings-read-once}
 <!-- keywords: read once, same print, printed subject, printed class, reuse, faster handwriting, printed details -->
