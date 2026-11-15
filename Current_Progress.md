@@ -339,8 +339,9 @@ Read this file first when continuing the project. It contains the current design
   After a run of 1,07,000 sheets on an office PC with the installed 2.3.3 the owner wrote a list: a large run slow to
   start with no sign of work, then no Results and no Excel file after it; the scans moved once read; the sheet count in
   the file names; the column order kept in the template; offline handwriting much faster, on the graphics card where
-  there is one. Built on work branches, each change reviewed by another engineer, merged on `wp-a` (final tip
-  `6713c3e`).
+  there is one. Built on work branches, each change reviewed by another engineer, merged on `wp-a` (last tip
+  TODO-FIGURES: `779d8ba`, the UI build with the graphics card panel, plus the speed probe's fix found by the 1-lakh
+  run).
   - **Large runs** (ADR-056): Start answers at once (*Preparing*, Stop at any moment; the scans listed once); the
     record is written as the sheets are read and the batch is on Results as soon as its record is in place; the result
     files are written by a finish process of their own, in steps (`.crator/finish.json`), under the batch's locks in
@@ -364,6 +365,14 @@ Read this file first when continuing the project. It contains the current design
     33.9 without, 22.0 with 2.3.3; six processors 26.0 / 15.8 (2.3.3 about 9.7, 1,000 sheets of one batch); eight
     29.0 / 21.5; four 11.7 / 9.6. Balanced gives the same as Maximum on four, six and eight processors. A per-box
     variant was slower and is not built.
+  - **This computer's graphics card** (ADR-059 item 36; the owner, 15 November: CRATOR should find any card an office
+    PC has and make it work): a Settings panel under the switch lists what Windows has (maker, memory, driver and its
+    date), the card Automatic uses and why not the others, and whether this copy has the graphics-card part; **Check
+    now** reads generated test sheets on the run's own card path, on the card, on the processor and on the card again,
+    every value compared; never beside a reading (a run that starts stops a check). On this PC (RTX 4060, 16 reader
+    processes): ready, "about 3 times as fast as the processor on CRATOR's test sheets"; 128 test sheets, all 1,536
+    values the same, 10 checks within the limit; 127.0 test sheets a second on the card against 38.2; 9.5 s (the
+    button busy 15.3 s); with the card held by another process "in use" after 0.3 s; nothing left behind.
   - **A value not read; printed values read once** (ADR-061): **Do not read this value** in the drawer (blank, never
     flagged, every other value read as before); a printed value ticked *read it once* is read once per print and given
     to the sheets with the same print, only where the processor reads, never while the graphics card reads (rule R2;
@@ -384,9 +393,10 @@ Read this file first when continuing the project. It contains the current design
     Access (8,427 rows); the file names differ by the count only (`M1_2727`, `E2_1986`, `E4_2425`). With the switch on
     the scans went to Processed_files and Error_files (2,726 + 1, 1,967 + 19, 2,424 + 1) in under 5 s each.
   - Version `2.4.0` in `agent/version.py` and both smoke scripts. Checks: TODO-FIGURES (the full suite on the final
-    tip; the 1-lakh run). Web tests 9 + 128, `tsc` clean, Guide check clean (16 chapters, 654 ids, 71 screenshots). The owner:
-    `onnxruntime-directml` installed into `omr` at delivery; merged into `launch` once all passes. For the main
-    CRATOR: `Update_this.md` items 37-44.
+    tip; the 1-lakh run). On `779d8ba`: web tests 9 + 136, `tsc` clean, Guide check clean (16 chapters, 655 ids,
+    71 screenshots). The owner's `omr` environment holds `onnxruntime-directml` 1.23.0 in place of `onnxruntime` 1.23.2
+    since 15 November 2026 (his go; the rollback wheels kept); merged into `launch` once all passes. For the main
+    CRATOR: `Update_this.md` items 37-45.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

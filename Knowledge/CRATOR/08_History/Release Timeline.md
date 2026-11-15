@@ -174,7 +174,9 @@ tags: [crator, history/releases]
   template (ticks, left-out columns, Replace on import); offline handwriting faster on the processor and on the
   graphics card; Do not read this value and printed values read once where the processor reads; AI's e-mail
   addresses tidied and a doubtful letter settled by the parent's name; files replaced while they are read never taken
-  for missing. Final tip `6713c3e` on `wp-a` (UI build `cf60587`). The owner's four batches against 2.3.3 (switch off
+  for missing; Settings' This computer's graphics card panel with Check now (the owner, 15 November). Last tip on
+  `wp-a`: TODO-FIGURES (`779d8ba`, the UI build on the merge of the panel, plus the speed probe's fix the 1-lakh run
+  found). The owner's four batches against 2.3.3 (switch off
   and on): 0 differences in the record, CSV, Excel cell for cell (but Run info's Output folder, Started and Processing
   speed) and Access; names differ by the count only. Checks still to come: TODO-FIGURES (the full suite on the final
   tip, the 1-lakh run). Build, signing and the package: TODO-FIGURES.

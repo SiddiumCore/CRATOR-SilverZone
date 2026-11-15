@@ -70,10 +70,13 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[Knowledge/CRATOR/05_Decisions/ADR-061 - Printed Values Read Once, a Value Not Read|ADR-061]]); AI's e-mail
   addresses tidied and a doubtful letter settled by the parent's name
   ([[Knowledge/CRATOR/05_Decisions/ADR-062 - E-mail Letter Settled by the Parent's Name, AI E-mails Tidied|ADR-062]]);
-  a file replaced while it is read is never taken for missing. Final tip `6713c3e`. The owner's four batches against
+  a file replaced while it is read is never taken for missing; Settings' **This computer's graphics card** panel with
+  Check now (ADR-059 item 36; on this PC's RTX 4060 about 3 times as fast as the processor on CRATOR's test sheets,
+  every value the same). Last tip TODO-FIGURES (`779d8ba` plus the speed probe's fix found by the 1-lakh run). The
+  owner's four batches against
   2.3.3, the scans-move switch off and on: 0 differences in the record, CSV, Excel (but Run info's three run facts) and
   Access; file names differ by the count only. Still to come: TODO-FIGURES (the full suite on the final tip, the
-  1-lakh run). For the main CRATOR: `Update_this.md` items 37-44.
+  1-lakh run). For the main CRATOR: `Update_this.md` items 37-45.
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)

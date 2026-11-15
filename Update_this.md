@@ -13,13 +13,14 @@ readers-disagree flag on mobile numbers, then item 32 (every result column in an
 Results and in the drawer, the Layers in step), and items 33-35 (the AI key pasted in Settings is saved; a template's
 sheet can be changed; one folder window and no extra browser tabs), and item 36 (a column renamed in the drawer keeps
 its place in the result files; after item 32). Not item 31's Google batch** (owner, 9 November
-2026: "too much over complicated" for the main CRATOR). **Then items 37-44, from the owner's list of 14 November 2026
+2026: "too much over complicated" for the main CRATOR). **Then items 37-45, from the owner's list of 14 November 2026
 (SilverZone 2.4.0, ADR-056 to ADR-062):** large runs that start at once with the result files written by a process of
 their own (37), Results at a lakh of sheets (38), the column order kept safely in the template with ticks, columns left
 out and Replace on import (39), offline handwriting faster on the processor (40, now) and on the graphics card (40,
 after it has run in SilverZone for some weeks), "Do not read this value" (41), AI's e-mail addresses tidied (42, now)
 and a doubtful letter settled by another value (42, later), files replaced while they are read on Windows (43, a
-generic bug class), and the generic bugs found beside the scan moves (44). **Not from that list:** bundle naming and
+generic bug class), the generic bugs found beside the scan moves (44), and Settings' panel **This computer's graphics
+card** with Check now (45, with the card). **Not from that list:** bundle naming and
 the shared result folders (ADR-054), the printed-details check (ADR-055), printed values read once (ADR-061: it rests
 on the printed-details check), moving scans to Processed_files / Error_files and the sheet count in the result file
 names (ADR-057), the owner's template and his column order. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
@@ -2745,7 +2746,7 @@ one.
 
 ---
 
-## Items 37-44: the owner's list of 14 November 2026 (SilverZone 2.4.0)
+## Items 37-45: the owner's list of 14 November 2026 (SilverZone 2.4.0)
 
 The owner ran 1,07,000 sheets on an office PC with the installed 2.3.3 and wrote a list (SilverZone `Knowledge`
 ADR-056 to ADR-062 hold the measurements, the reviews and every decision; the facts below are taken from them). Each
@@ -2912,7 +2913,7 @@ One possible solution is we run this on the GPU, if the computer supports it." (
 Now: `src/generic/handwriting_local.py` (`_analyse`), `src/generic/handwriting.py` (the window, the checkpoint), the
 reader's growth after the bubbles and the JPG copies (`jpg.done`, `agent/app.py`), `src/generic/hw_runloop.py`. Later: `hw_card.py`,
 `hw_columns.py`, `hw_adapters.py`, the `LocalZoneReader` routing and the hybrid, the Settings switch, the Process line,
-and the packaging change (SilverZone ADR-059 "Packaging").
+the packaging change (SilverZone ADR-059 "Packaging"), and Settings' graphics card panel with Check now (item 45).
 
 ### Verified
 
@@ -3019,6 +3020,48 @@ Reading in pieces with the file closed between them is the lasting fix (not buil
 Not to port (SilverZone ADR-057): the moves to Processed_files / Error_files and the sheet count in the result file
 names.
 
+## 45. This computer's graphics card, in Settings, and Check now
+
+### What the owner asked
+
+15 November 2026: CRATOR should find any graphics card an office PC has and make it work, and show it (the idea from
+another project of his: a staged diagnosis, a short real test, a refresh after a driver update, a fallback). SilverZone
+ADR-059 item 36.
+
+### Behaviour
+
+- Under Settings' *Read handwriting on the graphics card*, a panel **This computer's graphics card**: every adapter
+  Windows lists (maker, its own memory, its driver's version and date, for NVIDIA also NVIDIA's own number), the one
+  Automatic uses and why not each other one, and whether this copy has the graphics-card part (DirectML's library in
+  the onnxruntime package; the agent never imports onnxruntime for it). A fraction of a second, no card process.
+- **Check now**: a job that runs `main.py --hwCheck` in a worker on the run's own card path (the card process, its
+  named lock, every batch shape checked against the processor), reading generated test sheets (invented words, never a
+  scan) on the card, on the processor, and on the card again; every value of the card's readings must be the
+  processor's; the speed is said as measured on those sheets. The last check is kept (`graphics_card.json` in the
+  agent's data folder) and shown while the same card is the one Automatic uses.
+- Never beside a reading: refused while a run or a Results handwriting job is going on; a run or a Results reading
+  that starts stops a check first (`stop_for_run`, under the check's own lock, at most 20 s for its processes).
+- It reports only: what a run does with the card is unchanged.
+
+### Code to port
+
+With the card (item 40, "Port later"), as one piece: `src/generic/hw_check.py`, `agent/graphics_card.py` (its router
+and the `GraphicsCheck` built in `create_app`, `stop_for_run` at a run's start and in Results' handwriting job), the
+`--hwCheck` dispatch in `main.py` (before the argument parser, like `--self-test`, so a frozen runner reaches it),
+`web/src/api/graphicsCard.ts`, `web/src/components/GraphicsCard.tsx` (one line under the switch in
+`SettingsPage.tsx`), the Guide section `settings-graphics-check` and its Troubleshooting line. Without the card part
+(plain `onnxruntime`) the panel says the graphics-card part is not installed and starts nothing, so it can ship before
+the packaging change. Mac: DirectML is Windows' own; on a Mac nothing is listed or offered and the processor reads.
+
+### Verified
+
+`tests/test_hw_check.py`, `tests/test_graphics_card_agent.py`; web `tests/GraphicsCard.test.tsx`. The real check on the
+SilverZone PC (RTX 4060, 16 reader processes, 15 November 2026): ready, "about 3 times as fast as the processor on
+CRATOR's test sheets"; 128 test sheets read twice on the card and once on the processor, all 1,536 values the same;
+10 checks against the processor within the limit; 127.0 test sheets a second on the card, 38.2 on the processor; the
+check took 9.5 s (the card's start 0.6 s), the button was busy 15.3 s; with the card's lock held by another process
+the answer was "in use" after 0.3 s; nothing left behind.
+
 ---
 
 ## Checklist after porting
@@ -3038,8 +3081,8 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 tests 9 + 25 passed, `tsc` clean, Guide check clean. After item 31: Python suite 11,602 passed (9 skipped, 2 expected failures), web
 tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots). After item 31's afternoon changes:
 Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 passed, `tsc` clean, Guide check clean.
-After items 37-44 (SilverZone 2.4.0, 15 November 2026, final tip `6713c3e`): Python suite TODO-FIGURES, web tests
-9 + 128 passed, `tsc` clean, Guide check clean (16 chapters, 654 ids, 71 screenshots).
+After items 37-45 (SilverZone 2.4.0, 15 November 2026, last tip TODO-FIGURES): Python suite TODO-FIGURES, web tests
+9 + 136 passed, `tsc` clean, Guide check clean (16 chapters, 655 ids, 71 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
@@ -3048,13 +3091,14 @@ After items 37-44 (SilverZone 2.4.0, 15 November 2026, final tip `6713c3e`): Pyt
    and the name and readers-disagree tests listed under item 31; for item 32 `test_result_layout` and the tests listed
    under it; for items 33-35 `test_ai_key_store`, `test_template_sheet`, `test_folder_window`, `test_browser_tabs`,
    the `conftest.py` guard `no_real_agent_lock` and the changes to `test_run_server`, `test_update_hardening` and
-   `test_versioned_updater`; for items 37-44 the tests listed under each item) and the full suite.
+   `test_versioned_updater`; for items 37-45 the tests listed under each item) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
    added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, `tests/ResultColumns.test.ts`, item 32,
    `tests/RenamedColumns.test.ts`, item 36, and for items 37-44 `tests/LargeRuns.test.ts`, `tests/ResultsListErrors.test.ts`,
    `tests/MomentaryRefusals.test.ts`, `tests/TemplateMerge.test.ts`, `tests/TemplateSaves.test.ts` and
-   `tests/ColumnMoves.test.ts`; `tests/HandwritingCard.test.ts` and `tests/NameHint.test.ts` with the parts ported later).
+   `tests/ColumnMoves.test.ts`; `tests/HandwritingCard.test.ts`, `tests/GraphicsCard.test.tsx` and `tests/NameHint.test.ts`
+   with the parts ported later).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
