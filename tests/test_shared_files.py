@@ -306,3 +306,62 @@ def test_the_finish_puts_the_handwriting_in_the_record_while_the_list_reads_it(t
     with read_open(target, seconds=0.3):
         copy_whole(source, target)
     assert target.read_text(encoding="utf-8") == '{"path": "a.jpg"}\n'
+
+
+# ------------------------------------------------------------------------------------------------ the list of batches
+
+
+def registry_of(tmp_path: Path, count: int = 3):
+    from agent.registry import RunRegistry
+
+    registry = RunRegistry(tmp_path / "local" / "recent_runs.json")
+    for n in range(count):
+        registry.add(tmp_path / f"batch{n}")
+    return registry
+
+
+def test_a_batch_added_never_wipes_the_list_when_it_cannot_be_read_at_that_instant(tmp_path, monkeypatch):
+    from src.generic import patient_io
+
+    registry = registry_of(tmp_path)
+    before = registry.dirs()
+    monkeypatch.setattr(patient_io, "WRITE_WAITS", (0.01, 0.01))
+    with held(registry.path) as hold:
+        released_at_the_next_replace(monkeypatch, hold)
+        said = refused(lambda: registry.add(tmp_path / "batch9"))
+    assert registry.dirs() == before
+    assert not registry.path.with_name("recent_runs.bad.json").exists()  # a list not read is never "damaged"
+    assert said
+
+
+def test_the_list_waits_out_an_instant_it_cannot_be_read(tmp_path):
+    registry = registry_of(tmp_path)
+    with held(registry.path, seconds=0.05):
+        assert registry.is_known(tmp_path / "batch1")  # never a false "not a known batch"
+    with held(registry.path, seconds=0.05):
+        registry.add(tmp_path / "batch9")
+    assert len(registry.dirs()) == 4
+
+
+def test_a_batch_waiting_for_google_past_the_lists_length_stays_when_its_state_cannot_be_read(tmp_path, monkeypatch):
+    from agent import ai_batches, registry as registry_module
+
+    monkeypatch.setattr(registry_module, "MAX_ENTRIES", 2)
+    waiting = tmp_path / "batch0"
+    state = ai_batches.state_path(waiting)
+    state.parent.mkdir(parents=True)
+    state.write_text(json.dumps({"state": "submitted"}), encoding="utf-8")
+    registry = registry_of(tmp_path, 3)  # batch0 is now the oldest, past the list's length, kept while it waits
+    assert str(waiting.resolve()) in registry.dirs()
+    with held(state):
+        registry.add(tmp_path / "batch9")
+    assert str(waiting.resolve()) in registry.dirs()  # never dropped (Results: "not a known batch") for a read refused
+
+
+def test_a_list_not_read_is_never_said_to_hold_no_batch(tmp_path):
+    registry = registry_of(tmp_path)
+    with held(registry.path):
+        with pytest.raises(PermissionError):
+            registry.is_known(tmp_path / "batch1")
+        with pytest.raises(PermissionError):
+            registry.dirs()

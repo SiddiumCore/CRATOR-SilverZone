@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from src.generic.library import local_data_dir, user_data_dir
 from src.generic.runstore import current_counts, has_run, read_summary
@@ -27,11 +27,20 @@ MAX_ENTRIES = 200
 
 def _waiting(folder: str) -> bool:
     try:
-        from agent.ai_batches import active, read_state
+        from agent.ai_batches import active, state_path
+        from src.generic.sheet_files import UNREAD, read_json_now
 
-        return active(read_state(Path(folder)))
+        state = read_json_now(state_path(Path(folder)))
+        return state is UNREAD or active(state)  # a state not read just now keeps its batch on the list
     except Exception:
         return False
+
+
+def _change_waits() -> Iterable[float]:
+    """How long a change to the list waits for it to be readable (``patient_io.WRITE_WAITS``, about 9.5 s)."""
+    from src.generic.patient_io import WRITE_WAITS
+
+    return WRITE_WAITS
 
 
 def _key(path: Path | str) -> str:
@@ -52,11 +61,20 @@ class RunRegistry:
                     pass  # Another agent copied it first; keep the local record.
         self._lock = threading.RLock()
 
-    def _load(self) -> List[Dict[str, Any]]:
+    def _load(self, waits: Optional[Iterable[float]] = None) -> List[Dict[str, Any]]:
+        """The list (empty: none yet, or damaged). A list that is there and cannot be opened just now (another agent
+        replacing it, another program holding it) is waited for (``waits``, by default ``patient_io.READ_WAITS``), then
+        PermissionError: never read as empty, which ``add`` and ``remove`` would write back over every batch on it."""
+        from src.generic.patient_io import READ_WAITS, read_bytes_patiently
+
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8"))
+            data = read_bytes_patiently(self.path, READ_WAITS if waits is None else waits)
+        except FileNotFoundError:
+            return []
+        try:
+            payload = json.loads(data.decode("utf-8"))
             return [item for item in payload if isinstance(item, dict) and item.get("dir")]
-        except (OSError, ValueError, TypeError):
+        except (ValueError, TypeError):
             return []
 
     def _save(self, entries: List[Dict[str, Any]]) -> None:
@@ -85,9 +103,9 @@ class RunRegistry:
         instead of disappearing silently (inspection U12)."""
         try:
             json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError, TypeError):
+        except OSError:
+            return  # none, or not readable just now: a list that could not be read is never taken for a damaged one
+        except (ValueError, TypeError):
             try:
                 os.replace(self.path, self.path.with_name(f"{self.path.stem}.bad.json"))
             except OSError:
@@ -96,14 +114,14 @@ class RunRegistry:
     def add(self, output_dir: Path | str) -> None:
         key = _key(output_dir)
         with self._lock:
-            entries = [item for item in self._load() if _key(item["dir"]) != key]
+            entries = [item for item in self._load(_change_waits()) if _key(item["dir"]) != key]
             entries.insert(0, {"dir": str(Path(output_dir).resolve()), "opened": time.time()})
             self._save(entries)
 
     def remove(self, output_dir: Path | str) -> None:
         key = _key(output_dir)
         with self._lock:
-            self._save([item for item in self._load() if _key(item["dir"]) != key])
+            self._save([item for item in self._load(_change_waits()) if _key(item["dir"]) != key])
 
     def dirs(self) -> List[str]:
         """Every batch folder on the list (most recent first)."""
