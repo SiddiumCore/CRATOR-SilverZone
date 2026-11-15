@@ -27,7 +27,7 @@ cross-out tests, resizing, decoding, the printed-details check) is done exactly 
   is dropped for another reason still counts (``close`` waits for it before the reading takes the sheets to read again).
 * **Watchdog.** A batch not answered in time, or a card that becomes ``SLOW_FACTOR`` times slower on a batch shape than
   it was, is dropped like a failed card.
-* **Faster, or dropped** (``SpeedProbe``, used by ``handwriting.LocalZoneReader``): now and then, for ``PROBE_SECONDS``,
+* **Faster, or dropped** (``SpeedProbe``, used by ``handwriting.LocalZoneReader``): now and then, for a few seconds,
   the run's new sheets are read on the processor alone; the sheets finished a second then are compared with those of
   the minute before, with the card. A run slower with the card than without it (twice in a row) goes on without it.
 * **Fallback.** On any error the card process is ended and every sheet not yet answered is read again on the
@@ -49,6 +49,7 @@ import re
 import sys
 import threading
 import time
+from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -96,18 +97,23 @@ SLOW_MIN_SECONDS = 0.5  # a batch this quick is never "much slower" (a busy mome
 CHECK_TIMEOUT = 300.0  # a check by a reader process not back by then: the card is dropped (its sheets read on the processor)
 # Faster, or dropped (ADR-059 item 33, the last window): is this run faster with the card than it would be without it?
 # Measured in the run itself, with its template, threads and reader processes: after PROBE_WARMUP from the card's start,
-# for PROBE_SECONDS every new sheet goes to the reader processes alone (the card finishes what it holds; nothing on screen
-# changes). Sheets finished a second over the probe's last PROBE_SECONDS - PROBE_SETTLE (the pipeline has turned over)
-# against the PROBE_ON seconds before it, with the card. Slower with the card by more than PROBE_MARGIN twice in a row:
+# every new sheet goes to the reader processes alone (the card finishes what it holds; nothing on screen changes) for a
+# settle (the sheets in flight turn over: 1.5 x in flight / rate, at least PROBE_SETTLE) and a measurement (PROBE_SHEETS
+# sheets at the card's rate, PROBE_MEASURE to PROBE_MEASURE_MAX s): a probe reads at the processor's speed, so it is as
+# short as that allows. Sheets finished a second over the measurement against the PROBE_ON seconds before the probe,
+# with the card (its first CARD_WARM s left out). Slower with the card by more than PROBE_MARGIN twice in a row:
 # dropped ("this run was slower with the card than without it"); the second probe follows PROBE_CONFIRM after a failed
 # one, so a card that slows the run is gone within about three minutes of its start. Passed: the next probe after
 # PROBE_AGAIN, PROBE_LATER once the card is clearly faster (CLEARLY_FASTER). No verdict with fewer than PROBE_MIN_SHEETS
 # sheets in a window, nor when fewer than PROBE_LEFT_FACTOR times the sheets in flight are left. The checks (every
 # shape's first batch, 1 in 20, every answer's validation, the guard, revocation) do not depend on it.
 PROBE_WARMUP = 60.0
-PROBE_SECONDS = 20.0  # short: a probe reads at the processor's speed (its price: PROBE_SECONDS x (1 - without / with))
-PROBE_SETTLE = 6.0
+PROBE_SETTLE = 3.0
+PROBE_MEASURE = 8.0
+PROBE_MEASURE_MAX = 40.0
+PROBE_SHEETS = 200
 PROBE_ON = 60.0
+CARD_WARM = 30.0
 PROBE_MARGIN = 0.05
 PROBE_CONFIRM = 50.0
 PROBE_AGAIN = 300.0
@@ -1260,11 +1266,12 @@ class SpeedProbe:
         self._clock = clock
         self._lock = threading.Lock()
         self._started = clock()
-        self._done: List[float] = []  # when sheets finished (any path), the last few minutes
+        self._done: "deque[float]" = deque()  # when sheets finished (any path), the last few minutes
         self._left = int(pending)  # sheets not yet handed out
         self._in_flight = 0
         self._probe: Optional[float] = None  # a probe under way since
-        self._card_since = self._started + PROBE_SETTLE * 3  # the card's own phase began (its start or a probe's end)
+        self._settle = self._measure = 0.0  # this probe's lengths
+        self._card_since = self._started + CARD_WARM  # the card's own phase began (its warm start or a probe's end)
         self._next = self._started + PROBE_WARMUP
         self._failed = 0  # probes in a row that found the run slower with the card
         self.slower: Optional[str] = None
@@ -1278,6 +1285,10 @@ class SpeedProbe:
             self._turn(now)
             if self._probe is None and self.slower is None and now >= self._next:
                 if self._left >= PROBE_LEFT_FACTOR * self._in_flight:
+                    since = max(self._card_since, now - PROBE_ON)
+                    rate = sum(1 for t in self._done if t >= since) / max(1e-6, now - since)
+                    self._settle = max(PROBE_SETTLE, 1.5 * self._in_flight / max(rate, 0.1))
+                    self._measure = min(PROBE_MEASURE_MAX, max(PROBE_MEASURE, PROBE_SHEETS / max(rate, 0.1)))
                     self._probe = now
                 else:
                     self._next = float("inf")  # the end of the reading: no verdict any more
@@ -1292,19 +1303,19 @@ class SpeedProbe:
 
     def _turn(self, now: float) -> None:
         """(Under the lock.) A probe that has run its time gives its verdict."""
-        keep = now - 2 * (PROBE_ON + PROBE_SECONDS)
-        if self._done and self._done[0] < keep:
-            self._done = [t for t in self._done if t >= keep]
-        if self._probe is None or now < self._probe + PROBE_SECONDS:
+        keep = now - 2 * (PROBE_ON + PROBE_MEASURE_MAX) - 60.0
+        while self._done and self._done[0] < keep:
+            self._done.popleft()
+        if self._probe is None or now < self._probe + self._settle + self._measure:
             return
         start = self._probe
         on_from = max(start - PROBE_ON, self._card_since)
-        off_from, off_to = start + PROBE_SETTLE, start + PROBE_SECONDS
+        off_from, off_to = start + self._settle, start + self._settle + self._measure
         sheets_on = sum(1 for t in self._done if on_from <= t < start)
         sheets_off = sum(1 for t in self._done if off_from <= t < off_to)
         rate_on = sheets_on / (start - on_from) if start > on_from else 0.0
         rate_off = sheets_off / (off_to - off_from)
-        if sheets_on < PROBE_MIN_SHEETS or sheets_off < PROBE_MIN_SHEETS or start - on_from < PROBE_SETTLE:
+        if sheets_on < PROBE_MIN_SHEETS or sheets_off < PROBE_MIN_SHEETS or start - on_from < 2 * PROBE_SETTLE:
             verdict = "no verdict"
         elif rate_on < (1.0 - PROBE_MARGIN) * rate_off:
             verdict = "slower with the card"
@@ -1314,9 +1325,9 @@ class SpeedProbe:
             self._failed = 0
         self.record.probes.append({"at": round(start - self._started, 1), "withCard": round(rate_on, 2),
                                    "without": round(rate_off, 2), "sheetsWithCard": sheets_on, "sheetsWithout": sheets_off,
-                                   "verdict": verdict})
+                                   "seconds": round(off_to - start, 1), "verdict": verdict})
         self._probe = None
-        self._card_since = now + PROBE_SETTLE
+        self._card_since = now + self._settle
         if self._failed >= 2:
             self.slower = (f"{rate_on:.1f} sheets a second with the card against {rate_off:.1f} without it, "
                            f"in two probes in a row")

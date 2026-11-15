@@ -753,7 +753,7 @@ def test_a_card_that_makes_the_run_faster_is_kept_and_probed_ever_more_rarely():
     at = [p["at"] for p in record.probes]
     assert all(p["verdict"] == "faster with the card" for p in record.probes)
     assert at[0] < 70 and all(b - a >= hw_card.PROBE_LATER for a, b in zip(at, at[1:]))  # clearly faster: 15 minutes
-    lost = sum(hw_card.PROBE_SECONDS * (1 - p["without"] / p["withCard"]) for p in record.probes)
+    lost = sum(p["seconds"] * (1 - p["without"] / p["withCard"]) for p in record.probes)
     assert lost / (40 * 60) <= 0.03  # the price: the time the probes cost, at most 3% of a 40-minute run
 
 
@@ -774,7 +774,7 @@ def test_a_card_that_turns_slow_in_mid_run_is_dropped_by_the_next_probes():
 def test_no_verdict_with_too_few_sheets_left_or_in_a_window():
     record, probe, slower_at = _simulate(lambda t: (10.0, 20.0), pending=60, in_flight=40)  # 2 x in flight not left
     assert not record.probes and slower_at is None
-    record, probe, slower_at = _simulate(lambda t: (1.0, 2.0), minutes=20)  # under 50 sheets in a window
+    record, probe, slower_at = _simulate(lambda t: (0.5, 1.0), minutes=20)  # under 50 sheets in a window
     assert record.probes and all(p["verdict"] == "no verdict" for p in record.probes) and slower_at is None
 
 
@@ -820,8 +820,9 @@ def test_the_probe_changes_no_check(reader, sheets, expected, monkeypatch):
 
     monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)
     monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
-    for name, value in (("PROBE_WARMUP", 0.3), ("PROBE_SECONDS", 0.6), ("PROBE_SETTLE", 0.1), ("PROBE_ON", 0.6),
-                        ("PROBE_AGAIN", 0.3), ("PROBE_LATER", 0.3), ("PROBE_CONFIRM", 0.3), ("PROBE_MIN_SHEETS", 1)):
+    for name, value in (("PROBE_WARMUP", 0.3), ("PROBE_SETTLE", 0.1), ("PROBE_MEASURE", 0.4), ("PROBE_MEASURE_MAX", 0.5),
+                        ("PROBE_ON", 0.6), ("CARD_WARM", 0.1), ("PROBE_AGAIN", 0.3), ("PROBE_LATER", 0.3),
+                        ("PROBE_CONFIRM", 0.3), ("PROBE_MIN_SHEETS", 1)):
         monkeypatch.setattr(hw_card, name, value)
     monkeypatch.setattr(hw_card, "PROBE_ACT", False)  # probes measured, the card kept: the checks are what is looked at
 

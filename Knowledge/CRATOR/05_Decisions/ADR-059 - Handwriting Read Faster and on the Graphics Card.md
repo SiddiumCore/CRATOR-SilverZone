@@ -259,10 +259,11 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      a second anywhere goes back to the coordinator before the soak).
 33. **Faster with the card, or dropped: measured in the run (the last window, 15 November).** `hw_card.SpeedProbe`,
    asked by `LocalZoneReader.submit` for every sheet it hands out while the card reads. After `PROBE_WARMUP` (60 s from
-   the card's start), for `PROBE_SECONDS` (20 s) every new sheet is read by the reader processes alone, as if the card
-   were off (the card keeps its process and finishes what it holds; nothing on screen changes). Sheets finished a second
-   over the probe's last 14 s (the first `PROBE_SETTLE`, 6 s, let the pipeline turn over) against the minute before it,
-   with the card (its first 30 s and the 6 s after a probe left out). Slower with the card by more than `PROBE_MARGIN`
+   the card's start), every new sheet is read by the reader processes alone, as if the card were off (the card keeps its
+   process and finishes what it holds; nothing on screen changes), for a settle (the sheets in flight turn over: 1.5 x
+   in flight / the rate, at least 3 s) and a measurement (200 sheets at the card's rate, 8 to 40 s): a probe reads at
+   the processor's speed, so it is as short as that allows. Sheets finished a second over the measurement against the
+   minute before the probe, with the card (its first 30 s and the settle after a probe left out). Slower with the card by more than `PROBE_MARGIN`
    (5%) in two probes in a row: dropped, "this run was slower with the card than without it", the two rates in the
    record's detail. After a failed probe the next follows in `PROBE_CONFIRM` (50 s), so a card that slows the run is
    gone about 2.5 minutes after its start; after a passed one in 5 minutes, 15 once the card is 1.3 times faster or more.
@@ -272,13 +273,13 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    (`sheetsAudit`). The checks do not depend on it: a probe only sends sheets to the processor, whose readings are the
    processor's; every batch the card does read is validated and checked as before (shown by
    `test_the_probe_changes_no_check`). A card merely waiting for work gives the same rate with and without it and is
-   kept. Its price: a probe reads at the processor's speed for 20 s, so it costs 20 s x (1 - without / with); measured
-   in the last window (to be written with the figures).
+   kept. Its price: a probe of T seconds costs T x (1 - without / with); measured in the last window (to be written
+   with the figures).
    **What the probe cannot see.** It compares two stretches of the same run, a minute apart: whatever changes between
    them changes the comparison (another program starting, the bubble reading ending and the readers growing, the
    printed values' prints being learned early in a batch, a folder of different sheets). Two probes in a row and a 5%
    margin keep a single disturbance from dropping a card, not a lasting one that coincides with the probes. It measures
-   the reader processes alone only for 14 s: work that piles up behind the processor more slowly than that (memory, the
+   the reader processes alone only for 8 to 40 s: work that piles up behind the processor more slowly than that (memory, the
    PC's heat) is not seen. It cannot see a card that would have been faster later (a reading that starts with sheets
    the card is poor at); a dropped card is not tried again in that reading. In the last 2 x in-flight sheets of a
    reading nothing is decided, so a card that slows only the end of a reading stays to the end.
