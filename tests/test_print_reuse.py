@@ -236,7 +236,10 @@ def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monke
     device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
     assert device["used"] == "card" and not device["wrong"], device
     counts = record["readOnce"]
-    assert sum(v.get("notTaughtByCard", 0) for v in counts.values()) > 0  # the card did read boxes unchecked
+    # ADR-059 item 35 (rule R): a sheet the card reads is planned without the layer, so nothing the card reads, checked
+    # or not, comes near a print (before rule R this asserted notTaughtByCard > 0: the card did read boxes unchecked).
+    assert sum(v.get("notTaughtByCard", 0) for v in counts.values()) == 0
+    assert record["sheets"]["withReadOnce"] == 0 and not any(row.get("reused") for row in once.values())
     for name, row in once.items():
         for column in row.get("reused") or []:
             assert row["values"][column].replace(" ", "") == plain[name]["values"][column].replace(" ", ""), (name, column)

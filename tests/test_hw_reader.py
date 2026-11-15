@@ -366,13 +366,13 @@ def test_a_card_off_by_0_006_is_caught_and_what_it_read_unchecked_is_read_again(
     gate, lock, count = threading.Event(), threading.Lock(), [0]
     submit = handwriting.LocalZoneReader.submit
 
-    def gated(self, crops):
+    def gated(self, crops, *args, **kwargs):
         with lock:
             count[0] += 1
             later = count[0] > 24
         if later:
             gate.wait(120)
-        return submit(self, crops)
+        return submit(self, crops, *args, **kwargs)
 
     monkeypatch.setattr(handwriting.LocalZoneReader, "submit", gated)
     seen = _watch_revocation(monkeypatch, check_after=2, then=gate.set)
@@ -446,9 +446,9 @@ def test_a_continue_reads_each_revoked_sheet_exactly_once(scans, template, basel
     read = []
     original = handwriting.LocalZoneReader.submit
 
-    def counting(self, crops):
+    def counting(self, crops, *args, **kwargs):
         read.append(len(crops))
-        return original(self, crops)
+        return original(self, crops, *args, **kwargs)
 
     monkeypatch.setattr(handwriting.LocalZoneReader, "submit", counting)
     handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)

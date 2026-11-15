@@ -327,25 +327,54 @@ class LocalZoneReader:
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
 
-    def submit(self, crops: List[np.ndarray], skip: Optional[Sequence[bool]] = None, processor: bool = False) -> "Future[List[Dict[str, Any]]]":
+    def route(self) -> str:
+        """Where a new sheet is read (ADR-059 item 35, rule R), asked once per sheet before it is planned; its answer
+        goes with the sheet to ``submit``: ``hw_card.ON_CARD`` (the card reads new sheets now: planned without printed
+        values read once), ``ON_PROBE`` (a speed probe's stretch: read on the processor, planned with them) or
+        ``ON_PROCESSOR`` (no card in this reading, or it was dropped). An ON_CARD or ON_PROBE sheet counts for the probe:
+        it is ended by ``submit`` (its reading back), or by ``release`` when it is never submitted."""
+        from src.generic.hw_card import ON_CARD, ON_PROBE, ON_PROCESSOR
+
+        card = getattr(self, "card", None)
+        probe = getattr(self, "probe", None)
+        if card is None or card.failed or probe is None:
+            return ON_PROCESSOR
+        return ON_PROBE if probe.route() else ON_CARD  # every sheet handed out while the card reads counts for the probe
+
+    def release(self, route: Optional[str]) -> None:
+        """A sheet given a route counted by the probe and never submitted (it failed before): its end is the probe's too."""
+        from src.generic.hw_card import ON_PROCESSOR
+
+        probe = getattr(self, "probe", None)
+        if route is not None and route != ON_PROCESSOR and probe is not None:
+            probe.finished()
+
+    def submit(self, crops: List[np.ndarray], skip: Optional[Sequence[bool]] = None, processor: bool = False,
+               route: Optional[str] = None) -> "Future[List[Dict[str, Any]]]":
         """The rows of one sheet. ``skip[i]``: crop i is not read by the model (ADR-061; its row is a blank
         placeholder); the values set "Do not read" are always skipped. ``processor``: read on the processor even
-        while the graphics card reads (ADR-061: a sheet with an audit)."""
+        while the graphics card reads (ADR-061: a sheet with an audit). ``route``: the sheet's answer from ``route()``
+        (asked here when not given). A sheet routed to the card whose card was dropped since is read whole on the
+        processor, as it was planned (without printed values read once), like the sheets in flight at a drop."""
+        from src.generic.hw_card import ON_PROBE, ON_PROCESSOR
+
         scales = crop_scales(crops, [target[1] for target in self.targets])
         skip = self._skip(skip)
         quiet = getattr(self, "quiet", None)
         extra = [quiet, skip] if skip is not None else ([quiet] if quiet else [])
         card = getattr(self, "card", None)
         beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
-        probe = getattr(self, "probe", None) if card is not None and not card.failed else None
-        if probe is not None:
-            probing = probe.route()  # every sheet handed out while the card reads counts for the probe
-            if processor:
-                with self._lock:
-                    self.device.sheetsAudit += 1
-            elif probing:
+        if route is None:
+            route = self.route()
+        counted = route != ON_PROCESSOR  # the probe counted this sheet: its end is the probe's too
+        probe = getattr(self, "probe", None) if counted else None
+        if counted and card is not None and not card.failed:
+            if route == ON_PROBE:
                 with self._lock:
                     self.device.sheetsProbe += 1
+            elif processor:
+                with self._lock:
+                    self.device.sheetsAudit += 1
             else:
                 from src.generic.hw_card import processor_beside, processor_slots
 
@@ -1660,6 +1689,10 @@ def run_handwriting_extraction(
                                                 printed_check.reference, enabled=read_once)
         if reuse is not None:
             emit(f"CRATOR_STAGE status=extracting_contact_info message=Printed values read once per print: {', '.join(reuse.columns)}")
+            device_record = getattr(local_reader, "device", None)
+            if device_record is not None and getattr(local_reader, "card", None) is not None:
+                device_record.readOnce = True  # ADR-059 item 35: not while the card reads (its line says so)
+                device_changed(device_record)
     # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062). A value
     # set "Do not read" (ADR-061) has none: its hint is not taken.
     from src.generic.name_hint import hint_columns, offline_doubts
@@ -1668,6 +1701,7 @@ def run_handwriting_extraction(
     from src.generic.fields import email_columns
 
     ai_emails = email_columns(document.get("crator"))
+    from src.generic.hw_card import EVERY_VALUE_READ, ON_CARD, ON_PROBE
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1696,22 +1730,42 @@ def run_handwriting_extraction(
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             plan, early = None, None
-            if reuse is not None and local_crops is not None:
-                # ADR-061: the check first (a sheet written on is read whole), then each read-once box compared here,
-                # in this sheet's thread; the boxes given their print's reading are not read by the model.
-                try:
-                    early = align_pool.submit(printed_check.marked, scan, page_to_original).result()
-                except Exception:
-                    early = None
-                plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
-            page = None  # the page is not kept while the sheet is read
-            skip = plan.skip if plan is not None and plan.any_skipped() else None
-            if local_reader is None:
-                local_future = None
-            elif plan is not None and plan.processor:  # ADR-061: a sheet with an audit is read on the processor
-                local_future = local_reader.submit(local_crops, skip, processor=True)  # type: ignore[arg-type]
-            else:
-                local_future = local_reader.submit(local_crops) if skip is None else local_reader.submit(local_crops, skip)  # type: ignore[arg-type]
+            # ADR-059 item 35 (rule R): where this sheet is read, asked once before it is planned; printed values are
+            # read once where the processor reads (no card, a dropped one, a probe's stretch), not where the card does.
+            asks = getattr(local_reader, "route", None)  # LocalZoneReader's; a stand-in reader (tests) reads where it reads
+            route = asks() if asks is not None and local_crops is not None else None
+            routed = {"route": route} if route is not None else {}
+            try:
+                if reuse is not None and local_crops is not None:
+                    if route == ON_CARD:
+                        reuse.planned(False, why=EVERY_VALUE_READ)  # every value read: nothing compared, taught or given
+                        device_record = getattr(local_reader, "device", None)
+                        if device_record is not None:
+                            with lock:
+                                device_record.sheetsEveryValueRead += 1
+                    else:
+                        # ADR-061: the check first (a sheet written on is read whole), then each read-once box compared
+                        # here, in this sheet's thread; the boxes given their print's reading are not read by the model.
+                        try:
+                            early = align_pool.submit(printed_check.marked, scan, page_to_original).result()
+                        except Exception:
+                            early = None
+                        plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
+                        reuse.planned(True, in_probe=route == ON_PROBE)
+                page = None  # the page is not kept while the sheet is read
+                skip = plan.skip if plan is not None and plan.any_skipped() else None
+                if local_reader is None:
+                    local_future = None
+                elif plan is not None and plan.processor:  # ADR-061: a sheet with an audit is read on the processor
+                    local_future = local_reader.submit(local_crops, skip, processor=True, **routed)  # type: ignore[arg-type]
+                elif skip is None:
+                    local_future = local_reader.submit(local_crops, **routed)  # type: ignore[arg-type]
+                else:
+                    local_future = local_reader.submit(local_crops, skip, **routed)  # type: ignore[arg-type]
+            except BaseException:
+                if route is not None:
+                    local_reader.release(route)  # never submitted: its end is the probe's too
+                raise
             if zones:
                 try:
                     values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]

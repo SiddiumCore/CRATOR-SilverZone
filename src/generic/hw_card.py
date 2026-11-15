@@ -123,6 +123,14 @@ PROBE_MIN_SHEETS = 50
 PROBE_LEFT_FACTOR = 2
 PROBE_ACT = True  # False: probes measured and recorded, the card never dropped for speed (measurements only)
 SLOWER = "this run was slower with the card than without it"
+# Printed values read once (ADR-061) where the processor reads, not where the card does (ADR-059 item 35, rule R): one
+# question per new sheet, asked before it is planned (``handwriting.LocalZoneReader.route``), and its answer goes with
+# the sheet to ``submit``. ON_CARD: the card reads new sheets now: the sheet is planned without the layer (every value
+# read; nothing compared, audited, taught or given). ON_PROBE: a probe's stretch: read on the processor and planned
+# with the layer (the probe measures the real alternative). ON_PROCESSOR: no card in this reading, or it was dropped:
+# planned with the layer, as a processor run plans it.
+ON_CARD, ON_PROBE, ON_PROCESSOR = "card", "probe", "processor"
+EVERY_VALUE_READ = "the graphics card read these"  # why a sheet was planned without the layer (the reuse record)
 # Fewer sheets than this are read on the processor: the card's start (5-6 s) and the check of every batch shape's
 # first batch before use cost more than the card saves. Measured with 4 reader processes (review 2): 75 sheets 9.9 s on
 # the card against 8.1 s on the processor, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s.
@@ -171,6 +179,8 @@ class DeviceRecord:
     sheetsAudit: int = 0  # whole sheets read on the processor for a printed value's audit (ADR-061)
     sheetsProbe: int = 0  # whole sheets read on the processor during the speed probes
     probes: List[Dict[str, Any]] = field(default_factory=list)  # each probe: rates with and without the card, verdict
+    readOnce: bool = False  # the template reads printed values once (ADR-061): not while the card reads (item 35)
+    sheetsEveryValueRead: int = 0  # sheets planned without it because the card read them (item 35)
     dropped: bool = False
     wrong: bool = False  # dropped for a wrong answer (its unchecked sheets were read again on the processor)
     cardSeconds: float = 0.0  # the card's own time on the batches (the rest of the wall time it waited for work)
@@ -192,12 +202,17 @@ class DeviceRecord:
                 out["output"] = self.output
             if self.outputReason:
                 out["outputReason"] = self.outputReason
+            if self.readOnce:
+                out.update(readOnce=True, sheetsEveryValueRead=self.sheetsEveryValueRead)
         return out
 
 
 def device_line(record: DeviceRecord) -> str:
     """The Process screen's line about where the handwriting is read (truthful at every moment)."""
     if record.used == "card" and not record.dropped:
+        if record.readOnce:  # item 35: with the card every value is read; without it, read once
+            return (f"Reading handwriting on the graphics card ({record.name}); printed values are read on every sheet "
+                    "while it reads")
         return f"Reading handwriting on the graphics card ({record.name})"
     if record.dropped and record.wrong:
         return (f"The graphics card gave a wrong answer ({record.reason}); what it read is read again on the processor, "
