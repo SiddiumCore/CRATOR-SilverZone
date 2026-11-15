@@ -207,7 +207,11 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
     ("Waiting: the result files of this batch are being written ... they are written again after that"), never 409;
     files that still cannot be written leave the change kept and say why (`filesNotWritten`). A correction saved while
     a writer holds the files is noted too. Results shows the note ("The result files do not yet show the Intelligence
-    switch (now off). Click Save result files to write them.") and follows a running finish's steps.
+    switch (now off). Click Save result files to write them.") and follows a running finish's steps. A note its file
+    could not take (another program held `files-behind.json` past every wait; 15 November 2026) is kept in the agent's
+    memory and shown all the same; each later look of Results tries once to write it into the file and lets it go from
+    memory once it did. Limit: an agent closed within those seconds, before a look could write it, loses that note
+    (the change itself is kept; only the reminder that the files do not show it goes).
 24. **The run's handwriting is never lost silently** (review F2). The finish's first step copies the reader's
     `handwriting.jsonl` whole or not at all (`finish.copy_whole`; the checkpoint's rows when the reader stopped before
     WP-D's `write_in_order`). The record put in place says where its handwriting waits (`finish.json` "pending",

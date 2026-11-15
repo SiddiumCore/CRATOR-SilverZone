@@ -101,33 +101,10 @@ def note_files_behind(output_dir: Path, what: str) -> None:
     Durable: written before the change is made, so a closed screen or a closed CRATOR never loses it; cleared only by
     a write of the files that began after it (``write_result_files``). Under run.json's lock (a leaf lock: nothing
     else is asked for while it is held). Never raises: a record that cannot take the note is left as it is."""
-    from src.generic.patient_io import replace_patiently, retried
-    from src.generic.runstore import summary_lock
-
-    path = run_dir(output_dir) / BEHIND_FILE
-
-    def note() -> None:
-        with summary_lock(output_dir):  # short waits under it (a screen's request needs it); retried with it let go
-            try:
-                state = _read_behind(path, strict=True) or {"n": 0, "what": []}
-            except OSError:
-                # Not readable just now: never taken for no note, whose count started again would let a write that
-                # began before this change clear it (the files said up to date without it). A count no write began
-                # with: only a write that begins after this change clears the note.
-                state = {"n": time.time_ns(), "what": []}
-            names = [str(item) for item in state.get("what") or [] if str(item) != what] + [str(what)]
-            state = {"n": int(state.get("n") or 0) + 1, "what": names[-BEHIND_SHOWN:],
-                     "since": state.get("since") or datetime.now(timezone.utc).isoformat()}
-            temp = path.with_name(f"{BEHIND_FILE}.{os.getpid()}.{threading.get_ident()}.tmp")
-            temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-            try:
-                replace_patiently(temp, path)  # refused while Results' summary reads the note: tried again
-            except OSError:
-                temp.unlink(missing_ok=True)
-                raise
+    from src.generic.patient_io import retried
 
     try:
-        retried(note)
+        retried(_note_now, output_dir, [str(what)])
     except OSError:
         # Never dropped without a word: kept in this process and shown by Results (``files_behind``) until a write of
         # the files that began after this change is recorded done.
@@ -136,8 +113,36 @@ def note_files_behind(output_dir: Path, what: str) -> None:
             _UNSAVED_NOTES[_note_key(output_dir)] = (when, [name for name in names if name != what] + [str(what)])
 
 
+def _note_now(output_dir: Path, whats: List[str], wait: float = 15.0) -> None:
+    """Add ``whats`` to the batch's files-behind note, under run.json's lock (``wait``: how long to wait for it)."""
+    from src.generic.patient_io import replace_patiently
+    from src.generic.runstore import summary_lock
+
+    path = run_dir(output_dir) / BEHIND_FILE
+    with summary_lock(output_dir, wait=wait):  # short waits under it (a screen's request needs it)
+        try:
+            state = _read_behind(path, strict=True) or {"n": 0, "what": []}
+        except OSError:
+            # Not readable just now: never taken for no note, whose count started again would let a write that began
+            # before this change clear it (the files said up to date without it). A count no write began with: only a
+            # write that begins after this change clears the note.
+            state = {"n": time.time_ns(), "what": []}
+        names = [str(item) for item in state.get("what") or [] if str(item) not in whats] + [str(item) for item in whats]
+        state = {"n": int(state.get("n") or 0) + 1, "what": names[-BEHIND_SHOWN:],
+                 "since": state.get("since") or datetime.now(timezone.utc).isoformat()}
+        temp = path.with_name(f"{BEHIND_FILE}.{os.getpid()}.{threading.get_ident()}.tmp")
+        temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        try:
+            replace_patiently(temp, path)  # refused while Results' summary reads the note: tried again
+        except OSError:
+            temp.unlink(missing_ok=True)
+            raise
+
+
 # Changes the files-behind note could not take (its file held past every wait), per batch: (since when, what). Shown by
-# ``files_behind`` until finish.json says a write of the files began after them and ended done.
+# ``files_behind`` until finish.json says a write of the files began after them and ended done; each later look
+# (``files_behind``) tries once to write them into the note, and drops them here once it did (WP-A's review, L2): only
+# an agent closed within those seconds loses them.
 _UNSAVED_NOTES: Dict[str, Tuple[float, List[str]]] = {}
 _UNSAVED_LOCK = threading.Lock()
 
@@ -164,13 +169,20 @@ def _unsaved_note(output_dir: Path) -> Optional[Tuple[float, List[str]]]:
         with _UNSAVED_LOCK:
             _UNSAVED_NOTES.pop(_note_key(output_dir), None)
         return None
-    return unsaved
+    try:  # once more into the note itself (it survives a restart then): a look of Results' never waits long for it
+        _note_now(output_dir, unsaved[1], wait=0.5)
+    except OSError:
+        return unsaved
+    with _UNSAVED_LOCK:
+        if _UNSAVED_NOTES.get(_note_key(output_dir)) == unsaved:
+            _UNSAVED_NOTES.pop(_note_key(output_dir), None)
+    return None
 
 
 def files_behind(output_dir: Path) -> Optional[Dict[str, Any]]:
     """What the result files do not show yet (``{"what": [...], "since"}``), or None when they show the record."""
+    unsaved = _unsaved_note(output_dir)  # first: it may write a change it kept into the note
     state = _read_behind(run_dir(output_dir) / BEHIND_FILE)
-    unsaved = _unsaved_note(output_dir)
     if unsaved is not None:  # a change the note could not take: still said
         what = [str(item) for item in (state or {}).get("what") or []]
         since = (state or {}).get("since") or datetime.fromtimestamp(unsaved[0], timezone.utc).isoformat()
@@ -402,7 +414,11 @@ def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
         state = read_finish(output_dir)
     except OSError:
         with _UNSAVED_LOCK:
-            return _FINISH_SHOWN.get(key)
+            if key in _FINISH_SHOWN:
+                return _FINISH_SHOWN[key]
+        # A first look that cannot read it: "unknown" (the screen keeps asking), never "no finish" (WP-A's review, L1).
+        return {"state": "unknown", "step": None, "steps": [], "error": None, "started": None, "ended": None,
+                "formats": [], "handwritingLost": None}
     answer = _finish_answer(output_dir, state)
     with _UNSAVED_LOCK:
         _FINISH_SHOWN[key] = answer
@@ -506,11 +522,13 @@ def stage_rows(stage_dir: Path) -> Optional[int]:
     return None
 
 
-def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path) -> Optional[Path]:
+def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path, run_id: Optional[str] = None) -> Optional[Path]:
     """At a run's end (the agent's watcher): the reader's stage is put away only once its rows are in the record. Else
-    it is moved to ``keep_root/<a name of its own>`` (out of the window's working folder, which the next run of the
-    window empties) and finish.json says where, with how many sheets it holds, so the next finish (Save result files,
-    any files job) does the handwriting step from it. Returns where the stage is kept, or None (nothing to keep)."""
+    it is moved to ``keep_root/<runId>-<hex>`` (out of the window's working folder, which the next run of the window
+    empties) and finish.json says where, with how many sheets it holds, so the next finish (Save result files, any
+    files job) does the handwriting step from it; a finish.json that could not say so still finds it by the run's id
+    (``kept_stages``). ``run_id``: the run's own (the agent's), so the name holds it even when finish.json is not read.
+    Returns where the stage is kept, or None (nothing to keep)."""
     stage_dir = Path(stage_dir)
     if not stage_dir.is_dir():
         return None
@@ -527,7 +545,7 @@ def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path) ->
 
         keep_root = Path(keep_root)
         keep_root.mkdir(parents=True, exist_ok=True)
-        kept = keep_root / f"{(state.get('runId') or 'run')}-{uuid.uuid4().hex[:8]}"
+        kept = keep_root / f"{(run_id or state.get('runId') or 'run')}-{uuid.uuid4().hex[:8]}"
         from src.generic.patient_io import replace_patiently
 
         try:
@@ -590,11 +608,51 @@ def _pending_step(output_dir: Path, handwriting_from: Optional[Path], previous: 
     if handwriting_from is not None:
         return Path(handwriting_from), None
     pending = pending_handwriting(output_dir, previous)
+    if pending is not None and pending["from"].is_dir():
+        return pending["from"], None
+    if not (previous or {}).get("handwritingKept"):
+        # Its stage named nowhere, or gone from where it was named: one the agent kept for this run (<runId>-*), where
+        # finish.json could not say so (WP-A's review, H1), is used before anything is said lost. More than one: said
+        # with their folders, never guessed.
+        found = kept_stages(_run_id_of(output_dir, previous))
+        if len(found) == 1:
+            return found[0], None
+        if len(found) > 1:
+            raise RuntimeError("The handwriting read in this run is kept in more than one folder: "
+                               + "; ".join(str(item) for item in found) + ". Keep the right one there (move the others "
+                               "away), then click Save result files.")
     if pending is None:
         return None, (previous or {}).get("handwritingLost")
-    if pending["from"].is_dir():
-        return pending["from"], None
     return None, {"rows": pending.get("rows")}
+
+
+def _run_id_of(output_dir: Path, previous: Optional[Dict[str, Any]]) -> str:
+    run_id = str((previous or {}).get("runId") or "")
+    if not run_id:
+        from src.generic.runstore import read_summary
+
+        try:
+            run_id = str(read_summary(output_dir).get("runId") or "")
+        except FileNotFoundError:
+            run_id = ""
+    return run_id
+
+
+def kept_stages(run_id: str) -> List[Path]:
+    """The stages the agent kept for this run (``<local data>/handwriting-kept/<runId>-<8 hex>``), oldest first."""
+    if not run_id:
+        return []
+    import re
+
+    from src.generic.library import local_data_dir
+
+    root = local_data_dir() / KEPT_STAGES
+    pattern = re.compile(re.escape(run_id) + r"-[0-9a-f]{8}")
+    try:
+        found = [item for item in root.iterdir() if pattern.fullmatch(item.name) and item.is_dir()]
+    except FileNotFoundError:
+        return []
+    return sorted(found, key=lambda item: item.stat().st_mtime_ns)
 
 
 def _after_kept(output_dir: Path, stage: Path) -> None:
