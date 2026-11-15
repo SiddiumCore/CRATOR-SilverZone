@@ -79,12 +79,18 @@ _STATUS_LOCKS_GUARD = threading.Lock()
 FINAL_STATES = ("done", "error", "stopped")
 
 
+@contextlib.contextmanager
 def status_lock(path: Path) -> Any:
 	"""The lock of one window's status.json (only the agent writes it: its watcher, Start and the handwriting stop, all
-	threads of this process). Every change is made under it; a read-change-write holds it throughout."""
+	threads of this process). Every change is made under it; a read-change-write holds it throughout. "Stop handwriting
+	only" needs it: never a long wait under it (patient_io.holding: about 1.4 s, never the watcher's 10 s)."""
+	from src.generic.patient_io import holding
+
 	key = os.path.normcase(os.path.abspath(str(path)))
 	with _STATUS_LOCKS_GUARD:
-		return _STATUS_LOCKS.setdefault(key, threading.RLock())
+		lock = _STATUS_LOCKS.setdefault(key, threading.RLock())
+	with lock, holding():
+		yield
 
 
 def write_status_file(path: Path, status: Dict[str, Any]) -> None:
@@ -102,6 +108,30 @@ def write_status_file(path: Path, status: Dict[str, Any]) -> None:
 		except PermissionError:
 			temp.unlink(missing_ok=True)
 			raise
+
+
+HANDWRITING_STOP_WORDS = "Handwriting stop requested; sheets already read are kept and the rest left blank."
+
+
+def mark_handwriting_stopping(status_path: Path, still_current: Callable[[], bool]) -> Dict[str, Any]:
+	""""Stop handwriting only": the window's status says so, under its lock (the watcher's changes wait, and this one
+	waits for theirs: neither undoes the other). A run that already ended (a final state, or no longer the window's
+	current run: ``still_current``) keeps its own last word; nothing is written. A status not read just now is said to
+	the screen, never written over the run's own."""
+	with status_lock(status_path):
+		try:
+			status = read_status_file(status_path)
+			unread = False
+		except Exception:
+			status = {"state": "running", "mode": "combined", "omrState": "running"}
+			unread = True
+		if status.get("state") in FINAL_STATES or not still_current():
+			return status
+		status["contactState"] = "stopping"
+		status["warnings"] = list(dict.fromkeys(list(status.get("warnings") or []) + [HANDWRITING_STOP_WORDS]))
+		if not unread:
+			write_status_file(status_path, status)
+		return status
 
 
 def read_status_file(path: Path) -> Any:
@@ -2475,21 +2505,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		except OSError:
 			pass
 		terminate_child(contact_proc, wait_for_exit=False)
-		status_path = info.working_dir / "status.json"
-		with status_lock(status_path):  # the watcher's changes wait: never one of them undone by this one
-			try:
-				status = read_status_file(status_path)
-				unread = False
-			except Exception:
-				status = {"state": "running", "mode": "combined", "omrState": "running"}
-				unread = True  # said to the screen, never written over the run's own status
-			if status.get("state") in FINAL_STATES or processes.get(session_id) is not proc_info:
-				return attach_progress(session_id, status)  # the run ended meanwhile: its own last word stays
-			status["contactState"] = "stopping"
-			status["warnings"] = list(dict.fromkeys(list(status.get("warnings") or [])
-			                                        + ["Handwriting stop requested; sheets already read are kept and the rest left blank."]))
-			if not unread:
-				write_status_file(status_path, status)
+		status = mark_handwriting_stopping(info.working_dir / "status.json", lambda: processes.get(session_id) is proc_info)
 		return attach_progress(session_id, status)
 
 	def require_template_export():
@@ -3597,12 +3613,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		stage_kept_aside = [False]
 
-		def keep_pending_stage() -> None:
+		def keep_pending_stage() -> Optional[str]:
 			"""The reader's stage whose rows are not in the record yet (the finish failed, was stopped or never began): kept
 			out of this window's folder (its next run empties it) until a finish has done that step from it (review F2);
-			never deleted with them. While the run still holds the batch's folder."""
+			never deleted with them. While the run still holds the batch's folder. Returns words for the run's end when
+			where it is kept could not be recorded (the next finish still finds it by the run's id: <runId>-*)."""
 			if not combined_mode or not handwriting_stage.exists() or not runstore_has_run(outputs_dir):
-				return
+				return None
 			from src.generic.finish import KEPT_STAGES, keep_stage_until_kept, pending_handwriting
 
 			try:
@@ -3611,11 +3628,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				except OSError:  # finish.json not readable: the stage is kept aside all the same (never emptied)
 					pending = {"from": handwriting_stage}
 				if pending is not None and os.path.normcase(os.path.abspath(pending["from"])) == os.path.normcase(os.path.abspath(handwriting_stage)):
-					keep_stage_until_kept(handwriting_stage, outputs_dir, local_data_dir() / KEPT_STAGES)
+					keep_stage_until_kept(handwriting_stage, outputs_dir, local_data_dir() / KEPT_STAGES, run_id=run_id)
 					stage_kept_aside[0] = True
-			except Exception:
+			except Exception as exc:
 				logging.getLogger(__name__).exception("The handwriting of %s could not be kept for its finish", outputs_dir)
 				stage_kept_aside[0] = True  # left where it is rather than deleted
+				return (f"The handwriting read in this run is kept, but where could not be recorded ({exc}). Save result "
+				        "files on the Results screen puts it in the results from there.")
+			return None
 
 		def put_stage_away() -> None:
 			"""The handwriting reader's working folder (one small file a sheet when it was stopped): renamed at once and
@@ -3677,7 +3697,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							handle.close()
 					except Exception:
 						pass
-				keep_pending_stage()
+				kept_words = keep_pending_stage()
+				if kept_words:  # where the run's handwriting is kept, said on the run's end
+					final_state["warnings"] = list(final_state.get("warnings") or []) + [kept_words]
 				with processes_lock:
 					current = processes.get(session_id)
 					if current is run_entry:  # this run's entry (its reader may never have been put in it)
