@@ -903,6 +903,28 @@ AUDIT_FILE = "audit.jsonl"
 AUDIT_WAITING = "audit.waiting.jsonl"  # audit lines audit.jsonl could not take yet (held), in order
 
 
+# audit.waiting.jsonl files whose first bytes are in audit.jsonl already but could be neither deleted nor emptied
+# (held): how far, so those lines are never copied in twice.
+_AUDIT_COPIED: Dict[str, int] = {}
+
+
+def _audit_copied(waiting: Path, copied_to: int) -> None:
+    """The waiting lines are in audit.jsonl now: the side file goes; held, it is emptied in place; else how far it was
+    copied is remembered (the next copy starts there)."""
+    try:
+        waiting.unlink(missing_ok=True)
+        _AUDIT_COPIED.pop(str(waiting), None)
+        return
+    except OSError:
+        pass
+    try:
+        with waiting.open("r+b") as handle:
+            handle.truncate(0)
+        _AUDIT_COPIED.pop(str(waiting), None)
+    except OSError:
+        _AUDIT_COPIED[str(waiting)] = copied_to
+
+
 def _audit_chunks(rows: List[Dict[str, Any]]) -> Iterator[str]:
     for start in range(0, len(rows), 1000):  # the same lines, never one string of a lakh of them
         yield "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows[start:start + 1000])
@@ -914,21 +936,24 @@ def _append_audit(folder: Path, rows: List[Dict[str, Any]]) -> None:
     lines it takes. Never raises (the correction is saved; the owner can do nothing about an audit line): the log says
     what happened."""
     import logging
-    import shutil
 
     from src.generic.patient_io import open_patiently
 
     waiting = folder / AUDIT_WAITING
     try:
+        copied_to = 0
         with open_patiently(folder / AUDIT_FILE, "a", encoding="utf-8") as handle:
             earlier = waiting.is_file()
             if earlier:
-                with waiting.open("r", encoding="utf-8") as lines:
-                    shutil.copyfileobj(lines, handle)
+                with waiting.open("rb") as lines:
+                    lines.seek(_AUDIT_COPIED.get(str(waiting), 0))  # what an earlier copy put in already: never twice
+                    data = lines.read()
+                    copied_to = lines.tell()
+                handle.write(data.decode("utf-8").replace("\r\n", "\n"))  # the text handle writes its own line ends
             for chunk in _audit_chunks(rows):
                 handle.write(chunk)
         if earlier:
-            waiting.unlink(missing_ok=True)
+            _audit_copied(waiting, copied_to)
         return
     except OSError as error:
         logging.getLogger(__name__).warning("%s could not take %d audit line(s) just now (%s): kept in %s, added later",

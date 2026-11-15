@@ -176,7 +176,14 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
     (after a run, a reading from Results, the unsure pass, a Google batch), a demo's counts, Results' device record
     (ADR-059). The runner writes its new `run.json` in the staging folder, swapped in under the files lock and then
     `run.json`'s lock (`run_folders.swap_record`, the runner's and a demo's swap; review R4-7: a name given during the
-    swap put the old record's `run.json` over the new one).
+    swap put the old record's `run.json` over the new one). Windows refuses the swap's folder rename while any file
+    inside `.crator` is open (even shared for deleting). WP-A timed the readers at 1,09,080 sheets (15 November 2026):
+    the Results list's build holds `sheets.jsonl` open 11.8 s in one piece (the whole build 20 s, longer under a run's
+    load), `load_run` 6.6 s. The swap therefore waits up to 180 s (`SWAP_WAIT_S`, was 30 s) while a file is held,
+    and the Process screen says so ("a file of this batch's earlier results is open ... put in place as soon as it is
+    closed"); past that the run ends with "the batch still shows its earlier reading: process it again". The lasting
+    fix is the list's build and `load_run` reading the record in pieces and closing the file between them, so that
+    no reader holds it for long; it is not built.
 20. **The Intelligence switch** writes the files as the files job with progress (as Save order).
 21. **A batch's folder belongs to one run** (review F9): `batch_lock.run_lock` (`RUN_AT`), taken by the agent's run
     before it writes anything in the folder (the `.crator.new` it clears, the files it drops) and held until its record

@@ -174,7 +174,8 @@ class RunRegistry:
                 known = self._listed.get(key)
                 items.append(dict(known, unread=True) if known else {
                     "dir": str(folder), "name": folder.name, "label": "", "template": None, "templateId": None, "created": None,
-                    "counts": {"total": 0, "ok": 0, "review": 0, "error": 0}, "rate": None, "inputDir": None, "evaluated": False,
+                    # Not known (never shown since the agent started): no number, never a false 0 (the screen shows "-").
+                    "counts": {"total": None, "ok": None, "review": None, "error": None}, "rate": None, "inputDir": None, "evaluated": False,
                     "aiBatch": None, "unread": True})
                 continue
             except Exception:

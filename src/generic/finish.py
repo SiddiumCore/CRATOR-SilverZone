@@ -576,29 +576,60 @@ def handwriting_read_again(output_dir: Path) -> Optional[str]:
     def owed(state: Optional[Dict[str, Any]]) -> bool:
         return bool(state) and bool(state.get("handwritingLost") or pending_handwriting(output_dir, state) is not None)
 
+    def settle() -> Optional[str]:
+        try:
+            if not owed(read_finish(output_dir)):
+                return None  # nothing to settle: the files lock is not asked for (a writer may hold it for a long while)
+            with files_lock(output_dir, wait=600):
+                state = read_finish(output_dir)
+                if not owed(state):
+                    return None
+                stage = Path(str(state.get("handwritingFrom") or ""))
+                state.pop("handwritingLost", None)
+                state["handwritingKept"] = True
+                try:
+                    write_finish_state(output_dir, state)
+                except OSError:
+                    # Not written (held past its waits): the stage still goes, so that its older rows are never put
+                    # over this reading by the next finish.
+                    if stage.name and stage.parent.name == KEPT_STAGES:
+                        shutil.rmtree(stage, ignore_errors=True)
+                    return READ_AGAIN_UNRECORDED
+        except OSError:
+            return READ_AGAIN_UNRECORDED
+        if stage.name and stage.parent.name == KEPT_STAGES:
+            shutil.rmtree(stage, ignore_errors=True)
+        return None
+
     try:
-        if not owed(read_finish(output_dir)):
-            return None  # nothing to settle: the files lock is not asked for (a writer may hold it for a long while)
-        with files_lock(output_dir, wait=600):
-            state = read_finish(output_dir)
-            if not owed(state):
-                return None
-            stage = Path(str(state.get("handwritingFrom") or ""))
-            state.pop("handwritingLost", None)
-            state["handwritingKept"] = True
-            try:
-                write_finish_state(output_dir, state)
-            except OSError:
-                # Not written (held past its waits): the stage still goes, so that its older rows are never put over
-                # this reading by the next finish.
-                if stage.name and stage.parent.name == KEPT_STAGES:
-                    shutil.rmtree(stage, ignore_errors=True)
-                return READ_AGAIN_UNRECORDED
+        return settle()
+    finally:
+        # Whatever finish.json said or could take: every stage the agent kept for this run goes too (found by the run's
+        # id, H1), so the next finish never puts its older rows over this newer reading (WP-A's re-check, point 1).
+        _let_go_kept(output_dir)
+
+
+LET_GO = ".let-go"  # in a kept stage that could not be removed after a newer reading: never taken by a finish
+
+
+def _let_go_kept(output_dir: Path) -> None:
+    """A newer reading of the batch is in the record: the stages kept for its run (``<runId>-*``) go; one that cannot
+    be removed is marked (``LET_GO``) so that ``kept_stages`` never offers it. Never raises (after the reading)."""
+    import logging
+    import shutil
+
+    try:
+        stages = kept_stages(_run_id_of(output_dir, None))
     except OSError:
-        return READ_AGAIN_UNRECORDED
-    if stage.name and stage.parent.name == KEPT_STAGES:
+        logging.getLogger(__name__).warning("The run of %s could not be read to let its kept handwriting go", output_dir)
+        return
+    for stage in stages:
         shutil.rmtree(stage, ignore_errors=True)
-    return None
+        if stage.exists():
+            try:
+                (stage / LET_GO).write_text("A newer reading of the batch replaced this stage's rows.", encoding="utf-8")
+            except OSError:
+                logging.getLogger(__name__).exception("A kept stage of %s could neither go nor be marked: %s", output_dir, stage)
 
 
 def _pending_step(output_dir: Path, handwriting_from: Optional[Path], previous: Optional[Dict[str, Any]]) -> Tuple[Optional[Path], Optional[Dict[str, Any]]]:
@@ -649,7 +680,7 @@ def kept_stages(run_id: str) -> List[Path]:
     root = local_data_dir() / KEPT_STAGES
     pattern = re.compile(re.escape(run_id) + r"-[0-9a-f]{8}")
     try:
-        found = [item for item in root.iterdir() if pattern.fullmatch(item.name) and item.is_dir()]
+        found = [item for item in root.iterdir() if pattern.fullmatch(item.name) and item.is_dir() and not (item / LET_GO).exists()]
     except FileNotFoundError:
         return []
     return sorted(found, key=lambda item: item.stat().st_mtime_ns)
