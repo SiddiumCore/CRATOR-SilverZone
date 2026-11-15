@@ -632,6 +632,21 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 - Defender: a Microsoft-signed DLL; the frozen-launcher issue (memory note) is unrelated.
 - DirectML is in "sustained engineering" (onnxruntime docs): supported, no new features; Windows ML includes it as
   "legacy". Every onnxruntime after 1.23 needs Python 3.11 or newer.
+- **Done in 2.4.0** (16 November 2026, build `2.4.0-5894717-20261115T222334Z`). `crator_build` brought to the lock
+  by `make_build_env.ps1 -Update` (onnxruntime 1.23.2 removed first, onnxruntime-directml 1.23.0 installed, its files
+  the same as `omr`'s). Both binaries of the runtime delay-load `DirectML.dll` and load it from their own folder;
+  `build/nuitka/crator.nuitka-package.config.yml` (`--user-package-configuration-file`, module `onnxruntime.capi`,
+  checksum Nuitka's own) puts it at `onnxruntime/capi/DirectML.dll`. Nuitka's own dependency scan of
+  `onnxruntime.dll` adds a second copy at the payload's root (`directml.dll`, the same bytes, unused, 18.5 MB):
+  `check_payload` accepts only copies equal to the build environment's file and refuses a payload without the one
+  beside the extension module; the packaged self-test `graphics_card_part` checks it as Settings finds it. Notices:
+  `legal/third_party/onnxruntime-directml-1.23.0` (the wheel's MIT and third-party texts, and DirectML 1.15.4's
+  `LICENSE.txt` and `ThirdPartyNotices.txt` from Microsoft's `Microsoft.AI.DirectML` 1.15.4 package, pinned in
+  `tools/notices/sources.json`); `THIRD_PARTY_NOTICES.md` names them. Proof (pre-signing check): the package's card
+  process mapped the package's own `onnxruntime/capi/DirectML.dll` (Windows' own `System32\DirectML.dll`, 1.15.6 on
+  this PC, not); the card read MBDL001 in the package as in the source (29,237 lines, never dropped, largest
+  difference 8.1e-4; every cell the same as the source's with the card); Settings' Check now: ready, 0 of 1,536 values
+  different, card 129.9 test sheets a second against the processor's 35.2.
 
 ## Consequences and risks
 

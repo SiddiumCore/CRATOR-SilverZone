@@ -26,7 +26,8 @@ Read this file first when continuing the project. It contains the current design
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
   (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
-  installed on the owner's office PC (ADR-056); 2.4.0 is set in source (15 November 2026), not built.
+  installed on the owner's office PC (ADR-056); 2.4.0 compiled on 16 November 2026 (build
+  `2.4.0-5894717-20261115T222334Z`), checked, waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -333,7 +334,7 @@ Read this file first when continuing the project. It contains the current design
     out, its template deleted from his app). The earlier builds (`6e73869`, `ffab1e4`, `5aa00ec`, `a9c0394`) are
     marked superseded. His Final_Template (`mbdl0012332`): the name box ends above the red labels. Pushed; waiting for
     the owner's signing (`Publish-CRATOR.ps1`).
-- **14-15 November 2026: the owner's list of 14 November, SilverZone 2.4.0 in source (not built)**
+- **14-16 November 2026: the owner's list of 14 November, SilverZone 2.4.0 (built 16 November, waiting for signing)**
   ([[Knowledge/CRATOR/05_Decisions/ADR-056 - Large Runs - Start at Once, Finish in Steps|ADR-056]] to
   [[Knowledge/CRATOR/05_Decisions/ADR-062 - E-mail Letter Settled by the Parent's Name, AI E-mails Tidied|ADR-062]]).
   After a run of 1,07,000 sheets on an office PC with the installed 2.3.3 the owner wrote a list: a large run slow to
@@ -444,6 +445,55 @@ Read this file first when continuing the project. It contains the current design
     `tsc` clean, Guide check clean (16 chapters, 655 ids, 71 screenshots). The owner's `omr` environment holds `onnxruntime-directml` 1.23.0 in place of `onnxruntime` 1.23.2
     since 15 November 2026 (his go; the rollback wheels kept); merged into `launch` once all passes. For the main
     CRATOR: `Update_this.md` items 37-45.
+  - **Build 2.4.0 (16 November 2026, the owner's build order; branch `wp-k`).** `launch` `5894717` = `80436d4` (the
+    handwriting reader's start) and the release changes: `onnxruntime-directml` 1.23.0 in the build lock in place of
+    `onnxruntime` 1.23.2 (`requirements.txt`: DirectML on Windows, plain onnxruntime elsewhere); `verify_build_env.py`
+    refuses anything installed outside the lock and a second ONNX Runtime or OpenCV; `make_build_env.ps1 -Update`
+    brings an existing `crator_build` to the lock (what the lock does not name removed first, then exactly the pins;
+    never a new environment, never conda's part); `build/nuitka/crator.nuitka-package.config.yml` puts
+    `onnxruntime/capi/DirectML.dll` in the package; `check_payload` and the packaged self-test `graphics_card_part`
+    refuse a package without it; the notices `onnxruntime-directml-1.23.0` with DirectML 1.15.4's own licence and
+    third-party notices from Microsoft's `Microsoft.AI.DirectML` 1.15.4 package; `Publish-CRATOR.ps1` names the right
+    place of Check for updates (the sidebar, under the version number). Full suite on `5894717` in `omr`: 12,786
+    passed (12,778 in four parallel runs; the 8 updater redirect tests pass alone without the dead proxy variables),
+    9 skipped, 2 expected failures; `web/` unchanged since `2a57c04`.
+    - `crator_build`: `make_build_env.ps1 -Update` removed onnxruntime 1.23.2 and installed onnxruntime-directml 1.23.0
+      (pip's cached copy of the PyPI wheel, SHA-256 `184fb525...f456`; its 317 files the same as `omr`'s); verified,
+      `pip check` clean, nothing else changed. Rollback: uninstall it and install the kept 1.23.2 wheel.
+    - Compiled unsigned: `build_release.ps1 -Production -Unsigned -Version 2.4.0 -ReleaseKeyId rel-2026a`; build
+      `2.4.0-5894717-20261115T222334Z`, Nuitka 16 min 53 s (the PC also in the owner's use); `dist/nuitka/package-2.4.0`,
+      1,907 files, 618 MB; the root launcher the frozen one (`99f911ac...a49162`); Defender found nothing in the
+      package. `DirectML.dll` is in it twice, the same bytes: `onnxruntime/capi/` (the configuration) and the
+      payload's root (Nuitka's own scan of `onnxruntime.dll`), 18.5 MB more; the card process maps the first.
+    - Pre-signing check (scratchpad `presign_check_240.py`, the package installed from a ZIP made as the release makes
+      it and extracted by the updater's own `safe_extract`, private ports and data, AI blocked): version 2.4.0
+      everywhere; self-tests 15 + 9; MBDL001 (2,727 sheets) read by the package and by the source at `5894717`: with the
+      card every cell of CSV, Excel and Access the same; with the card off 3 cells differ, all `Subject_Printed`, spaces
+      only: the read-once layer's own run-to-run variation (the source read twice with the card off differs in 9 such
+      cells); card on against off: `Subject_Printed` spaces (52-53) and `Section_Printed` (4), the read-once figures
+      of ADR-061 for MBDL001 (read once only where the card is not in use, ADR-059 item 35). The card read on both sides
+      (29,237 lines in the package, never dropped, largest difference 8.1e-4); the package's card process mapped the
+      package's own `onnxruntime/capi/DirectML.dll` (the source: `omr`'s). Settings' Check now in the package: ready,
+      0 of 1,536 values different, about 4 times the processor. Results listed the 2,727 sheets in 1.3 s; the move
+      switch moved 40 of 40 sheets to Processed_files as the same files, File Path (FILE in the owner's template)
+      unchanged; files named `M1_2727` and `M1_40`; the large-runs smoke check passed. The update path of an installed
+      2.3.3: the ZIP 256,226,728 bytes, 1,907 entries, 644,495,795 bytes expanded, largest ratio 11.6 (limits 2 GiB,
+      25,000, 3 GiB, 250); the bootstrap the launcher installed PCs have; the asset names as for 2.3.3; healthy
+      `/health` 3.7 s on the first start after extraction, 1.5 s on the next, 1.6 s with 4 known batches (the
+      processor about 7-11 % busy; the helper allows 40 s).
+    - Not proved: an in-app update of an installed 2.3.3 on a PC; Setup over an installed copy (proved by the
+      installer's code and the October TEST gate only: no TEST build or gate this round, it would install TEST entries
+      on this PC); the office PCs; signing and upload (the owner's).
+    - Next round, from the release: the start's look at moves (ADR-057, Next steps: about 5 ms per batch whose scans
+      were moved, at every start, before `/health` answers); the update dialog cannot be closed in the
+      `installer_required` state (`web/src/components/Updater.tsx` lists neither it among the information states nor
+      among the finished ones); "Visit the website" in the update dialog points at the product site
+      (`SITE_BASE`, `crator.eleway.in`) in this edition; an "all users" install writes `DisableUpdates` (HKLM) and so
+      switches in-app updates off on that PC; DirectML.dll shipped once (leave Nuitka's root copy out). Old
+      placeholder names still in tests (words found on the owner's sheets; replace with checked invented ones):
+      `test_checked_sheets.py`, `test_design_render.py`, `test_eval_design_api.py`, `test_icr_handwriting_local.py`,
+      `test_inspection_fixes.py`, `test_model_assets.py`, `test_phase4_review.py`, `test_privacy_acceptance.py`,
+      `test_runstore.py`, `test_scoring_excel.py`, `test_usage.py`, `test_value_checks.py`.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

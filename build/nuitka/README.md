@@ -220,23 +220,29 @@ The long compile runs unattended; the owner signs and publishes in one short sit
 
 ```powershell
 # 1. Claude (or anyone): compile and stop before signing. No key needed; writes pending-signature.json.
-.\build\nuitka\build_release.ps1 -Production -Unsigned -Entitlement paid -ReleaseKeyId rel-2026a
-# 2. The owner: sign, check, upload and switch on the website download.
-powershell -ExecutionPolicy Bypass -File .\build\nuitka\Publish-CRATOR.ps1
+.uild
+uitkauild_release.ps1 -Production -Unsigned -Version <x.y.z> -ReleaseKeyId rel-2026a
+# 2. The owner: sign, check and upload.
+powershell -ExecutionPolicy Bypass -File .uild
+uitka\Publish-CRATOR.ps1
 ```
 
-`Publish-CRATOR.ps1` asks for the release-key passphrase **once** (Python `getpass`, hidden; the key file is
-`Documents\CRATOR-secrets\release-keys\rel-2026a.pem`), then runs `build_release.ps1 -SignPending ... -Installer`
-with publisher **Eleway**: the passphrase is checked against the key (three tries), the inventory is signed, the
-whole payload verified, the ZIP and the signed `release.json` written with the build's own release date, and
-the Inno installer built. It then checks the signed feed with the production keys and both hashes
-(`tools/release/publish_checks.py verify`), runs `tools/nuitka/smoke_release.py` on the signed ZIP (self-tests,
-pages, integrity `ok`), and waits for Enter before anything is public. It creates the public
-`SiddiumCore/CRATOR-releases` repository if missing, uploads the installer (+ `.sha256`), the versioned ZIP,
-the `CRATOR.zip` alias, `release.json` and `release.json.sig` as release `v<version>` marked latest, confirms
-GitHub serves the new `release.json` as the latest, then fills the website's `DOWNLOAD_URL`/`DOWNLOAD_SHA256`,
-sets `SALES_OPEN` to true (`publish_checks.py website`), builds, tests and deploys the website and confirms the
-live Download page shows the link. Any failure stops before the next public step and says so.
+In-house (SilverZone) edition since 27 October 2026 (ADR-039). `Publish-CRATOR.ps1` takes the newest
+`dist
+uitka\**\pending-signature.json` (by its time; a superseded build's file is renamed
+`pending-signature.superseded.json`), asks for the release-key passphrase **once** (Python `getpass`, hidden; the key
+file is `Documents\CRATOR-secretselease-keysel-2026a.pem`), then runs `build_release.ps1 -SignPending ...
+-Installer` with publisher **Eleway**: the passphrase is checked against the key (three tries), the inventory is
+signed, the whole payload verified, the ZIP and the signed `release.json` written with the build's own release date,
+and the Inno installer built. It then checks the signed feed with the production keys and both hashes
+(`tools/release/publish_checks.py verify`), runs `tools/nuitka/smoke_release.py` on the signed ZIP (self-tests, pages,
+integrity `ok`, the large-runs batch), shows the installer's size and SHA-256 and waits for Enter before anything is
+uploaded. It then creates release `v<version>` in the private `SiddiumCore/CRATOR-SilverZone` (installer + `.sha256`,
+the versioned ZIP, the `CRATOR.zip` copy, `release.json`, `release.json.sig`; marked latest) and checks through the
+GitHub CLI that GitHub serves the new `release.json`. There is no website step. `gh release create` has no
+`--target`: the tag lands on GitHub's `launch`, so push the build commit first. Installed PCs update with **Check for
+updates** (the sidebar, under the version number) while the repository is public. Any failure stops before the next
+step and says so.
 
 A production build refuses to start while the app's legal texts have unfilled placeholders (`legal_preflight`):
 fill `website/config.json`, run `node tools/sync_legal.mjs`, commit.

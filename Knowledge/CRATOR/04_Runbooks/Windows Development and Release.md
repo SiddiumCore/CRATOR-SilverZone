@@ -19,7 +19,7 @@ Same two steps, different destination ([[Knowledge/CRATOR/05_Decisions/ADR-039 -
 smoke-tests (accepting `integrity: "disabled"`), uploads to the private `SiddiumCore/CRATOR-SilverZone` and checks the
 upload with the GitHub CLI. It has no website step. To update the company PCs: make the repository public
 (`gh repo edit SiddiumCore/CRATOR-SilverZone --visibility public --accept-visibility-change-consequences`), update each
-PC from Settings > Updates, then make it private again. A new PC runs the installer from the release page. Test-mode
+PC with **Check for updates** (the sidebar, under the version number), then make it private again. A new PC runs the installer from the release page. Test-mode
 builds (`-Test`) still enforce licensing for `tools/nuitka/release_gates.py`. Choose a version newer than any CRATOR
 already installed on those PCs. Ask before building: it loads the PC. First in-house build: **2.2.0** (product latest
 2.1.0), 29 October 2026. `-Version` sets the version only in the staged copy: bump `agent/version.py` and the

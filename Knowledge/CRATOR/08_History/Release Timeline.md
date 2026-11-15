@@ -184,7 +184,20 @@ tags: [crator, history/releases]
   delivery; one correction at the finish's handover waited 49.6 s (saved), stated as a limit (ADR-060, Next steps).
   The fix proven on 40,905 and 59,994 sheets (about 89% read by the card, every probe right), MBDL001 identical on all
   2,727 sheets, four processors with the card kept. Full suite on `922d185` in the delivered `omr` environment: 12,765
-  passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean. Build, signing and the
-  package: TODO-FIGURES.
+  passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean.
+- **16 November 2026: CRATOR 2.4.0 compiled and checked, waiting for the owner's signing.** `launch` `5894717`
+  (`80436d4`, the handwriting reader's start, and the release changes: `onnxruntime-directml` 1.23.0 in the build
+  environment, its `DirectML.dll` in the package, DirectML's own licence in the notices, `make_build_env.ps1 -Update`;
+  full suite 12,786 passed, 9 skipped, 2 expected failures). Build `2.4.0-5894717-20261115T222334Z`, unsigned
+  (`build_release.ps1 -Production -Unsigned -Version 2.4.0 -ReleaseKeyId rel-2026a`, Nuitka 16 min 53 s with the PC in
+  the owner's use), 1,907 files, 618 MB; the frozen launcher; no Defender detection. Pre-signing check (scratchpad
+  `presign_check_240.py`): installed from a ZIP made as the release makes it (256,226,728 bytes, 1,907 entries,
+  644,495,795 bytes expanded, largest ratio 11.6) and extracted by the updater's own `safe_extract`; self-tests
+  15 + 9; MBDL001 (2,727 sheets) by the package and the source: with the graphics card every cell of CSV, Excel and
+  Access the same, the card read on both (the package's own `DirectML.dll`); with it off 3 cells of
+  `Subject_Printed` differ in spaces, the read-once layer's run-to-run variation (the source against itself: 9); card
+  against off, the read-once differences ADR-061 lists for MBDL001; Settings' Check now ready (about 4 times the
+  processor); Results, the move switch, the counted file names and the large-runs check passed; healthy `/health` in
+  3.7 s after extraction. Setup over an installed copy proved by the installer's code and the October TEST gate only.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

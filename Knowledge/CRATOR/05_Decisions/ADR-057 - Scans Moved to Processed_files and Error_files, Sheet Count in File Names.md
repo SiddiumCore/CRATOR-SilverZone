@@ -361,6 +361,19 @@ First validation, before the rebase:
   moving its scans, Results, Keep both and the copy's files with their own count, Move now, a folder inside
   Processed_files).
 
+## Next steps
+
+- **What a start costs per moved batch** (found by the 2.4.0 release check, 16 November 2026; measured, not changed).
+  `FileMoves.resume` (`agent/file_moves.py`) is the agent's start-up handler, so it runs before `/health` answers.
+  For every batch on Results whose scans were moved it reads the move's state and, the move being over, takes the batch
+  off the list of moves by writing `file_moves.json` again, flushed to disk and replaced (`_settle`, `_drop`,
+  `_set_index`), also when the batch is not on the list. On this PC (local disk): 1,000 known batches without a move
+  0.04 s; 300 batches whose scans were moved 1.5 s, about 5 ms each, at every start. An update's helper takes the new
+  version back out when its `/health` is not healthy within 40 s (`agent/updater.py` `_healthy`): at that rate about
+  8,000 moved batches alone would fill the window, and a batch folder on a network path that does not answer can hold
+  one look for the network's own timeout. Next: write the list only when the batch is on it, and look at the moves in
+  a thread once the agent answers.
+
 ## For the main CRATOR
 
 - **Port**: reading handwriting again reads the batch's own sheets from its record, not the folder (generic bug; port

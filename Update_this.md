@@ -2936,6 +2936,10 @@ One possible solution is we run this on the GPU, if the computer supports it." (
   (each batch shape and one batch in 20 read on both; a value close to a decision read again on the processor; a card
   that answers wrongly is dropped and what it read unchecked is read again on the processor); the hybrid; a speed probe
   that drops a card slower than the processor would be. A small reading (under 300 sheets) stays on the processor.
+  What the package must carry (SilverZone 2.4.0, the first build with it): `onnxruntime-directml` in place of
+  `onnxruntime` in the build environment (never both: one `onnxruntime` folder; remove the old one first), and its
+  `capi/DirectML.dll` beside onnxruntime's extension module, which loads it from there (Nuitka's own onnxruntime entry
+  leaves it out: a package configuration of your own adds it), with DirectML's own licence in the notices.
 - Measured in SilverZone (15 November 2026, sheets per second, steady, the owner's template as it ships): this PC
   (28 processors, RTX 4060) 45.3 with the card, 33.9 without, 22.0 with 2.3.3; six processors 26.0 / 15.8 (2.3.3 about
   9.7, 1,000 sheets of one batch); eight 29.0 / 21.5; four 11.7 / 9.6. *Balanced* and *Maximum* give the same on four,
