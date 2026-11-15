@@ -137,7 +137,7 @@ def test_a_failure_is_said_in_words(tmp_path):
     assert "disk is full" in finish.failure_words(OSError(28, "No space left on device"))
     blocked = finish.failure_words(FileExistsError(17, "exists", str(tmp_path / "Excel")))
     assert blocked.startswith("“Excel” in") and "is a file where CRATOR puts a folder" in blocked
-    assert "did not allow writing" in finish.failure_words(PermissionError(13, "denied", str(tmp_path / "a.csv")))
+    assert "did not let CRATOR use" in finish.failure_words(PermissionError(13, "denied", str(tmp_path / "a.csv")))
 
 
 ROOT = Path(__file__).resolve().parents[1]

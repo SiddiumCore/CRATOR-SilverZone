@@ -99,6 +99,10 @@ def start_finish_job(ctx: Any, jobs: Any, folder: Path, formats: Sequence[str], 
         except OSError:
             pass
         written = dict(state.get("written") or {})
+        if state.get("state") != "done":  # finish.json does not hold this finish (not written, or not read): said
+            from src.generic.finish import UNRECORDED_WORDS
+
+            written["fileWarnings"] = list(written.get("fileWarnings") or []) + [UNRECORDED_WORDS]
         return done(written) if done is not None else {"files": written}
 
     return jobs.start("files", work, label=label or f"Result files of {folder.name}", key=f"files:{folder.resolve()}")

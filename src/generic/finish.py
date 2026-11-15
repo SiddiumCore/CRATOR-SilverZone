@@ -101,13 +101,13 @@ def note_files_behind(output_dir: Path, what: str) -> None:
     Durable: written before the change is made, so a closed screen or a closed CRATOR never loses it; cleared only by
     a write of the files that began after it (``write_result_files``). Under run.json's lock (a leaf lock: nothing
     else is asked for while it is held). Never raises: a record that cannot take the note is left as it is."""
+    from src.generic.patient_io import replace_patiently, retried
     from src.generic.runstore import summary_lock
 
-    from src.generic.patient_io import replace_patiently
-
     path = run_dir(output_dir) / BEHIND_FILE
-    try:
-        with summary_lock(output_dir):
+
+    def note() -> None:
+        with summary_lock(output_dir):  # short waits under it (a screen's request needs it); retried with it let go
             try:
                 state = _read_behind(path, strict=True) or {"n": 0, "what": []}
             except OSError:
@@ -125,13 +125,56 @@ def note_files_behind(output_dir: Path, what: str) -> None:
             except OSError:
                 temp.unlink(missing_ok=True)
                 raise
+
+    try:
+        retried(note)
     except OSError:
-        pass
+        # Never dropped without a word: kept in this process and shown by Results (``files_behind``) until a write of
+        # the files that began after this change is recorded done.
+        with _UNSAVED_LOCK:
+            when, names = _UNSAVED_NOTES.get(_note_key(output_dir), (time.time(), []))
+            _UNSAVED_NOTES[_note_key(output_dir)] = (when, [name for name in names if name != what] + [str(what)])
+
+
+# Changes the files-behind note could not take (its file held past every wait), per batch: (since when, what). Shown by
+# ``files_behind`` until finish.json says a write of the files began after them and ended done.
+_UNSAVED_NOTES: Dict[str, Tuple[float, List[str]]] = {}
+_UNSAVED_LOCK = threading.Lock()
+
+
+def _note_key(output_dir: Path) -> str:
+    return os.path.normcase(os.path.abspath(str(output_dir)))
+
+
+def _unsaved_note(output_dir: Path) -> Optional[Tuple[float, List[str]]]:
+    """A note this process could not write and no later write of the files has covered (else dropped here)."""
+    with _UNSAVED_LOCK:
+        unsaved = _UNSAVED_NOTES.get(_note_key(output_dir))
+    if unsaved is None:
+        return None
+    try:
+        finished = read_finish(output_dir)
+    except OSError:
+        return unsaved
+    try:
+        began = datetime.fromisoformat(str((finished or {}).get("started"))).timestamp()
+    except (TypeError, ValueError):
+        began = 0.0
+    if finished and finished.get("state") == "done" and began > unsaved[0]:
+        with _UNSAVED_LOCK:
+            _UNSAVED_NOTES.pop(_note_key(output_dir), None)
+        return None
+    return unsaved
 
 
 def files_behind(output_dir: Path) -> Optional[Dict[str, Any]]:
     """What the result files do not show yet (``{"what": [...], "since"}``), or None when they show the record."""
     state = _read_behind(run_dir(output_dir) / BEHIND_FILE)
+    unsaved = _unsaved_note(output_dir)
+    if unsaved is not None:  # a change the note could not take: still said
+        what = [str(item) for item in (state or {}).get("what") or []]
+        since = (state or {}).get("since") or datetime.fromtimestamp(unsaved[0], timezone.utc).isoformat()
+        return {"what": [item for item in what if item not in unsaved[1]] + unsaved[1], "since": since}
     if not state or not state.get("what"):
         return None
     return {"what": list(state["what"]), "since": state.get("since")}
@@ -239,11 +282,24 @@ class Steps:
 
     def end(self, result: Dict[str, Any]) -> None:
         self.state.update(state="done", step=None, ended=datetime.now(timezone.utc).isoformat(), **result)
-        self._save()
+        try:
+            self._save()
+        except OSError:
+            # The files ARE written: never a failure for that (review 3, F1); said in words instead (the run's end
+            # reads it from the finish's lines when finish.json does not hold this finish).
+            self._say("CRATOR_WARNING message=" + UNRECORDED_WORDS)
 
     def fail(self, error: BaseException) -> None:
         self.state.update(state="failed", ended=datetime.now(timezone.utc).isoformat(), error=failure_words(error))
-        self._save()
+        try:
+            self._save()
+        except OSError:
+            pass  # the step's own error is what is raised and said; Results shows the finish as not ended
+
+
+UNRECORDED_WORDS = ("The result files are written, but how they were written could not be recorded (another program "
+                    "held the batch's .crator\\finish.json): Results may say this batch's files were not written "
+                    "whole. They were; Save result files on the Results screen records it again.")
 
 
 def failure_words(error: BaseException) -> str:
@@ -260,7 +316,9 @@ def failure_words(error: BaseException) -> str:
             return (f"“{where.name}” in “{where.parent}” is a file where CRATOR puts a folder of that name: rename "
                     "or move it, then click Save result files.")
         if isinstance(error, PermissionError):
-            return f"Windows did not allow writing “{where}” (read-only, or held by another program): fix it, then click Save result files."
+            # A refused read and a refused write look alike here: worded for both.
+            return (f"Windows did not let CRATOR use “{where}” (read-only, or held by another program at that moment): "
+                    "close what holds it, then click Save result files.")
         return f"{error.strerror or error.__class__.__name__}: “{where}”."
     text = str(error).strip() or error.__class__.__name__
     return text[:400]
@@ -336,8 +394,25 @@ def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
     its process is gone: killed, or CRATOR closed) / reading (the record is in place, the run still reads its
     handwriting; its finish comes after),
     ``step``, ``error``, ``steps``, ``handwritingLost`` (``{"rows"}``: the run's handwriting is not in the record and its
-    stage is gone: read it again). None: no finish recorded (a batch from before finishes were recorded)."""
-    state = read_finish(output_dir)
+    stage is gone: read it again). None: no finish recorded (a batch from before finishes were recorded). A finish.json
+    that cannot be read for this look (held past its waits): the answer given last for this batch, else None; never an
+    error (the summary is asked every 3 s while a finish runs)."""
+    key = _note_key(output_dir)
+    try:
+        state = read_finish(output_dir)
+    except OSError:
+        with _UNSAVED_LOCK:
+            return _FINISH_SHOWN.get(key)
+    answer = _finish_answer(output_dir, state)
+    with _UNSAVED_LOCK:
+        _FINISH_SHOWN[key] = answer
+    return answer
+
+
+_FINISH_SHOWN: Dict[str, Optional[Dict[str, Any]]] = {}  # each batch's finish as Results was last told
+
+
+def _finish_answer(output_dir: Path, state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if state is None:
         return None
     answer = {key: state.get(key) for key in ("state", "step", "steps", "error", "started", "ended", "formats", "handwritingLost")}
@@ -440,7 +515,10 @@ def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path) ->
     if not stage_dir.is_dir():
         return None
     with files_lock(output_dir, wait=600):
-        state = read_finish(output_dir)
+        try:
+            state, unread = read_finish(output_dir), None
+        except OSError as error:  # not readable: the stage is kept all the same (the window's next run would empty it)
+            state, unread = None, error
         if state is None:
             state = {"state": "pending", "step": "handwriting", "steps": ["handwriting"]}
         if state.get("handwritingKept"):
@@ -456,40 +534,53 @@ def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path) ->
             replace_patiently(stage_dir, kept)  # a file of the stage held for a moment (antivirus, the indexer): tried again
         except OSError:
             kept = stage_dir  # another drive: left where it is (the window's next run would empty it: said then)
+        if unread is not None:
+            # Never written over a finish.json not read: said, with where the run's handwriting is kept.
+            raise OSError(f"The run's handwriting is kept in {kept}; finish.json could not be read to record it: {unread}")
         state["handwritingFrom"] = str(kept)
         state["handwritingRows"] = stage_rows(kept)
         write_finish_state(output_dir, state)
         return kept
 
 
-def handwriting_read_again(output_dir: Path) -> None:
+READ_AGAIN_UNRECORDED = ("The handwriting just read is in the results. That it replaces the run's own reading could not "
+                         "be recorded (another program held the batch's .crator\\finish.json): Results may still say the "
+                         "run's handwriting was lost. It was not: this reading replaced it, and nothing needs reading again.")
+
+
+def handwriting_read_again(output_dir: Path) -> Optional[str]:
     """A reading of the batch's handwriting from Results ended (its rows are the record's now): what was lost of the
     run's is no longer said, and a stage still waiting is let go (doing its step later would put its older rows over
-    this reading's)."""
+    this reading's). Never raises after that reading (review 3, F1): returns the words to show when finish.json could
+    not be read or written (None when all is recorded)."""
     import shutil
 
     def owed(state: Optional[Dict[str, Any]]) -> bool:
         return bool(state) and bool(state.get("handwritingLost") or pending_handwriting(output_dir, state) is not None)
 
-    if not owed(read_finish(output_dir)):
-        return  # nothing to settle: the files lock is not asked for (a writer may hold it for a long while)
-    with files_lock(output_dir, wait=600):
-        state = read_finish(output_dir)
-        if not owed(state):
-            return
-        stage = Path(str(state.get("handwritingFrom") or ""))
-        state.pop("handwritingLost", None)
-        state["handwritingKept"] = True
-        try:
-            write_finish_state(output_dir, state)
-        except OSError:
-            # Not written (held past its waits): the stage still goes, so that its older rows are never put over this
-            # reading by the next finish (which then says the run's handwriting is lost: said, never silent).
-            if stage.name and stage.parent.name == KEPT_STAGES:
-                shutil.rmtree(stage, ignore_errors=True)
-            raise
+    try:
+        if not owed(read_finish(output_dir)):
+            return None  # nothing to settle: the files lock is not asked for (a writer may hold it for a long while)
+        with files_lock(output_dir, wait=600):
+            state = read_finish(output_dir)
+            if not owed(state):
+                return None
+            stage = Path(str(state.get("handwritingFrom") or ""))
+            state.pop("handwritingLost", None)
+            state["handwritingKept"] = True
+            try:
+                write_finish_state(output_dir, state)
+            except OSError:
+                # Not written (held past its waits): the stage still goes, so that its older rows are never put over
+                # this reading by the next finish.
+                if stage.name and stage.parent.name == KEPT_STAGES:
+                    shutil.rmtree(stage, ignore_errors=True)
+                return READ_AGAIN_UNRECORDED
+    except OSError:
+        return READ_AGAIN_UNRECORDED
     if stage.name and stage.parent.name == KEPT_STAGES:
         shutil.rmtree(stage, ignore_errors=True)
+    return None
 
 
 def _pending_step(output_dir: Path, handwriting_from: Optional[Path], previous: Optional[Dict[str, Any]]) -> Tuple[Optional[Path], Optional[Dict[str, Any]]]:
@@ -611,6 +702,7 @@ def write_result_files(
     ``keep_locked``, is reported instead of raised (inspection E4). ``FilesBusy`` when another writer holds the batch's
     files (``files_lock``) past ``wait`` seconds (``waiting()`` told meanwhile): nothing is touched. Written whole,
     the files show every change noted before they began (``note_files_behind``): that note goes."""
+    notes: List[str] = []
     with files_lock(output_dir, wait=wait, waiting=waiting):
         seen = _behind_seen(output_dir)
         from src.generic.batch_lock import run_busy
@@ -623,8 +715,10 @@ def write_result_files(
             stage, lost = _pending_step(output_dir, None, previous)
             if stage is not None:
                 keep_handwriting(stage, output_dir)
-                _mark_kept(output_dir)
-                _after_kept(output_dir, stage)
+                if _mark_kept(output_dir):
+                    _after_kept(output_dir, stage)
+                else:  # in the record, not recorded so: its stage stays (the next finish puts the same rows in again)
+                    notes.append(KEPT_UNRECORDED)
             elif lost is not None and previous is not None and not previous.get("handwritingLost"):
                 previous.pop("handwritingFrom", None)
                 previous["handwritingLost"] = lost  # the stage is gone: said, not written as blank readings
@@ -633,33 +727,49 @@ def write_result_files(
         access = str(written.get("accessWarning") or "")
         if not written.get("fileWarnings") and (not access or access.startswith(("Access tables hold", "An Access database holds"))):
             _files_caught_up(output_dir, seen)  # a file another program held keeps its old contents: still behind
-        if steps is None:
-            _record_written(output_dir, formats, written)
+        if steps is None and not _record_written(output_dir, formats, written):
+            notes.append(UNRECORDED_WORDS)
+        if notes:  # bookkeeping after the work: said, never a failure of files that are written (review 3, F1)
+            written["fileWarnings"] = list(written.get("fileWarnings") or []) + notes
         return written
 
 
-def _record_written(output_dir: Path, formats: Sequence[str], written: Dict[str, Any]) -> None:
+def _record_written(output_dir: Path, formats: Sequence[str], written: Dict[str, Any]) -> bool:
     """Files written outside a finish (``build_outputs``): a finish that failed or stopped before is no longer what
-    Results reports."""
-    previous = read_finish(output_dir)
-    if previous is None or previous.get("state") == "done":
-        return
-    now = datetime.now(timezone.utc).isoformat()
-    write_finish_state(output_dir, {
-        "state": "done", "step": None, "steps": ["files"], "runId": previous.get("runId"), "formats": list(formats),
-        "started": now, "ended": now, "pid": os.getpid(), "written": written,
-        # The run's handwriting stays said until it is in the record or read again (review F2).
-        **{key: value for key, value in previous.items() if key in HANDWRITING_KEYS},
-    })
+    Results reports. After the files are written: never raises; False when finish.json could not be read or written."""
+    try:
+        previous = read_finish(output_dir)
+        if previous is None or previous.get("state") == "done":
+            return True
+        now = datetime.now(timezone.utc).isoformat()
+        write_finish_state(output_dir, {
+            "state": "done", "step": None, "steps": ["files"], "runId": previous.get("runId"), "formats": list(formats),
+            "started": now, "ended": now, "pid": os.getpid(), "written": written,
+            # The run's handwriting stays said until it is in the record or read again (review F2).
+            **{key: value for key, value in previous.items() if key in HANDWRITING_KEYS},
+        })
+    except OSError:
+        return False
+    return True
 
 
-def _mark_kept(output_dir: Path) -> None:
-    """The run's handwriting is in the record now (a pending step done outside a finish)."""
-    state = read_finish(output_dir)
-    if state is not None:
-        state["handwritingKept"] = True
-        state.pop("handwritingLost", None)
-        write_finish_state(output_dir, state)
+KEPT_UNRECORDED = ("The run's handwriting is in the results, but that it is could not be recorded (another program held "
+                   "the batch's .crator\\finish.json): the next Save result files puts the same rows in again, which "
+                   "changes nothing.")
+
+
+def _mark_kept(output_dir: Path) -> bool:
+    """The run's handwriting is in the record now (a pending step done outside a finish). After that step: never
+    raises; False when finish.json could not be read or written."""
+    try:
+        state = read_finish(output_dir)
+        if state is not None:
+            state["handwritingKept"] = True
+            state.pop("handwritingLost", None)
+            write_finish_state(output_dir, state)
+    except OSError:
+        return False
+    return True
 
 
 def _write_result_files(output_dir: Path, formats: Sequence[str], progress: Optional[Progress], keep_locked: bool,
