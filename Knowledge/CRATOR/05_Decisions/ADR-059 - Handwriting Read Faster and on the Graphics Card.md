@@ -211,10 +211,13 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    unchecked is read again, and the reading waits for such checks (up to 300 s from their start) when it closes the
    card, before it takes the sheets to read again. (The failure itself was not a fault: on a busy machine the shapes'
    first checks were not back when the card was caught, so it had read nothing unchecked: sheetsRevoked 0, rightly.)
-30. **The floor** (F3): over every 30 s of reading (after the first 60 s) the card must read a batch's columns at least
-   1.25 times as fast as all the reader processes would (their seconds a column, measured by the checks); twice in a
-   row below and it is dropped as "not faster than the processor". It does not depend on the card's own history, so a
-   card slow from its first batch (a small or built-in card), or spilling on some shapes, is caught.
+30. **The floor** (F3; replaced by item 33 in the last window): over every 30 s of reading (after the first 60 s) the
+   card had to read a batch's columns at least 1.25 times as fast as all the reader processes would (their seconds a
+   column, measured by the checks). It judged the card alone against an estimate of the processor that was not the
+   run: 16 readers at the speed of one check made while the others idled overstated the processor 1.35 to 2.1 times,
+   and the readers' other work (preparing every sheet, the guard's re-reads, the checks, sheets beside the card) was
+   left out. It sat at the line for a card that made the run 1.5-1.7 times faster (today's template) and dropped one
+   that made it about 20% faster (printed values read once: the card short of work, its batches smaller).
 31. **The JPG marker** (F4): when the run's JPG copies cannot be made, the marker that lets the reader take their
    processors is written once the readers' folder is made (it was written before the folder was made anew, and lost:
    the reader waited to the end). Finished and failed copies wrote it already (the job writes it however it ends).
@@ -254,6 +257,99 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    - *The price.* Lines read again: 12.9% at EPS 0.01, ~18% at 0.016 (the processor's merged values of the 6,152
      lines); measured in the last window on this PC and on the emulated 6 processors (more than about 5% of the sheets
      a second anywhere goes back to the coordinator before the soak).
+33. **Faster with the card, or dropped: measured in the run (the last window, 15 November).** `hw_card.SpeedProbe`,
+   asked by `LocalZoneReader.route` for every sheet it hands out while the card reads (before the sheet is planned,
+   item 35). After `PROBE_WARMUP` (60 s from
+   the card's start), every new sheet is read by the reader processes alone, as if the card were off (the card keeps its
+   process and finishes what it holds; nothing on screen changes), for a settle (the sheets in flight turn over: 1.5 x
+   in flight / the rate, at least 3 s) and a measurement (200 sheets at the card's rate, 8 to 40 s): a probe reads at
+   the processor's speed, so it is as short as that allows. Sheets finished a second over the measurement against the
+   minute before the probe, with the card (its first 30 s and the settle after a probe left out). Slower with the card by more than `PROBE_MARGIN`
+   (5%) in two probes in a row: dropped, "this run was slower with the card than without it", the two rates in the
+   record's detail (with values read once, the stretch's rate times `READ_ONCE_GAIN`: item 35). After a failed probe the next follows in `PROBE_CONFIRM` (50 s), so a card that slows the run is
+   gone about 2.5 minutes after its start; after a passed one in 5 minutes, 15 once the card is 1.3 times faster or more.
+   No verdict under 50 sheets in a window, nor with fewer than twice the sheets in flight left. Every probe is in the
+   record (`probes`: when, sheets a second with and without the card, sheets in each window, verdict); the sheets read
+   in probes are counted (`sheetsProbe`), as are the whole sheets read on the processor for a printed value's audit
+   (`sheetsAudit`). The checks do not depend on it: a probe only sends sheets to the processor, whose readings are the
+   processor's; every batch the card does read is validated and checked as before (shown by
+   `test_the_probe_changes_no_check`). A card merely waiting for work gives the same rate with and without it and is
+   kept. Its price: a probe of T seconds costs T x (1 - without / with); measured in the last window (to be written
+   with the figures).
+   **What the probe cannot see.** It compares two stretches of the same run, a minute apart: whatever changes between
+   them changes the comparison (another program starting, the bubble reading ending and the readers growing, the
+   printed values' prints being learned early in a batch, a folder of different sheets). Two probes in a row and a 5%
+   margin keep a single disturbance from dropping a card, not a lasting one that coincides with the probes. It measures
+   the reader processes alone only for 8 to 40 s: work that piles up behind the processor more slowly than that (memory, the
+   PC's heat) is not seen. It cannot see a card that would have been faster later (a reading that starts with sheets
+   the card is poor at); a dropped card is not tried again in that reading. In the last 2 x in-flight sheets of a
+   reading nothing is decided, so a card that slows only the end of a reading stays to the end. A weak card
+   (graphics built into the processor, a card with little memory; `hw_adapters.choose` tries them when there is no
+   card with 2 GiB of its own) is the limit while it reads, and the hybrid then reads whole sheets beside it on the
+   processor: that narrows the gap the probe sees, so such a card can come out "as fast" (within 5%) and be kept.
+   Graphics built into the processor share its power and heat budget: what the card takes from the reader processes
+   is in the comparison as a net effect, nothing more is known of it. A card found slower is dropped about 2.5 to 3
+   minutes after its start and the rest of the reading is a processor run in every respect (item 35).
+34. **Sheet threads with printed values read once** (the last window): a sheet spends longer in its thread before a
+   reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
+   it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
+   or without it; with the card at least 64 + readers as before (`handwriting.run_handwriting_extraction`). Measured on
+   this PC, 16 readers, the template as it will be, on the processor: 18 threads 22.7 sheets a second, 32 threads 31.2.
+35. **Printed values read once only where the card is not in use (rule R, task master, 15 November; as ruled again,
+   R2, the same evening).** Measured (block A, 15 November; code cdf0c7d; sheets a second, the template as it will be
+   against the same template with "read it once" unticked; with an instrumented driver that ran 5-9% low): on the
+   processor alone the layer (ADR-061) gains 23-26% on 4, 6 and 8 logical processors (four 9.1 against 7.3, six 14.6
+   against 11.5, eight 19.2 against 15.6) and 4% on this PC (28.5 against 27.4: its comparisons in the coordinator are
+   the limit); with the card it never pays: four 10.7 against 10.6 (noise), six 20.4 against 23.7 (-14%), eight 22.6
+   against 25.6 (-12%), this PC 31.0 against 40.5 (-24%). Its audits read whole sheets on the processor (17% of the
+   sheets on six and this PC), what the card read unchecked teaches no print, and its comparisons move the limit to the
+   coordinator. So: **one question per new sheet**, asked before the sheet is planned (`LocalZoneReader.route`; its
+   answer goes with the sheet to `submit`, so a sheet's plan and its route never disagree): is the card in use?
+   - *Yes*: the card reads it (`ON_CARD`), or a speed probe's stretch reads it on the processor (`ON_PROBE`): the
+     sheet is planned **without** the layer: every value set "read it once" is read like any other value; nothing
+     compared, audited, taught or given. A card run's readings are those of the same template with "read it once"
+     unticked, on every sheet (the stretch's and the hybrid's "beside" sheets too).
+   - *No*: no card in this reading, or the card was dropped (the probe, a failure, a kill, a wrong answer)
+     (`ON_PROCESSOR`): planned **with** the layer exactly as a processor run plans it; the rest of the reading is a
+     processor run in every respect, so a dropped card on a small PC does not lose the layer's 23-26%. A card found
+     slower in two probes in a row is dropped and the rest of the reading is a processor run.
+   - **The probe's verdict with values read once** (R2): the stretch is plain, but the processor run that would
+     replace the card reads once, so the card's rate is compared with the stretch's times `READ_ONCE_GAIN` (1.13): a
+     probe fails when with < 0.95 x 1.13 x without; two in a row drop the card as before; "1.3 times faster or more"
+     (the 15-minute spacing) is taken against the corrected figure too; a reading without values read once: factor 1.0,
+     as before. Each probe records with, without as measured, the factor and the verdict. Measured (15 November, clean,
+     faf0cbe): the real processor run with the layer against the plain stretch, six 15.60 / 13.88 = 1.12, this PC
+     33.3 / 29.5 = 1.13.
+   - Why not the layer in the stretch (rule R's first form, replaced): a stretch with the layer showed none of its
+     gain (six 13.75 with it against 13.88 plain; this PC 24.9-28.3 against 29.5): one cold stretch of about 200 sheets,
+     66-80 sheet threads deciding at once, learns almost nothing in time. It made the "without" figure noisier (the real
+     run against the stretch from 1.13 to 1.34) and the files of a card run differ on the stretch's sheets. A plain
+     stretch is a steady estimator.
+   - **Stated limits.** 1.13 is measured on two PC sizes and three batches; what the layer gives depends on how much of
+     a batch is printed the same, so a card within about 5% either side of the corrected figure can be kept or dropped
+     wrongly by about that much. The plain stretch reads higher than a whole processor run on small PCs (six 13.88
+     against about 12 for the same template unticked over a whole run): the stretch's sheets were made ready ahead
+     (aligned, cut, the printed-details check done) by the many sheet threads of a card run (64 + readers), so in the
+     stretch the readers only read; the factor is measured against the stretch, so it carries that.
+   - Sheets in flight at a drop (planned without the layer) are read whole and plain on the processor as before; a sheet
+     routed to the card whose card is dropped before it is read goes to the processor whole and plain too.
+   - Said where it is seen: the reuse record (`sheets`: planned with the layer, and without it with why, "the graphics
+     card read these" (the card in use); a sheet read again after a wrong answer is planned, and counted, again), the
+     device record (`readOnce`, `sheetsEveryValueRead`, each probe's `factor`) and the device line ("printed values are
+     read on every sheet while the card is in use"). The thread rule (item 34) is unchanged.
+   - Fail closed: a reader that has a card but cannot be asked where a sheet goes (no `route`; never the real reader)
+     plans every sheet without the layer, as if the card read it.
+   - Unreachable now, kept as the safety net (WP-F's review): a value the card gave unchecked reaching
+     `PrintReuse.learned` (`learn(unchecked=True)`, `card_unchecked_crops`, the `notTaughtByCard` count): if the
+     invariant ever broke, nothing card-read would teach and the record would show it. Still reached: revocation and the
+     "again" pass after a wrong card answer, for the sheets the card read unchecked (all planned without the layer); the
+     card is dropped by then, so they are read again on the processor with the layer, as a processor run reads them,
+     each decided and taught once (WP-F's test, `test_a_wrong_card_s_sheets_are_decided_once_in_the_again_pass`).
+   - Open, later: remove `submit(processor=True)` while the card reads and the `sheetsAudit` field, now always 0; the
+     stale texts at print_reuse.py (module docstring on `card_unchecked_crops`, `SheetPlan.processor`'s), print_library.py
+     (`learn`'s `unchecked` and its count) and the Guide's Settings page (web/src/guide/content/10-settings.md: a print
+     learning only from readings made on the processor or checked against it); the Settings and Guide texts wait for
+     the clean numbers (WP-F has drafted them).
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
@@ -267,9 +363,9 @@ again. What the checks bound: a card wrong on k unchecked batches of a reading (
 unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A
 fault confined to fewer batches than that can pass. The rate is one number; its price is measured in the timings
 (each check reads one batch on the processor: 0.43 s of one reader process on average here). With printed values read
-once (ADR-061), a value given from a print is that print's reading, made only from readings equal to the processor's
-(read on it, or in a card batch it checked); it is not that box's own reading, and such a box never reaches the card
-or a check.
+once (ADR-061), a value given from a print is that print's reading, made only from readings on the processor (item 35:
+the layer works only where the card is not in use); it is not that box's own reading, and such a box never reaches the
+card or a check.
 
 **For a layer before the model** (WP-F: identical printed text read once and reused). A sheet's lines are decided to
 go to the model in one place per path: `hw_card.lines_for_the_model(prep)` on the card path (all lines today) and

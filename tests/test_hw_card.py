@@ -705,23 +705,179 @@ def test_a_card_spilling_on_some_batch_shapes_only_is_dropped(reader, monkeypatc
     assert record.dropped and "slower" in record.reason
 
 
-def test_a_card_not_faster_than_the_processor_is_dropped(reader, monkeypatch):
-    """Review 2, F3 / F6a: a floor that does not depend on the card's own history: over each window the card must read
-    a batch's columns FLOOR times as fast as all the reader processes would (a small or built-in card)."""
+class _Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def _simulate(rates, minutes=30.0, pending=10 ** 6, in_flight=40, step=0.05, gain=1.0):
+    """The speed probe in a simulated run: ``rates(t)`` gives (sheets a second with the card, without it) at t seconds
+    after the card's start; sheets finish at the rate of the path they took (the card's, or the processor's during a
+    probe once the pipeline has turned over). Returns the record, the probe and when the card was found slower."""
+    clock = _Clock()
+    record = hw_card.DeviceRecord(name="Test card")
+    probe = hw_card.SpeedProbe(record, pending, clock=clock)
+    probe.gain = gain  # a reading with values read once: hw_card.READ_ONCE_GAIN
+    for _ in range(in_flight):
+        probe.route()
+    owed, slower_at = 0.0, None
+    while clock.now - 1000.0 < minutes * 60:
+        t = clock.now - 1000.0
+        with_card, without = rates(t)
+        under_way = probe._probe is not None and clock.now >= probe._probe + 2.0
+        owed += (without if under_way else with_card) * step
+        while owed >= 1.0:
+            owed -= 1.0
+            probe.finished()
+            probe.route()
+        if probe.slower and slower_at is None:
+            slower_at = t
+            break
+        clock.now += step
+    return record, probe, slower_at
+
+
+def test_a_card_that_slows_the_run_from_its_start_is_dropped_within_about_three_minutes():
+    record, probe, slower_at = _simulate(lambda t: (10.0, 20.0))
+    assert slower_at is not None and slower_at <= 4 * 60, slower_at
+    verdicts = [p["verdict"] for p in record.probes]
+    assert verdicts == ["slower with the card", "slower with the card"]
+    assert "10.0 sheets a second with the card against 20.0 without it" in probe.slower
+
+
+def test_a_card_that_makes_the_run_faster_is_kept_and_probed_ever_more_rarely():
+    record, probe, slower_at = _simulate(lambda t: (30.0, 15.0), minutes=40)
+    assert slower_at is None and not probe.slower
+    at = [p["at"] for p in record.probes]
+    assert all(p["verdict"] == "faster with the card" for p in record.probes)
+    assert at[0] < 70 and all(b - a >= hw_card.PROBE_LATER for a, b in zip(at, at[1:]))  # clearly faster: 15 minutes
+    lost = sum(p["seconds"] * (1 - p["without"] / p["withCard"]) for p in record.probes)
+    assert lost / (40 * 60) <= 0.03  # the price: the time the probes cost, at most 3% of a 40-minute run
+
+
+def test_with_values_read_once_the_probe_counts_the_layer_by_its_factor():
+    """R2 (ADR-059 item 35): a probe's stretch is read plain; with values read once the processor run that would replace
+    the card is READ_ONCE_GAIN (1.13) times the stretch. A card 1.05 times the stretch passes without values read once
+    and fails with them (under 0.95 x 1.13), twice in a row: dropped, the corrected figure in its reason; 1.10 times
+    passes. Each probe records the factor it applied."""
+    record, probe, slower_at = _simulate(lambda t: (21.0, 20.0), minutes=12)
+    assert slower_at is None and not probe.slower and record.probes and all(p["factor"] == 1.0 for p in record.probes)
+    record, probe, slower_at = _simulate(lambda t: (21.0, 20.0), minutes=12, gain=hw_card.READ_ONCE_GAIN)
+    assert slower_at is not None and slower_at <= 4 * 60, slower_at
+    assert [p["verdict"] for p in record.probes] == ["slower with the card", "slower with the card"]
+    assert all(p["factor"] == hw_card.READ_ONCE_GAIN and abs(p["without"] - 20.0) < 1.5 for p in record.probes), record.probes
+    assert "measured x 1.13 for the values read once), in two probes in a row" in probe.slower, probe.slower
+    record, probe, slower_at = _simulate(lambda t: (22.0, 20.0), minutes=12, gain=hw_card.READ_ONCE_GAIN)
+    assert slower_at is None and not probe.slower, record.probes
+    assert all(p["verdict"] != "slower with the card" for p in record.probes), record.probes
+
+
+def test_a_card_merely_short_of_work_is_kept():
+    """The sheet threads are the limit: as many sheets finish with the card as without it. Never dropped."""
+    record, probe, slower_at = _simulate(lambda t: (25.0, 25.0), minutes=30)
+    assert slower_at is None and record.probes and all(p["verdict"] == "as fast with the card" for p in record.probes)
+    at = [p["at"] for p in record.probes]
+    assert all(b - a >= hw_card.PROBE_AGAIN for a, b in zip(at, at[1:]))  # not clearly faster: every 5 minutes
+
+
+def test_a_card_that_turns_slow_in_mid_run_is_dropped_by_the_next_probes():
+    record, probe, slower_at = _simulate(lambda t: (30.0, 20.0) if t < 600 else (12.0, 20.0), minutes=60)
+    assert slower_at is not None and 600 < slower_at <= 600 + hw_card.PROBE_AGAIN + 4 * 60, slower_at
+    assert record.probes[0]["verdict"] == "faster with the card" and record.probes[-1]["verdict"] == "slower with the card"
+
+
+def test_no_verdict_with_too_few_sheets_left_or_in_a_window():
+    record, probe, slower_at = _simulate(lambda t: (10.0, 20.0), pending=60, in_flight=40)  # 2 x in flight not left
+    assert not record.probes and slower_at is None
+    record, probe, slower_at = _simulate(lambda t: (0.5, 1.0), minutes=20)  # under 50 sheets in a window
+    assert record.probes and all(p["verdict"] == "no verdict" for p in record.probes) and slower_at is None
+
+
+def test_a_run_found_slower_with_the_card_drops_it_with_the_measured_reason(reader, sheets, expected, monkeypatch):
+    """The reader's side: once the probe finds the run slower with the card (twice), the card is dropped, in its own
+    thread, with the measured reason on screen and the figures in run.json; with PROBE_ACT off (measurements) it stays."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.generic import handwriting
+
+    for act in (False, True):
+        monkeypatch.setattr(hw_card, "PROBE_ACT", act)
+        card, record, changes = _card(reader)
+        assert card.start()
+        zone = handwriting.LocalZoneReader.__new__(handwriting.LocalZoneReader)
+        zone.targets = [(f"v{k}", [0, 0, 520, 70], cs) for k, cs in enumerate(CHARSETS)]
+        zone.charsets, zone.quiet, zone.not_read, zone.processes = list(CHARSETS), None, None, 4
+        zone._pools, zone._sizes, zone._load = [ThreadPoolExecutor(2)], [2], [0]
+        zone._lock, zone._closed, zone.card, zone.device = threading.Lock(), False, card, record
+        zone.probe = hw_card.SpeedProbe(record, 10 ** 6)
+        zone.probe.slower = "12.0 sheets a second with the card against 20.0 without it, in two probes in a row"
+        rows = [zone.submit(crops).result(timeout=60) for crops in sheets[:2]]
+        deadline = time.monotonic() + 10
+        while act and not record.dropped and time.monotonic() < deadline:
+            time.sleep(0.05)
+        card.close()
+        zone._pools[0].shutdown()
+        assert _strip(rows) == _strip(expected[:2])
+        if act:
+            assert record.dropped and record.reason == hw_card.SLOWER and "12.0 sheets a second" in record.detail
+            assert hw_card.device_line(record) == ("The graphics card stopped (this run was slower with the card than "
+                                                   "without it); reading continues on the processor")
+        else:
+            assert not record.dropped
+
+
+def test_the_probe_changes_no_check(reader, sheets, expected, monkeypatch):
+    """Probes send some sheets to the processor; the card's own checks go on exactly as without them: every batch of a
+    shape not yet checked is checked before its values are used, and (AUDIT_RATE 1 here) every other batch too."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.generic import handwriting
+
+    monkeypatch.setattr(hw_card, "AUDIT_RATE", 1.0)
     monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)
-    monkeypatch.setattr(hw_card, "FLOOR_WINDOW", 1.0)
-    monkeypatch.setattr(hw_card, "FLOOR_WARMUP", 0.5)
-    crops = [_crop("Tolvane Brisk", 1), _crop("4402", 2), _crop("Zerith", 3), _crop("77", 4)]
-    want = reader.read(crops, CHARSETS)
-    card, record, _ = _card(reader, {"slow_after": 0}, processes=8)  # 51 times slower from the start: its "best" is slow
-    assert card.start()
-    deadline = time.monotonic() + 120
-    rows = []
-    while not record.dropped and time.monotonic() < deadline:
-        rows.append(card.submit(crops, None).result(timeout=120))
-    card.close()
-    assert all(_strip([r])[0] == _strip([want])[0] for r in rows)
-    assert record.dropped and "not faster than the processor" in record.reason
+    for name, value in (("PROBE_WARMUP", 0.3), ("PROBE_SETTLE", 0.1), ("PROBE_MEASURE", 0.4), ("PROBE_MEASURE_MAX", 0.5),
+                        ("PROBE_ON", 0.6), ("CARD_WARM", 0.1), ("PROBE_AGAIN", 0.3), ("PROBE_LATER", 0.3),
+                        ("PROBE_CONFIRM", 0.3), ("PROBE_MIN_SHEETS", 1)):
+        monkeypatch.setattr(hw_card, name, value)
+    monkeypatch.setattr(hw_card, "PROBE_ACT", False)  # probes measured, the card kept: the checks are what is looked at
+
+    def reading(with_probes):
+        card, record, _ = _card(reader)
+        answered, used_unproven = [], []
+        apply, answer = card._apply, card._answer
+
+        def applying(batch, cols, checked):
+            if batch.shape not in card._proven:
+                used_unproven.append(batch.shape)
+            apply(batch, cols, checked)
+
+        def answering(bid, cols, mass, seconds):
+            answered.append(bid)
+            answer(bid, cols, mass, seconds)
+
+        card._apply, card._answer = applying, answering
+        assert card.start()
+        zone = handwriting.LocalZoneReader.__new__(handwriting.LocalZoneReader)
+        zone.targets = [(f"v{k}", [0, 0, 520, 70], cs) for k, cs in enumerate(CHARSETS)]
+        zone.charsets, zone.quiet, zone.not_read, zone.processes = list(CHARSETS), None, None, 4
+        zone._pools, zone._sizes, zone._load = [ThreadPoolExecutor(2)], [2], [0]
+        zone._lock, zone._closed, zone.card, zone.device = threading.Lock(), False, card, record
+        zone.probe = hw_card.SpeedProbe(record, 10 ** 6) if with_probes else None
+        work = sheets * 3
+        rows = [zone.submit(crops).result(timeout=60) for crops in work]  # one at a time: the run lasts, probes come
+        card.close()
+        zone._pools[0].shutdown()
+        assert _strip(rows) == _strip(expected * 3)
+        return record, answered, used_unproven
+
+    plain, plain_answered, plain_unproven = reading(False)
+    probed, probed_answered, probed_unproven = reading(True)
+    assert not plain_unproven and not probed_unproven
+    assert plain.audits == len(plain_answered) and probed.audits == len(probed_answered)
+    assert probed.sheetsProbe > 0 and probed.probes and plain.sheetsProbe == 0
 
 
 def test_the_processors_check_of_a_batch_is_not_the_cards_silence(reader, sheets, expected, monkeypatch):

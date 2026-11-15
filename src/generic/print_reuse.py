@@ -68,6 +68,9 @@ class PrintReuse:
         self.library = PrintLibrary(self.columns)
         self._lock = threading.Lock()
         self.sheets_audited = 0  # sheets read on the processor for an audit
+        # ADR-059 item 35 (rule R): sheets planned with the layer and without it, and why
+        self.sheets_with = 0
+        self.sheets_without: Dict[str, int] = {}
 
     @classmethod
     def for_reading(cls, meta: Optional[Dict[str, Any]], targets: Sequence[Tuple[str, Any, str]], printed: Sequence[str],
@@ -116,12 +119,14 @@ class PrintReuse:
         lib = self.library
         sheet_streaks = [streaks]
 
-        def prepared_with_streaks(column: str, crop: np.ndarray) -> Dict[str, Any]:
+        def prepared_with_streaks(column: str, crop: np.ndarray, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             if sheet_streaks[0] is None and page is not None:
                 sheet_streaks[0] = self.page(page)
             lines = None
             if sheet_streaks[0] is not None:
                 lines = print_compare.crop_streaks(sheet_streaks[0], page_to_original, self.rects[column], np.asarray(crop).shape[1])
+            if base is not None:  # the box made ready once; only its streak columns are added (prepare's own rule)
+                return print_compare.with_streaks(base, lines)
             return print_compare.prepare(crop, lines)
 
         for column in self.columns:
@@ -136,7 +141,7 @@ class PrintReuse:
                 if prepared["box"] is not None:
                     matched = lib.match(column, prepared, first_only=True)
                     if matched is None:
-                        prepared = prepared_with_streaks(column, crop)
+                        prepared = prepared_with_streaks(column, crop, prepared)
                         matched = lib.match(column, prepared)
             else:
                 prepared = prepared_with_streaks(column, crop)
@@ -156,6 +161,15 @@ class PrintReuse:
                 self.sheets_audited += 1
         return plan
 
+    def planned(self, with_layer: bool, why: str = "") -> None:
+        """Count a sheet (ADR-059 item 35): planned with the layer (``decide``: no card in the reading, or it was
+        dropped), or without it and why (the graphics card in use: every value read, nothing compared or learned)."""
+        with self._lock:
+            if with_layer:
+                self.sheets_with += 1
+            else:
+                self.sheets_without[why] = self.sheets_without.get(why, 0) + 1
+
     def learned(self, plan: SheetPlan, values: Dict[str, Any], unchecked_crops: Iterable[int] = ()) -> None:
         """The model's readings of the sheet came back: the boxes it read count for their prints (or become new ones),
         except those the graphics card gave unchecked (``unchecked_crops``, crop indices: ``hw_card.CardRows``)."""
@@ -164,7 +178,9 @@ class PrintReuse:
             self.library.learn(column, prepared, str(values.get(column, "") or ""), matched, self.index[column] in unchecked, audited)
 
     def summary(self) -> Dict[str, Any]:
-        return {"values": self.library.summary(), "sheetsAuditedOnProcessor": self.sheets_audited}
+        with self._lock:
+            sheets = {"withReadOnce": self.sheets_with, "withoutReadOnce": dict(self.sheets_without)}
+        return {"values": self.library.summary(), "sheetsAuditedOnProcessor": self.sheets_audited, "sheets": sheets}
 
 
 def admission_of(reference: np.ndarray, values: Sequence[Any]) -> List[Dict[str, Any]]:
@@ -206,7 +222,7 @@ def with_read_once(record: Dict[str, Any], folder: Path) -> Dict[str, Any]:
     found = read_record(folder)
     out = {key: value for key, value in record.items() if key != "readOnce"}
     if found is not None:
-        out["readOnce"] = {key: found.get(key) for key in ("readOnce", "sheetsAuditedOnProcessor", "refused") if key in found}
+        out["readOnce"] = {key: found.get(key) for key in ("readOnce", "sheetsAuditedOnProcessor", "sheets", "refused") if key in found}
     return out
 
 
@@ -237,11 +253,14 @@ def record_read_once(results_folder: Path) -> bool:
 
 def write_record(output_dir: Path, reuse: Optional[PrintReuse], refused: Dict[str, str]) -> Path:
     """What reading printed values once did in this reading (per value: boxes reused, audited, read, blank, written
-    on; prints kept and established; prints retired, and why) and the values set so that were not read once, with
-    why: ``handwriting.reuse.json`` beside ``handwriting.jsonl``. Counts only."""
+    on; prints kept and established; prints retired, and why), the sheets planned with it and without it, and why
+    (ADR-059 item 35: "the graphics card read these"), and the values set so that were not read once, with why:
+    ``handwriting.reuse.json`` beside ``handwriting.jsonl``. Counts only."""
     summary = reuse.summary() if reuse is not None else {"values": {}, "sheetsAuditedOnProcessor": 0}
     record = {"version": 1, "readOnce": summary["values"], "sheetsAuditedOnProcessor": summary["sheetsAuditedOnProcessor"],
               "refused": dict(refused)}
+    if "sheets" in summary:
+        record["sheets"] = summary["sheets"]
     path = Path(output_dir) / RECORD_FILE
     temp = path.with_suffix(".json.tmp")
     temp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")

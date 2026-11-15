@@ -25,8 +25,11 @@ cross-out tests, resizing, decoding, the printed-details check) is done exactly 
   been checked is read again on the processor (``wrong``; ``handwriting.run_handwriting_extraction`` revokes their rows
   in the checkpoint so the processor's row counts, also after a crash and a continue). A check under way when the card
   is dropped for another reason still counts (``close`` waits for it before the reading takes the sheets to read again).
-* **Watchdog.** A batch not answered in time, a card that becomes ``SLOW_FACTOR`` times slower on a batch shape than
-  it was, or a card not clearly faster than the reader processes would be (``FLOOR``) is dropped like a failed card.
+* **Watchdog.** A batch not answered in time, or a card that becomes ``SLOW_FACTOR`` times slower on a batch shape than
+  it was, is dropped like a failed card.
+* **Faster, or dropped** (``SpeedProbe``, used by ``handwriting.LocalZoneReader``): now and then, for a few seconds,
+  the run's new sheets are read on the processor alone; the sheets finished a second then are compared with those of
+  the minute before, with the card. A run slower with the card than without it (twice in a row) goes on without it.
 * **Fallback.** On any error the card process is ended and every sheet not yet answered is read again on the
   processor from the lines the coordinator still holds: no sheet is lost, no reading changes.
 * **One reading per card.** The card process takes a named lock for its card (``Local\\CRATOR-handwriting-card-…``);
@@ -46,6 +49,7 @@ import re
 import sys
 import threading
 import time
+from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -91,13 +95,46 @@ SLOW_FACTOR = 15.0  # this many times slower than the card's best on a batch sha
 SLOW_STRIKES = 3
 SLOW_MIN_SECONDS = 0.5  # a batch this quick is never "much slower" (a busy moment, not a card spilling)
 CHECK_TIMEOUT = 300.0  # a check by a reader process not back by then: the card is dropped (its sheets read on the processor)
-# The floor: over every FLOOR_WINDOW seconds of reading (after FLOOR_WARMUP), the card must read a batch's columns at
-# least FLOOR times as fast as the reader processes would (all of them, at the speed the checks measure); twice in a
-# row below it and the card is dropped as not faster than the processor (a small or built-in card, or one spilling).
-FLOOR = 1.25
-FLOOR_WINDOW = 30.0
-FLOOR_WARMUP = 60.0
-FLOOR_STRIKES = 2
+# Faster, or dropped (ADR-059 item 33, the last window): is this run faster with the card than it would be without it?
+# Measured in the run itself, with its template, threads and reader processes: after PROBE_WARMUP from the card's start,
+# every new sheet goes to the reader processes alone (the card finishes what it holds; nothing on screen changes) for a
+# settle (the sheets in flight turn over: 1.5 x in flight / rate, at least PROBE_SETTLE) and a measurement (PROBE_SHEETS
+# sheets at the card's rate, PROBE_MEASURE to PROBE_MEASURE_MAX s): a probe reads at the processor's speed, so it is as
+# short as that allows. Sheets finished a second over the measurement against the PROBE_ON seconds before the probe,
+# with the card (its first CARD_WARM s left out). Slower with the card by more than PROBE_MARGIN twice in a row:
+# dropped ("this run was slower with the card than without it"); the second probe follows PROBE_CONFIRM after a failed
+# one, so a card that slows the run is gone within about three minutes of its start. Passed: the next probe after
+# PROBE_AGAIN, PROBE_LATER once the card is clearly faster (CLEARLY_FASTER). No verdict with fewer than PROBE_MIN_SHEETS
+# sheets in a window, nor when fewer than PROBE_LEFT_FACTOR times the sheets in flight are left. The checks (every
+# shape's first batch, 1 in 20, every answer's validation, the guard, revocation) do not depend on it.
+PROBE_WARMUP = 60.0
+PROBE_SETTLE = 3.0
+PROBE_MEASURE = 8.0
+PROBE_MEASURE_MAX = 40.0
+PROBE_SHEETS = 200
+PROBE_ON = 60.0
+CARD_WARM = 30.0
+PROBE_MARGIN = 0.05
+PROBE_CONFIRM = 50.0
+PROBE_AGAIN = 300.0
+PROBE_LATER = 900.0
+CLEARLY_FASTER = 1.3
+PROBE_MIN_SHEETS = 50
+PROBE_LEFT_FACTOR = 2
+PROBE_ACT = True  # False: probes measured and recorded, the card never dropped for speed (measurements only)
+SLOWER = "this run was slower with the card than without it"
+# Printed values read once (ADR-061) only where the card is not in use (ADR-059 item 35, rule R as ruled again, R2):
+# one question per new sheet, asked before it is planned (``handwriting.LocalZoneReader.route``), and its answer goes
+# with the sheet to ``submit``. ON_CARD: the card reads it; ON_PROBE: a probe's stretch, read on the processor; both
+# planned without the layer (every value read; nothing compared, audited, taught or given). ON_PROCESSOR: no card in
+# this reading, or it was dropped: planned with the layer, as a processor run plans it.
+ON_CARD, ON_PROBE, ON_PROCESSOR = "card", "probe", "processor"
+EVERY_VALUE_READ = "the graphics card read these"  # why a sheet was planned without the layer (the reuse record)
+# A reading with values set "read it once": the processor run that would replace the card is faster than a probe's
+# plain stretch shows, by this factor (the real processor run with the layer against the plain stretch, measured on
+# 15 November, clean, faf0cbe: six 15.60 / 13.88 = 1.12, this PC 33.3 / 29.5 = 1.13). The probe compares the card's
+# rate with the stretch's times it (SpeedProbe.gain); a reading without such values: 1.0.
+READ_ONCE_GAIN = 1.13
 # Fewer sheets than this are read on the processor: the card's start (5-6 s) and the check of every batch shape's
 # first batch before use cost more than the card saves. Measured with 4 reader processes (review 2): 75 sheets 9.9 s on
 # the card against 8.1 s on the processor, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s.
@@ -143,6 +180,11 @@ class DeviceRecord:
     auditsOverWatch: int = 0  # of those, checks whose difference was over WATCH_DRIFT (not wrong: watched)
     shapes: int = 0  # batch shapes the card read (each checked before its first use)
     auditSeconds: float = 0.0  # the reader processes' time on the checks
+    sheetsAudit: int = 0  # whole sheets read on the processor for a printed value's audit (ADR-061)
+    sheetsProbe: int = 0  # whole sheets read on the processor during the speed probes
+    probes: List[Dict[str, Any]] = field(default_factory=list)  # each probe: rates with and without the card, verdict
+    readOnce: bool = False  # the template reads printed values once (ADR-061): not while the card reads (item 35)
+    sheetsEveryValueRead: int = 0  # sheets planned without it because the card read them (item 35)
     dropped: bool = False
     wrong: bool = False  # dropped for a wrong answer (its unchecked sheets were read again on the processor)
     cardSeconds: float = 0.0  # the card's own time on the batches (the rest of the wall time it waited for work)
@@ -158,18 +200,23 @@ class DeviceRecord:
                        sheetsRevoked=self.sheetsRevoked, sheetsProcessor=self.sheetsProcessor, besideMost=self.besideMost,
                        largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits,
                        auditsOverWatch=self.auditsOverWatch, shapes=self.shapes,
-                       auditSeconds=round(self.auditSeconds, 1), dropped=self.dropped, wrong=self.wrong,
-                       cardSeconds=round(self.cardSeconds, 1))
+                       auditSeconds=round(self.auditSeconds, 1), sheetsAudit=self.sheetsAudit, sheetsProbe=self.sheetsProbe,
+                       probes=list(self.probes), dropped=self.dropped, wrong=self.wrong, cardSeconds=round(self.cardSeconds, 1))
             if self.output:
                 out["output"] = self.output
             if self.outputReason:
                 out["outputReason"] = self.outputReason
+            if self.readOnce:
+                out.update(readOnce=True, sheetsEveryValueRead=self.sheetsEveryValueRead)
         return out
 
 
 def device_line(record: DeviceRecord) -> str:
     """The Process screen's line about where the handwriting is read (truthful at every moment)."""
     if record.used == "card" and not record.dropped:
+        if record.readOnce:  # item 35: with the card every value is read; without it, read once
+            return (f"Reading handwriting on the graphics card ({record.name}); printed values are read on every sheet "
+                    "while the card is in use")
         return f"Reading handwriting on the graphics card ({record.name})"
     if record.dropped and record.wrong:
         return (f"The graphics card gave a wrong answer ({record.reason}); what it read is read again on the processor, "
@@ -597,7 +644,7 @@ class CardReader:
     ``audit(packed, widths, rows) -> Future[(columns, seconds)]`` (the processor's columns for the very batch the card
     read, and its time) run in the reader processes; ``tables`` maps a charset to ``(positions, starts, table)`` for the
     card's columns; ``assemble(prep, decoded) -> rows`` is ``handwriting_local.assemble_rows``; ``processes()`` the
-    number of reader processes (the floor)."""
+    number of reader processes."""
 
     def __init__(self, *, setup: Dict[str, Any], tables: Dict[str, Any], prepare, read_groups, assemble, decode, near,
                  record: DeviceRecord, on_change: Callable[[DeviceRecord], None], audit=None, processes=None,
@@ -635,9 +682,6 @@ class CardReader:
         self._random = random.Random(os.urandom(16))
         self._checks: Dict[int, float] = {}  # batches being checked by the processor, since when
         self._started = time.monotonic()
-        self._window = [time.monotonic(), 0.0, 0]  # the floor: window start, card seconds, columns
-        self._cpu_per_column: Optional[float] = None  # a reader process's seconds a column (from the checks)
-        self._floor_strikes = 0
         self.failed = False
         self.wrong = False
         self._closed = False
@@ -673,7 +717,6 @@ class CardReader:
         self.record.output = str(message[2]) if len(message) > 2 else "full"
         self.record.outputReason = str(message[3])[:240] if len(message) > 3 else ""
         self._started = time.monotonic()
-        self._window = [self._started, 0.0, 0]
         for target, name in ((self._dispatch, "crator-card-send"), (self._receive, "crator-card-receive"), (self._watch, "crator-card-watch")):
             thread = threading.Thread(target=self._guarded, args=(target,), name=name, daemon=True)
             thread.start()
@@ -930,7 +973,7 @@ class CardReader:
         if not (seconds >= 0.0) or not math.isfinite(seconds):
             self._wrong("its answer did not say its time")
             return
-        slow = floor = False
+        slow = False
         with self._lock:
             self.record.cardSeconds += seconds
             if batch.shape in self._shapes and seconds > 0:  # a shape's first batch includes DirectML preparing it
@@ -943,12 +986,9 @@ class CardReader:
                     self._strikes[batch.shape] = 0
                 self._best[batch.shape] = seconds if best is None else min(best, seconds)
                 self._pace(batch.shape, seconds)
-                self._window[1] += seconds
-                self._window[2] += rows * width
             self._shapes.add(batch.shape)
             self.record.shapes = len(self._shapes)
             slow = self._strikes.get(batch.shape, 0) >= SLOW_STRIKES
-            floor = self._below_floor()
             shape = batch.shape
             check = held = False
             if self._audit is None:
@@ -964,33 +1004,12 @@ class CardReader:
         if slow:
             self._fail("the graphics card became much slower than it was")
             return
-        if floor:
-            self._fail("the graphics card was not faster than the processor")
-            return
         if held:
             return
         if check:
             self._check(batch, cols)
         else:
             self._apply(batch, cols, checked=False)
-
-    def _below_floor(self) -> bool:
-        """The floor (under the lock): over each FLOOR_WINDOW the card's columns a second against what all the reader
-        processes would read (their seconds a column from the checks); twice in a row below FLOOR times: not faster."""
-        now = time.monotonic()
-        start, seconds, columns = self._window
-        if now - start < FLOOR_WINDOW:
-            return False
-        self._window = [now, 0.0, 0]
-        if now - self._started < FLOOR_WARMUP or not columns or not seconds or not self._cpu_per_column:
-            return False
-        card = columns / seconds
-        processor = max(1, int(self._processes())) / self._cpu_per_column
-        if card >= FLOOR * processor:
-            self._floor_strikes = 0
-            return False
-        self._floor_strikes += 1
-        return self._floor_strikes >= FLOOR_STRIKES
 
     def _check(self, batch: _Batch, cols: np.ndarray) -> None:
         """The processor reads the same batch; the card's values are used only when they agree."""
@@ -1041,9 +1060,6 @@ class CardReader:
             late = self.failed  # dropped meanwhile for another reason: whether the card was right still counts
             self.record.audits += 1
             self.record.auditSeconds += max(0.0, cpu_seconds)
-            if cpu_seconds > 0:
-                per = cpu_seconds / max(1, rows * width)
-                self._cpu_per_column = per if self._cpu_per_column is None else 0.8 * self._cpu_per_column + 0.2 * per
             if math.isfinite(drift):
                 self.record.largestDrift = max(self.record.largestDrift, drift)
                 if drift > WATCH_DRIFT:
@@ -1257,6 +1273,95 @@ class CardReader:
                 self._whole_on_processor(sheet)
 
 
+class SpeedProbe:
+    """Faster with the card, or not (ADR-059 item 33; the constants' comment says how). ``handwriting.LocalZoneReader``
+    asks ``route()`` for every sheet it hands out while the card reads (True: read this one on the processor, a probe is
+    under way) and calls ``finished()`` when any sheet's reading is back; ``slower`` is set (the reason's measured
+    detail) once two probes in a row found the run slower with the card. Each probe is written to ``record.probes``.
+    Thread-safe; ``clock`` is injectable (tests)."""
+
+    def __init__(self, record: DeviceRecord, pending: int, clock: Callable[[], float] = time.monotonic) -> None:
+        self.record = record
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._started = clock()
+        self._done: "deque[float]" = deque()  # when sheets finished (any path), the last few minutes
+        self._left = int(pending)  # sheets not yet handed out
+        self._in_flight = 0
+        self._probe: Optional[float] = None  # a probe under way since
+        self._settle = self._measure = 0.0  # this probe's lengths
+        self._card_since = self._started + CARD_WARM  # the card's own phase began (its warm start or a probe's end)
+        self._next = self._started + PROBE_WARMUP
+        self._failed = 0  # probes in a row that found the run slower with the card
+        self.slower: Optional[str] = None
+        self.gain = 1.0  # READ_ONCE_GAIN for a reading with values read once (set before its first sheet)
+
+    def route(self) -> bool:
+        """A sheet is handed out: True while a probe is under way (read it on the processor)."""
+        with self._lock:
+            now = self._clock()
+            self._left -= 1
+            self._in_flight += 1
+            self._turn(now)
+            if self._probe is None and self.slower is None and now >= self._next:
+                if self._left >= PROBE_LEFT_FACTOR * self._in_flight:
+                    since = max(self._card_since, now - PROBE_ON)
+                    rate = sum(1 for t in self._done if t >= since) / max(1e-6, now - since)
+                    self._settle = max(PROBE_SETTLE, 1.5 * self._in_flight / max(rate, 0.1))
+                    self._measure = min(PROBE_MEASURE_MAX, max(PROBE_MEASURE, PROBE_SHEETS / max(rate, 0.1)))
+                    self._probe = now
+                else:
+                    self._next = float("inf")  # the end of the reading: no verdict any more
+            return self._probe is not None
+
+    def finished(self) -> None:
+        with self._lock:
+            now = self._clock()
+            self._in_flight -= 1
+            self._done.append(now)
+            self._turn(now)
+
+    def _turn(self, now: float) -> None:
+        """(Under the lock.) A probe that has run its time gives its verdict."""
+        keep = now - 2 * (PROBE_ON + PROBE_MEASURE_MAX) - 60.0
+        while self._done and self._done[0] < keep:
+            self._done.popleft()
+        if self._probe is None or now < self._probe + self._settle + self._measure:
+            return
+        start = self._probe
+        on_from = max(start - PROBE_ON, self._card_since)
+        off_from, off_to = start + self._settle, start + self._settle + self._measure
+        sheets_on = sum(1 for t in self._done if on_from <= t < start)
+        sheets_off = sum(1 for t in self._done if off_from <= t < off_to)
+        rate_on = sheets_on / (start - on_from) if start > on_from else 0.0
+        rate_off = sheets_off / (off_to - off_from)
+        without = rate_off * self.gain  # the processor run that would replace the card (READ_ONCE_GAIN, item 35)
+        if sheets_on < PROBE_MIN_SHEETS or sheets_off < PROBE_MIN_SHEETS or start - on_from < 2 * PROBE_SETTLE:
+            verdict = "no verdict"
+        elif rate_on < (1.0 - PROBE_MARGIN) * without:
+            verdict = "slower with the card"
+            self._failed += 1
+        else:
+            verdict = "faster with the card" if rate_on > (1.0 + PROBE_MARGIN) * without else "as fast with the card"
+            self._failed = 0
+        self.record.probes.append({"at": round(start - self._started, 1), "withCard": round(rate_on, 2),
+                                   "without": round(rate_off, 2), "factor": self.gain, "sheetsWithCard": sheets_on,
+                                   "sheetsWithout": sheets_off, "seconds": round(off_to - start, 1), "verdict": verdict})
+        self._probe = None
+        self._card_since = now + self._settle
+        if self._failed >= 2:
+            corrected = f" ({rate_off:.1f} measured x {self.gain:g} for the values read once)" if self.gain != 1.0 else ""
+            self.slower = (f"{rate_on:.1f} sheets a second with the card against {without:.1f} without it{corrected}, "
+                           f"in two probes in a row")
+            self._next = float("inf")
+        elif self._failed:
+            self._next = now + PROBE_CONFIRM
+        elif verdict != "no verdict" and rate_on >= CLEARLY_FASTER * without:
+            self._next = now + PROBE_LATER
+        else:
+            self._next = now + PROBE_AGAIN
+
+
 def processor_slots(processes: int) -> int:
     """Reader processes that may read whole sheets beside the card: all but a quarter (at least one), which stay free
     for the card's preparation, its checks and the guard's re-reads."""
@@ -1331,7 +1436,7 @@ def read_groups_in_worker(lines, groups, charsets):
 
 def audit_in_worker(packed, widths, rows, cols):
     """A reader process: the processor's columns for the very batch the card read (the official model, the same
-    input), and the time it took (the floor's measure of the processor)."""
+    input), and the time it took (the record's auditSeconds)."""
     from src.engine.template_documents import registered_codec
     from src.generic import handwriting as hw
 

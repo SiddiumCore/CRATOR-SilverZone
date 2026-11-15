@@ -115,8 +115,14 @@ class PrintLibrary:
         """The print the box is the same as (compared outside the lock), or None. ``first_only``: only the first of the
         shortlist (the caller compares again with more when it is not)."""
         found_list = self.shortlist(column, prepared)
+        # A box compared again (decide, then learn once its reading is back) gets the verdict it got for a print the first
+        # time: a comparison is a function of the box and the print alone, and a print never changes (WP-F cap study).
+        memo = prepared.setdefault(print_compare.SAME_MEMO, {})
         for candidate in found_list[:1] if first_only else found_list:
-            if print_compare.same(print_compare.compare(prepared, candidate.prepared)):
+            verdict = memo.get(candidate.ident)
+            if verdict is None:
+                verdict = memo[candidate.ident] = print_compare.same_print(prepared, candidate.prepared)
+            if verdict:
                 with self._lock:
                     if candidate.retired:
                         continue

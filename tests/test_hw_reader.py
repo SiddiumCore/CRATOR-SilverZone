@@ -356,23 +356,37 @@ def test_a_card_off_by_0_006_is_caught_and_what_it_read_unchecked_is_read_again(
     """Window 1: right on every shape's first batch, then 0.006 on every frame (over the limit, under EPS / 2). No
     random check while the first 24 sheets are read (the other 24 wait); once two rows it read unchecked are written,
     every batch is checked and the other sheets go: the first check of a known shape catches it. Dropped as wrong,
-    every sheet it read unchecked read again (those two revoked), the processor's handwriting.jsonl byte for byte."""
+    every sheet it read unchecked read again (those two revoked), the processor's handwriting.jsonl byte for byte.
+
+    The first 24 go to the card one after another (each once the one before is answered): every batch then holds one
+    sheet's lines, so from the second sheet on its shapes are known and read unchecked. (All 24 at once, as before,
+    their lines shared a few batches of shapes mostly new, all checked: on a busy machine fewer than two unchecked rows,
+    the gate waited its 120 s, and on cdf0c7d the speed probe, due by then, read the rest on the processor.) No speed
+    probe: every sheet is the card's."""
     import threading
 
     scans, baseline = many
     monkeypatch.setattr(hw_card, "MAX_WAIT", 0.01)  # small batches: the same shapes again and again
     monkeypatch.setattr(hw_card, "AUDIT_RATE", 0.0)
+    monkeypatch.setattr(hw_card, "PROBE_WARMUP", 1e9)
     _fake(monkeypatch, bad_after=0, bad_shift=0.006, bad_seen_only=True)
     gate, lock, count = threading.Event(), threading.Lock(), [0]
+    answered = {0: threading.Event()}
+    answered[0].set()
     submit = handwriting.LocalZoneReader.submit
 
-    def gated(self, crops):
+    def gated(self, crops, *args, **kwargs):
         with lock:
             count[0] += 1
-            later = count[0] > 24
-        if later:
+            n = count[0]
+            answered[n] = threading.Event()
+        if n > 24:
             gate.wait(120)
-        return submit(self, crops)
+            return submit(self, crops, *args, **kwargs)
+        assert answered[n - 1].wait(60), n  # one after another
+        future = submit(self, crops, *args, **kwargs)
+        future.add_done_callback(lambda _future: answered[n].set())
+        return future
 
     monkeypatch.setattr(handwriting.LocalZoneReader, "submit", gated)
     seen = _watch_revocation(monkeypatch, check_after=2, then=gate.set)
@@ -446,9 +460,9 @@ def test_a_continue_reads_each_revoked_sheet_exactly_once(scans, template, basel
     read = []
     original = handwriting.LocalZoneReader.submit
 
-    def counting(self, crops):
+    def counting(self, crops, *args, **kwargs):
         read.append(len(crops))
-        return original(self, crops)
+        return original(self, crops, *args, **kwargs)
 
     monkeypatch.setattr(handwriting.LocalZoneReader, "submit", counting)
     handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
