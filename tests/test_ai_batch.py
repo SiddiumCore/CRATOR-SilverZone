@@ -43,10 +43,10 @@ NAME = {"id": "z_name", "kind": "handwriting", "name": "Participant_Name", "engi
 CONTACT = ["Parent_Name", "Mobile_Number", "Email_ID"]
 # What the offline reader read; S1's participant name is unclear (flagged), the rest is sure.
 READINGS = [
-    {"Parent_Name": "NEHA", "Mobile_Number": "7012345648", "Email_ID": "neha@gmail.com", "Participant_Name": "ANYA"},
-    {"Parent_Name": "RAVI", "Mobile_Number": "9876543210", "Email_ID": "ravi@gmail.com", "Participant_Name": "ASHA"},
-    {"Parent_Name": "MEENA", "Mobile_Number": "+91 98765 43211", "Email_ID": "meena@gmail.com", "Participant_Name": "ROHAN"},
-    {"Parent_Name": "JOHN", "Mobile_Number": "9123456789", "Email_ID": "john@gmail.com", "Participant_Name": "LEO"},
+    {"Parent_Name": "ZORVIK", "Mobile_Number": "7012345648", "Email_ID": "zorvik@gmail.com", "Participant_Name": "ANYA"},
+    {"Parent_Name": "TELMAR", "Mobile_Number": "9876543210", "Email_ID": "telmar@gmail.com", "Participant_Name": "ASHA"},
+    {"Parent_Name": "QUANEL", "Mobile_Number": "+91 98765 43211", "Email_ID": "quanel@gmail.com", "Participant_Name": "KESTOV"},
+    {"Parent_Name": "VORANE", "Mobile_Number": "9123456789", "Email_ID": "vorane@gmail.com", "Participant_Name": "LEO"},
 ]
 UNSURE = {1: ["Participant_Name"]}
 
@@ -494,9 +494,9 @@ def test_a_batch_goes_to_google_waits_and_its_answers_are_laid_over_the_offline_
     run = _open(client, out)
     google.refuse_create = 1
     google.answers = {
-        "s0": {"parent_name": "NEHA VERMA", "mobile_number": "7012345643", "email_id": "neha@gmail.com"},
-        "s1": {"parent_name": "RAVI KUMAR", "mobile_number": "98765 43210", "email_id": "ravi@gmail.com", "participant_name": "ASHA RANI"},
-        "s3": {"parent_name": "JOHN P", "mobile_number": "9123456789", "email_id": "john@gmail.com"},
+        "s0": {"parent_name": "ZORVIK PELDRAN", "mobile_number": "7012345643", "email_id": "zorvik@gmail.com"},
+        "s1": {"parent_name": "TELMAR ORSKIN", "mobile_number": "98765 43210", "email_id": "telmar@gmail.com", "participant_name": "ASHA MERIVO"},
+        "s3": {"parent_name": "VORANE P", "mobile_number": "9123456789", "email_id": "vorane@gmail.com"},
     }
     google.drop = ["s2"]
     google.fail = ["s3"]
@@ -532,11 +532,11 @@ def test_a_batch_goes_to_google_waits_and_its_answers_are_laid_over_the_offline_
     batch = _until(client, run, ("done",), check=True)
     rows = _values(client, run)
     # s0: AI's values; the corrected name stays; the mobile number AI read differently is flagged.
-    assert rows[0]["values"] == {"Parent_Name": "Teacher's correction", "Mobile_Number": "7012345643", "Email_ID": "neha@gmail.com", "Participant_Name": "ANYA"}
+    assert rows[0]["values"] == {"Parent_Name": "Teacher's correction", "Mobile_Number": "7012345643", "Email_ID": "zorvik@gmail.com", "Participant_Name": "ANYA"}
     assert [(item["col"], item["code"], item["msg"]) for item in rows[0]["issues"]] == [
         ("Mobile_Number", "hw_disagree", "AI and the offline reader read different numbers: offline read 7012345648")]
     # s1: the flagged participant name (a box set to Offline) went too; the same number written otherwise is not a disagreement.
-    assert rows[1]["values"] == {"Parent_Name": "RAVI KUMAR", "Mobile_Number": "98765 43210", "Email_ID": "ravi@gmail.com", "Participant_Name": "ASHA RANI"}
+    assert rows[1]["values"] == {"Parent_Name": "TELMAR ORSKIN", "Mobile_Number": "98765 43210", "Email_ID": "telmar@gmail.com", "Participant_Name": "ASHA MERIVO"}
     assert rows[1]["issues"] == []
     # s2 (no line) and s3 (an error line) were read now, at full price, with the same request.
     assert sorted(len(call["keys"]) for call in calls) == [3, 3]
@@ -548,7 +548,7 @@ def test_a_batch_goes_to_google_waits_and_its_answers_are_laid_over_the_offline_
     assert batch["result"]["tokens"] == {"batchIn": 200, "batchOut": 20, "nowIn": 200, "nowOut": 20}
     assert batch["result"]["costUsd"] == round((200 * 0.25 + 20 * 1.5) / 1e6 * 0.5 + (200 * 0.25 + 20 * 1.5) / 1e6, 4)
     assert batch["filesWritten"] is True
-    assert [row["Parent_Name"] for row in _csv(out)] == ["Teacher's correction", "RAVI KUMAR", "NOW", "NOW"]
+    assert [row["Parent_Name"] for row in _csv(out)] == ["Teacher's correction", "TELMAR ORSKIN", "NOW", "NOW"]
     assert sorted(google.keys_seen) == ["s0", "s1", "s2", "s3"]
     # One batch created (the refused attempt created nothing); Google's files deleted after use.
     assert sum(1 for call in google.calls if call.endswith(":batchGenerateContent")) == 2 and len(google.batches) == 1
@@ -596,7 +596,7 @@ def test_a_cancelled_batch_reads_nothing_at_full_price_and_writes_the_files(clie
     assert cancelled.status_code == 200, cancelled.text
     batch = _until(client, run, ("cancelled",))
     assert google.batches["batches/b1"]["cancelled"] is True and calls == []
-    assert batch["filesWritten"] is True and [row["Parent_Name"] for row in _csv(out)] == ["NEHA", "RAVI", "MEENA", "JOHN"]
+    assert batch["filesWritten"] is True and [row["Parent_Name"] for row in _csv(out)] == ["ZORVIK", "TELMAR", "QUANEL", "VORANE"]
     assert client.post("/api/runs/ai-batch/cancel", json={"dir": run}, headers=ORIGIN).status_code == 409
 
 
