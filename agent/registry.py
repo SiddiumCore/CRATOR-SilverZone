@@ -55,6 +55,7 @@ class RunRegistry:
         # The list as last parsed, by the file's time and size: every Results request asks whether its batch is on it
         # (WP-A's review, item 4); it is read again only when the file changed.
         self._parsed: Optional[Tuple[Tuple[int, int], List[Dict[str, Any]]]] = None
+        self._listed: Dict[str, Dict[str, Any]] = {}  # each batch as the list of batches last showed it
 
     def _load(self, waits: Optional[Iterable[float]] = None) -> List[Dict[str, Any]]:
         """The list (empty: none yet, or damaged). A list that is there and cannot be opened just now (another agent
@@ -155,7 +156,7 @@ class RunRegistry:
             return any(_key(item["dir"]) == key for item in self._load())
 
     def list(self) -> List[Dict[str, Any]]:
-        from agent.ai_batches import brief, read_state
+        from agent.ai_batches import UNREAD, brief, read_state_now
 
         items = []
         with self._lock:
@@ -164,26 +165,38 @@ class RunRegistry:
             folder = Path(entry["dir"])
             if not has_run(folder):
                 continue
+            key = _key(folder)
             try:
                 summary = read_summary(folder)
+            except PermissionError:
+                # Its record held at that instant: listed as last known, or marked as not read just now (never left
+                # out: unread is never missing; WP-A's review, L5).
+                known = self._listed.get(key)
+                items.append(dict(known, unread=True) if known else {
+                    "dir": str(folder), "name": folder.name, "label": "", "template": None, "templateId": None, "created": None,
+                    "counts": {"total": 0, "ok": 0, "review": 0, "error": 0}, "rate": None, "inputDir": None, "evaluated": False,
+                    "aiBatch": None, "unread": True})
+                continue
             except Exception:
                 continue
             evaluation = folder / ".crator" / "evaluation_result.json"
-            items.append(
-                {
-                    "dir": str(folder),
-                    "name": folder.name,
-                    # The batch's own name, typed on the Process or Results screen ("" when none).
-                    "label": str(summary.get("label") or ""),
-                    "template": summary.get("templateName"),
-                    "templateId": summary.get("templateId"),
-                    "created": summary.get("created"),
-                    "counts": current_counts(folder, summary),
-                    "rate": summary.get("sheetsPerMinute"),
-                    "inputDir": summary.get("inputDir"),
-                    "evaluated": evaluation.is_file(),
-                    # Its Google batch (AI at half price), waiting or finished; None when it has none.
-                    "aiBatch": brief(read_state(folder)),
-                }
-            )
+            state = read_state_now(folder)  # its Google batch: not read just now is the strip last shown
+            known = self._listed.get(key) or {}
+            item = {
+                "dir": str(folder),
+                "name": folder.name,
+                # The batch's own name, typed on the Process or Results screen ("" when none).
+                "label": str(summary.get("label") or ""),
+                "template": summary.get("templateName"),
+                "templateId": summary.get("templateId"),
+                "created": summary.get("created"),
+                "counts": current_counts(folder, summary),
+                "rate": summary.get("sheetsPerMinute"),
+                "inputDir": summary.get("inputDir"),
+                "evaluated": evaluation.is_file(),
+                # Its Google batch (AI at half price), waiting or finished; None when it has none.
+                "aiBatch": known.get("aiBatch") if state is UNREAD else brief(state),
+            }
+            self._listed[key] = item
+            items.append(item)
         return items
