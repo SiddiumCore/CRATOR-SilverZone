@@ -89,16 +89,16 @@ Under **Read handwriting on the graphics card**, **This computer's graphics card
 
 | What it says | Meaning, and what to do |
 |---|---|
-| "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor here." | The card works and is faster here. Nothing to do. |
-| "...: CRATOR can read handwriting on it, about as fast as the processor here." | It works but gains little; a run keeps it only while the run is not slower with it. |
-| "...: it works, but it read the test sheets more slowly than the processor here." | A run tries it and switches it off within about three minutes when the run is slower with it. To keep it out of every reading, set **Off**. |
+| "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor on CRATOR's test sheets." | The card works and is faster here. Nothing to do. |
+| "...: CRATOR can read handwriting on it, about as fast as the processor on CRATOR's test sheets." | It works but gains little; a run keeps it only while the run is not slower with it. |
+| "...: it works, but it read CRATOR's test sheets more slowly than the processor." | A run tries it and switches it off within about three minutes when the run is slower with it. To keep it out of every reading, set **Off**. |
 | "...: CRATOR could not use it (...)" | The words in brackets are the reason CRATOR got, the same as on the Process screen (see [Handwriting is read on the processor although the computer has a graphics card](guide:troubleshooting-handwriting-card)). Update the graphics driver from the maker's site (nvidia.com, amd.com or intel.com), restart the computer if it asks you to, then press **Check now** again. Until then handwriting is read on the processor. |
 | "...: Automatic tries it in runs of 300 sheets or more; not checked yet." for graphics built into the processor or a card with less than 2 GB of its own memory | Each run tries it and switches it off when the run is slower with it. **Check now** shows whether it is faster here. |
 | "No graphics card CRATOR can use was found: handwriting is read on the processor." | If the computer has a graphics card, install or update its driver from the maker's site, then press **Check now**. Through Remote Desktop Windows shows no graphics card: run CRATOR at the computer itself. |
 | "This copy of CRATOR reads handwriting on the processor only: its graphics-card part is not installed." | This installation reads on the processor; only the speed differs. Nothing to do. |
 | "...: in use by another reading; check again after it ends." | Another reading had the card at that moment. |
 
-The speed is that of the test sheets at that moment: programs running beside CRATOR change it, and a run's own sheets may differ. A run measures its own speed as it goes and switches the card off when the run is slower with it.
+The speed is that of CRATOR's test sheets at that moment: programs running beside CRATOR change it, and a run's own sheets may differ. A template with printed values read once (below) narrows the gap, because the processor then skips values the card reads (about 13% on the computers measured). A run measures its own speed as it goes and switches the card off when the run is slower with it.
 
 ### Printed values read once {#settings-read-once}
 <!-- keywords: read once, same print, printed subject, printed class, reuse, faster handwriting, printed details -->

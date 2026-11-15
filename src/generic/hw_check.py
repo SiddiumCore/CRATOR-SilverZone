@@ -262,11 +262,16 @@ def describe(diagnosis: Dict[str, Any], check: Optional[Dict[str, Any]] = None) 
         details.append(weak_line)
     details.append("A run measures its own speed as it goes and switches the card off if the run is slower with it.")
     if factor >= FASTER:
-        out.update(status=READY, summary=f"{name}: CRATOR can read handwriting on it, about {_times(factor)} as fast as the processor here.")
+        # What was measured, uncorrected (task master, 15 November): a template with printed values read once narrows
+        # the gap in a run (hw_card.READ_ONCE_GAIN); the Guide says so.
+        out.update(status=READY, summary=f"{name}: CRATOR can read handwriting on it, about {_times(factor)} as fast as "
+                                         "the processor on CRATOR's test sheets.")
     elif factor >= SLOWER_BELOW:
-        out.update(status=SAME, summary=f"{name}: CRATOR can read handwriting on it, about as fast as the processor here.")
+        out.update(status=SAME, summary=f"{name}: CRATOR can read handwriting on it, about as fast as the processor on "
+                                        "CRATOR's test sheets.")
     else:
-        out.update(status=SLOWER, summary=f"{name}: it works, but it read the test sheets more slowly than the processor here.")
+        out.update(status=SLOWER, summary=f"{name}: it works, but it read CRATOR's test sheets more slowly than the "
+                                          "processor.")
         out["todo"] = "Nothing needs doing: a run switches it off when it is slower. To keep it out of every reading, set Off above."
     out["details"] = details
     return out

@@ -143,7 +143,7 @@ def _read(card_rate, cpu_rate, **extra):
 def test_a_card_that_read_faster_says_how_much():
     result = hw_check.describe(FOUND, _read(41.0, 21.5))
     assert result["status"] == hw_check.READY
-    assert result["summary"] == "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor here."
+    assert result["summary"] == "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor on CRATOR's test sheets."
     assert "Checked 15 November 2026 at 19:20." in result["details"]
     assert any("read 128 test sheets twice and the processor once: every one of the 1536 values the same on the graphics "
                "card as on the processor" in line for line in result["details"])
@@ -154,10 +154,10 @@ def test_a_card_that_read_faster_says_how_much():
 
 def test_a_card_about_as_fast_or_slower_is_said_so():
     same = hw_check.describe(FOUND, _read(20.0, 21.0))
-    assert same["status"] == hw_check.SAME and same["summary"].endswith("about as fast as the processor here.")
+    assert same["status"] == hw_check.SAME and same["summary"].endswith("about as fast as the processor on CRATOR's test sheets.")
     slower = hw_check.describe(FOUND, _read(9.0, 21.0))
     assert slower["status"] == hw_check.SLOWER
-    assert slower["summary"] == "NVIDIA GeForce RTX 4060: it works, but it read the test sheets more slowly than the processor here."
+    assert slower["summary"] == "NVIDIA GeForce RTX 4060: it works, but it read CRATOR's test sheets more slowly than the processor."
     assert "set Off above" in slower["todo"]
 
 

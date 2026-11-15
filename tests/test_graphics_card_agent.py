@@ -92,7 +92,7 @@ def test_check_now_runs_the_worker_headless_and_keeps_its_result(client, one_car
     assert job["state"] == "done", job
     result = job["result"]
     assert result["status"] == hw_check.READY
-    assert result["summary"] == "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 2.0 times as fast as the processor here."
+    assert result["summary"] == "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 2.0 times as fast as the processor on CRATOR's test sheets."
     command, options, process = check_worker["started"][0]
     assert command[command.index("--processes") + 1] == str(graphics_card.reader_processes())
     if sys.platform == "win32":

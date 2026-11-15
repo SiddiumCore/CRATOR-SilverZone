@@ -396,7 +396,9 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      20 s, `stop_for_run`, one line each in `app.py`'s run start and `api.py`'s handwriting job): the check's card
      process holds the card's lock while it reads, and a run that found it held would read on the processor throughout.
    - *Said*: a status, one line, details and what to do, in the Guide's words (`hw_check.describe`): ready ("NVIDIA
-     GeForce RTX 4060: CRATOR can read handwriting on it, about N times as fast as the processor here"), about as
+     GeForce RTX 4060: CRATOR can read handwriting on it, about N times as fast as the processor on CRATOR's test
+     sheets": what was measured, not corrected by `READ_ONCE_GAIN`; the Guide says that a template with printed values
+     read once narrows the gap, about 13% where measured; task master, 15 November), about as
      fast, slower (a run switches it off; Off keeps it out), could not use it (the reason CRATOR got, the same words as
      the Process screen's line; update the driver from the maker's site, then Check now again), in use by another
      reading, not checked yet (a card of 2 GB or more; or graphics built into the processor / a smaller card, tried in
@@ -408,6 +410,18 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      panel only reports); its speed is of test sheets at that moment (other programs change it), not a promise for a
      run, which measures its own (item 33). It sees this agent's readings only: a reading of another CRATOR agent on
      the same computer on the processor is not seen (one on the card is: its lock).
+   - *Decided not to build (task master, 15 November): trying the next card before the processor.* When the card
+     Automatic chose is refused, the reading goes to the processor, as before; it does not try another adapter. What it
+     would take: `hw_adapters` giving an ordered list (the same card's extra listings removed), `decide` / `start_card`
+     trying the next one only on a quick refusal at the start ("could not be used", an error message; never on "in use"
+     or a start that times out), at most once, and the record and the Process screen line naming both cards; changing
+     cards in the middle of a reading (a wrong answer, a card that stopped answering or is slower) would need a new card
+     reader, a new speed probe and revocation per card, in the module the identity of every reading rests on. Why not:
+     the next adapter is nearly always graphics built into the processor, which the speed probe usually drops after
+     about three minutes (probe time and ~1.3 GB of shared memory spent); a slow refusal would add up to
+     `START_TIMEOUT` (180 s) per card tried before the first sheet is read; on laptops both share one driver stack, so
+     one fault can take both. The panel shows a refused card and what to do (update the driver, Check now again), and
+     the processor reads the reading meanwhile with every value its own.
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
