@@ -300,8 +300,8 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    flight / max(rate, 0.1), came to 1,200 s, so the stretch lasted 1,240 s: 13,234 of 13,314 sheets read on the
    processor at 15.5 minutes, the card idle (0-3% of the GPU), handwriting 13-16 sheets a second where the card reads
    about 31 while the bubbles run; then "no verdict" (no sheet in its window with the card). No reading changed (a
-   stretch reads on the processor); the time was lost. So, beside the staged runs, a timing or probe claim is now made
-   only from a run fed the way the owner's runs are fed. The rules since:
+   stretch reads on the processor); the time was lost. **The lesson: a timing or probe claim is made only from a run fed
+   as the owner's runs are fed, beside the staged ones.** The rules since:
    - The card's steady reading begins `CARD_WARM` (30 s) after its first sheet comes back; the first probe is due
      `PROBE_WARMUP` (60 s) into it. A due probe starts only when its "with" window (the last `PROBE_ON` s, never earlier
      than the steady start or the last probe's settle) holds `PROBE_MIN_SHEETS` (50) sheets finished and the reading was
@@ -318,6 +318,31 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      reading waited for the bubble reading"); a due probe does not start while the reading waits.
    - Each probe's record says why it started then (the schedule, and how long it waited for a steady, fed window), its
      window with the card, settle, measure, stretch, the share of sheets that waited in each window, and the verdict.
+   - **Proven in fed runs** (15 November, the final tip 922d185 through a private agent, fed by the bubble reading, the
+     template as it will be, JPG copies on, Balanced, the card Automatic, the owner's environment; sheets hard-linked
+     from the owner's batches):
+
+     | run | sheets | read by the card | probes (stretch) | result files |
+     |---|---|---|---|---|
+     | before the fix: the 1-lakh run (779d8ba) | 1,09,080 | 28% (72% in probe stretches on the processor) | 1,240 s and 1,150 s, both "no verdict"; a third ran to the end | 65.2 min |
+     | (a) this PC | 40,905 | 89.1% (0.6% in the stretch, 10.3% beside the card) | one, 11.5 s, faster | 16.8 min |
+     | (d) this PC | 59,994 | 88.7% (1.0% in stretches, 10.3% beside) | two, 11.6 s and 11.0 s, faster | 24.5 min |
+     | (b) this PC, one ordinary batch | 2,727 | 91.7% | none (the handwriting ended before the first was due) | 1.35 min |
+     | (c) 4 processors emulated, card on / off | 2,000 | 87.1% | one, 38.3 s, "as fast" (kept) | 217 s / 267 s |
+
+     (d)'s second probe, the one that made the loop: due 15 min after the first (the card found 1.3 times faster or
+     more), its window with the card the 60 s before it (in the past, no dead time), 3,073 sheets, 51.22 a second
+     against 28.75 x 1.13 = 32.5 on the processor; settle 3.0 s, measure 8.0 s. (d)'s handwriting read 29-41 sheets a
+     second while the bubbles ran and 48-53 after them; its bubbles were done at 10.5 min, the handwriting 13.0 min
+     later. (b)'s readings are those of block C's card run of the same batch on every one of its 2,727 sheets (the six
+     lines in `handwriting.work` change no reading). (c)'s probe: 7.82 a second with the card against 6.96 x 1.13 =
+     7.86 without, while the bubbles ran. The 1-lakh run with the probe as fixed: about 44-45 min to the result files
+     at (d)'s rates (an estimate, not measured).
+   - Next steps, not done (WP-F's review of the fix): the device record does not say why a run had no probe (a run fed
+     more slowly than the card reads keeps the card unjudged, which is right, but it should be said); the measure is
+     sized by the card's rate, so with a strong card and a very weak processor the processor can finish fewer than 50
+     sheets in it and every probe gives no verdict (about 4% of the cases WP-F worked through), the card then kept
+     unjudged.
 34. **Sheet threads with printed values read once** (the last window): a sheet spends longer in its thread before a
    reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
    it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
@@ -363,7 +388,15 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      ticked values never repeat (every print different, or every sheet written on) gets nothing from the layer, so the
      factor over-credits the processor there and a card up to about 7% faster than the plain processor could be dropped
      wrongly. After a drop the layer starts cold under the card run's 64 + readers sheet threads: about 46 more sheets
-     read in full on this PC and about 58 on six, once per drop (WP-F's review).
+     read in full on this PC and about 58 on six, once per drop (WP-F's review). On 4 processors, while the bubbles
+     run, the probe's corrected figure sits right at the card's rate (proving run (c): 7.82 against 7.86, inside the 5%
+     band), though over the whole run the card made it 19% shorter (217 s against 267 s): the card's lead grows once
+     the bubbles end. With a stretch's noise of about +-4% a probe there (true ratio about 1.0) reads "slower" (under
+     0.95) about one time in eight; a drop needs two in a row, about 2% for each probe that fails first. A batch of a
+     few thousand sheets meets one or two probes while its bubbles run; a lakh on 4 processors (one OMR worker, the
+     bubbles about 100 minutes) meets about twenty at five-minute spacing, so the chance of a drop adds up to roughly a
+     quarter there, and the drop costs the handwriting's tail its 19%. Next step, not done: no "slower" verdict from a
+     window in which the bubbles were still being read, or a second look once they end.
    - Sheets in flight at a drop (planned without the layer) are read whole and plain on the processor as before; a sheet
      routed to the card whose card is dropped before it is read goes to the processor whole and plain too.
    - Said where it is seen: the reuse record (`sheets`: planned with the layer, and without it with why, "the graphics
