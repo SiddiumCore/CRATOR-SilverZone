@@ -107,10 +107,20 @@ def part_counts(merged: Dict[str, Any], keys: Iterable[str]) -> Dict[str, int]:
     return counts
 
 
-def replace_file(temp: Path, target: Path, attempts: int = 10) -> None:
+def replace_file(temp: Path, target: Path, attempts: Optional[int] = None) -> None:
     """Replace ``target`` with ``temp``. Windows refuses while another thread or program has ``target``
     open for reading at that instant (the Results screen reads the readings every few seconds while a batch
-    runs): tried again for up to about 5 seconds; the temporary file is removed if it never works."""
+    runs): tried again (``patient_io``: about 9.5 s, about 1.4 s while holding a lock a screen needs; ``attempts``:
+    that many tries instead); the temporary file is removed if it never works."""
+    if attempts is None:
+        from src.generic.patient_io import replace_patiently
+
+        try:
+            replace_patiently(temp, target)
+        except PermissionError:
+            Path(temp).unlink(missing_ok=True)
+            raise
+        return
     for attempt in range(attempts):
         try:
             os.replace(temp, target)

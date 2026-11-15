@@ -505,9 +505,11 @@ class AiBatches:
 
     def start(self, folder: Path, formats: List[str], info_threads: int, origin: str = "results") -> Dict[str, Any]:
         """Pack the run's sheets for Google and send them (in the background); the batch's state."""
+        from src.generic.patient_io import holding
+
         folder = Path(folder)
         name = str(folder)
-        with self._lock:
+        with self._lock, holding():  # the screens' list of waiting batches needs this lock: short waits under it
             current = read_state_now(folder)
             if current is UNREAD:
                 raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
@@ -920,7 +922,7 @@ class AiBatches:
         full = unreachable = False
         try:
             with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(todo)), thread_name_prefix="crator-batch-send") as pool:
-                for future in as_completed([pool.submit(send, part) for part in todo]):
+                for future in as_completed([pool.submit(ai_batch_background, send, part) for part in todo]):
                     part, name, job, where, error = future.result()
                     later = time.time() + self.check_every
                     if name and part.get("inputFile") != name:
@@ -1014,7 +1016,7 @@ class AiBatches:
                     return part, None, exc
 
             with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(waiting)), thread_name_prefix="crator-batch-check") as pool:
-                answers = list(pool.map(ask, waiting))
+                answers = list(pool.map(lambda part: ai_batch_background(ask, part), waiting))  # background work: patient reads
             for part, job, error in answers:
                 if error is not None:
                     part["nextCheck"] = time.time() + self._check_interval(part)
@@ -1068,7 +1070,7 @@ class AiBatches:
                 return part, exc
 
         with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(downloading)), thread_name_prefix="crator-batch-fetch") as pool:
-            fetched = list(pool.map(fetch, downloading))
+            fetched = list(pool.map(lambda part: ai_batch_background(fetch, part), downloading))  # background work
         for part, error in fetched:
             if error is None:
                 part["step"] = "answered"
