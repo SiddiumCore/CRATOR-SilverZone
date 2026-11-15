@@ -308,11 +308,16 @@ class Indexes:
 
     # ------------------------------------------------------------------ use
     @contextlib.contextmanager
-    def use(self, folder: Path, why: str = "open", wait: float = WAIT_S, verify: bool = False) -> Iterator[ri.Index]:
+    def use(self, folder: Path, why: str = "open", wait: float = WAIT_S, verify: bool = False,
+            base_only: bool = False) -> Iterator[ri.Index]:
         """A current index of the batch, the batch's lock held while the caller uses it. Raises ``Preparing`` when the
         list is being prepared and not ready in time: a list read (``wait`` up to ``WAIT_S``) waits that long from the
         start of that work, an action (a longer ``wait``) that long from now, as long as work goes on. ``verify``: the
-        screen opened the batch (edits.json's bytes are compared with the digest now)."""
+        screen opened the batch (edits.json's bytes are compared with the digest now). ``base_only``: the caller reads
+        only sheets' record lines (``base_row``: the scan, its place, how it was straightened), which a reading or a
+        correction being folded in never changes: while such work runs on this computer's disk the list as last
+        committed answers at once (WAL), never "preparing" (a picture asked the moment a reading ended was refused and
+        the screen kept a broken picture: WINDOW2, item 3)."""
         folder = Path(folder)
         entry = self._entry(folder)
         entry.used_at = time.monotonic()
@@ -322,6 +327,12 @@ class Indexes:
         asked_at = time.monotonic()
         for _attempt in range(8):
             task = entry.task
+            if base_only and task is not None and not task.finished.is_set() and task.kind in ("handwriting", "edits"):
+                with entry.lock:
+                    if (entry.task is task and not task.finished.is_set() and entry.index is not None
+                            and entry.path is not None and not entry.force):
+                        yield entry.index  # the fold writes through its own connection: this one reads the last commit
+                        return
             if task is not None and not task.finished.is_set():
                 self._wait_for(task, asked_at, wait)
             with entry.lock:

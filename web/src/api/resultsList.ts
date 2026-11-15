@@ -46,6 +46,14 @@ export function listError(error: unknown): unknown {
 	return error;
 }
 
+/** An answer that may be different a moment later: the list changed or being updated (409: a reading, a finish step
+ * or a move ending), the agent busy (5xx), no answer at all. What the user asked is asked again, never dropped. */
+export function isMomentary(error: unknown): boolean {
+	if (error instanceof ListPreparing || error instanceof ListChanged) return true;
+	if (error instanceof ApiError) return error.status === 409 || error.status === 429 || error.status >= 500;
+	return error instanceof TypeError; // fetch: no answer (the connection dropped)
+}
+
 async function listed<T extends object>(call: Promise<Prepared<T>>): Promise<T> {
 	try {
 		return ready(await call);

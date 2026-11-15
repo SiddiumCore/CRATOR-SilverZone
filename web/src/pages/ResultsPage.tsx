@@ -92,7 +92,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
 import { filesBehindNotice, finishNotice, followFilesJob, handwritingLostNotice, shortProgress, writeResultFiles, type FilesResult } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
-import { cancelList, ListChanged, listError, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
+import { cancelList, isMomentary, ListChanged, listError, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
@@ -713,6 +713,10 @@ function ReviewView({
 	// The batch's list is being prepared (first open on this computer, the Intelligence switch, a new template, a big
 	// handwriting reading folded in): how far it got.
 	const [preparing, setPreparing] = useState<ListProgress | null>(null);
+	/** Bumped to ask for the open sheet again after the agent could not give it for a moment (while the list is being
+	 * updated, as long as that goes on, up to 10 minutes; otherwise about a minute: then the error is said). */
+	const [detailRetry, setDetailRetry] = useState(0);
+	const detailTries = useRef<{ i: number | null; n: number }>({ i: null, n: 0 });
 	const preparingRef = useRef(preparing);
 	preparingRef.current = preparing;
 	const [loadingRows, setLoadingRows] = useState(false);
@@ -1190,6 +1194,7 @@ function ReviewView({
 			.then((answer) => ready(answer))
 			.then((sheet) => {
 				if (cancelled) return;
+				detailTries.current = { i: null, n: 0 };
 				setDetail(freshen(sheet, since));
 				const requested = pendingColumn.current;
 				pendingColumn.current = null;
@@ -1212,11 +1217,27 @@ function ReviewView({
 					setFocus(ok ? { fit: true, nonce: Date.now() } : null);
 				}
 			})
-			.catch((error) => !listPreparing(error) && toast("error", "Sheet could not be loaded", errorMessage(error)));
+			.catch((failure) => {
+				if (cancelled) return;
+				const error = listError(failure);
+				// The list being updated as a reading or a finish step ends: the sheet the user opened is asked again by
+				// itself until it is given (never left unopened, never an error said for a moment's refusal; WINDOW2
+				// item 3). The table keeps its rows meanwhile (`folding`).
+				if (error instanceof ListPreparing) listPreparing(error);
+				const tries = detailTries.current.i === selectedIndex ? detailTries.current.n : 0;
+				// While the list is being updated the tries follow that work (26 s at 1,09,080 sheets after a whole
+				// reading); any other momentary refusal: about a minute.
+				if (isMomentary(error) && tries < (error instanceof ListPreparing ? 750 : 60)) {
+					detailTries.current = { i: selectedIndex, n: tries + 1 };
+					window.setTimeout(() => !cancelled && setDetailRetry((value) => value + 1), 800);
+					return;
+				}
+				toast("error", "Sheet could not be loaded", errorMessage(error));
+			});
 		return () => {
 			cancelled = true;
 		};
-	}, [dir, selectedIndex, toast, freshen, sheetVersion, listPreparing]);
+	}, [dir, selectedIndex, toast, freshen, sheetVersion, listPreparing, detailRetry]);
 
 	// Only the rows in view are drawn when the list is long (lib/virtualRows.ts): the scroll position and
 	// the view's height, and the header's and a row's height as drawn (measured below).
@@ -2142,8 +2163,12 @@ function ReviewView({
 		);
 	}
 
+	// A reading or corrections being added to a list already on screen: the rows stay (with a line saying so) and the
+	// list is read again when that work ends; only a list prepared from the start replaces the table (WINDOW2 item 3).
+	const folding = Boolean(preparing && rows.length && (preparing.kind === "handwriting" || preparing.kind === "edits"));
+	const blocking = Boolean(preparing) && !folding;
 	const counts = summary.statusCounts ?? { ok: 0, review: 0, error: 0 };
-	const counted = Boolean(summary.statusCounts) && !preparing;
+	const counted = Boolean(summary.statusCounts) && !blocking;
 	const filterCount = (key: FilterKey): number | null => {
 		if (key === "all") return summary.summary.counts.total;
 		if (!counted) return null;
@@ -2493,9 +2518,14 @@ function ReviewView({
 							</div>
 						)}
 					</div>
-					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets" aria-rowcount={!preparing && total ? total + 1 : undefined} onScroll={virtual ? readView : undefined}>
+					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets" aria-rowcount={!blocking && total ? total + 1 : undefined} onScroll={virtual ? readView : undefined}>
 						{summary.indexNote && <Notice tone="info">{summary.indexNote}</Notice>}
-						{preparing ? (
+						{folding && preparing && (
+							<div className="small muted list-folding" role="status" aria-live="polite" style={{ padding: "4px 12px" }}>
+								{preparingText(preparing, formatNumber).replace(/…$/, "")}. The rows are shown as they were until it is done.
+							</div>
+						)}
+						{blocking && preparing ? (
 							<div className="col gap-3 list-preparing" style={{ padding: 24 }} role="status" aria-live="polite">
 								<strong>{preparingText(preparing, formatNumber)}</strong>
 								<ProgressBar value={preparing.done} max={Math.max(1, preparing.total)} indeterminate={!preparing.total} label="List progress" />
