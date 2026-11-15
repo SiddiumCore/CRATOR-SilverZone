@@ -1375,12 +1375,14 @@ def _run_ai_unsure_extraction(
     # from: put in only over that very file, never over rows written since (WP-A's re-check, point 2).
     kept = final_path.with_name(f"{final_path.stem}.ai-answers-{datetime.now():%Y%m%d-%H%M%S}-{started_from or 'unread'}.jsonl")
     merging = kept.with_name(kept.name + ".merging")
-    os.replace(temp, merging)
+
+    def kept_said() -> None:
+        result_path.write_text(json.dumps({"keptAnswers": kept.name, "sheetsRead": counters["sheets"],
+                                           "boxesReplaced": counters["boxes"], "failed": counters["failed"]}), encoding="utf-8")
 
     def keep_aside() -> None:
         os.replace(merging, kept)
-        result_path.write_text(json.dumps({"keptAnswers": kept.name, "sheetsRead": counters["sheets"],
-                                           "boxesReplaced": counters["boxes"], "failed": counters["failed"]}), encoding="utf-8")
+        kept_said()
 
     told = []
 
@@ -1390,19 +1392,35 @@ def _run_ai_unsure_extraction(
             emit("CRATOR_STAGE status=extracting_contact_info message=Waiting: the result files of this batch are being "
                  "written (the run's finish, Save result files or another CRATOR window); AI's answers go in after that")
 
+    from src.generic import batch_lock
+
+    # The merge's own lock (batch_lock.MERGE_AT) from before the .merging file exists until it is in or kept: the agent
+    # adopts a .merging file only when no merge holds it (a merge that died, or was left behind by a closed agent).
     try:
-        # The check and the replace under the batch's files lock, which Save result files holds while it writes
-        # handwriting.jsonl: nothing is written between them (WP-A's re-check of 0c27c16). Nothing else is held here.
-        with files_lock(output_dir.parent, wait=FILES_WRITER_WAIT, waiting=waiting):
-            if (file_digest_hex(final_path) if started_from else "") != started_from:
-                # Written while AI read (Save result files putting the run's handwriting in): rows read before that
-                # never go over it (they would drop what it wrote). Kept aside; the job says so.
-                keep_aside()
-                raise RuntimeError("handwriting.jsonl was written again while AI read the unsure boxes: AI's answers are kept aside")
-            replace_patiently(merging, final_path)  # refused while Results reads handwriting.jsonl: tried again (about 9.5 s)
-    except (OSError, FilesBusy):
-        keep_aside()  # still held, not readable for the check, or the files still being written past the wait
+        merge_lock = batch_lock.hold(output_dir.parent, batch_lock.MERGE_AT, wait=FILES_WRITER_WAIT, waiting=waiting,
+                                     busy=FilesBusy)
+        merge_lock.__enter__()
+    except FilesBusy:
+        os.replace(temp, kept)  # another merge of this batch past the wait: kept, put in by the guarded path
+        kept_said()
         raise
+    try:
+        os.replace(temp, merging)
+        try:
+            # The check and the replace under the batch's files lock, which Save result files holds while it writes
+            # handwriting.jsonl: nothing is written between them (WP-A's re-check of 0c27c16). MERGE, then FILES.
+            with files_lock(output_dir.parent, wait=FILES_WRITER_WAIT, waiting=waiting):
+                if (file_digest_hex(final_path) if started_from else "") != started_from:
+                    # Written while AI read (Save result files putting the run's handwriting in): rows read before that
+                    # never go over it (they would drop what it wrote). Kept aside; the job says so.
+                    keep_aside()
+                    raise RuntimeError("handwriting.jsonl was written again while AI read the unsure boxes: AI's answers are kept aside")
+                replace_patiently(merging, final_path)  # refused while Results reads it: tried again (about 9.5 s)
+        except (OSError, FilesBusy):
+            keep_aside()  # still held, not readable for the check, or the files still being written past the wait
+            raise
+    finally:
+        merge_lock.__exit__(None, None, None)
     result = {
         "sheetsRead": counters["sheets"], "boxesReplaced": counters["boxes"],
         "failed": counters["failed"], "when": datetime.now(timezone.utc).isoformat(),

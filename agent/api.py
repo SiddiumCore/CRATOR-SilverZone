@@ -89,14 +89,29 @@ def merge_waiting(log_text: str) -> str:
 
 
 def keep_merging(record: Path) -> None:
-    """A Read with AI stopped while its merge waited for the batch's files lock (src/generic/handwriting.py): its answers,
-    whole under "<kept answers file>.merging", become that kept answers file, put in before the next reading."""
-    for merging in Path(record).glob(KEPT_ANSWERS + ".merging"):
-        try:
-            merging.replace(merging.with_suffix(""))
-        except OSError:
-            logging.getLogger(__name__).warning("AI's answers in %s could not be renamed; rename it without .merging",
-                                                merging, exc_info=True)
+    """A Read with AI whose merge ended before its answers went in (stopped, died, or left behind by a closed agent while
+    it waited for the batch's files lock; src/generic/handwriting.py): its answers, whole under "<kept answers
+    file>.merging", become that kept answers file, put in by the guarded path (or refused with its words). Only when no
+    merge holds the batch's merge lock (batch_lock.MERGE_AT: a live merge holds it from before its .merging file exists
+    until that is in or kept; the system lets it go when the merge's process ends): tried without waiting, holding
+    nothing else, so a live merge's file is never touched."""
+    from src.generic import batch_lock
+
+    found = sorted(Path(record).glob(KEPT_ANSWERS + ".merging"))
+    if not found:
+        return
+    try:
+        with batch_lock.hold(Path(record).parent, batch_lock.MERGE_AT, wait=0.0):
+            for merging in found:
+                try:
+                    merging.replace(merging.with_suffix(""))
+                except FileNotFoundError:
+                    pass  # its merge put it in (or kept it) after it was looked for
+                except OSError:
+                    logging.getLogger(__name__).warning("AI's answers in %s could not be renamed; rename it without "
+                                                        ".merging", merging, exc_info=True)
+    except batch_lock.Busy:
+        return  # a merge is running: its file is its own
 
 
 def kept_base(kept: Path) -> str:
@@ -159,6 +174,7 @@ def put_kept_answers_first(folder: Path) -> None:
     from src.generic.finish import handwriting_read_again, note_files_behind
 
     record = Path(folder) / ".crator"
+    keep_merging(record)  # answers of a merge that ended before they went in: adopted first, never paid for again
     found = sorted(record.glob(KEPT_ANSWERS))
     if not found:
         return
