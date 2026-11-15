@@ -36,7 +36,7 @@ import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
 import { FinishSteps, runPanelTitle, SheetCountText, stopThrowsReadingAway } from "../components/RunSteps";
-import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
+import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural, sheetCount } from "../lib/handwriting";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { navigate, type Route } from "../lib/router";
@@ -992,7 +992,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 													<div className="col grow" style={{ gap: 0, minWidth: 0 }}>
 														<KeepEndName name={run.label || run.name} />
 														<span className="xsmall muted">
-															{plural(run.counts?.total ?? 0, "sheet")} · {formatDate(run.created)}
+															{sheetCount(run.counts?.total)} · {formatDate(run.created)}
 															{run.aiBatch && ["packing", "sending", "waiting", "reading", "finishing"].includes(run.aiBatch.state)
 																? ` · AI ${Math.round((100 * (batchProgress(run.aiBatch)?.value ?? 0)) / Math.max(1, batchProgress(run.aiBatch)?.max ?? 1))}%`
 																: ""}

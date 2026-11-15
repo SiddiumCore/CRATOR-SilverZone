@@ -65,6 +65,12 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 	return `${new Intl.NumberFormat().format(count)} ${count === 1 ? one : many}`;
 }
 
+/** A batch's sheets in a list: "1,234 sheets", or "- sheets" while its count is not known (a batch not shown since the
+ * agent started whose record was held: the agent sends null, the Results list shows "-"), never a false "0 sheets". */
+export function sheetCount(total: number | null | undefined): string {
+	return typeof total === "number" && Number.isFinite(total) ? plural(total, "sheet") : "- sheets";
+}
+
 /** “Contact details” / “A” and “B” / 4 boxes (“A”, “B”, “C”, “D”): the boxes only AI can read, by name. */
 export function boxNames(names: string[]): string {
 	const quoted = names.map((name) => `“${name}”`);

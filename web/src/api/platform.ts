@@ -360,7 +360,8 @@ export type RunEntry = {
 	template: string;
 	templateId: string;
 	created: string;
-	counts: { total: number; ok: number; review: number; error: number };
+	/** null while not known: a batch not shown since the agent started whose record was held (shown as "-"). */
+	counts: { total: number | null; ok: number | null; review: number | null; error: number | null };
 	rate: number | null;
 	inputDir: string;
 	evaluated: boolean;
