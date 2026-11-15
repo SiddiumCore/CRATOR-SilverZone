@@ -126,22 +126,25 @@ class GraphicsCheck:
 
     def stop_for_run(self) -> None:
         """A run or a reading starts: a check under way is stopped and its processes ended (waited for, at most
-        STOP_WAIT), so the card's named lock is free for the run."""
-        for job in self._jobs.list(JOB_KIND):
-            if job["state"] not in ("queued", "running"):
-                continue
-            try:
-                self._jobs.cancel(job["id"])
-            except KeyError:
-                continue
-            deadline = time.monotonic() + STOP_WAIT
-            while time.monotonic() < deadline:
+        STOP_WAIT), so the card's named lock is free for the run. Under the lock ``start`` holds from asking whether
+        CRATOR reads to registering its job (WP-A's review): a check is either registered before, and stopped here, or
+        asked after the run became active (it is before it calls this), and refused."""
+        with self._lock:
+            for job in self._jobs.list(JOB_KIND):
+                if job["state"] not in ("queued", "running"):
+                    continue
                 try:
-                    if self._jobs.get(job["id"])["state"] not in ("queued", "running"):
-                        break
+                    self._jobs.cancel(job["id"])
                 except KeyError:
-                    break
-                time.sleep(0.1)
+                    continue
+                deadline = time.monotonic() + STOP_WAIT
+                while time.monotonic() < deadline:
+                    try:
+                        if self._jobs.get(job["id"])["state"] not in ("queued", "running"):
+                            break
+                    except KeyError:
+                        break
+                    time.sleep(0.1)
 
     def _work(self, job) -> Dict[str, Any]:
         diagnosis = hw_check.diagnose()

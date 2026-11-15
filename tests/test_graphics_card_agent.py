@@ -43,6 +43,7 @@ print("CRATOR_HW_CHECK message=Done", flush=True)
 @pytest.fixture()
 def one_card(monkeypatch):
     monkeypatch.setattr(hw_card, "provider_available", lambda: True)
+    monkeypatch.setattr(hw_check, "package_installed", lambda: True)
     monkeypatch.setattr(hw_adapters, "list_adapters", lambda: [RTX, BASIC])
     monkeypatch.setattr(hw_check, "drivers", lambda: DRIVERS)
 
@@ -133,10 +134,12 @@ def test_a_check_that_takes_too_long_is_ended(client, one_card, check_worker, mo
 def test_without_the_card_part_or_a_card_no_worker_is_started(client, monkeypatch, check_worker):
     monkeypatch.setattr(hw_check, "drivers", lambda: [])
     monkeypatch.setattr(hw_card, "provider_available", lambda: False)
+    monkeypatch.setattr(hw_check, "package_installed", lambda: False)
     monkeypatch.setattr(hw_adapters, "list_adapters", lambda: [RTX])
     result = _job_done(client, client.post("/api/graphics-card/check", headers=ORIGIN).json()["job"]["id"])["result"]
     assert result["status"] == hw_check.NOT_INSTALLED
     monkeypatch.setattr(hw_card, "provider_available", lambda: True)
+    monkeypatch.setattr(hw_check, "package_installed", lambda: True)
     monkeypatch.setattr(hw_adapters, "list_adapters", lambda: [BASIC])
     result = _job_done(client, client.post("/api/graphics-card/check", headers=ORIGIN).json()["job"]["id"])["result"]
     assert result["status"] == hw_check.NONE
@@ -151,6 +154,44 @@ def test_a_second_press_while_a_check_runs_is_the_same_check(client, one_card, c
     assert client.get("/api/graphics-card").json()["job"]["id"] == first["id"]
     client.app.state.graphics_check.stop_for_run()
     assert client.get(f"/api/jobs/{first['id']}").json()["state"] == "cancelled"
+
+
+def test_a_run_that_begins_while_a_check_is_being_started_stops_it(tmp_path, monkeypatch):
+    """WP-A's review: Check now asks whether CRATOR reads, then registers its job. A run beginning in between (it is
+    active, then stops any check) must find that job and stop it: stop_for_run waits for the start under way."""
+    from pathlib import Path
+
+    from agent.jobs import JobManager
+
+    jobs = JobManager()
+    inside, go = threading.Event(), threading.Event()
+    run = {"active": False}
+
+    def runs_active():
+        answer = run["active"]  # asked now: no run yet
+        inside.set()
+        go.wait(10)  # the start is here: answered, its job not registered yet
+        return answer
+
+    check = graphics_card.GraphicsCheck(jobs=jobs, worker_command=lambda: [], cwd=Path(tmp_path), popen_options={},
+                                        terminate=lambda process: None, runs_active=runs_active, data_dir=tmp_path)
+    monkeypatch.setattr(check, "_work", lambda job: {"waited": job.cancel_event.wait(10)})
+    started = {}
+    starting = threading.Thread(target=lambda: started.setdefault("job", check.start()))
+    starting.start()
+    assert inside.wait(5)
+    run["active"] = True  # the run begins: active from now on, and it stops any check
+    stopping = threading.Thread(target=check.stop_for_run)
+    stopping.start()
+    time.sleep(0.3)
+    assert stopping.is_alive()  # it waits for the start under way, instead of finding no check
+    go.set()
+    starting.join(5)
+    stopping.join(25)
+    assert not stopping.is_alive()
+    assert jobs.get(started["job"]["id"])["state"] == "cancelled"
+    with pytest.raises(graphics_card.Refused):  # asked after the run began: refused
+        check.start()
 
 
 def test_check_now_is_refused_while_handwriting_is_read_from_results(client, one_card, check_worker):

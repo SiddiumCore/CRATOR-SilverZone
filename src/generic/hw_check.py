@@ -149,18 +149,57 @@ def nvidia_version(version: str) -> str:
     return f"{int(digits[:3])}.{digits[3:]}"
 
 
+DIRECTML_LIBRARY = "DirectML.dll"  # in onnxruntime-directml's capi folder; plain onnxruntime ships none
+
+
+def _onnxruntime_folders() -> List[Path]:
+    """Where this copy's onnxruntime package lies, found without importing it: importlib's finder (a top-level name is
+    looked up, not loaded), and in a frozen build the package folder beside the executable (Nuitka's standalone layout:
+    CRATOR.exe and CRATORRunner.exe in one folder with ``onnxruntime\\capi`` beside them)."""
+    folders: List[Path] = []
+    try:
+        import importlib.util
+
+        spec = importlib.util.find_spec("onnxruntime")
+    except (ImportError, ValueError):
+        spec = None
+    if spec is not None:
+        folders.extend(Path(location) for location in (spec.submodule_search_locations or []))
+        if spec.origin and spec.origin not in ("built-in", "frozen"):
+            folders.append(Path(spec.origin).parent)
+    from src.runtime_paths import is_packaged
+
+    if is_packaged():
+        folders.append(Path(sys.executable).resolve().parent / "onnxruntime")
+    return folders
+
+
+def package_installed() -> bool:
+    """Whether this copy has the graphics-card part (``onnxruntime-directml``), without importing onnxruntime: the agent
+    does not load it otherwise, and Settings' first open would pay its memory and a second for it. The package's
+    ``capi`` folder holds DirectML's library beside the runtime in that package and never in plain ``onnxruntime``
+    (Windows' own copy in System32 is not looked at). A file, not the package's metadata: a frozen build has no
+    metadata, and the packaging step puts the library there explicitly (ADR-059, Packaging). Once onnxruntime is loaded
+    in this process anyway, its own answer is taken (``hw_card.provider_available``). The worker of Check now imports
+    it for real (``hw_card.decide``), so a library present but not usable is found there."""
+    if "onnxruntime" in sys.modules:
+        from src.generic.hw_card import provider_available
+
+        return provider_available()
+    return any((folder / "capi" / DIRECTML_LIBRARY).is_file() for folder in _onnxruntime_folders())
+
+
 def diagnose(adapters=None, provider: Optional[bool] = None, installed=None, windows: Optional[bool] = None) -> Dict[str, Any]:
     """The adapters Windows lists, the one Automatic would use and why each other one is not used, and whether this
-    copy has the graphics-card part. ``adapters`` / ``provider`` / ``installed`` (the drivers) / ``windows``: given by
-    tests."""
+    copy has the graphics-card part (``package_installed``: onnxruntime is not imported). ``adapters`` / ``provider`` /
+    ``installed`` (the drivers) / ``windows``: given by tests."""
     from src.generic.hw_adapters import MIN_DEDICATED, choose, list_adapters
-    from src.generic.hw_card import provider_available
 
     windows = sys.platform == "win32" if windows is None else bool(windows)
     if not windows:  # DirectML is Windows' own: on a Mac the processor reads, nothing to list or check
         return {"package": False, "adapters": [], "card": None, "windows": False}
     adapters = list_adapters() if adapters is None else list(adapters)
-    provider = provider_available() if provider is None else bool(provider)
+    provider = package_installed() if provider is None else bool(provider)
     installed = drivers() if installed is None else list(installed)
     chosen, _why = choose(adapters)
     listed = []

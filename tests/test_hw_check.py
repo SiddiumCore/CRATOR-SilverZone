@@ -97,6 +97,47 @@ def test_without_the_graphics_card_part_nothing_is_tried():
     assert result["todo"] == ""
 
 
+def test_the_card_part_is_found_by_its_library_without_importing_onnxruntime(tmp_path, monkeypatch):
+    """onnxruntime-directml's capi folder holds DirectML.dll; plain onnxruntime's does not. Found from the package's
+    folder (importlib's finder, or beside a frozen build's executable), never by importing the package."""
+    import importlib.util
+    import sys as real_sys
+    from types import SimpleNamespace
+
+    plain, directml = tmp_path / "plain" / "onnxruntime", tmp_path / "directml" / "onnxruntime"
+    for folder in (plain, directml):
+        (folder / "capi").mkdir(parents=True)
+        (folder / "capi" / "onnxruntime_pybind11_state.pyd").write_bytes(b"")
+    (directml / "capi" / "DirectML.dll").write_bytes(b"")
+    monkeypatch.delitem(real_sys.modules, "onnxruntime", raising=False)  # as in the agent: never loaded
+    for folder, want in ((plain, False), (directml, True)):
+        monkeypatch.setattr(importlib.util, "find_spec", lambda name, folder=folder: SimpleNamespace(
+            submodule_search_locations=[str(folder)], origin=str(folder / "__init__.py")))
+        assert hw_check.package_installed() is want
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    assert hw_check.package_installed() is False
+    import src.runtime_paths as runtime_paths  # a frozen build: the package beside the executable
+
+    monkeypatch.setattr(runtime_paths, "is_packaged", lambda: True)
+    monkeypatch.setattr(real_sys, "executable", str(tmp_path / "directml" / "CRATOR.exe"))
+    assert hw_check.package_installed() is True
+    assert "onnxruntime" not in real_sys.modules
+
+
+def test_the_diagnosis_leaves_onnxruntime_unloaded():
+    """In a fresh process, as the agent is: Settings' panel (the diagnosis and its words) imports no onnxruntime."""
+    import subprocess
+    import sys as real_sys
+    from pathlib import Path
+
+    code = ("import sys; from src.generic import hw_check; r = hw_check.describe(hw_check.diagnose()); "
+            "print('LOADED' if 'onnxruntime' in sys.modules else 'NOT LOADED', r['status'])")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    done = subprocess.run([real_sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parents[1]), capture_output=True,
+                          text=True, timeout=60, creationflags=flags)
+    assert "NOT LOADED" in done.stdout, done.stdout + done.stderr
+
+
 def test_on_a_mac_the_processor_reads_and_nothing_is_listed_or_offered():
     result = hw_check.describe(hw_check.diagnose([RTX], True, DRIVERS, windows=False))
     assert result["status"] == hw_check.NOT_INSTALLED and result["adapters"] == [] and result["card"] is None

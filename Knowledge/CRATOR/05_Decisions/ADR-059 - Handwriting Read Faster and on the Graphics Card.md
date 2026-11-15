@@ -395,6 +395,15 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      round, a run or a Results reading that starts stops a check first and waits for its processes to end (at most
      20 s, `stop_for_run`, one line each in `app.py`'s run start and `api.py`'s handwriting job): the check's card
      process holds the card's lock while it reads, and a run that found it held would read on the processor throughout.
+     `start` asks whether CRATOR reads and registers its job under one lock, and `stop_for_run` lists and stops checks
+     under the same lock (WP-A's review); a run is active (its entry "preparing") before it stops checks, so a check is
+     either registered and stopped, or refused. *What counts as a reading*: a run of this agent from its entry
+     ("starting", "preparing") until its readers and its finish have ended, and a Results job of kind "handwriting"
+     (Read handwriting, Retry, Continue, Read with AI), whatever its size (one of fewer than 300 sheets reads on the
+     processor, and is still refused beside, for the processor's sake). *What does not*: the drawer's Test on sample
+     sheets (it never asks for the card), JPG copies still being made after a run's readers have ended, result files
+     being written for a batch again, Evaluate, Results' lists being built, a Google batch being sent or fetched. They
+     use the processor, not the card: a check beside them is right but its speed figure is lower.
    - *Said*: a status, one line, details and what to do, in the Guide's words (`hw_check.describe`): ready ("NVIDIA
      GeForce RTX 4060: CRATOR can read handwriting on it, about N times as fast as the processor on CRATOR's test
      sheets": what was measured, not corrected by `READ_ONCE_GAIN`; the Guide says that a template with printed values
