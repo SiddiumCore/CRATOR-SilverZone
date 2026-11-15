@@ -18,6 +18,7 @@ from agent.results_indexes import ACTION_WAIT_S, Indexes
 
 import base64
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -61,6 +62,50 @@ MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 
 def _error(status: int, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail=message)
+
+
+def put_kept_answers_in_place(record: Path, result_path: Path) -> None:
+    """The reader could not put AI's answers into handwriting.jsonl (Results held it past the waits): it kept them whole
+    under their own name (src/generic/handwriting.py). Put in place now (tried again, about 9.5 s); else the job says
+    exactly where they are and what to do. Any other failure of the reader: as before."""
+    from src.generic.handwriting import FINAL_FILE
+    from src.generic.patient_io import replace_patiently
+
+    try:
+        kept = str(json.loads(result_path.read_text(encoding="utf-8")).get("keptAnswers") or "")
+    except (OSError, ValueError, AttributeError):
+        kept = ""
+    if not kept or not (Path(record) / kept).is_file():
+        raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+    try:
+        replace_patiently(Path(record) / kept, Path(record) / FINAL_FILE)
+    except OSError:
+        raise RuntimeError(
+            f"AI's answers were read and are saved in the batch's .crator folder as {kept}, but another program kept "
+            f"{FINAL_FILE} there open, so they are not in the results yet. Close that program, then rename {kept} to "
+            f"{FINAL_FILE} in the .crator folder (replacing it). Do not read with AI again: these answers are already "
+            "paid for.") from None
+
+
+def put_back(source: Path, target: Path, folder: Path, what: str) -> bool:
+    """A file set aside before a reading, put back after it failed or was cancelled: a put-back refused while Results
+    reads the file is tried again (about 9.5 s); one that still fails is logged and the file set aside kept beside it
+    to put back by hand. Returns whether it was put back."""
+    from src.generic.patient_io import replace_patiently
+
+    try:
+        replace_patiently(source, target)
+        return True
+    except OSError:
+        logging.getLogger(__name__).warning("The %s of %s could not be put back; the earlier one is kept as %s", what, folder,
+                                            Path(source).name, exc_info=True)
+        return False
+
+
+LIST_BUSY = "The list of batches is being written just now: try again in a moment."
+RECORD_BUSY = "This batch's record is being written just now: try again in a moment."
+CORRECTIONS_BUSY = ("This batch's corrections cannot be read or written just now (another program has edits.json open): "
+                    "nothing was {}. Try again in a moment.")
 
 
 CACHED_SHEETS = 250_000
@@ -276,7 +321,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not folder:
             raise _error(400, "No results folder was given.")
         path = Path(folder).expanduser()
-        if not registry.is_known(path):
+        try:
+            known = registry.is_known(path)
+        except PermissionError:  # the list held at that instant: momentary (the screens ask again), never "not known"
+            raise _error(503, LIST_BUSY) from None
+        if not known:
             raise _error(403, "This results folder is not known to CRATOR. Open it from the Results screen first.")
         if not runstore.has_run(path):
             raise _error(404, "No CRATOR results were found in this folder.")
@@ -427,6 +476,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 return document, None  # not saved before: as given
             except TemplateLocked:
                 raise
+            except OSError:
+                # Not readable just now (another program has it open): never the editor's copy of the picture's place,
+                # which may be out of date, saved instead.
+                raise _error(409, "The template could not be read just now (another program has it open): save again in a moment.") from None
             except Exception:
                 return document, None  # unreadable now: the save reports what is wrong
             if current:
@@ -777,11 +830,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def light_summary(folder: Path) -> Dict[str, Any]:
         """The summary ``load_run`` gives (run.json with the template's answer, handwriting and printed columns),
         without reading a sheet."""
-        return dict(ri.Batch(folder).summary)
+        try:
+            return dict(ri.Batch(folder).summary)
+        except PermissionError:  # a record file held at that instant: momentary, asked again
+            raise _error(503, RECORD_BUSY) from None
 
     @router.get("/runs")
     def list_runs():
-        return {"runs": registry.list()}
+        try:
+            return {"runs": registry.list()}
+        except PermissionError:
+            raise _error(503, LIST_BUSY) from None
 
     @router.post("/runs/open")
     async def open_run(request: Request):
@@ -821,7 +880,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     def folder_results(path: Path, suggestion: Optional[Path] = None) -> Dict[str, Any]:
         """``/runs/peek``'s answer for a folder that holds a batch's record."""
-        edits = runstore.read_edits(path)
+        try:
+            edits = runstore.read_edits(path)
+        except PermissionError:
+            raise _error(409, "This batch's corrections cannot be read just now (another program has edits.json open): "
+                              "try again in a moment.") from None
         corrected = sum(1 for entry in edits.values() if (entry.get("values") or {}))
         verified = sum(1 for entry in edits.values() if entry.get("verified"))
         try:
@@ -988,7 +1051,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "infoColumns": role_columns(meta, "info") if meta else [],
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
             # Its Google batch (AI at half price): waiting, finished, or None.
-            "aiBatch": ai_batches.state(folder),
+            "aiBatch": ai_batch_shown(folder),
             # Every column of the result files in order, CRATOR's own among the template's (Column order).
             "resultColumns": result_columns(summary),
             "files": files,
@@ -1029,7 +1092,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if preparing is None:
                 raise
         # The list is being prepared: everything that reads no sheet, and how far the list got.
-        batch = ri.Batch(folder)
+        try:
+            batch = ri.Batch(folder)
+        except PermissionError:  # a record file held at that instant: momentary, asked again
+            raise _error(503, RECORD_BUSY) from None
         summary = dict(batch.summary)
         answer = summary_answer(folder, summary, batch)
         answer.update({"preparing": preparing, "statusCounts": None, "issueCounts": None, "reviewedCount": None,
@@ -1210,6 +1276,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             result = await run_in_threadpool(work)
         except KeyError as exc:
             raise _error(400, key_error_text(exc)) from None
+        except PermissionError:
+            raise _error(409, CORRECTIONS_BUSY.format("saved")) from None
         # After the index's lock is let go (run.json's lock is taken for the note: batch_lock's order).
         await run_in_threadpool(corrections_while_written, folder)
         metrics.count("use.reviewCorrections", result.pop("corrections"))
@@ -1314,6 +1382,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 with undo_lock:
                     undo_log[str(body.get("undo"))] = record["stored"]
             raise _error(400, key_error_text(exc) if isinstance(exc, KeyError) else str(exc)) from None
+        except PermissionError:
+            if record is not None:  # nothing was changed: the undo stays available
+                with undo_lock:
+                    undo_log[str(body.get("undo"))] = record["stored"]
+            raise _error(409, CORRECTIONS_BUSY.format("changed")) from None
         except BaseException:
             if record is not None:
                 with undo_lock:
@@ -1685,7 +1758,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
-        if ai_batches.is_active(folder):
+        try:
+            waiting = ai_batches.is_active(folder)
+        except BatchBusy as exc:  # its state not read just now: never a reading at full price on that
+            raise _error(409, str(exc)) from None
+        if waiting:
             raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
         # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
         return await run_in_threadpool(start_handwriting, folder, body)
@@ -1802,11 +1879,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                         pass
                     return {"cancelled": True}
                 if process.returncode != 0:
-                    raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+                    put_kept_answers_in_place(record, result_path)
                 from src.generic.finish import handwriting_read_again, note_files_behind
 
                 note_files_behind(folder, "the unsure handwriting read with AI")  # until the files show it (review F1)
-                handwriting_read_again(folder)  # the run's handwriting is this reading's now (review F2)
+                unrecorded = handwriting_read_again(folder)  # the run's handwriting is this reading's now (review F2)
                 try:
                     reading = json.loads(result_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -1822,7 +1899,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 cache.invalidate(folder)
                 # The reading is saved: the files follow, waiting for another writer; never a failed reading (review F1).
                 present = present_kinds(folder, exclude=formats)
-                return {**files_after_change(folder, formats + present, job), "kept": 0, "aiUnsure": reading}
+                files = files_after_change(folder, formats + present, job)
+                if unrecorded:  # the reading is in; that it replaced the run's could not be recorded: said
+                    files["fileWarnings"] = list(files.get("fileWarnings") or []) + [unrecorded]
+                return {**files, "kept": 0, "aiUnsure": reading}
 
             try:
                 return jobs.start("handwriting", work_unsure, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
@@ -1855,21 +1935,20 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             return False
 
         def restore_checkpoint(moved: bool) -> None:
-            """``again`` failed or was cancelled: the checkpoint and handwriting.jsonl are as they were before."""
+            """``again`` failed or was cancelled: the checkpoint and handwriting.jsonl are as they were before. A put-back
+            refused while Results reads the file is tried again (about 9.5 s); one that still fails is logged, the
+            earlier file kept beside it (``.previous``) to put back by hand."""
             if not again:
                 return
-            try:
-                if moved:
-                    os.replace(set_aside, checkpoint)
-                else:
+            if moved:
+                put_back(set_aside, checkpoint, folder, "handwriting checkpoint")
+            else:
+                try:
                     checkpoint.unlink(missing_ok=True)
-            except OSError:
-                pass
-            try:
-                if final_aside.is_file():
-                    os.replace(final_aside, record / FINAL_FILE)
-            except OSError:
-                pass
+                except OSError:
+                    pass
+            if final_aside.is_file():
+                put_back(final_aside, record / FINAL_FILE, folder, "handwriting")
 
         def work(job):
             env = os.environ.copy()
@@ -1911,7 +1990,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             from src.generic.finish import handwriting_read_again, note_files_behind
 
             note_files_behind(folder, "the handwriting read again" if again else "the handwriting read")  # review F1
-            handwriting_read_again(folder)  # what the run's finish could not keep is read now (review F2)
+            unrecorded = handwriting_read_again(folder)  # what the run's finish could not keep is read now (review F2)
             kept = 0
             if again:
                 # Checkpoint rows first: a sheet's row in handwriting.jsonl (what
@@ -1944,6 +2023,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # another writer and never make it look failed (review F1).
             present = present_kinds(folder, exclude=formats)
             files = files_after_change(folder, formats + present, job)
+            if unrecorded:  # the reading is in; that it replaced the run's could not be recorded: said
+                files["fileWarnings"] = list(files.get("fileWarnings") or []) + [unrecorded]
             handwriting_counts(record)
             return {**files, "kept": kept}
 
@@ -2000,10 +2081,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(409, str(exc)) from None
         return {"batch": state}
 
+    def ai_batch_shown(folder: Path) -> Optional[Dict[str, Any]]:
+        """The AI batch's state for a screen (the last one shown while its file cannot be read; none yet: 409)."""
+        try:
+            return ai_batches.state(folder)
+        except BatchBusy as exc:
+            raise _error(409, str(exc)) from None
+
     @router.get("/runs/ai-batch")
     def ai_batch_state(dir: str):
         folder = known_run(dir)
-        return {"batch": ai_batches.state(folder)}
+        return {"batch": ai_batch_shown(folder)}
 
     @router.post("/runs/ai-batch/check")
     async def ai_batch_check(request: Request):
@@ -2011,7 +2099,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir")) if body.get("dir") else None
         started = ai_batches.check(folder)
-        return {"checking": started, "batch": ai_batches.state(folder) if folder is not None else None}
+        return {"checking": started, "batch": ai_batch_shown(folder) if folder is not None else None}
 
     @router.post("/runs/ai-batch/cancel")
     async def ai_batch_cancel(request: Request):
@@ -2027,7 +2115,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         """The runs whose Google batch is not finished, with their state (the Results list follows them)."""
         items = []
         for folder in ai_batches.waiting_runs():
-            state = ai_batches.state(folder)
+            try:
+                state = ai_batches.state(folder)
+            except BatchBusy:
+                continue  # not read just now and never shown: in the next answer
             if state is not None:
                 items.append({"dir": str(folder), "batch": state})
         return {"batches": items}
