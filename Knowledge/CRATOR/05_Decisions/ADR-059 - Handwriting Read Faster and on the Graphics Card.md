@@ -258,7 +258,8 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      lines); measured in the last window on this PC and on the emulated 6 processors (more than about 5% of the sheets
      a second anywhere goes back to the coordinator before the soak).
 33. **Faster with the card, or dropped: measured in the run (the last window, 15 November).** `hw_card.SpeedProbe`,
-   asked by `LocalZoneReader.submit` for every sheet it hands out while the card reads. After `PROBE_WARMUP` (60 s from
+   asked by `LocalZoneReader.route` for every sheet it hands out while the card reads (before the sheet is planned,
+   item 35). After `PROBE_WARMUP` (60 s from
    the card's start), every new sheet is read by the reader processes alone, as if the card were off (the card keeps its
    process and finishes what it holds; nothing on screen changes), for a settle (the sheets in flight turn over: 1.5 x
    in flight / the rate, at least 3 s) and a measurement (200 sheets at the card's rate, 8 to 40 s): a probe reads at
@@ -282,12 +283,55 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    the reader processes alone only for 8 to 40 s: work that piles up behind the processor more slowly than that (memory, the
    PC's heat) is not seen. It cannot see a card that would have been faster later (a reading that starts with sheets
    the card is poor at); a dropped card is not tried again in that reading. In the last 2 x in-flight sheets of a
-   reading nothing is decided, so a card that slows only the end of a reading stays to the end.
+   reading nothing is decided, so a card that slows only the end of a reading stays to the end. A weak card
+   (graphics built into the processor, a card with little memory; `hw_adapters.choose` tries them when there is no
+   card with 2 GiB of its own) is the limit while it reads, and the hybrid then reads whole sheets beside it on the
+   processor: that narrows the gap the probe sees, so such a card can come out "as fast" (within 5%) and be kept.
+   Graphics built into the processor share its power and heat budget: what the card takes from the reader processes
+   is in the comparison as a net effect, nothing more is known of it. A card found slower is dropped about 2.5 to 3
+   minutes after its start and the rest of the reading is a processor run in every respect (item 35).
 34. **Sheet threads with printed values read once** (the last window): a sheet spends longer in its thread before a
    reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
    it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
    or without it; with the card at least 64 + readers as before (`handwriting.run_handwriting_extraction`). Measured on
    this PC, 16 readers, the template as it will be, on the processor: 18 threads 22.7 sheets a second, 32 threads 31.2.
+35. **Printed values read once where the processor reads, not where the card does (rule R, task master, 15
+   November).** Measured (block A, 15 November; code cdf0c7d; sheets a second, the template as it will be against the
+   same template with "read it once" unticked): on the processor alone the layer (ADR-061) gains 23-26% on 4, 6 and 8
+   logical processors (four 9.1 against 7.3, six 14.6 against 11.5, eight 19.2 against 15.6) and 4% on this PC (28.5
+   against 27.4: its comparisons in the coordinator are the limit); with the card it never pays: four 10.7 against 10.6
+   (noise), six 20.4 against 23.7 (-14%), eight 22.6 against 25.6 (-12%), this PC 31.0 against 40.5 (-24%). Its audits
+   read whole sheets on the processor (17% of the sheets on six and this PC), what the card read unchecked teaches no
+   print, and its comparisons move the limit to the coordinator. So: **one question per new sheet**, asked before the
+   sheet is planned (`LocalZoneReader.route`; its answer goes with the sheet to `submit`, so a sheet's plan and its route
+   never disagree): does the card read new sheets now?
+   - *Yes* (`ON_CARD`): the sheet is planned **without** the layer: every value set "read it once" is read like any
+     other value; nothing compared, audited, taught or given. Its readings are those of the same template with "read it
+     once" unticked. The hybrid's "beside" sheets are such sheets (plain while the card is in use).
+   - *No*: planned **with** the layer exactly as a processor run plans it. "No" is: no card in this reading
+     (`ON_PROCESSOR`); the card was dropped (the probe, a failure, a kill, a wrong answer: the rest of the reading is a
+     processor run in every respect, layer included; Automatic is never slower than the processor run, and a dropped
+     card on a small PC does not lose the layer's 23-26%); or a speed probe's stretch is running, settle and measurement
+     (`ON_PROBE`: read on the processor with the layer, the real alternative the probe measures; its "without" rate is
+     taken from these sheets).
+   - The library is one per reading: prints learned in a stretch are kept for the next stretch and for after a drop.
+     An audit or a teaching belongs to its sheet's plan and is resolved once, when that sheet's readings come back,
+     whatever the stretch is doing by then; a sheet planned with the layer is read on the processor, so it is never card
+     unchecked and never revoked.
+   - Sheets in flight at a drop (planned without the layer) are read whole and plain on the processor as before; a sheet
+     routed to the card whose card is dropped before it is read goes to the processor whole and plain too.
+   - A cold library does not hide the layer from a short stretch: in the processor runs of block A its gain is there in
+     the first 15 s (four 9.4 against 7.5 sheets a second, six 14.6 against 12.1, eight 20.6 against 16.1): prints are
+     established within a few dozen sheets.
+   - Said where it is seen: the reuse record (`sheets`: planned with the layer, of them in probes, and without it with
+     why, "the graphics card read these"; a sheet read again after a wrong answer is planned, and counted, again), the
+     device record (`readOnce`, `sheetsEveryValueRead`) and the device line ("printed values are read on every sheet
+     while it reads"). The thread rule (item 34) is unchanged.
+   - Unreachable now (kept until WP-F's review decides): a value the card gave unchecked reaching `PrintReuse.learned`
+     (`learn(unchecked=True)`, the `notTaughtByCard` count) and an audit read on the processor while the card reads
+     (`sheetsAudit` stays 0). Still reached: revocation and the "again" pass after a wrong card answer, for the sheets the
+     card read unchecked (all planned without the layer); the card is dropped by then, so they are read again on the
+     processor with the layer, as a processor run reads them.
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
@@ -301,9 +345,9 @@ again. What the checks bound: a card wrong on k unchecked batches of a reading (
 unnoticed with probability (1 - 0.05)^k: 0.6% at k = 100, under 1e-10 at k = 500, of the ~47,000 batches of a lakh. A
 fault confined to fewer batches than that can pass. The rate is one number; its price is measured in the timings
 (each check reads one batch on the processor: 0.43 s of one reader process on average here). With printed values read
-once (ADR-061), a value given from a print is that print's reading, made only from readings equal to the processor's
-(read on it, or in a card batch it checked); it is not that box's own reading, and such a box never reaches the card
-or a check.
+once (ADR-061), a value given from a print is that print's reading, made only from readings on the processor (item 35:
+the layer works only where the processor reads); it is not that box's own reading, and such a box never reaches the
+card or a check.
 
 **For a layer before the model** (WP-F: identical printed text read once and reused). A sheet's lines are decided to
 go to the model in one place per path: `hw_card.lines_for_the_model(prep)` on the card path (all lines today) and

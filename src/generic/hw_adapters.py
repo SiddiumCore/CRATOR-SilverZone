@@ -5,9 +5,9 @@ DirectML's ``device_id`` is the adapter's index in DXGI's own order (``IDXGIFact
 and passes the index of the one it chose. Chosen deliberately: of the hardware adapters of a graphics maker (NVIDIA,
 AMD, Intel), a card with at least ``MIN_DEDICATED`` of its own memory (the one with the most), else the best of the
 others: graphics built into the processor, or a card with little memory of its own. Those are tried and kept only
-while they read clearly faster than the processor would (``hw_card.FLOOR``). Left out: software adapters (Microsoft
-Basic Render Driver: also all a remote desktop session or a card without its driver shows), and adapters of no
-graphics maker (virtual and remote displays).
+while the run is faster with them than without (``hw_card.SpeedProbe``, ADR-059 item 33). Left out: software
+adapters (Microsoft Basic Render Driver: also all a remote desktop session or a card without its driver shows), and
+adapters of no graphics maker (virtual and remote displays).
 
 Standard library only (ctypes); everywhere but Windows, and when DXGI cannot be asked, the list is empty.
 """
