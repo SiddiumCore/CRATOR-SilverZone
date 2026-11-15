@@ -78,7 +78,7 @@ try {
     $alias = Join-Path ([IO.Path]::GetTempPath()) "CRATOR-publish-$version"
     New-Item -ItemType Directory -Force $alias | Out-Null
     Copy-Item $zip (Join-Path $alias 'CRATOR.zip') -Force
-    $notes = "CRATOR $version, in-house (SilverZone) edition, for Windows. No licence key is needed.`n`nNew PC: run CRATOR-Setup-$version-win-x64.exe. Installed PCs update from inside CRATOR (Settings > Updates) while this repository is public.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
+    $notes = "CRATOR $version, in-house (SilverZone) edition, for Windows. No licence key is needed.`n`nNew PC: run CRATOR-Setup-$version-win-x64.exe. Installed PCs update from inside CRATOR (Check for updates, in the sidebar under the version number) while this repository is public.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
     & gh release create "v$version" $installer "$installer.sha256" $zip (Join-Path $alias 'CRATOR.zip') $release "$release.sig" `
         --repo $releases --title "CRATOR $version" --notes $notes --latest
     if ($LASTEXITCODE -ne 0) { Stop-Publish 'The GitHub upload failed.' }
@@ -96,7 +96,7 @@ try {
     Write-Host "Done. CRATOR $version (in-house edition) is in $releases." -ForegroundColor Green
     Write-Host 'To update the company PCs:'
     Write-Host "  1. gh repo edit $releases --visibility public --accept-visibility-change-consequences"
-    Write-Host '  2. On each PC: CRATOR > Settings > Updates > Check for updates, then install.'
+    Write-Host '  2. On each PC: in CRATOR''s sidebar, under the version number at the bottom: Check for updates, then install.'
     Write-Host "  3. gh repo edit $releases --visibility private --accept-visibility-change-consequences"
     Write-Host 'A new PC: copy the installer from the release page and run it.'
 } catch {
