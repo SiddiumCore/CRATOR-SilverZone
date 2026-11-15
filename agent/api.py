@@ -2082,6 +2082,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 put_back(final_aside, record / FINAL_FILE, folder, "handwriting")
 
         def work(job):
+            if getattr(ctx, "graphics_check", None) is not None:
+                ctx.graphics_check.stop_for_run()  # a graphics card check under way gives the card to this reading (ADR-059 item 36)
             env = os.environ.copy()
             env["GEMINI_API_KEY"] = api_key
             log_path = record / "handwriting.log"

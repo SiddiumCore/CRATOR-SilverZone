@@ -3272,6 +3272,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			] + (["--resultFiles", result_files] if result_files else []) + config_args + ticket_args
 			say(f"CRATOR_PROGRESS_TOTAL total={overall_omr_total}")
 			base_env = worker_env()
+			graphics_check.stop_for_run()  # a graphics card check under way gives the card to this run (ADR-059 item 36)
 			try:
 				return start_readers(args, base_env, ticket_args)
 			except Exception as exc:
@@ -4061,5 +4062,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	app.include_router(build_drawer_router(api_context))
 	app.include_router(build_eval_router(api_context))
 	app.include_router(build_design_router(api_context))
+	# Settings' graphics card panel (ADR-059 item 36): Check now never while a run reads here; a run stops a check.
+	from agent.graphics_card import GraphicsCheck, build_graphics_router
+
+	def runs_active() -> bool:
+		with processes_lock:
+			return any(process_record_is_active(record) for record in processes.values())
+
+	graphics_check = GraphicsCheck(jobs=jobs, worker_command=worker_base_command, cwd=project_root,
+	                               popen_options=worker_process_group_options, terminate=terminate_child, runs_active=runs_active)
+	api_context.graphics_check = graphics_check
+	app.state.graphics_check = graphics_check
+	app.include_router(build_graphics_router(graphics_check))
 
 	return app
