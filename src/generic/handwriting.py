@@ -327,7 +327,7 @@ class LocalZoneReader:
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
 
-    def route(self) -> str:
+    def route(self, waited: bool = False) -> str:
         """Where a new sheet is read (ADR-059 item 35, rule R), asked once per sheet before it is planned; its answer
         goes with the sheet to ``submit``: ``hw_card.ON_CARD`` (the card reads new sheets now) or ``ON_PROBE`` (a speed
         probe's stretch: read on the processor), both planned without printed values read once (the card is in use), or
@@ -339,7 +339,9 @@ class LocalZoneReader:
         probe = getattr(self, "probe", None)
         if card is None or card.failed or probe is None:
             return ON_PROCESSOR
-        return ON_PROBE if probe.route() else ON_CARD  # every sheet handed out while the card reads counts for the probe
+        # Every sheet handed out while the card reads counts for the probe; ``waited``: it had to wait for the bubble
+        # reading's straightening (the reading was limited by its feed: ADR-059 item 33).
+        return ON_PROBE if probe.route(waited) else ON_CARD
 
     def release(self, route: Optional[str]) -> None:
         """A sheet given a route counted by the probe and never submitted (it failed before): its end is the probe's too."""
@@ -1438,6 +1440,7 @@ def _run_ai_unsure_extraction(
     return result
 
 
+FEED_WAIT = 0.02  # s: a sheet whose straightening took longer to arrive waited for the bubble reading (ADR-059 item 33)
 READ_ONCE_THREADS_PER_READER = 2  # sheet threads a reader process with printed values read once (ADR-059 item 34)
 
 
@@ -1741,7 +1744,9 @@ def run_handwriting_extraction(
         errors: List[str] = []
         scan = found[0] if found is not None else path
         try:
+            fed_at = time.perf_counter()
             matrix = staged.take(path) if staged is not None else None
+            waited = staged is not None and time.perf_counter() - fed_at > FEED_WAIT  # the bubble reading was behind
             if matrix is None and recorded:
                 saved = recorded.get(_path_key(path))
                 if saved is not None and saved[0] == (found[1] if found is not None else scan_fingerprint(path)):  # the scan has not changed since
@@ -1756,7 +1761,7 @@ def run_handwriting_extraction(
             # read once only where the card is not in use (no card in the reading, or it was dropped).
             asks = getattr(local_reader, "route", None) if local_crops is not None else None  # LocalZoneReader's
             if asks is not None:
-                route = asks()
+                route = asks(waited)
             elif local_crops is not None and getattr(local_reader, "card", None) is not None:
                 route = ON_CARD  # fail closed: a reader with a card that cannot say where a sheet goes plans no layer
             else:

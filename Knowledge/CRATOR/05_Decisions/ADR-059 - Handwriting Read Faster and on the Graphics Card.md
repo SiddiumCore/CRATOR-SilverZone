@@ -294,6 +294,30 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    Graphics built into the processor share its power and heat budget: what the card takes from the reader processes
    is in the comparison as a net effect, nothing more is known of it. A card found slower is dropped about 2.5 to 3
    minutes after its start and the rest of the reading is a processor run in every respect (item 35).
+   **In a run fed by the bubble reading (the 1-lakh run's finding, 15 November).** A real run's handwriting is fed by
+   the bubble reading and starts slowly; every timing run before it had every sheet staged. In the 1-lakh run on the
+   final tip the first probe started 60 s after the card started, before any sheet had come back: its settle, 1.5 x in
+   flight / max(rate, 0.1), came to 1,200 s, so the stretch lasted 1,240 s: 13,234 of 13,314 sheets read on the
+   processor at 15.5 minutes, the card idle (0-3% of the GPU), handwriting 13-16 sheets a second where the card reads
+   about 31 while the bubbles run; then "no verdict" (no sheet in its window with the card). No reading changed (a
+   stretch reads on the processor); the time was lost. So, beside the staged runs, a timing or probe claim is now made
+   only from a run fed the way the owner's runs are fed. The rules since:
+   - The card's steady reading begins `CARD_WARM` (30 s) after its first sheet comes back; the first probe is due
+     `PROBE_WARMUP` (60 s) into it. A due probe starts only when its "with" window (the last `PROBE_ON` s, never earlier
+     than the steady start or the last probe's settle) holds `PROBE_MIN_SHEETS` (50) sheets finished and the reading was
+     not waiting for its feed; otherwise it is asked again `PROBE_RETRY` (10 s) later. The window is a recent one that
+     never reaches back into the start's dead time, so its rate is the card's steady rate.
+   - The settle is capped at `PROBE_SETTLE_MAX` (60 s): settle + measure at most 100 s, whatever the rates. A stretch
+     that cannot measure (too few sheets arrive, the run ends) ends inside that bound with "no verdict"; the next sheet
+     goes to the card. "No verdict" is never a failure.
+   - A reading starved by its feed (the handwriting has caught up with the bubbles) shows in both windows only how fast
+     sheets arrive: with values read once the stretch counts x 1.13, so a card as fast as the feed would read as
+     "slower" twice and be dropped for the rest of the run. A sheet that had to wait for its straightening (more than
+     `FEED_WAIT`, 20 ms, in `StagedMatrices.take`) is handed out as having waited; a probe whose window with the card
+     or whose stretch had more than `STARVED_SHARE` (10%) of such sheets cannot find the card slower ("no verdict: the
+     reading waited for the bubble reading"); a due probe does not start while the reading waits.
+   - Each probe's record says why it started then (the schedule, and how long it waited for a steady, fed window), its
+     window with the card, settle, measure, stretch, the share of sheets that waited in each window, and the verdict.
 34. **Sheet threads with printed values read once** (the last window): a sheet spends longer in its thread before a
    reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
    it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
@@ -506,6 +530,16 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 
 ## Consequences and risks
 
+- Can stopping the card hang the reading (WP-H's question, 15 November)? `ProcessLink.stop()` sends "stop" down the
+  pipe; a send to a process that no longer reads waits while the pipe is full. It is called only by `CardReader.close()`
+  and only for a card not dropped (after any drop `_fail()` kills the process: no send). At a reading's end every
+  batch is answered, nothing unread is in the pipe and the dispatcher is not sending: the few bytes go at once, then a
+  join of 5 s and a kill if still alive. "Stop handwriting only" ends the handwriting process tree (no `close()`). The
+  one bounded case: `close()` reached with sheets still under way (an unexpected exception in the reading's loop) while
+  the dispatcher sits in a blocked send to a card that stopped reading: `stop()` waits for the send lock until the
+  watchdog, still running while sheets remain, drops the card (20 s, 120 s for a new shape) and kills it; so at most
+  about 120 s, never for good. An option, not taken: about 5 lines in `stop()` (the send lock taken with a 5-s timeout;
+  if not free or the send fails, kill at once) would make that worst case 5 s.
 - The guard re-reads 10.6-15.9% of lines on the processor (4.2-5.4% near a decision, the rest their batch mates); with
   the checks (every shape's first batch, one batch in 20) and the preparation that is the processor's whole share.
 - A different card or driver could differ more than this one: the answer checks and the checks against the processor
