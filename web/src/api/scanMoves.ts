@@ -7,7 +7,9 @@ import type { BatchPlan, FolderResults } from "./platform";
  * sheet was scanned (File Path, Folder).
  */
 export type ScanMoves = {
-	state: "waiting" | "moving" | "done" | "stopped" | "failed" | "off";
+	/** "unread": the move's record could not be read just now (another program has it open) and nobody is moving;
+	 * the screen says so and looks again (never "stopped" on it). */
+	state: "waiting" | "moving" | "done" | "stopped" | "failed" | "off" | "unread";
 	message?: string | null;
 	/** Sheets of the batch (those that stay where they are included). */
 	total?: number | null;

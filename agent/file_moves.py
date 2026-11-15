@@ -22,13 +22,18 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 from fastapi import APIRouter, HTTPException, Request
 
 from src.generic import runstore, scan_moves
-from src.generic.sheet_files import crator_folder_of, moved_with, path_text_key
+from src.generic.sheet_files import crator_folder_of, moved_with, path_text_key, read_bytes_patiently
 
 log = logging.getLogger(__name__)
 
 INDEX_FILE = "file_moves.json"
 WAIT_POLL = 1.0
 BUSY_RETRY = 30.0  # another process holds a batch's move: looked at again after this
+SEEN_KEPT = 64  # the last state read of this many batches, for the screens while a state cannot be read
+LIST_UNREAD = ("CRATOR cannot read its list of scans being moved just now (another program has it open). Start again "
+               "in a moment.")
+RECORD_UNREAD = ("The record of the moves of these scans cannot be read just now (another program has it open). Try "
+                 "again in a moment.")
 
 
 def _epoch(text: Any) -> Optional[float]:
@@ -61,9 +66,11 @@ class FileMoves:
     screens' "running", what goes on at start. "Busy" also needs someone at it: a job of this agent (also one waiting for
     the run's JPG copies) or another process holding the move's lock; a move whose state says "waiting" or "moving"
     with nobody at it (cut short, or one that could not even write its end) blocks nothing and is shown as stopped,
-    with Try again. The list of moves (``file_moves.json``, written durably) only says which batches to look at: a
-    batch is put on it before its state says "waiting" and taken off after its state is final with nothing to try
-    again.
+    with Try again. A state that could not be read at an instant (``unread``: on Windows a file being replaced, or held
+    by another program) is moving while someone is at it, and decides nothing else: no "stopped", no run let in, no
+    Try again written over it (review of 15 November 2026). The list of moves (``file_moves.json``, written durably)
+    only says which batches to look at: a batch is put on it before its state says "waiting" and taken off after its
+    state is final with nothing to try again; a list that cannot be read now is never read as empty.
 
     ``jobs``: the agent's JobManager (a move is a job of kind ``move``: the updater waits for it and a stop of
     CRATOR stops it between two files). ``invalidate``: forget a batch's cached readings (where its scans are).
@@ -83,16 +90,24 @@ class FileMoves:
         self.known_batches = known_batches
         self.guard: Optional[Callable[[Path, Path, Callable[[], Any]], Any]] = None
         self._lock = threading.RLock()
+        self._seen: Dict[str, Dict[str, Any]] = {}
 
     # ------------------------------------------------------------ the list of moves not finished
 
     def _index(self) -> List[str]:
+        """The batches whose moves are not over. A list that is there and cannot be read now (another program holds
+        it) raises OSError: it is never taken for an empty one, which would let a run start beside a move, or drop
+        the other moves from it when one is added."""
         with self._lock:
             try:
-                items = json.loads(self.index_path.read_text(encoding="utf-8"))
-                return [str(item) for item in items if isinstance(item, str)]
-            except (OSError, ValueError, TypeError):
+                data = read_bytes_patiently(self.index_path)
+            except FileNotFoundError:
                 return []
+            try:
+                items = json.loads(data.decode("utf-8"))
+                return [str(item) for item in items if isinstance(item, str)]
+            except (ValueError, TypeError):
+                return []  # damaged (written durably, so only by the disk): the moves are found from their batches
 
     def _set_index(self, items: List[str]) -> None:
         """Written durably (flushed to disk, then a replace): after a power cut the list is the old one or the new."""
@@ -129,7 +144,10 @@ class FileMoves:
         """Off the list once nothing is left to do: a final state with no scan Try again could still move."""
         if not state or state.get("state") in ("off", "failed", "none") or (
                 state.get("state") == "done" and not int(state.get("retryable") or 0)):
-            self._drop(folder)
+            try:
+                self._drop(folder)
+            except OSError:
+                log.exception("%s could not be taken off the list of moves (it is looked at again at the next start)", folder)
 
     # ------------------------------------------------------------ asking for a move
 
@@ -252,7 +270,12 @@ class FileMoves:
     def resume(self) -> None:
         """At start: every move not over goes on (a stop of CRATOR, a crash, an update or a power cut cut it short),
         also one the list lost: a known batch with a plan and no final state."""
-        candidates: Dict[str, Path] = {path_text_key(item): Path(item) for item in self._index()}
+        try:
+            listed = self._index()
+        except OSError:
+            log.exception("The list of moves could not be read; the moves of the batches CRATOR knows still go on")
+            listed = []
+        candidates: Dict[str, Path] = {path_text_key(item): Path(item) for item in listed}
         try:
             for item in self.known_batches():
                 folder = Path(str(item))
@@ -261,14 +284,19 @@ class FileMoves:
         except Exception:
             log.exception("The batches CRATOR knows could not be looked at for moves cut short")
         for folder in candidates.values():
-            state = scan_moves.read_state(folder)
-            if scan_moves.unfinished(state):
-                self._add(folder)
-                if state.get("state") == "stopped":
-                    scan_moves.retry(folder)
-                self.start(folder)
-            else:
-                self._settle(folder, state)
+            try:
+                state = scan_moves.read_state(folder)
+                # A state not read now (``unread``: held by another program, or another process is at the move) is
+                # neither settled nor tried again: the job reads it when it can, or meets the other process's lock.
+                if scan_moves.unfinished(state) or (state or {}).get("unread"):
+                    self._add(folder)
+                    if state.get("state") == "stopped" and not state.get("unread"):
+                        scan_moves.retry(folder)
+                    self.start(folder)
+                else:
+                    self._settle(folder, state)
+            except Exception:
+                log.exception("The move of %s could not be looked at; it is looked at again at the next start", folder)
 
     def wait_ended(self, batch_dir: Path, seconds: float) -> bool:
         """Wait up to ``seconds`` for the batch's move job to end (True when none runs)."""
@@ -290,17 +318,39 @@ class FileMoves:
         return self.running(batch_dir) or scan_moves.locked(batch_dir)
 
     def moving_now(self, batch_dir: Path, state: Optional[Dict[str, Any]] = None) -> bool:
+        """Whether the batch's scans are being moved now: its state says waiting or moving, or could not be read now,
+        and someone is at it (a job of this agent, or a process holding the move's lock)."""
         state = scan_moves.read_state(batch_dir) if state is None else state
-        return _moving(state) and self.live(batch_dir)
+        return (_moving(state) or bool(state and state.get("unread"))) and self.live(batch_dir)
+
+    def _remember(self, key: str, state: Dict[str, Any]) -> None:
+        with self._lock:
+            self._seen.pop(key, None)
+            self._seen[key] = state
+            while len(self._seen) > SEEN_KEPT:
+                self._seen.pop(next(iter(self._seen)))
 
     def brief(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
         state = scan_moves.read_state(batch_dir)
         if not state:
             return None
+        batch_key = path_text_key(batch_dir)
+        unread = bool(state.get("unread"))
+        live = (_moving(state) or unread) and self.live(batch_dir)
+        if unread:
+            # Not read at this instant (``scan_moves.read_state``): moving while someone is at it, with the counts
+            # last read; else what was last read when that was final; else "cannot be read just now".
+            with self._lock:
+                seen = self._seen.get(batch_key)
+            if live:
+                state = dict(seen if seen and _moving(seen) else state, state="moving", message="")
+            elif seen and not _moving(seen):
+                state = seen
+        else:
+            self._remember(batch_key, state)
         keys = ("state", "message", "total", "moved", "left", "keptReasons", "keptSamples", "otherFiles", "renamed",
                 "retryable", "foldersRemoved", "roots", "scans", "started", "finished")
         brief = {key: state.get(key) for key in keys}
-        live = _moving(state) and self.live(batch_dir)
         brief["running"] = bool(live)
         if _moving(state) and not live:
             # Asked for, and nobody at it (cut short, or a move that could not even write its end): shown as stopped,
@@ -321,10 +371,20 @@ class FileMoves:
 
     def busy_scans(self, scans: Path) -> Optional[str]:
         """Why a run (or JPG copies) cannot start on this scans folder now: the scans of a finished batch are being
-        moved out of it (they would be read again)."""
-        for item in self._index():
+        moved out of it (they would be read again). What could not be read now never lets one start: a list of moves
+        not read refuses, a state not read is moving while someone is at it."""
+        try:
+            listed = self._index()
+        except OSError:
+            return LIST_UNREAD
+        for item in listed:
             folder = Path(item)
             state = scan_moves.read_state(folder)
+            if state and state.get("unread") and not state.get("scans"):
+                try:
+                    state = dict(state, scans=runstore.read_summary(folder).get("inputDir"))  # the scans its run read
+                except Exception:
+                    pass
             if not state or not self._same_scans(state, scans):
                 continue
             if self.moving_now(folder, state):
@@ -340,7 +400,11 @@ class FileMoves:
         """A warning before a run: scans of an earlier batch that could not be moved for a reason that may pass (open
         in another program, no permission ...) are still in this folder (a run now reads them again). Scans that stay
         for good (a link, a path too long, a scan changed since) are said once, on that batch's screens, not here."""
-        for item in self._index():
+        try:
+            listed = self._index()
+        except OSError:
+            return None  # a warning only: said at the next look
+        for item in listed:
             folder = Path(item)
             state = scan_moves.read_state(folder)
             if not state or not self._same_scans(state, scans) or state.get("state") not in ("done", "stopped"):
@@ -399,13 +463,16 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
         scans = Path(str(summary.get("inputDir") or ""))
         inside = crator_folder_of(scans) if str(scans) else None
         brief = moves.brief(folder)
-        other = moved_with(folder) if brief is None else None
+        try:
+            other, looked = (moved_with(folder, strict=True) if brief is None else None), True
+        except OSError:
+            other, looked = None, False  # not read now: Move now is not offered on it (looked at again next poll)
         return {
             "moves": brief,
             "off": f"The scanned sheets folder is inside “{inside.name}”, so its scans stay where they are." if inside else None,
             # Move now is offered for a batch never moved whose scans folder is still there and whose scans no other
             # batch's move took.
-            "canMove": bool(str(scans)) and scans.is_dir() and inside is None and other is None,
+            "canMove": looked and bool(str(scans)) and scans.is_dir() and inside is None and other is None,
             "movedWith": moved_with_words(other) if other else None,
         }
 
@@ -435,7 +502,10 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
                 raise HTTPException(status_code=400, detail="The scanned sheets folder is inside Processed_files or Error_files, so its scans stay where they are.")
             if not scans.is_dir():
                 raise HTTPException(status_code=400, detail=f"The scanned sheets folder is not available: {scans}")
-            other = moved_with(folder)
+            try:
+                other = moved_with(folder, strict=True)
+            except OSError:
+                raise HTTPException(status_code=409, detail=RECORD_UNREAD) from None
             if other:
                 raise HTTPException(status_code=409, detail=moved_with_words(other))
             processed = (str(body.get("processedDir") or "")).strip() or None
@@ -469,6 +539,8 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
         folder = known(body.get("dir") if isinstance(body, dict) else None)
         which = str(body.get("which") or "")
         state = scan_moves.read_state(folder) or {}
+        if state.get("unread"):
+            raise HTTPException(status_code=409, detail=scan_moves.UNREAD_STATE)
         if which == "list":
             target = str(state.get("listFile") or "")
             if not target or not Path(target).is_file():
