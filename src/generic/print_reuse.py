@@ -120,12 +120,14 @@ class PrintReuse:
         lib = self.library
         sheet_streaks = [streaks]
 
-        def prepared_with_streaks(column: str, crop: np.ndarray) -> Dict[str, Any]:
+        def prepared_with_streaks(column: str, crop: np.ndarray, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
             if sheet_streaks[0] is None and page is not None:
                 sheet_streaks[0] = self.page(page)
             lines = None
             if sheet_streaks[0] is not None:
                 lines = print_compare.crop_streaks(sheet_streaks[0], page_to_original, self.rects[column], np.asarray(crop).shape[1])
+            if base is not None:  # the box made ready once; only its streak columns are added (prepare's own rule)
+                return print_compare.with_streaks(base, lines)
             return print_compare.prepare(crop, lines)
 
         for column in self.columns:
@@ -140,7 +142,7 @@ class PrintReuse:
                 if prepared["box"] is not None:
                     matched = lib.match(column, prepared, first_only=True)
                     if matched is None:
-                        prepared = prepared_with_streaks(column, crop)
+                        prepared = prepared_with_streaks(column, crop, prepared)
                         matched = lib.match(column, prepared)
             else:
                 prepared = prepared_with_streaks(column, crop)
