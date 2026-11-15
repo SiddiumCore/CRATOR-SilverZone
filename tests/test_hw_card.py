@@ -713,26 +713,38 @@ class _Clock:
         return self.now
 
 
-def _simulate(rates, minutes=30.0, pending=10 ** 6, in_flight=40, step=0.05, gain=1.0):
+def _simulate(rates, minutes=30.0, pending=10 ** 6, in_flight=40, step=0.05, gain=1.0, feed=None):
     """The speed probe in a simulated run: ``rates(t)`` gives (sheets a second with the card, without it) at t seconds
     after the card's start; sheets finish at the rate of the path they took (the card's, or the processor's during a
-    probe once the pipeline has turned over). Returns the record, the probe and when the card was found slower."""
+    probe once the pipeline has turned over). ``feed(t)``: how fast the bubble reading straightens sheets; when it is
+    the slower, sheets finish at its rate and are handed out having waited for it (a reading starved by its feed).
+    Returns the record, the probe and when the card was found slower."""
     clock = _Clock()
     record = hw_card.DeviceRecord(name="Test card")
     probe = hw_card.SpeedProbe(record, pending, clock=clock)
     probe.gain = gain  # a reading with values read once: hw_card.READ_ONCE_GAIN
+
+    def hand(waited):
+        try:
+            return probe.route(waited)
+        except TypeError:  # the probe before the fed-run rules is not told
+            return probe.route()
+
     for _ in range(in_flight):
-        probe.route()
+        hand(False)
     owed, slower_at = 0.0, None
     while clock.now - 1000.0 < minutes * 60:
         t = clock.now - 1000.0
         with_card, without = rates(t)
         under_way = probe._probe is not None and clock.now >= probe._probe + 2.0
-        owed += (without if under_way else with_card) * step
+        rate, waited = (without if under_way else with_card), False
+        if feed is not None and feed(t) < rate:
+            rate, waited = feed(t), True
+        owed += rate * step
         while owed >= 1.0:
             owed -= 1.0
             probe.finished()
-            probe.route()
+            hand(waited)
         if probe.slower and slower_at is None:
             slower_at = t
             break
@@ -753,9 +765,71 @@ def test_a_card_that_makes_the_run_faster_is_kept_and_probed_ever_more_rarely():
     assert slower_at is None and not probe.slower
     at = [p["at"] for p in record.probes]
     assert all(p["verdict"] == "faster with the card" for p in record.probes)
-    assert at[0] < 70 and all(b - a >= hw_card.PROBE_LATER for a, b in zip(at, at[1:]))  # clearly faster: 15 minutes
+    # The first probe after the card's steady reading (its first sheet back, CARD_WARM, PROBE_WARMUP); clearly faster:
+    # the next ones 15 minutes apart.
+    assert at[0] < hw_card.CARD_WARM + hw_card.PROBE_WARMUP + 10 and all(b - a >= hw_card.PROBE_LATER for a, b in zip(at, at[1:]))
     lost = sum(p["seconds"] * (1 - p["without"] / p["withCard"]) for p in record.probes)
     assert lost / (40 * 60) <= 0.03  # the price: the time the probes cost, at most 3% of a 40-minute run
+
+
+BOUND = hw_card.PROBE_SETTLE_MAX + hw_card.PROBE_MEASURE_MAX if hasattr(hw_card, "PROBE_SETTLE_MAX") else 100.0
+
+
+def test_a_run_fed_slowly_at_its_start_probes_only_after_the_card_reads_steadily():
+    """ADR-059 item 33, fed runs (the 1-lakh run's finding): the handwriting is fed by the bubble reading and its first sheets come
+    back late (nothing for 120 s). The first probe starts only after the card has read steadily (its first sheet back,
+    CARD_WARM, PROBE_WARMUP), its stretch stays within the bound, it finds the card faster, and the record says why it
+    started then. (Before: a probe at 60 s with no sheet back, a settle of 1.5 x in flight / 0.1, a stretch of minutes.)"""
+    record, probe, slower_at = _simulate(lambda t: (0.0, 0.0) if t < 120 else (30.0, 15.0), minutes=8)
+    assert slower_at is None and record.probes, record.probes
+    first = record.probes[0]
+    assert first["at"] >= 120 + 30 + 60 - 1, first
+    assert all(p["seconds"] <= BOUND for p in record.probes), record.probes
+    assert first["verdict"] == "faster with the card" and "steady reading" in first.get("why", ""), first
+
+
+def test_a_probe_s_stretch_never_lasts_longer_than_its_bound_and_no_verdict_is_no_failure():
+    """Many sheets in flight and a slow card (5 a second) give a settle of minutes by 1.5 x in flight / rate: capped at
+    PROBE_SETTLE_MAX, settle + measure at most 100 s. The processor reads almost nothing meanwhile (0.2 a second): too
+    few sheets for a verdict: "no verdict", never a failure, and the card reads on."""
+    record, probe, slower_at = _simulate(lambda t: (5.0, 0.2), minutes=20, in_flight=400)
+    assert record.probes and all(p["seconds"] <= BOUND for p in record.probes), record.probes
+    assert all(p["verdict"] == "no verdict" for p in record.probes), record.probes
+    assert slower_at is None and not probe.slower
+
+
+def test_the_card_s_window_holds_no_dead_time():
+    """Nothing comes back for 50 s, then the card reads 10 sheets a second against the processor's 9. The "with" rate is
+    the card's steady 10 (its window begins after the first sheet back and CARD_WARM), never diluted by the start's dead
+    time into a "slower" verdict."""
+    record, probe, slower_at = _simulate(lambda t: (0.0, 0.0) if t < 50 else (10.0, 9.0), minutes=6)
+    assert record.probes, record.probes
+    first = record.probes[0]
+    assert first["withCard"] >= 9.5 and first["verdict"] != "slower with the card", record.probes
+    assert all(p["verdict"] != "slower with the card" for p in record.probes) and slower_at is None
+
+
+def test_a_reading_starved_by_its_feed_keeps_a_faster_card():
+    """The bubble reading straightens 10 sheets a second; the card could read 30, the processor 25: both windows show
+    only the feed's 10. With values read once the stretch counts x 1.13, so 10 against 11.3 would read as "slower" twice
+    and drop a card that is faster. The sheets handed out had waited for their straightening: no verdict, the card kept."""
+    record, probe, slower_at = _simulate(lambda t: (30.0, 25.0), minutes=12, gain=hw_card.READ_ONCE_GAIN, feed=lambda t: 10.0)
+    assert slower_at is None and not probe.slower, record.probes
+    assert all(p["verdict"] != "slower with the card" for p in record.probes), record.probes
+
+
+def test_several_probes_in_a_row_each_from_a_steady_window_and_within_the_bound():
+    """The 1-lakh run's loop: after a probe the card's window restarts at its end plus its settle; with a settle of
+    minutes the next probe's window began in the future, its rate was 0 and its settle minutes again. A run fed slowly at
+    its start (nothing for 120 s), the card 1.2 times the processor (so a probe every 5 minutes): every probe's window
+    with the card lies in the past (never in the future), holds 50 sheets or more, its stretch stays within the bound,
+    and every verdict is the card's."""
+    record, probe, slower_at = _simulate(lambda t: (0.0, 0.0) if t < 120 else (18.0, 15.0), minutes=25)
+    assert len(record.probes) >= 3, record.probes
+    for p in record.probes:
+        assert p.get("withWindow", 0) > 0 and p["sheetsWithCard"] >= hw_card.PROBE_MIN_SHEETS, p
+        assert p["seconds"] <= BOUND and p["verdict"] == "faster with the card", p
+    assert slower_at is None
 
 
 def test_with_values_read_once_the_probe_counts_the_layer_by_its_factor():
@@ -792,8 +866,10 @@ def test_a_card_that_turns_slow_in_mid_run_is_dropped_by_the_next_probes():
 def test_no_verdict_with_too_few_sheets_left_or_in_a_window():
     record, probe, slower_at = _simulate(lambda t: (10.0, 20.0), pending=60, in_flight=40)  # 2 x in flight not left
     assert not record.probes and slower_at is None
-    record, probe, slower_at = _simulate(lambda t: (0.5, 1.0), minutes=20)  # under 50 sheets in a window
-    assert record.probes and all(p["verdict"] == "no verdict" for p in record.probes) and slower_at is None
+    # Under 50 sheets in the card's window: since the fed-run rules no probe even starts (no stretch to read on the
+    # processor for nothing); the card reads on.
+    record, probe, slower_at = _simulate(lambda t: (0.5, 1.0), minutes=20)
+    assert not record.probes and slower_at is None
 
 
 def test_a_run_found_slower_with_the_card_drops_it_with_the_measured_reason(reader, sheets, expected, monkeypatch):

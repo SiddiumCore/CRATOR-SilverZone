@@ -105,9 +105,9 @@ class _CountedProbe(hw_card.SpeedProbe):
         self._t = 0.0
         super().__init__(record, pending, clock=lambda: self._t)
 
-    def route(self):
+    def route(self, waited=False):
         self._t += 1.0
-        probing = super().route()
+        probing = super().route(waited)
         type(self).routes.append(probing)
         return probing
 

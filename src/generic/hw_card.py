@@ -95,20 +95,28 @@ SLOW_FACTOR = 15.0  # this many times slower than the card's best on a batch sha
 SLOW_STRIKES = 3
 SLOW_MIN_SECONDS = 0.5  # a batch this quick is never "much slower" (a busy moment, not a card spilling)
 CHECK_TIMEOUT = 300.0  # a check by a reader process not back by then: the card is dropped (its sheets read on the processor)
-# Faster, or dropped (ADR-059 item 33, the last window): is this run faster with the card than it would be without it?
-# Measured in the run itself, with its template, threads and reader processes: after PROBE_WARMUP from the card's start,
-# every new sheet goes to the reader processes alone (the card finishes what it holds; nothing on screen changes) for a
-# settle (the sheets in flight turn over: 1.5 x in flight / rate, at least PROBE_SETTLE) and a measurement (PROBE_SHEETS
-# sheets at the card's rate, PROBE_MEASURE to PROBE_MEASURE_MAX s): a probe reads at the processor's speed, so it is as
-# short as that allows. Sheets finished a second over the measurement against the PROBE_ON seconds before the probe,
-# with the card (its first CARD_WARM s left out). Slower with the card by more than PROBE_MARGIN twice in a row:
-# dropped ("this run was slower with the card than without it"); the second probe follows PROBE_CONFIRM after a failed
-# one, so a card that slows the run is gone within about three minutes of its start. Passed: the next probe after
-# PROBE_AGAIN, PROBE_LATER once the card is clearly faster (CLEARLY_FASTER). No verdict with fewer than PROBE_MIN_SHEETS
-# sheets in a window, nor when fewer than PROBE_LEFT_FACTOR times the sheets in flight are left. The checks (every
-# shape's first batch, 1 in 20, every answer's validation, the guard, revocation) do not depend on it.
+# Faster, or dropped (ADR-059 item 33, the last window, and its fed-run rules): is this run faster with the card than it
+# would be without it? Measured in the run itself, with its template, threads and reader processes. The card's steady
+# reading begins CARD_WARM s after its first sheet came back (a run fed by the bubble reading starts slowly: no dead time
+# counts); after PROBE_WARMUP s of it, and only once its last PROBE_ON s (never before the steady start) hold
+# PROBE_MIN_SHEETS sheets finished and the reading was not waiting for its feed (STARVED_SHARE), every new sheet goes
+# to the reader processes alone (the card finishes what it holds; nothing on screen changes) for a settle (the sheets in
+# flight turn over: 1.5 x in flight / rate, PROBE_SETTLE to PROBE_SETTLE_MAX) and a measurement (PROBE_SHEETS sheets at
+# the card's rate, PROBE_MEASURE to PROBE_MEASURE_MAX s): at most 100 s in all, whatever happens. A due probe that cannot
+# start yet is asked again PROBE_RETRY s later. Sheets finished a second over the measurement against the window before
+# the probe, with the card. Slower with the card by more than PROBE_MARGIN twice in a row: dropped ("this run was slower
+# with the card than without it"); the second probe follows PROBE_CONFIRM after a failed one. Passed: the next probe
+# after PROBE_AGAIN, PROBE_LATER once the card is clearly faster (CLEARLY_FASTER). No verdict with fewer than
+# PROBE_MIN_SHEETS sheets in a window, nor when fewer than PROBE_LEFT_FACTOR times the sheets in flight are left; and a
+# probe that would find the card slower while the reading waited for its feed in either window (more than STARVED_SHARE
+# of the sheets handed out had to wait for the bubble reading's straightening) gives no verdict either: both windows then
+# show only how fast sheets arrive. No verdict is never a failure. The checks (every shape's first batch, 1 in 20, every
+# answer's validation, the guard, revocation) do not depend on it.
 PROBE_WARMUP = 60.0
 PROBE_SETTLE = 3.0
+PROBE_SETTLE_MAX = 60.0
+PROBE_RETRY = 10.0
+STARVED_SHARE = 0.1
 PROBE_MEASURE = 8.0
 PROBE_MEASURE_MAX = 40.0
 PROBE_SHEETS = 200
@@ -1274,11 +1282,13 @@ class CardReader:
 
 
 class SpeedProbe:
-    """Faster with the card, or not (ADR-059 item 33; the constants' comment says how). ``handwriting.LocalZoneReader``
-    asks ``route()`` for every sheet it hands out while the card reads (True: read this one on the processor, a probe is
-    under way) and calls ``finished()`` when any sheet's reading is back; ``slower`` is set (the reason's measured
-    detail) once two probes in a row found the run slower with the card. Each probe is written to ``record.probes``.
-    Thread-safe; ``clock`` is injectable (tests)."""
+    """Faster with the card, or not (ADR-059 item 33, with its fed-run rules; the constants' comment says how).
+    ``handwriting.LocalZoneReader`` asks ``route(waited)`` for every sheet it hands out while the card reads (True: read
+    this one on the processor, a probe is under way; ``waited``: the sheet had to wait for the bubble reading's
+    straightening) and calls ``finished()`` when any sheet's reading is back; ``slower`` is set (the reason's measured
+    detail) once two probes in a row found the run slower with the card. Each probe is written to ``record.probes``
+    (why it started then, its windows and stretch, the rates, the factor, the feed's waits, the verdict). Thread-safe;
+    ``clock`` is injectable (tests)."""
 
     def __init__(self, record: DeviceRecord, pending: int, clock: Callable[[], float] = time.monotonic) -> None:
         self.record = record
@@ -1286,32 +1296,33 @@ class SpeedProbe:
         self._lock = threading.Lock()
         self._started = clock()
         self._done: "deque[float]" = deque()  # when sheets finished (any path), the last few minutes
+        self._routes: "deque[Tuple[float, bool]]" = deque()  # when sheets were handed out, and whether they waited
         self._left = int(pending)  # sheets not yet handed out
         self._in_flight = 0
         self._probe: Optional[float] = None  # a probe under way since
         self._settle = self._measure = 0.0  # this probe's lengths
-        self._card_since = self._started + CARD_WARM  # the card's own phase began (its warm start or a probe's end)
-        self._next = self._started + PROBE_WARMUP
+        self._on_from = 0.0  # this probe's "with" window began
+        self._steady: Optional[float] = None  # the card's steady reading began (CARD_WARM after its first sheet)
+        self._card_since = self._started  # the card's own phase began again (a probe's end and its settle)
+        self._next: Optional[float] = None  # the next probe is due (none before the first sheet is back)
+        self._due = 0.0  # when it was due first (a due probe that cannot start yet is asked again PROBE_RETRY later)
+        self._why = ""  # why it is due then
+        self._waiting = ""  # why a due probe has not started yet
         self._failed = 0  # probes in a row that found the run slower with the card
         self.slower: Optional[str] = None
         self.gain = 1.0  # READ_ONCE_GAIN for a reading with values read once (set before its first sheet)
 
-    def route(self) -> bool:
-        """A sheet is handed out: True while a probe is under way (read it on the processor)."""
+    def route(self, waited: bool = False) -> bool:
+        """A sheet is handed out (``waited``: it waited for its straightening): True while a probe is under way (read it
+        on the processor)."""
         with self._lock:
             now = self._clock()
             self._left -= 1
             self._in_flight += 1
+            self._routes.append((now, bool(waited)))
             self._turn(now)
-            if self._probe is None and self.slower is None and now >= self._next:
-                if self._left >= PROBE_LEFT_FACTOR * self._in_flight:
-                    since = max(self._card_since, now - PROBE_ON)
-                    rate = sum(1 for t in self._done if t >= since) / max(1e-6, now - since)
-                    self._settle = max(PROBE_SETTLE, 1.5 * self._in_flight / max(rate, 0.1))
-                    self._measure = min(PROBE_MEASURE_MAX, max(PROBE_MEASURE, PROBE_SHEETS / max(rate, 0.1)))
-                    self._probe = now
-                else:
-                    self._next = float("inf")  # the end of the reading: no verdict any more
+            if self._probe is None and self.slower is None and self._next is not None and now >= self._next:
+                self._try_start(now)
             return self._probe is not None
 
     def finished(self) -> None:
@@ -1319,35 +1330,75 @@ class SpeedProbe:
             now = self._clock()
             self._in_flight -= 1
             self._done.append(now)
+            if self._steady is None:  # the first sheet back: the card's steady reading begins CARD_WARM later
+                self._steady = now + CARD_WARM
+                self._next = self._due = self._steady + PROBE_WARMUP
+                self._why = f"{PROBE_WARMUP:g} s of steady reading (from {CARD_WARM:g} s after the card's first sheet)"
             self._turn(now)
+
+    def _waited_share(self, start: float, end: float) -> float:
+        handed = [waited for t, waited in self._routes if start <= t < end]
+        return sum(handed) / len(handed) if handed else 0.0
+
+    def _try_start(self, now: float) -> None:
+        """(Under the lock.) A due probe starts only with a steady "with" window of enough sheets and a fed reading."""
+        if self._left < PROBE_LEFT_FACTOR * self._in_flight:
+            self._next = float("inf")  # the end of the reading: no verdict any more
+            return
+        on_from = max(self._card_since, self._steady or now, now - PROBE_ON)
+        sheets = sum(1 for t in self._done if t >= on_from)
+        waited = self._waited_share(on_from, now)
+        if sheets < PROBE_MIN_SHEETS or now - on_from < 2 * PROBE_SETTLE:
+            self._waiting = f"fewer than {PROBE_MIN_SHEETS} sheets back in the card's window"
+            self._next = now + PROBE_RETRY
+            return
+        if waited > STARVED_SHARE:
+            self._waiting = "the reading was waiting for the bubble reading"
+            self._next = now + PROBE_RETRY
+            return
+        rate = sheets / (now - on_from)
+        self._settle = min(PROBE_SETTLE_MAX, max(PROBE_SETTLE, 1.5 * self._in_flight / rate))
+        self._measure = min(PROBE_MEASURE_MAX, max(PROBE_MEASURE, PROBE_SHEETS / rate))
+        self._on_from = on_from
+        self._probe = now
 
     def _turn(self, now: float) -> None:
         """(Under the lock.) A probe that has run its time gives its verdict."""
         keep = now - 2 * (PROBE_ON + PROBE_MEASURE_MAX) - 60.0
         while self._done and self._done[0] < keep:
             self._done.popleft()
+        while self._routes and self._routes[0][0] < keep:
+            self._routes.popleft()
         if self._probe is None or now < self._probe + self._settle + self._measure:
             return
         start = self._probe
-        on_from = max(start - PROBE_ON, self._card_since)
+        on_from = self._on_from
         off_from, off_to = start + self._settle, start + self._settle + self._measure
         sheets_on = sum(1 for t in self._done if on_from <= t < start)
         sheets_off = sum(1 for t in self._done if off_from <= t < off_to)
         rate_on = sheets_on / (start - on_from) if start > on_from else 0.0
         rate_off = sheets_off / (off_to - off_from)
+        waited_on, waited_off = self._waited_share(on_from, start), self._waited_share(start, off_to)
         without = rate_off * self.gain  # the processor run that would replace the card (READ_ONCE_GAIN, item 35)
         if sheets_on < PROBE_MIN_SHEETS or sheets_off < PROBE_MIN_SHEETS or start - on_from < 2 * PROBE_SETTLE:
             verdict = "no verdict"
         elif rate_on < (1.0 - PROBE_MARGIN) * without:
-            verdict = "slower with the card"
-            self._failed += 1
+            if waited_on > STARVED_SHARE or waited_off > STARVED_SHARE:
+                verdict = "no verdict: the reading waited for the bubble reading"  # the feed's rate, not the card's
+            else:
+                verdict = "slower with the card"
+                self._failed += 1
         else:
             verdict = "faster with the card" if rate_on > (1.0 + PROBE_MARGIN) * without else "as fast with the card"
             self._failed = 0
-        self.record.probes.append({"at": round(start - self._started, 1), "withCard": round(rate_on, 2),
-                                   "without": round(rate_off, 2), "factor": self.gain, "sheetsWithCard": sheets_on,
-                                   "sheetsWithout": sheets_off, "seconds": round(off_to - start, 1), "verdict": verdict})
+        why = self._why + (f"; started {start - self._due:.0f} s later: {self._waiting}" if self._waiting and start > self._due else "")
+        self.record.probes.append({"at": round(start - self._started, 1), "why": why, "withWindow": round(start - on_from, 1),
+                                   "settle": round(self._settle, 1), "measure": round(self._measure, 1),
+                                   "seconds": round(off_to - start, 1), "withCard": round(rate_on, 2), "without": round(rate_off, 2),
+                                   "factor": self.gain, "sheetsWithCard": sheets_on, "sheetsWithout": sheets_off,
+                                   "waitedWithCard": round(waited_on, 2), "waitedWithout": round(waited_off, 2), "verdict": verdict})
         self._probe = None
+        self._waiting = ""
         self._card_since = now + self._settle
         if self._failed >= 2:
             corrected = f" ({rate_off:.1f} measured x {self.gain:g} for the values read once)" if self.gain != 1.0 else ""
@@ -1355,11 +1406,14 @@ class SpeedProbe:
                            f"in two probes in a row")
             self._next = float("inf")
         elif self._failed:
-            self._next = now + PROBE_CONFIRM
-        elif verdict != "no verdict" and rate_on >= CLEARLY_FASTER * without:
-            self._next = now + PROBE_LATER
+            self._next = self._due = now + PROBE_CONFIRM
+            self._why = f"{PROBE_CONFIRM:g} s after a probe that found the card slower"
+        elif verdict == "faster with the card" and rate_on >= CLEARLY_FASTER * without:
+            self._next = self._due = now + PROBE_LATER
+            self._why = f"{PROBE_LATER / 60:g} min after a probe that found the card {CLEARLY_FASTER:g} times faster or more"
         else:
-            self._next = now + PROBE_AGAIN
+            self._next = self._due = now + PROBE_AGAIN
+            self._why = f"{PROBE_AGAIN / 60:g} min after the last probe"
 
 
 def processor_slots(processes: int) -> int:
