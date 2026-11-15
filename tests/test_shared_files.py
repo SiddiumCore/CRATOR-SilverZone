@@ -1383,3 +1383,120 @@ def test_the_record_swap_waits_for_a_held_file_up_to_three_minutes_and_says_so(t
             swap_in_record(staging, final, previous, sleep=pause, clock=lambda: now[0], held=lambda: said.append(True))
     assert said == [True]  # said once that it waits
     assert (final / "run.json").read_text(encoding="utf-8") == "old" and (staging / "run.json").is_file()
+
+
+# ------------------------------------------------------------------------------------------------ WP-A's read of 0c27c16
+
+
+def save_meanwhile(monkeypatch, batch: Path, final: Path, rows: str) -> threading.Thread:
+    """Save result files putting the run's handwriting in (under the batch's files lock, as the finish does), forced to
+    come right after the check of handwriting.jsonl's digest that precedes a replace (the second digest of a Read with
+    AI's merge, the first of a kept answers file put in): it waits for the files lock, else it is done at once."""
+    from src.generic import patient_io
+    from src.generic.finish import files_lock
+
+    def save() -> None:
+        with files_lock(batch, wait=60):
+            temp = final.with_name("handwriting.jsonl.save-tmp")
+            temp.write_text(rows, encoding="utf-8")
+            os.replace(temp, final)
+
+    finish = threading.Thread(target=save)
+    real, seen = patient_io.file_digest_hex, []
+
+    def digest(path):
+        value = real(path)
+        if Path(path) == final:
+            seen.append(value)
+            if len(seen) == finish.when and not finish.is_alive():
+                finish.start()
+                finish.join(timeout=1.5)  # lands at once, unless the check holds the files lock
+        return value
+
+    monkeypatch.setattr(patient_io, "file_digest_hex", digest)
+    return finish
+
+
+def test_the_runs_rows_saved_between_a_read_with_ais_check_and_its_replace_survive(tmp_path, monkeypatch):
+    from src.generic import handwriting as hw
+    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.fields import zone_columns
+    from tests.test_moved_scans_readers import _FakeAI, _processed, _record, compile_template, load_template_document
+
+    template, scans, out = _processed(tmp_path)
+    meta = compile_template(load_template_document(template))["crator"]
+    columns = [column for zone in ai_unsure_zones(meta) for column in zone_columns(zone)]
+    rows = [{"path": row["path"], "rel": row["rel"], "values": {column: "x" for column in columns}, "uncertain": list(columns),
+             "crossed": [], "error": ""} for row in hw.read_rows(_record(out))]
+    final = out / ".crator" / hw.FINAL_FILE
+    final.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    run_rows = "".join(json.dumps(dict(row, values={column: "RUN" for column in columns}, uncertain=[])) + "\n" for row in rows)
+    finish = save_meanwhile(monkeypatch, out, final, run_rows)
+    finish.when = 2  # the merge's check (its first digest: before it reads its rows)
+    try:
+        hw.run_handwriting_extraction(scans, out / ".crator", template, info_threads=1, extractor=_FakeAI(),
+                                      engine="ai-unsure", record_path=_record(out))
+    finally:
+        finish.join(timeout=60)
+    assert final.read_text(encoding="utf-8") == run_rows  # never replaced by AI's rows read before the run's went in
+
+
+def test_the_runs_rows_saved_between_a_kept_answers_check_and_its_replace_survive(tmp_path, monkeypatch):
+    from agent.api import put_kept_answers_first
+
+    out = tmp_path / "out"
+    record = out / ".crator"
+    record.mkdir(parents=True)
+    final = record / "handwriting.jsonl"
+    final.write_text('{"path": "a.jpg"}\n', encoding="utf-8")
+    (record / f"handwriting.ai-answers-20261115-120000-{digest_of(final)}.jsonl").write_text(
+        '{"path": "a.jpg", "values": {"Name": "AI"}}\n', encoding="utf-8")
+    run_rows = '{"path": "a.jpg"}\n{"path": "b.jpg", "values": {"Name": "RUN"}}\n'
+    finish = save_meanwhile(monkeypatch, out, final, run_rows)
+    finish.when = 1
+    try:
+        put_kept_answers_first(out)
+    finally:
+        finish.join(timeout=60)
+    assert final.read_text(encoding="utf-8") == run_rows  # never replaced by the kept answers after the check
+
+
+def test_older_kept_answers_go_at_once_when_a_newer_one_is_there(tmp_path):
+    from agent.api import put_kept_answers_first
+
+    out = tmp_path / "out"
+    record = out / ".crator"
+    record.mkdir(parents=True)
+    final = record / "handwriting.jsonl"
+    final.write_text('{"path": "a.jpg"}\n', encoding="utf-8")
+    older = record / f"handwriting.ai-answers-20261115-110000-{digest_of(final)}.jsonl"
+    older.write_text('{"path": "a.jpg", "values": {"Name": "AI"}}\n', encoding="utf-8")
+    newer = record / f"handwriting.ai-answers-20261115-120000-{'0' * 16}.jsonl"
+    newer.write_text('{"path": "a.jpg", "values": {"Name": "AI"}}\n', encoding="utf-8")
+    with pytest.raises(RuntimeError) as raised:
+        put_kept_answers_first(out)
+    assert newer.name in str(raised.value) and newer.is_file()  # the one file the words name
+    assert not older.exists() and older.with_name(older.name + ".superseded").is_file()  # never refused next
+
+
+def test_a_reading_that_went_in_is_never_failed_by_a_record_file_that_is_not_what_it_should_be(tmp_path):
+    from src.generic import finish
+
+    out = tmp_path / "out"
+    record = out / ".crator"
+    record.mkdir(parents=True)
+    (record / "run.json").write_text("not JSON", encoding="utf-8")
+    finish.handwriting_read_again(out)  # its kept stages cannot be looked for: logged, never raised
+    (record / finish.BEHIND_FILE).write_text('{"n": "x", "what": []}', encoding="utf-8")
+    finish.note_files_behind(out, "the handwriting read")  # a note that is not one: never raised, still said
+    assert "the handwriting read" in finish.files_behind(out)["what"]
+
+
+def test_a_saved_correction_is_never_failed_by_audit_lines_that_are_not_utf8(tmp_path):
+    folder = tmp_path / ".crator"
+    folder.mkdir()
+    (folder / "audit.jsonl").write_text('{"n": 1}\n', encoding="utf-8")
+    (folder / "audit.waiting.jsonl").write_bytes(b'{"n": 2, "by": "\xff"}\n')
+    runstore._append_audit(folder, [{"n": 3}])  # never raised (the correction is saved)
+    lines = [json.loads(line)["n"] for line in (folder / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert lines == [1, 2, 3]
