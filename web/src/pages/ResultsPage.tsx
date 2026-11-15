@@ -43,6 +43,7 @@ import {
 	exportSelectedSheets,
 	followJob,
 	forgetRun,
+	getAiBatch,
 	listRuns,
 	openRun,
 	openRunPath,
@@ -754,6 +755,25 @@ function ReviewView({
 	const [renamingOpen, setRenamingOpen] = useState(false);
 	const [sendingBatch, setSendingBatch] = useState(false);
 	useEffect(() => setAiBatch(summary?.aiBatch ?? null), [summary?.aiBatch]);
+	// Its Google batch's state not read just now: the batch opens all the same and the strip is asked for again.
+	const aiBatchUnread = Boolean(summary?.aiBatchUnread) && !aiBatch;
+	useEffect(() => {
+		if (!aiBatchUnread || !summary?.dir) return;
+		let stop = false;
+		const ask = (tries: number) =>
+			getAiBatch(summary.dir)
+				.then((answer) => {
+					if (!stop) setAiBatch(answer.batch);
+				})
+				.catch(() => {
+					if (!stop && tries < 10) window.setTimeout(() => ask(tries + 1), 2000);
+				});
+		const timer = window.setTimeout(() => ask(0), 1000);
+		return () => {
+			stop = true;
+			window.clearTimeout(timer);
+		};
+	}, [aiBatchUnread, summary?.dir]);
 	/** Read the open sheet again (after the Intelligence switch). */
 	const [sheetVersion, setSheetVersion] = useState(0);
 	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
@@ -952,7 +972,7 @@ function ReviewView({
 	// While the batch's result files are being written (the run's finish, a files job, another window), the notice
 	// follows the steps and goes when they end: the summary is asked again every 3 seconds (it said "checking the
 	// batch" long after the files were written; final round headless check).
-	const finishRunning = summary?.finish?.state === "running" || summary?.finish?.state === "reading";
+	const finishRunning = summary?.finish?.state === "running" || summary?.finish?.state === "reading" || summary?.finish?.state === "unknown";
 	useEffect(() => {
 		if (!finishRunning) return;
 		const timer = window.setInterval(() => void reload(), 3000);

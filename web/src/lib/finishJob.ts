@@ -17,7 +17,8 @@ export function shortProgress(text: string): string {
 
 /** What Results says about a batch whose result files were not written whole (null: nothing to say). */
 export function finishNotice(finish: { state: string; stepWords?: string; error?: string | null } | null | undefined): string | null {
-	if (!finish || finish.state === "done") return null;
+	// "unknown": its record could not be read on a first look; nothing is said until it is (the screen asks again).
+	if (!finish || finish.state === "done" || finish.state === "unknown") return null;
 	const step = finish.stepWords ? ` (${finish.stepWords.toLowerCase()})` : "";
 	if (finish.state === "running") return `The result files are being written${step}. Corrections made now are kept; the files show them once you click Save result files after this.`;
 	if (finish.state === "reading") return "The run is still reading this batch's handwriting; the result files are written when it ends. Corrections made now are kept.";
