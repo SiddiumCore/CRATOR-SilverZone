@@ -2,7 +2,7 @@
 type: history
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-11-15
 tags: [crator, history/releases]
 ---
 
@@ -166,5 +166,17 @@ tags: [crator, history/releases]
   (`pending-signature.superseded.json`): `6e73869` (printed details read with AI), `ffab1e4` (before the 12 November
   changes), `5aa00ec` (before the areas-left-out fix) and `a9c0394` (before red pen and the closer gap). (The
   `Version 2.3.3` commit's message still describes the first build.)
+- **15 November 2026: CRATOR 2.4.0 set in source, not built** (the owner's list of 14 November, after a run of
+  1,07,000 sheets with the installed 2.3.3; owner: "YEs merge" into `launch` as soon as all passes, and "Yes install"
+  `onnxruntime-directml` into `omr` at delivery). 2.3.3 plus ADR-056 to ADR-062: a large run starts at once and writes
+  its result files in steps by a process of its own; Results at a lakh of sheets from a per-batch index; the scans read
+  moved to Processed_files and Error_files and the sheet count in the file names; the column order kept in the
+  template (ticks, left-out columns, Replace on import); offline handwriting faster on the processor and on the
+  graphics card; Do not read this value and printed values read once where the processor reads; AI's e-mail
+  addresses tidied and a doubtful letter settled by the parent's name; files replaced while they are read never taken
+  for missing. Final tip `6713c3e` on `wp-a` (UI build `cf60587`). The owner's four batches against 2.3.3 (switch off
+  and on): 0 differences in the record, CSV, Excel cell for cell (but Run info's Output folder, Started and Processing
+  speed) and Access; names differ by the count only. Checks still to come: TODO-FIGURES (the full suite on the final
+  tip, the 1-lakh run). Build, signing and the package: TODO-FIGURES.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

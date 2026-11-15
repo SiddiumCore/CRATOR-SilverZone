@@ -25,7 +25,8 @@ Read this file first when continuing the project. It contains the current design
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
-  (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST).
+  (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
+  installed on the owner's office PC (ADR-056); 2.4.0 is set in source (15 November 2026), not built.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -332,6 +333,60 @@ Read this file first when continuing the project. It contains the current design
     out, its template deleted from his app). The earlier builds (`6e73869`, `ffab1e4`, `5aa00ec`, `a9c0394`) are
     marked superseded. His Final_Template (`mbdl0012332`): the name box ends above the red labels. Pushed; waiting for
     the owner's signing (`Publish-CRATOR.ps1`).
+- **14-15 November 2026: the owner's list of 14 November, SilverZone 2.4.0 in source (not built)**
+  ([[Knowledge/CRATOR/05_Decisions/ADR-056 - Large Runs - Start at Once, Finish in Steps|ADR-056]] to
+  [[Knowledge/CRATOR/05_Decisions/ADR-062 - E-mail Letter Settled by the Parent's Name, AI E-mails Tidied|ADR-062]]).
+  After a run of 1,07,000 sheets on an office PC with the installed 2.3.3 the owner wrote a list: a large run slow to
+  start with no sign of work, then no Results and no Excel file after it; the scans moved once read; the sheet count in
+  the file names; the column order kept in the template; offline handwriting much faster, on the graphics card where
+  there is one. Built on work branches, each change reviewed by another engineer, merged on `wp-a` (final tip
+  `6713c3e`).
+  - **Large runs** (ADR-056): Start answers at once (*Preparing*, Stop at any moment; the scans listed once); the
+    record is written as the sheets are read and the batch is on Results as soon as its record is in place; the result
+    files are written by a finish process of their own, in steps (`.crator/finish.json`), under the batch's locks in
+    one order (the run, a Read with AI's merge, the files, run.json); **Save result files** is a job with its progress;
+    a full Excel worksheet goes on in "Results (2)". Before, on 1,09,080 hard-linked MBDL001 sheets: the first sheet
+    103-106 s after the click, the files in 76 s with the agent at 3.42 GB. After: TODO-FIGURES (the 1-lakh run).
+  - **Results at a lakh** (ADR-056 stage 2, ADR-060): a per-batch index on this computer
+    (`<local data>/results-index/`); the screen fetches only the rows in view; "preparing" is never an answer that
+    something was done; a correction made while a reading is added is written at once. On 1,09,080 sheets: a filtered
+    page 50 ms, a sheet 5 ms, a correction 14 ms, the summary 16 ms (76 / 8 / 16 / 25 ms beside 22 busy processes);
+    the list built in 25 s, updated after a whole reading in 26 s.
+  - **Scans moved** (ADR-057, SilverZone only): the scans a run read go to `Processed_files` and `Error_files` when it
+    is done (on by default; Try again, Move now, also for batches read by 2.3.3); the sheet count is in the result
+    file names.
+  - **Columns** (ADR-058): the order kept in the template and never undone by an older tab (a revision and a merge);
+    ticks move columns together; columns left out of the result files; Use the template's order; Replace on import.
+  - **Handwriting faster** (ADR-059): on the processor every reading unchanged (one ink analysis per box, a window of
+    sheets in flight, flat memory); on the graphics card (DirectML: NVIDIA, AMD, Intel) checked against the processor,
+    a wrong card dropped and what it read unchecked read again, a speed probe that keeps the card only while the run is
+    faster with it, Settings Automatic / Off. Sheets per second, steady, his template: this PC 45.3 with the card,
+    33.9 without, 22.0 with 2.3.3; six processors 26.0 / 15.8 (2.3.3 about 9.7, 1,000 sheets of one batch); eight
+    29.0 / 21.5; four 11.7 / 9.6. Balanced gives the same as Maximum on four, six and eight processors. A per-box
+    variant was slower and is not built.
+  - **A value not read; printed values read once** (ADR-061): **Do not read this value** in the drawer (blank, never
+    flagged, every other value read as before); a printed value ticked *read it once* is read once per print and given
+    to the sheets with the same print, only where the processor reads, never while the graphics card reads (rule R2;
+    the probe compares the card with the plain processor stretch x 1.13 when values are ticked).
+  - **E-mail** (ADR-062): AI's addresses tidied, AI's own reading kept beside; one doubtful letter settled by the
+    parent's name where the two look alike, never added, left out or swayed.
+  - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
+    bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
+    10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's
+    answers go in only over the `handwriting.jsonl` they were merged into, under the files lock; answers that could
+    not go in are kept and put in first, never paid for again. Known, not built: at a lakh the list's build holds
+    `sheets.jsonl` about 12 s and `load_run` about 7 s; a new run's record swap waits for them (up to 3 minutes, and
+    says so).
+  - The owner's four batches (MBDL001, EBDL002, EBDL004, EBSR002; his template as it is today, offline handwriting, 8
+    workers, CSV, Excel and Access), 2.3.3 against the tip's reading code, the scans-move switch off and on: 0
+    differences in `sheets.jsonl`, `handwriting.jsonl` and `counts.json` (byte for byte), CSV (byte for byte), Excel
+    (674,560 cells in all, cell for cell; Run info's Output folder, Started and Processing speed are the run's own) and
+    Access (8,427 rows); the file names differ by the count only (`M1_2727`, `E2_1986`, `E4_2425`). With the switch on
+    the scans went to Processed_files and Error_files (2,726 + 1, 1,967 + 19, 2,424 + 1) in under 5 s each.
+  - Version `2.4.0` in `agent/version.py` and both smoke scripts. Checks: TODO-FIGURES (the full suite on the final
+    tip; the 1-lakh run). Web tests 9 + 128, `tsc` clean, Guide check clean (16 chapters, 654 ids, 71 screenshots). The owner:
+    `onnxruntime-directml` installed into `omr` at delivery; merged into `launch` once all passes. For the main
+    CRATOR: `Update_this.md` items 37-44.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

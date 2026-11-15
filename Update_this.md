@@ -2981,6 +2981,11 @@ found in `run.json`, `finish.json`, the files-behind note, the list of batches (
   not be written about them is said as a warning, never as a failure (a correction is answered saved; its audit line
   waits in `audit.waiting.jsonl` if `audit.jsonl` is held).
 - Files written whole, then renamed (`status.json` too), each writer with a temporary file of its own.
+- **AI's answers are never lost or paid for twice.** A Read with AI's merge that cannot put its answers into
+  `handwriting.jsonl` (held, or written meanwhile) keeps them whole (`handwriting.ai-answers-<time>-<digest>.jsonl`,
+  the digest of the file they were merged into); they are put in before the next reading or Google batch, only over
+  that very file, under the batch's files lock; a merge holds a merge lock of its own (before the files lock) so
+  that answers left as `.merging` by a merge that ended are adopted, never a live merge's.
 
 Measured on the SilverZone PC (Microsoft Defender as it is): nothing but CRATOR's own readers and writers ever refused
 an open or a replace; a reader's longest refused open 94 ms; a small file's writer at worst 1.17 s.
@@ -2989,13 +2994,15 @@ an open or a replace; a reader's longest refused open 94 ms; a small file's writ
 
 `src/generic/patient_io.py` and its callers in `src/generic/runstore.py`, `finish.py`, `results_index.py`,
 `run_folders.py`, `library.py`, `src/engine/template_documents.py`, `agent/registry.py`, `agent/app.py` (the status file
-and its lock), `agent/api.py` (the busy words), with `tests/test_shared_files.py` (68 tests). SilverZone ADR-056 holds
-the design.
+and its lock), `agent/api.py` (the busy words; `put_kept_in`, `keep_merging`, `put_kept_answers_first`), the Read with
+AI merge in `src/generic/handwriting.py` (`_run_ai_unsure_extraction`) and `MERGE_AT` in `src/generic/batch_lock.py`,
+with `tests/test_shared_files.py`. SilverZone ADR-056 holds the design.
 
 ### Known, not fixed
 
 At a lakh of sheets the list's build holds `sheets.jsonl` open for about 12 s and `load_run` about 7 s; a new run of
-the same batch whose record swap meets them waits (the swap tries again) and, past its wait, says "process it again".
+the same batch whose record swap meets them waits (the swap tries again for up to 3 minutes and the Process screen
+says it waits) and, past its wait, says "process it again".
 Reading in pieces with the file closed between them is the lasting fix (not built).
 
 ## 44. Generic bugs found beside the scan moves
@@ -3031,6 +3038,8 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 tests 9 + 25 passed, `tsc` clean, Guide check clean. After item 31: Python suite 11,602 passed (9 skipped, 2 expected failures), web
 tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots). After item 31's afternoon changes:
 Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 passed, `tsc` clean, Guide check clean.
+After items 37-44 (SilverZone 2.4.0, 15 November 2026, final tip `6713c3e`): Python suite TODO-FIGURES, web tests
+9 + 128 passed, `tsc` clean, Guide check clean (16 chapters, 654 ids, 71 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
@@ -3039,11 +3048,13 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    and the name and readers-disagree tests listed under item 31; for item 32 `test_result_layout` and the tests listed
    under it; for items 33-35 `test_ai_key_store`, `test_template_sheet`, `test_folder_window`, `test_browser_tabs`,
    the `conftest.py` guard `no_real_agent_lock` and the changes to `test_run_server`, `test_update_hardening` and
-   `test_versioned_updater`) and the full suite.
+   `test_versioned_updater`; for items 37-44 the tests listed under each item) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, `tests/ResultColumns.test.ts`, item 32, and
-   `tests/RenamedColumns.test.ts`, item 36).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, `tests/ResultColumns.test.ts`, item 32,
+   `tests/RenamedColumns.test.ts`, item 36, and for items 37-44 `tests/LargeRuns.test.ts`, `tests/ResultsListErrors.test.ts`,
+   `tests/MomentaryRefusals.test.ts`, `tests/TemplateMerge.test.ts`, `tests/TemplateSaves.test.ts` and
+   `tests/ColumnMoves.test.ts`; `tests/HandwritingCard.test.ts` and `tests/NameHint.test.ts` with the parts ported later).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
@@ -3064,6 +3075,18 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    sheet**, **Add sheet** for a template without one), lined up as every sheet is; one folder window at a time, opened
    in front, and CRATOR opens a browser tab only when it is started (not after an update or for a quick second click);
    after **Exit CRATOR** the tab stays closed; a column renamed in the drawer keeps its place in the result files (item 36).
+   Release notes for items 37-44 (the parts ported now): a large batch starts at once (*Preparing*, with Stop) and its
+   result files are written after the reading in steps the Process and Results screens name, a failed step said and
+   **Save result files** shown with its progress; a full Excel worksheet goes on in "Results (2)"; Results opens a
+   batch of a lakh of sheets and keeps its rows on the screen while a reading or corrections are added; the column
+   order saved from Results is kept in the template and never undone by another tab (a drawer that saved meanwhile
+   merges or asks), columns can be ticked and moved together, left out of the result files, or put in the template's
+   order, and importing a template with the name of one already here offers Replace (a backup kept) or Keep both;
+   offline handwriting is faster on the processor, with every reading the same as before; a value can be set **Do not
+   read this value**; AI's e-mail addresses are tidied (spaces, dots at the ends, a misspelt gmail.com), AI's own
+   reading shown beside; a file being written by one part of CRATOR is never taken by another for missing or empty;
+   reading handwriting again from Results reads the batch's own sheets; a second tab processing the same scans folder
+   is refused.
    Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's

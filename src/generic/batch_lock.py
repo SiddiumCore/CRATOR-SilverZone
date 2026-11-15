@@ -8,9 +8,14 @@ killed (ADR-056):
   that chose Replace for one batch, two PCs on one output folder);
 - ``FILES_AT``: the batch's result files (``finish.files_lock``: one writer at a time);
 - ``SUMMARY_AT``: ``run.json`` (``runstore.summary_lock``: every writer reads, changes and writes it under the lock, so
-  two writers never overwrite each other's change).
+  two writers never overwrite each other's change);
+- ``MERGE_AT``: a Read with AI's merge of its answers into ``handwriting.jsonl`` (``handwriting._run_ai_unsure_extraction``),
+  held from before its ``.merging`` file exists until the answers are in or kept.
 
-THE ORDER (ADR-056; review R4-7): RUN, then FILES, then SUMMARY. A holder only ever asks for a lock later in this list:
+THE ORDER (ADR-056; review R4-7): RUN, then MERGE, then FILES, then SUMMARY. A holder only ever asks for a lock later
+in this list. MERGE: the merge (the Read with AI worker, which holds nothing before it) waits for MERGE, then for FILES
+under it; the agent only tries MERGE without waiting (``agent/api.keep_merging``, holding nothing, or RUN from the run's
+watcher), so nothing that holds FILES or SUMMARY ever asks for MERGE. The others:
 a run holds RUN while its reader puts the record in place under FILES then SUMMARY (``run_folders.swap_record``) and
 its finish writes the files under FILES (SUMMARY a moment for the counts); Save result files and the other files jobs
 take FILES then SUMMARY, never RUN; a run.json writer takes SUMMARY alone and asks for nothing while it holds it. RUN is

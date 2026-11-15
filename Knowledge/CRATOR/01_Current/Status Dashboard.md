@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-04
+last_verified: 2026-11-15
 tags: [crator, status/current]
 ---
 
@@ -54,6 +54,26 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   (the first 2.3.3 build, `6e73869`, is superseded), waiting for the owner's signing; his printed-details template is
   live (he works with the source). Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
+  In source since 2.3.3 (14-15 November 2026, the owner's list after a run of 1,07,000 sheets with the installed
+  2.3.3; version **2.4.0**, not built): a large run starts at once and its result files are written in steps by a
+  process of their own; Results reads a per-batch index and opens at a lakh of sheets
+  ([[Knowledge/CRATOR/05_Decisions/ADR-056 - Large Runs - Start at Once, Finish in Steps|ADR-056]],
+  [[Knowledge/CRATOR/05_Decisions/ADR-060 - Results Index Made Safe Under Load, Failure and Change|ADR-060]]); the
+  scans read are moved to Processed_files and Error_files and the sheet count is in the file names
+  ([[Knowledge/CRATOR/05_Decisions/ADR-057 - Scans Moved to Processed_files and Error_files, Sheet Count in File Names|ADR-057]],
+  SilverZone only); the column order is kept in the template, with ticks, left-out columns and Replace on import
+  ([[Knowledge/CRATOR/05_Decisions/ADR-058 - Column Order Kept in the Template, Ticks, Left-out Columns, Safe Saves|ADR-058]]);
+  offline handwriting faster on the processor and on the graphics card, checked against the processor (this PC 45.3
+  sheets a second with the card, 33.9 without, 22.0 with 2.3.3;
+  [[Knowledge/CRATOR/05_Decisions/ADR-059 - Handwriting Read Faster and on the Graphics Card|ADR-059]]); **Do not
+  read this value**, and printed values read once only where the processor reads
+  ([[Knowledge/CRATOR/05_Decisions/ADR-061 - Printed Values Read Once, a Value Not Read|ADR-061]]); AI's e-mail
+  addresses tidied and a doubtful letter settled by the parent's name
+  ([[Knowledge/CRATOR/05_Decisions/ADR-062 - E-mail Letter Settled by the Parent's Name, AI E-mails Tidied|ADR-062]]);
+  a file replaced while it is read is never taken for missing. Final tip `6713c3e`. The owner's four batches against
+  2.3.3, the scans-move switch off and on: 0 differences in the record, CSV, Excel (but Run info's three run facts) and
+  Access; file names differ by the count only. Still to come: TODO-FIGURES (the full suite on the final tip, the
+  1-lakh run). For the main CRATOR: `Update_this.md` items 37-44.
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)
