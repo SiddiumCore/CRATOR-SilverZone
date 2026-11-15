@@ -310,10 +310,12 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      once" unticked. The hybrid's "beside" sheets are such sheets (plain while the card is in use).
    - *No*: planned **with** the layer exactly as a processor run plans it. "No" is: no card in this reading
      (`ON_PROCESSOR`); the card was dropped (the probe, a failure, a kill, a wrong answer: the rest of the reading is a
-     processor run in every respect, layer included; Automatic is never slower than the processor run, and a dropped
-     card on a small PC does not lose the layer's 23-26%); or a speed probe's stretch is running, settle and measurement
-     (`ON_PROBE`: read on the processor with the layer, the real alternative the probe measures; its "without" rate is
-     taken from these sheets).
+     processor run in every respect, layer included: a card found slower in two probes in a row is dropped and the rest
+     of the reading is a processor run, and a dropped card on a small PC does not lose the layer's 23-26%); or a speed
+     probe's stretch is running, settle and measurement (`ON_PROBE`: read on the processor with the layer, the real
+     alternative the probe measures; its "without" rate is taken from these sheets). That rate comes from a library
+     warmed only by earlier stretches (WP-F's review), so it slightly understates a real processor run and the probe
+     leans toward keeping the card.
    - The library is one per reading: prints learned in a stretch are kept for the next stretch and for after a drop.
      An audit or a teaching belongs to its sheet's plan and is resolved once, when that sheet's readings come back,
      whatever the stretch is doing by then; a sheet planned with the layer is read on the processor, so it is never card
@@ -326,12 +328,20 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    - Said where it is seen: the reuse record (`sheets`: planned with the layer, of them in probes, and without it with
      why, "the graphics card read these"; a sheet read again after a wrong answer is planned, and counted, again), the
      device record (`readOnce`, `sheetsEveryValueRead`) and the device line ("printed values are read on every sheet
-     while it reads"). The thread rule (item 34) is unchanged.
-   - Unreachable now (kept until WP-F's review decides): a value the card gave unchecked reaching `PrintReuse.learned`
-     (`learn(unchecked=True)`, the `notTaughtByCard` count) and an audit read on the processor while the card reads
-     (`sheetsAudit` stays 0). Still reached: revocation and the "again" pass after a wrong card answer, for the sheets the
-     card read unchecked (all planned without the layer); the card is dropped by then, so they are read again on the
-     processor with the layer, as a processor run reads them.
+     the card reads"). The thread rule (item 34) is unchanged.
+   - Fail closed: a reader that has a card but cannot be asked where a sheet goes (no `route`; never the real reader)
+     plans every sheet without the layer, as if the card read it.
+   - Unreachable now, kept as the safety net (WP-F's review): a value the card gave unchecked reaching
+     `PrintReuse.learned` (`learn(unchecked=True)`, `card_unchecked_crops`, the `notTaughtByCard` count): if the
+     invariant ever broke, nothing card-read would teach and the record would show it. Still reached: revocation and the
+     "again" pass after a wrong card answer, for the sheets the card read unchecked (all planned without the layer); the
+     card is dropped by then, so they are read again on the processor with the layer, as a processor run reads them,
+     each decided and taught once (WP-F's test, `test_a_wrong_card_s_sheets_are_decided_once_in_the_again_pass`).
+   - Open, later: remove `submit(processor=True)` while the card reads and the `sheetsAudit` field, now always 0; the
+     stale texts at print_reuse.py (module docstring on `card_unchecked_crops`, `SheetPlan.processor`'s), print_library.py
+     (`learn`'s `unchecked` and its count) and the Guide's Settings page (web/src/guide/content/10-settings.md: a print
+     learning only from readings made on the processor or checked against it); the Settings and Guide texts wait for
+     the clean numbers (WP-F has drafted them).
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one

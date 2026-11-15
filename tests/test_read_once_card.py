@@ -6,6 +6,7 @@ tests/test_print_reuse.py."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 
@@ -16,7 +17,7 @@ from src.generic import handwriting, hw_card
 from src.generic import handwriting_local as hl
 from src.generic.print_library import CONFIRM, FIRST_AUDITS
 from src.generic.print_reuse import PrintReuse, with_read_once
-from tests.test_hw_reader import _fake
+from tests.test_hw_reader import _fake, _watch_revocation
 from tests.test_print_reuse import _read, _same_as_read, _sheets, _small_card_reading, _zone
 
 needs_reader = pytest.mark.skipif(not hl.available(), reason="the offline reader is not installed")
@@ -338,8 +339,74 @@ def test_the_device_line_says_printed_values_are_read_on_every_sheet_while_the_c
     assert "readOnce" not in record.as_dict()
     record.readOnce, record.sheetsEveryValueRead = True, 7
     assert hw_card.device_line(record) == ("Reading handwriting on the graphics card (Test Card 8GB); printed values are "
-                                           "read on every sheet while it reads")
+                                           "read on every sheet the card reads")
     assert record.as_dict()["readOnce"] is True and record.as_dict()["sheetsEveryValueRead"] == 7
     record.dropped, record.reason = True, hw_card.SLOWER
     assert hw_card.device_line(record) == f"The graphics card stopped ({hw_card.SLOWER}); reading continues on the processor"
     assert record.as_dict()["sheetsEveryValueRead"] == 7
+
+
+@needs_reader
+def test_a_wrong_card_s_sheets_are_decided_once_in_the_again_pass(tmp_path, monkeypatch):
+    """WP-F's review of rule R (its condition 2 cannot occur): the sheets a card caught wrong read unchecked were routed
+    to the card (no plan); the "again" pass reads them planned with the layer. No sheet decided twice, every plan taught
+    once (as many as the record's withReadOnce), the record's documented double count (a sheet read again is counted
+    again), nothing "not taught by the card", and every value the model's own reading of that sheet (a value given from
+    a print differs in spaces at most)."""
+    scans = _sheets(tmp_path / "scans", 40)
+    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
+    _small_card_reading(monkeypatch)
+    monkeypatch.setattr(hw_card, "PROBE_WARMUP", 1e9)  # no probe stretch: the card reads every sheet until it is caught
+    _fake(monkeypatch, bad_after=0, bad_noise=0.9, bad_seen_only=True)
+    seen = _watch_revocation(monkeypatch, catch_after=2)
+    decided, learned = [], [0]
+    decide, learn = PrintReuse.decide, PrintReuse.learned
+
+    def deciding(self, crops, *args, **kwargs):
+        decided.append(hashlib.sha1(b"".join(np.ascontiguousarray(c).tobytes() for c in crops)).hexdigest())
+        return decide(self, crops, *args, **kwargs)
+
+    def learning(self, *args, **kwargs):
+        learned[0] += 1
+        return learn(self, *args, **kwargs)
+
+    monkeypatch.setattr(PrintReuse, "decide", deciding)
+    monkeypatch.setattr(PrintReuse, "learned", learning)
+    once, record, _ = _read(tmp_path, scans, "wrong", _zone(), monkeypatch, local_processes=2, info_threads=2, device="auto")
+    device = _device(tmp_path / "wrong")
+    assert device["wrong"] and device["dropped"], device
+    assert len(seen["written"]) >= 2 and device["sheetsRevoked"] >= len(seen["written"]), (seen["written"], device)
+    assert len(decided) == len(set(decided)), "a sheet was decided twice"
+    assert learned[0] == len(decided) == record["sheets"]["withReadOnce"], (learned[0], len(decided), record["sheets"])
+    without = sum(record["sheets"]["withoutReadOnce"].values())
+    assert without + record["sheets"]["withReadOnce"] == 40 + device["sheetsRevoked"], (record["sheets"], device)
+    assert not any(v.get("notTaughtByCard") for v in record["readOnce"].values())
+    _same_as_read(once, plain)
+
+
+@needs_reader
+def test_a_reader_with_a_card_that_cannot_be_asked_plans_no_sheet_with_read_once(tmp_path, monkeypatch):
+    """Fail closed: a reader that has a card but no ``route`` (never the real one) plans every sheet without the layer."""
+    scans = _sheets(tmp_path / "scans", 8)
+    real = handwriting.LocalZoneReader
+
+    class Card:  # a card in use, as far as the reading can see
+        failed = False
+
+        def close(self):
+            pass
+
+    class NoRoute:
+        def __init__(self, *args, **kwargs):
+            self._real, self.card = real(*args, **kwargs), Card()
+
+        def __getattr__(self, name):
+            if name in ("route", "release"):
+                raise AttributeError(name)
+            return getattr(self._real, name)
+
+    seen = _watch(monkeypatch)  # on the real reader's class, which the stand-in hands its sheets to
+    monkeypatch.setattr(handwriting, "LocalZoneReader", NoRoute)
+    _rows, record, _ = _read(tmp_path, scans, "closed", _zone(), monkeypatch)
+    assert len(seen["sheets"]) == 8 and not seen["plans"], (len(seen["sheets"]), len(seen["plans"]))
+    assert record["sheets"] == {"withReadOnce": 0, "withReadOnceInProbes": 0, "withoutReadOnce": {CARD_READ: 8}}, record

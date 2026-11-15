@@ -1732,9 +1732,14 @@ def run_handwriting_extraction(
             plan, early = None, None
             # ADR-059 item 35 (rule R): where this sheet is read, asked once before it is planned; printed values are
             # read once where the processor reads (no card, a dropped one, a probe's stretch), not where the card does.
-            asks = getattr(local_reader, "route", None)  # LocalZoneReader's; a stand-in reader (tests) reads where it reads
-            route = asks() if asks is not None and local_crops is not None else None
-            routed = {"route": route} if route is not None else {}
+            asks = getattr(local_reader, "route", None) if local_crops is not None else None  # LocalZoneReader's
+            if asks is not None:
+                route = asks()
+            elif local_crops is not None and getattr(local_reader, "card", None) is not None:
+                route = ON_CARD  # fail closed: a reader with a card that cannot say where a sheet goes plans no layer
+            else:
+                route = None  # a stand-in reader without a card (tests): read where it reads
+            routed = {"route": route} if asks is not None else {}
             try:
                 if reuse is not None and local_crops is not None:
                     if route == ON_CARD:
@@ -1763,7 +1768,7 @@ def run_handwriting_extraction(
                 else:
                     local_future = local_reader.submit(local_crops, skip, **routed)  # type: ignore[arg-type]
             except BaseException:
-                if route is not None:
+                if asks is not None:
                     local_reader.release(route)  # never submitted: its end is the probe's too
                 raise
             if zones:

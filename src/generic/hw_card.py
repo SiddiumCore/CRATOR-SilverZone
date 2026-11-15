@@ -212,7 +212,7 @@ def device_line(record: DeviceRecord) -> str:
     if record.used == "card" and not record.dropped:
         if record.readOnce:  # item 35: with the card every value is read; without it, read once
             return (f"Reading handwriting on the graphics card ({record.name}); printed values are read on every sheet "
-                    "while it reads")
+                    "the card reads")
         return f"Reading handwriting on the graphics card ({record.name})"
     if record.dropped and record.wrong:
         return (f"The graphics card gave a wrong answer ({record.reason}); what it read is read again on the processor, "

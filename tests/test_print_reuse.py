@@ -220,15 +220,15 @@ def _noted(monkeypatch):
 
 @needs_reader
 def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monkeypatch):
-    """WP-D's review, point 1: a card right on every batch shape's first (checked) batch and wrong after it (its wrong
-    answers change the text), never caught. Nothing it read unchecked teaches a print, so every value given equals the
-    processor's reading of that sheet in every letter and digit (the values the card itself read unchecked are
-    ADR-059's bound, not this layer's)."""
+    """Under rule R (ADR-059 item 35) nothing the card reads comes near a print. A card right on every batch shape's
+    first (checked) batch and wrong after it (its wrong answers change the text), never caught, reads every sheet, and
+    every sheet it reads is planned without the layer: no print learned, no value given, nothing counted as "not taught
+    by the card" (the values the card itself read unchecked are ADR-059's bound, not this layer's). (WP-D's review,
+    point 1, before rule R: what the card read unchecked taught no print.)"""
     from src.generic import hw_card
     from tests.test_hw_reader import _fake
 
     scans = _sheets(tmp_path / "many", 60)
-    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
     _small_card_reading(monkeypatch)
     monkeypatch.setattr(hw_card, "BATCH_LINES", 2)  # tiny batches: every shape comes back, most batches unchecked
     _fake(monkeypatch, bad_after=0, bad_shift=0.6, bad_seen_only=True)
@@ -236,13 +236,9 @@ def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monke
     device = json.loads((tmp_path / "card" / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
     assert device["used"] == "card" and not device["wrong"], device
     counts = record["readOnce"]
-    # ADR-059 item 35 (rule R): a sheet the card reads is planned without the layer, so nothing the card reads, checked
-    # or not, comes near a print (before rule R this asserted notTaughtByCard > 0: the card did read boxes unchecked).
     assert sum(v.get("notTaughtByCard", 0) for v in counts.values()) == 0
+    assert not any(v.get("prints") for v in counts.values())
     assert record["sheets"]["withReadOnce"] == 0 and not any(row.get("reused") for row in once.values())
-    for name, row in once.items():
-        for column in row.get("reused") or []:
-            assert row["values"][column].replace(" ", "") == plain[name]["values"][column].replace(" ", ""), (name, column)
 
 
 @needs_reader
