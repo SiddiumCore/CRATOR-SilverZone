@@ -181,3 +181,36 @@ def test_no_edits_json_is_still_no_corrections(tmp_path):
     out = _make_run(tmp_path, [tmp_path / "a.jpg"])
     assert runstore.read_edits(out) == {}
     assert runstore.read_edits_digest(out) == ({}, 0)
+
+
+# ------------------------------------------------------------------------------------------------ a window's status.json
+
+
+def test_a_status_poll_never_reads_half_a_status_and_never_refuses_its_writer(tmp_path):
+    from agent.app import read_status_file, write_status_file
+
+    status_file = tmp_path / "status.json"
+    write_status_file(status_file, {"state": "running", "n": 0})
+    broken, stop = [], threading.Event()
+
+    def poll() -> None:
+        while not stop.is_set():
+            try:
+                state = read_status_file(status_file)
+            except ValueError:  # empty or half written: the screen said "Nothing is running"
+                broken.append(True)
+                continue
+            assert state["state"] in ("running", "done")
+
+    reader = threading.Thread(target=poll)
+    reader.start()
+    try:
+        for n in range(400):
+            write_status_file(status_file, {"state": "running", "n": n, "warnings": ["x" * 2000]})
+        write_status_file(status_file, {"state": "done", "warnings": ["The result files were not written."]})
+    finally:
+        stop.set()
+        reader.join()
+    assert not broken
+    assert read_status_file(status_file)["state"] == "done"
+    assert not [item.name for item in tmp_path.iterdir() if item.name.endswith(".tmp")]

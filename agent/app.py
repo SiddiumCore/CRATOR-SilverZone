@@ -73,6 +73,29 @@ def mark_done(path: Path) -> None:
 	except OSError:
 		pass
 
+
+def write_status_file(path: Path, status: Dict[str, Any]) -> None:
+	"""A window's status.json, written whole then renamed: a status poll never reads half of it (an empty or broken file
+	read as "Nothing is running" while the run goes on, or its last word lost). A rename refused while a poll reads it is
+	tried again (``patient_io.WRITE_WAITS``), then raised."""
+	from src.generic.patient_io import replace_patiently
+
+	path = Path(path)
+	temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+	temp.write_text(json.dumps(status), encoding="utf-8")
+	try:
+		replace_patiently(temp, path)
+	except PermissionError:
+		temp.unlink(missing_ok=True)
+		raise
+
+
+def read_status_file(path: Path) -> Any:
+	"""A window's status.json; an instant it cannot be opened (being replaced) is waited out (``patient_io.READ_WAITS``)."""
+	from src.generic.patient_io import read_bytes_patiently
+
+	return json.loads(read_bytes_patiently(path).decode("utf-8"))
+
 def decode_credential_blob(blob: Any) -> str:
 	"""The text of a Credential Manager secret.
 
@@ -1986,7 +2009,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			status_file = info.working_dir / "status.json"
 			if status_file.exists():
 				try:
-					status = json.loads(status_file.read_text(encoding="utf-8"))
+					status = read_status_file(status_file)
 					if status.get("state") in ("running", "queued", "finalizing"):
 						mode = status.get("mode")
 						omr_state = status.get("omrState", status.get("state"))
@@ -2371,12 +2394,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			pass
 		terminate_child(contact_proc, wait_for_exit=False)
 		try:
-			status = json.loads((info.working_dir / "status.json").read_text(encoding="utf-8"))
+			status = read_status_file(info.working_dir / "status.json")
+			unread = False
 		except Exception:
 			status = {"state": "running", "mode": "combined", "omrState": "running"}
+			unread = True  # said to the screen, never written over the run's own status
 		status["contactState"] = "stopping"
 		status["warnings"] = ["Handwriting stop requested; sheets already read are kept and the rest left blank."]
-		(info.working_dir / "status.json").write_text(json.dumps(status), encoding="utf-8")
+		if not unread:
+			write_status_file(info.working_dir / "status.json", status)
 		return attach_progress(session_id, status)
 
 	def require_template_export():
@@ -2943,7 +2969,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"handwriting": handwriting_record,
 				"runId": run_id,
 			}
-			status_file.write_text(json.dumps(initial_status), encoding="utf-8")
+			write_status_file(status_file, initial_status)
 			for cache_log in (log_file, contact_log_file):
 				with progress_cache_lock:
 					progress_cache.pop(str(cache_log.resolve()), None)
@@ -3004,7 +3030,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			except Exception as exc:
 				metrics.fault(exc, start_run)
 				metrics.count("use.batches.failed")
-				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
+				write_status_file(status_file, {"state": "error", "error": str(exc)})
 				refund_demo_ticket()
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
 			# The run exists from now on, before any process: Stop works while the sheets are listed (ADR-056). The watcher
@@ -3212,11 +3238,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				current["contact_proc"] = contact_proc
 				current["state"] = "running"
 				try:
-					status = json.loads(status_file.read_text(encoding="utf-8"))
+					status = read_status_file(status_file)
 				except Exception:
 					status = dict(initial_status)
 				status["omrState"] = "running"
-				status_file.write_text(json.dumps(status), encoding="utf-8")
+				write_status_file(status_file, status)
 			job = compression_job.get("job")
 			if job is not None and job["thread"].ident is None:
 				job["thread"].start()  # the JPG copies, made while the sheets are read
@@ -3252,7 +3278,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 			status = dict(status_now)
 			status.update(state="finalizing", omrState="done")
-			status_file.write_text(json.dumps(status), encoding="utf-8")
+			write_status_file(status_file, status)
 			with processes_lock:
 				current = processes.get(session_id)
 				if current is not None and current.get("stop_requested"):
@@ -3329,7 +3355,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				# The status as it is: a handwriting reading stopped earlier stays "stopping" (it showed "running" again,
 				# and with it "Stop handwriting only").
 				try:
-					intermediate = json.loads(status_file.read_text(encoding="utf-8"))
+					intermediate = read_status_file(status_file)
 				except Exception:
 					intermediate = dict(initial_status)
 				intermediate["omrState"] = "done" if rc == 0 else ("stopped" if stop_requested else "error")
@@ -3339,7 +3365,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					stop_requested = bool(current_info.get("stop_requested"))
 					if stop_requested:
 						intermediate.update({"state": "stopped", "omrState": "stopped", "contactState": "stopped"})
-					status_file.write_text(json.dumps(intermediate), encoding="utf-8")
+					write_status_file(status_file, intermediate)
 				if (rc != 0 or stop_requested) and contact_proc and contact_proc.poll() is None:
 					terminate_child(contact_proc, wait_for_exit=False)
 				contact_rc = contact_proc.wait() if contact_proc else 1
@@ -3374,7 +3400,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					if current_info is not None:
 						current_info["committed"] = True
 				try:
-					status_now = json.loads(status_file.read_text(encoding="utf-8"))
+					status_now = read_status_file(status_file)
 				except Exception:
 					status_now = dict(initial_status)
 				if combined_mode:
@@ -3566,7 +3592,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 							leave_nothing_behind()
 						run_hold.close()  # the batch's folder is let go before anyone is told the run ended (review F9)
 						try:
-							status_file.write_text(json.dumps(final_state), encoding="utf-8")
+							write_status_file(status_file, final_state)
 						except Exception:
 							pass
 						processes.pop(session_id, None)
@@ -3640,7 +3666,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			for handle in (log_fh, contact_log_fh):
 				if handle:
 					handle.close()
-			status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
+			write_status_file(status_file, {"state": "error", "error": str(exc)})
 			raise HTTPException(status_code=500, detail=f"Failed to start run watcher: {exc}")
 		finally:
 			watcher_ready.set()
@@ -3670,7 +3696,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				try:
 					return attach_progress(
 						session_id,
-						json.loads(status_file.read_text(encoding="utf-8")),
+						read_status_file(status_file),
 					)
 				except Exception:
 					return attach_progress(session_id, {
@@ -3685,7 +3711,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					status_file = info.working_dir / "status.json"
 					if status_file.exists():
 						try:
-							status = json.loads(status_file.read_text(encoding="utf-8"))
+							status = read_status_file(status_file)
 							# Ensure status reflects running state
 							if status.get("state") not in ("done", "error", "stopped"):
 								status["state"] = "running"
@@ -3701,7 +3727,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					status_file = info.working_dir / "status.json"
 					if status_file.exists():
 						try:
-							status = json.loads(status_file.read_text(encoding="utf-8"))
+							status = read_status_file(status_file)
 							if status.get("state") in ("done", "error", "stopped"):
 								return attach_progress(
 									session_id,
@@ -3730,10 +3756,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		status_file = info.working_dir / "status.json"
 		if status_file.exists():
 			try:
-				status = json.loads(status_file.read_text(encoding="utf-8"))
+				status = read_status_file(status_file)
 				return attach_progress(session_id, status)
 			except Exception:
-				pass
+				if proc_info:  # its run is being prepared: not read just now is never "Nothing is running"
+					return attach_progress(session_id, {"state": "running", "mode": proc_info.get("mode"), "omrState": "preparing"})
 		return attach_progress(session_id, {"state": "idle"})
 
 	@app.get("/session/{session_id}/logs/tail")
