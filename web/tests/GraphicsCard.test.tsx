@@ -97,6 +97,7 @@ test("while a check runs the button waits and the step is said", () => {
 	assert.match(html, /Checking…/);
 	assert.match(html, /Reading test sheets on the graphics card/);
 	assert.match(html, /about a minute/);
+	assert.doesNotMatch(html, /Press Check now/); // what to do waits for the result
 });
 
 test("set Off above, the panel says the runs read on the processor and the card can still be checked", () => {

@@ -61,17 +61,17 @@ export function GraphicsCardView({ state, job, error, choice, onCheck }: { state
 			)}
 			{state.reading && !checking && <p className="xsmall muted">{READING_NOW}</p>}
 			{choice === "off" && <p className="xsmall muted">Set to Off above: runs read handwriting on the processor. Check now still tests the card.</p>}
-			{state.todo && <p className="small text-pretty">{state.todo}</p>}
+			{state.todo && !checking && <p className="small text-pretty">{state.todo}</p>}
 			{error && <div className="field-error">{error}</div>}
 			{(state.adapters.length > 0 || state.details.length > 0) && (
 				<details open={open}>
 					<summary className="small">What CRATOR found</summary>
 					<ul className="small secondary-text col gap-1" style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-						{state.adapters.map((adapter, index) => (
-							<li key={`a${index}`}>{adapterLine(adapter)}</li>
-						))}
 						{state.details.map((line, index) => (
 							<li key={`d${index}`}>{line}</li>
+						))}
+						{state.adapters.map((adapter, index) => (
+							<li key={`a${index}`}>{adapterLine(adapter)}</li>
 						))}
 					</ul>
 				</details>
