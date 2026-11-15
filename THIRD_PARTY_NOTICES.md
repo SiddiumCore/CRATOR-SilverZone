@@ -12,6 +12,11 @@ used, which comes from the OMRChecker project (MIT); no OMRChecker code or files
 (OMRChecker's sample scans in `samples/` are kept only as test data in the source repository, with their
 licence in `samples/NOTICE.md`; they are not part of the application.)
 
+The Windows build reads handwriting on a graphics card with `onnxruntime-directml` 1.23.0 (MIT), whose
+`DirectML.dll` (DirectML 1.15.4) is under Microsoft's own DirectML licence terms: that licence and DirectML's
+third-party notices, taken from Microsoft's `Microsoft.AI.DirectML` 1.15.4 package, are kept with the component's
+notices (`legal/third_party/onnxruntime-directml-1.23.0/upstream/`).
+
 The handwriting models and unresolved training terms are documented in
 [`src/generic/models/MODELS.md`](src/generic/models/MODELS.md).
 The qrcode-generator 1.4.4 MIT text is preserved in its component folder.

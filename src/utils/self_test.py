@@ -317,6 +317,34 @@ def check_offline_handwriting(kind: str) -> str:
     return "reader loaded and ran"
 
 
+def check_graphics_card_part(kind: str) -> str:
+    """The graphics-card part (onnxruntime-directml, ADR-059), no graphics card needed: DirectML.dll beside onnxruntime's
+    extension module (the runtime loads it from that folder), found as Settings finds it (``hw_check``: the package's
+    folder, without importing onnxruntime), and DirectML among onnxruntime's providers. A packaged build must have it;
+    a source checkout with plain onnxruntime passes and says so (its handwriting is read on the processor). The card
+    itself is proven by Settings' Check now and by a run."""
+    if sys.platform != "win32":
+        return "Windows only (DirectML): handwriting is read on the processor here"
+    import onnxruntime
+    from onnxruntime.capi import onnxruntime_pybind11_state as state
+
+    from src.generic import hw_card, hw_check
+
+    location = getattr(state, "__file__", None)
+    folder = Path(location).resolve().parent if location else Path(sys.executable).resolve().parent / "onnxruntime" / "capi"
+    beside = (folder / hw_check.DIRECTML_LIBRARY).is_file()
+    found = any((place / "capi" / hw_check.DIRECTML_LIBRARY).is_file() for place in hw_check._onnxruntime_folders())
+    provider = hw_card.PROVIDER in onnxruntime.get_available_providers()
+    if beside and found and provider:
+        return f"{hw_check.DIRECTML_LIBRARY} beside {Path(location or folder).name}; {hw_card.PROVIDER} available"
+    missing = [what for what, ok in (("DirectML.dll beside onnxruntime's extension module", beside),
+                                     ("DirectML.dll where Settings looks", found),
+                                     (f"{hw_card.PROVIDER} in onnxruntime", provider)) if not ok]
+    if is_packaged():
+        raise RuntimeError("the graphics-card part is incomplete: " + "; ".join(missing))
+    return "not in this environment (plain onnxruntime): handwriting is read on the processor"
+
+
 def check_handwriting_plan(kind: str) -> str:
     """The As set in the template / Offline only / Off choice: which reader reads which box (pure functions, no network)."""
     from datetime import datetime
@@ -374,9 +402,9 @@ def check_crypto_windows(kind: str) -> str:
 CHECKS: Dict[str, List[Callable[[str], str]]] = {
     "agent": [check_imports, check_processors, check_reportlab_barcodes, check_pdf_fonts, check_designs,
               check_report_graphics, check_checked_sheets, check_excel, check_zxing, check_pdfium, check_icr,
-              check_offline_handwriting, check_handwriting_plan, check_crypto_windows],
+              check_offline_handwriting, check_graphics_card_part, check_handwriting_plan, check_crypto_windows],
     "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr,
-               check_offline_handwriting, check_handwriting_plan, check_crypto_windows],
+               check_offline_handwriting, check_graphics_card_part, check_handwriting_plan, check_crypto_windows],
 }
 
 

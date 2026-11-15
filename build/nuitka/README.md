@@ -63,6 +63,22 @@ command-line arguments, logs, manifests or reports. The staged metadata file is 
 even on failure. The compiled code necessarily contains the model decryption key.
 Never archive the staging source/C build tree as a release. No Gemini config is staged.
 
+**The graphics-card part (2.4.0, ADR-059).** The lock pins `onnxruntime-directml==1.23.0` (the last release with a
+Python 3.10 wheel; PyPI SHA-256 `184fb5255b544edc2a14e95051f91864ab4dd868425472b54c3f26d2c3b1f456`) in place of
+`onnxruntime==1.23.2`; both are the `onnxruntime` module and must never be installed together. An existing
+`crator_build` is brought to the lock with `.\build\nuitka\make_build_env.ps1 -Update`: it removes what the lock does
+not name **first** (removing `onnxruntime` after `onnxruntime-directml` was installed would delete the shared files),
+then installs exactly the pins without dependencies, then verifies; it never creates, replaces or changes conda's part.
+Without `-Update` the script (and so every build) only verifies, and `verify_build_env.py` refuses any distribution
+outside the lock and a second OpenCV or ONNX Runtime. `capi/DirectML.dll` is delay-loaded by onnxruntime from its own
+folder, and Nuitka's own configuration takes only `capi/onnxruntime*.dll`: `crator.nuitka-package.config.yml`
+(passed with `--user-package-configuration-file`; its checksum is Nuitka's `getYamlDataHash`, and a wrong one makes
+Nuitka validate the file with a package it would download) adds it. `check_payload` refuses a payload without that DLL
+beside `onnxruntime_pybind11_state.pyd`, or with any `DirectML.dll` other than the build environment's, and the
+packaged self-tests (`graphics_card_part`) refuse it too. DirectML's own licence and notices come from Microsoft's
+`Microsoft.AI.DirectML` 1.15.4 NuGet package (`tools/notices/sources.json`, `member`); `build_notices.py --refresh
+--fetch` downloads that package (about 200 MB) to check them.
+
 Known pitfalls:
 
 - **Only one `crator_build`, in the first folder conda searches.** `make_build_env.ps1` uses the environment

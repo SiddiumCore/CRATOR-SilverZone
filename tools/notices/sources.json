@@ -606,6 +606,20 @@
         "url": "https://raw.githubusercontent.com/kazuhikoarase/qrcode-generator/js1.4.4/LICENSE",
         "sha256": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c"
       }
+    ],
+    "onnxruntime-directml-1.23.0": [
+      {
+        "file": "upstream/DirectML-LICENSE.txt",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+        "member": "LICENSE.txt",
+        "sha256": "a05138e3a085ff60a44881eedfa58dccb03ecc1d7b1f6ae888418e8c2fec4b8d"
+      },
+      {
+        "file": "upstream/DirectML-ThirdPartyNotices.txt",
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+        "member": "ThirdPartyNotices.txt",
+        "sha256": "2c95795c13ff48a58b6ed916f37901c23d964b5d9d601af422f17ad2172e7950"
+      }
     ]
   },
   "legacy_ui": {
@@ -645,7 +659,8 @@
     "pandas-2.3.3": "BSD-3-Clause",
     "cryptography-50.0.2": "Apache-2.0 OR BSD-3-Clause; OpenSSL and Rust dependency licences",
     "zxing-cpp-3.1.1": "Apache-2.0; bundled BSD-3-Clause, MIT and OCR-B unrestricted font grant",
-    "nuitka-4.2.2": "AGPL-3.0 with Nuitka Runtime Library Exception v1; NOTICE"
+    "nuitka-4.2.2": "AGPL-3.0 with Nuitka Runtime Library Exception v1; NOTICE",
+    "onnxruntime-directml-1.23.0": "MIT License; DirectML.dll: Microsoft Software License Terms (DirectML)"
   },
   "homepages": {
     "qrcode-generator-1.4.4": "https://github.com/kazuhikoarase/qrcode-generator"

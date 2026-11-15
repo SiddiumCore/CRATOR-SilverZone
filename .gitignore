@@ -17,6 +17,7 @@ htmlcov/
 /build/nuitka/*
 !/build/nuitka/*.ps1
 !/build/nuitka/*.txt
+!/build/nuitka/*.yml
 !/build/nuitka/README.md
 /dist/
 /agent_work/

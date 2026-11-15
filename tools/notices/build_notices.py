@@ -438,6 +438,9 @@ def refresh(mapper, destination, *, fetch=False):
             if fetch:
                 with urllib.request.urlopen(url, timeout=60) as response:
                     data = response.read()
+                if entry.get("member"):  # a file inside a published package (DirectML's terms in its NuGet package)
+                    with zipfile.ZipFile(io.BytesIO(data)) as package:
+                        data = package.read(entry["member"])
             elif target.is_file():
                 data = target.read_bytes()
             else:
@@ -448,7 +451,8 @@ def refresh(mapper, destination, *, fetch=False):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
             component["files"].append(name)
-            component["sources"][name] = {"url": url, "sha256": digest(data), "outsideEnvironment": True}
+            component["sources"][name] = {"url": url, **({"member": entry["member"]} if entry.get("member") else {}),
+                                          "sha256": digest(data), "outsideEnvironment": True}
             fetched.append({"component": key, "file": name, "url": url})
         if not component["files"]:
             raise ValueError(f"No upstream licence files: {key}")

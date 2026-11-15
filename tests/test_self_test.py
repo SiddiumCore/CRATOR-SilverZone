@@ -19,6 +19,28 @@ def test_runner_self_test_passes_from_source():
     assert report["ok"], [c for c in report["checks"] if not c["ok"]]
 
 
+def test_the_graphics_card_part_is_checked_in_both_executables(monkeypatch):
+    """ADR-059: a package without DirectML.dll beside onnxruntime (or where Settings looks) fails its self-test; a
+    source checkout says what it has."""
+    import sys
+
+    import pytest
+
+    for kind in ("agent", "runner"):
+        assert self_test.check_graphics_card_part in self_test.CHECKS[kind]
+    detail = self_test.check_graphics_card_part("runner")
+    if sys.platform != "win32":
+        assert detail.startswith("Windows only")
+        return
+    from src.generic import hw_check
+
+    assert detail.startswith("DirectML.dll beside") or detail.startswith("not in this environment")
+    monkeypatch.setattr(hw_check, "_onnxruntime_folders", lambda: [])  # Settings would not find it
+    monkeypatch.setattr(self_test, "is_packaged", lambda: True)
+    with pytest.raises(RuntimeError, match="graphics-card part is incomplete: .*DirectML.dll where Settings looks"):
+        self_test.check_graphics_card_part("runner")
+
+
 def test_compiled_import_inventory_cannot_silently_shrink(monkeypatch):
     monkeypatch.setattr(self_test, "is_packaged", lambda: True)
     monkeypatch.setattr(self_test, "PACKAGED_MODULES", ("src.engine", "src.engine.template"))

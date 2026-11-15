@@ -1,0 +1,11 @@
+# CRATOR's own Nuitka package configuration, passed by tools/nuitka/release_build.py (--user-package-configuration-file).
+# onnxruntime-directml (ADR-059): DirectML.dll is delay-loaded by onnxruntime_pybind11_state.pyd and onnxruntime.dll
+# and loaded from their own folder; Nuitka's shipped entry for onnxruntime takes only capi/onnxruntime*.dll.
+# The checksum is Nuitka's own (nuitka.utils.Yaml.getYamlDataHash): a wrong one makes Nuitka validate the file
+# against its schema, which needs a package it would download.
+- module-name: 'onnxruntime.capi' # checksum: 5e5f4552
+  dlls:
+    - from_filenames:
+        prefixes:
+          - 'DirectML'
+      when: 'win32'

@@ -175,6 +175,25 @@ def test_mapper_notice_tamper_fails(mapped):
         refresh(mapper, notices)
 
 
+def test_a_pinned_notice_inside_a_published_package_is_fetched_from_that_member(mapped, tmp_path):
+    """DirectML's terms are a file inside Microsoft's NuGet package (a ZIP): --fetch reads that member, not the package."""
+    mapper, notices, _ = mapped
+    package = tmp_path / "Example.TEST.1.0.nupkg"
+    terms = b"TEST licence terms\r\n"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("LICENSE.txt", terms)
+        archive.writestr("lib/other.bin", b"not a notice")
+    write_json(mapper.repo / "tools/notices/sources.json", {"upstream": {"widget-1.0": [
+        {"file": "upstream/TEST-LICENSE.txt", "url": package.as_uri(), "member": "LICENSE.txt",
+         "sha256": hashlib.sha256(terms).hexdigest()},
+    ]}})
+    refresh(mapper, notices, fetch=True)
+    assert (notices / "widget-1.0/upstream/TEST-LICENSE.txt").read_bytes() == terms
+    component = json.loads((notices / "index.json").read_text())["components"][0]
+    assert component["sources"]["upstream/TEST-LICENSE.txt"]["member"] == "LICENSE.txt"
+    check_complete(mapper, notices)
+
+
 @pytest.mark.parametrize("name", ["DarkGardenMK.pfb", "Vera.ttf", "training.otf", "unknown.woff2", "glyphs.ttc", "test.afm"])
 def test_font_allow_list_rejects_other_fonts(name):
     with pytest.raises(ValueError, match="Font outside allow-list"):

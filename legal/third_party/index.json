@@ -1159,22 +1159,25 @@
       }
     },
     {
-      "name": "onnxruntime",
-      "version": "1.23.2",
+      "name": "onnxruntime-directml",
+      "version": "1.23.0",
       "kind": "pip",
-      "licence": "MIT License",
+      "licence": "MIT License; DirectML.dll: Microsoft Software License Terms (DirectML)",
       "homepage": "https://onnxruntime.ai",
-      "id": "onnxruntime-1.23.2",
+      "id": "onnxruntime-directml-1.23.0",
       "shippedPaths": [
         "CRATOR.exe",
         "CRATORRunner.exe",
+        "onnxruntime/capi/DirectML.dll",
         "onnxruntime/capi/onnxruntime.dll",
         "onnxruntime/capi/onnxruntime_providers_shared.dll",
         "onnxruntime/capi/onnxruntime_pybind11_state.pyd"
       ],
       "files": [
         "site-packages/onnxruntime/license",
-        "site-packages/onnxruntime/thirdpartynotices.txt"
+        "site-packages/onnxruntime/thirdpartynotices.txt",
+        "upstream/DirectML-LICENSE.txt",
+        "upstream/DirectML-ThirdPartyNotices.txt"
       ],
       "sources": {
         "site-packages/onnxruntime/license": {
@@ -1184,6 +1187,18 @@
         "site-packages/onnxruntime/thirdpartynotices.txt": {
           "origin": "lib/site-packages/onnxruntime/thirdpartynotices.txt",
           "sha256": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6"
+        },
+        "upstream/DirectML-LICENSE.txt": {
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+          "member": "LICENSE.txt",
+          "sha256": "a05138e3a085ff60a44881eedfa58dccb03ecc1d7b1f6ae888418e8c2fec4b8d",
+          "outsideEnvironment": true
+        },
+        "upstream/DirectML-ThirdPartyNotices.txt": {
+          "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+          "member": "ThirdPartyNotices.txt",
+          "sha256": "2c95795c13ff48a58b6ed916f37901c23d964b5d9d601af422f17ad2172e7950",
+          "outsideEnvironment": true
         }
       }
     },

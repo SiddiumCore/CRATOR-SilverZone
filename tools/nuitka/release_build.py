@@ -52,6 +52,9 @@ MODULES = (
     "main", "zxingcpp", "matplotlib.backends.backend_agg", "pythoncom", "pywintypes", "win32timezone",
     "win32cred", "win32crypt", "win32job", "win32process", "win32event",
 )
+# CRATOR's own Nuitka package configuration: onnxruntime-directml's DirectML.dll beside the runtime (ADR-059).
+PACKAGE_CONFIG = ROOT / "build/nuitka/crator.nuitka-package.config.yml"
+DIRECTML = "onnxruntime/capi/DirectML.dll"
 
 
 def constants(path):
@@ -183,6 +186,7 @@ def nuitka_arguments(source, assets, output, report, version, build):
         "--noinclude-dlls=*opencv_videoio_ffmpeg*.dll", f"--nofollow-import-to={EXCLUDED}",
         "--noinclude-data-files=reportlab/fonts/*",
         f"--windows-icon-from-ico={source / 'web/public/icon.ico'}",
+        f"--user-package-configuration-file={PACKAGE_CONFIG}",
     ]
     args += [f"--include-package={package}" for package in PACKAGES]
     args += [f"--include-module={module}" for module in MODULES]
@@ -212,6 +216,25 @@ def check_payload(payload):
     models = list((payload / "CRATOR_Files/src/generic/models").rglob("*.onnx.enc"))
     if len(models) != 6 or not (payload / "ffi-8.dll").is_file():
         raise ValueError("Six encrypted models and conda's ffi-8.dll are required")
+    check_directml(payload)
+
+
+def check_directml(payload, site=None):
+    """The graphics-card part (ADR-059): onnxruntime-directml's DirectML.dll beside onnxruntime's extension module, the
+    very file of the build environment. The runtime loads it from its own folder; without it Windows' own copy in
+    System32 (another version), or none, would be used, and a copy without it reads on the processor only. Every other
+    DirectML.dll in the payload must be that same file."""
+    site = Path(site) if site is not None else Path(sys.prefix) / "Lib/site-packages"
+    expected = site / DIRECTML
+    if not expected.is_file():
+        raise ValueError(f"The build environment has no {DIRECTML}: install onnxruntime-directml (make_build_env.ps1 -Update)")
+    shipped = payload / DIRECTML
+    if not shipped.is_file() or not (shipped.parent / "onnxruntime_pybind11_state.pyd").is_file():
+        raise ValueError(f"{DIRECTML} is missing beside onnxruntime's extension module in the payload")
+    digest = hash_file(expected)
+    for path in payload.rglob("*"):
+        if path.name.casefold() == "directml.dll" and hash_file(path) != digest:
+            raise ValueError(f"{path.relative_to(payload).as_posix()} is not the build environment's DirectML.dll")
 
 
 def check_distribution_notices(payload, report, evidence):
