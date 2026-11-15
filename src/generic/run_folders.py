@@ -76,23 +76,29 @@ def create_dated_run_folder(base: Path, input_name: str, when: Optional[datetime
 
 
 def swap_record(output_dir: Path, staging: Path, final: Path, previous: Path, *, wait: float = 3600.0,
-                waiting: Optional[Callable[[], None]] = None) -> None:
+                waiting: Optional[Callable[[], None]] = None, held: Optional[Callable[[], None]] = None) -> None:
     """``swap_in_record`` under the batch's files lock, then its run.json lock (the one order: batch_lock, ADR-056).
     The files lock: never under a writer of the result files. The run.json lock (review R4-7): a writer of run.json
     (a name, a column order, the Intelligence switch, a handwriting record) that read the old record writes it over the
     new record's run.json otherwise (the old runId and counts, no resultName). ``waiting()``: told when either lock
-    is held by someone else."""
+    is held by someone else; ``held()``: told once when a file of the record is held and the swap waits for it."""
     from src.generic.finish import files_lock
     from src.generic.runstore import summary_lock
 
     with files_lock(output_dir, wait=wait, waiting=waiting):
         with summary_lock(output_dir, wait=wait):
-            swap_in_record(staging, final, previous)
+            swap_in_record(staging, final, previous, held=held)
 
 
 class RecordNotSwapped(PermissionError):
     """A run's new record could not be put in place (a file of the batch's record held by another program past the
-    swap's 30 s): its words say what the batch shows now and what to do."""
+    swap's wait, ``SWAP_WAIT_S``): its words say what the batch shows now and what to do."""
+
+
+# How long the swap waits for a file of the batch's record held open (WP-A timed the readers at 1,09,080 sheets: the
+# Results list's build holds sheets.jsonl open 11.8 s in one piece, the whole build 20 s and more under a run's load;
+# load_run 6.6 s; Windows refuses the folder's rename while any file inside is open, even shared for deleting).
+SWAP_WAIT_S = 180.0
 
 
 def not_swapped_words(staging: Path, final: Path, previous: Path) -> str:
@@ -106,19 +112,22 @@ def not_swapped_words(staging: Path, final: Path, previous: Path) -> str:
             f"new reading is left in “{staging}”.")
 
 
-def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float = 30.0,
+def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: Optional[float] = None,
                    sleep: Callable[[float], None] = time.sleep,
-                   clock: Callable[[], float] = time.monotonic) -> None:
+                   clock: Callable[[], float] = time.monotonic,
+                   held: Optional[Callable[[], None]] = None) -> None:
     """Move a finished run record into place; the record it replaces becomes ``previous``.
 
-    Windows refuses to rename a folder while a file inside it is open by a reader that
-    did not allow deleting (the Results screen reading the last record, an antivirus or
-    the search indexer). Such a hold lasts moments, so the swap is retried with a growing
-    pause for up to ``seconds`` instead of failing a finished run after two seconds
-    (inspection E3, 24 Oct 2026). Each attempt resumes where the last one stopped.
+    Windows refuses to rename a folder while a file inside it is open (the Results screen
+    reading the last record, an antivirus or the search indexer). The swap is retried with a
+    growing pause for up to ``seconds`` (``SWAP_WAIT_S``, 180 s: the Results list's build of a
+    1-lakh batch holds a file for 20 s and more) instead of failing a finished run (inspection
+    E3, 24 Oct 2026; WP-A's timing, 15 Nov 2026). ``held()`` is told once, at the first refusal,
+    so the run says it waits. Each attempt resumes where the last one stopped.
     """
-    deadline = clock() + seconds
+    deadline = clock() + (SWAP_WAIT_S if seconds is None else seconds)
     pause = 0.1
+    told = False
     while True:
         try:
             if final.exists():
@@ -137,5 +146,8 @@ def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float
                     except OSError:
                         pass
                 raise RecordNotSwapped(getattr(error, "errno", None) or 13, not_swapped_words(staging, final, previous)) from error
+            if held is not None and not told:
+                told = True
+                held()
             sleep(pause)
             pause = min(pause * 2, 2.0)

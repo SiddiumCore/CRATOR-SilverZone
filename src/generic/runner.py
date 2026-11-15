@@ -784,8 +784,16 @@ class GenericRun:
         # (review screen, antivirus) may briefly hold a file open: retried (E3).
         from .run_folders import RecordNotSwapped
 
+        def held() -> None:
+            # A file of the batch's record is open (the Results list being built, a load of the batch): the swap waits
+            # up to 3 minutes for it; the Process screen says so (the stage "waiting_record").
+            self.progress("CRATOR_STAGE status=waiting_record message=Waiting: every sheet is read; a file of this batch's "
+                          "earlier results is open (Results reading it, or another program). This reading is put in place "
+                          "as soon as it is closed (up to 3 minutes). Stop now would throw this reading away")
+
         try:
-            swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting)
+            swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting,
+                        held=held)
         except RecordNotSwapped as error:
             self.progress("CRATOR_WARNING message=" + error.strerror)  # said plainly on the run's end (the watcher reads it)
             raise
