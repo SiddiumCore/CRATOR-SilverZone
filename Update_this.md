@@ -13,7 +13,16 @@ readers-disagree flag on mobile numbers, then item 32 (every result column in an
 Results and in the drawer, the Layers in step), and items 33-35 (the AI key pasted in Settings is saved; a template's
 sheet can be changed; one folder window and no extra browser tabs), and item 36 (a column renamed in the drawer keeps
 its place in the result files; after item 32). Not item 31's Google batch** (owner, 9 November
-2026: "too much over complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+2026: "too much over complicated" for the main CRATOR). **Then items 37-44, from the owner's list of 14 November 2026
+(SilverZone 2.4.0, ADR-056 to ADR-062):** large runs that start at once with the result files written by a process of
+their own (37), Results at a lakh of sheets (38), the column order kept safely in the template with ticks, columns left
+out and Replace on import (39), offline handwriting faster on the processor (40, now) and on the graphics card (40,
+after it has run in SilverZone for some weeks), "Do not read this value" (41), AI's e-mail addresses tidied (42, now)
+and a doubtful letter settled by another value (42, later), files replaced while they are read on Windows (43, a
+generic bug class), and the generic bugs found beside the scan moves (44). **Not from that list:** bundle naming and
+the shared result folders (ADR-054), the printed-details check (ADR-055), printed values read once (ADR-061: it rests
+on the printed-details check), moving scans to Processed_files / Error_files and the sheet count in the result file
+names (ADR-057), the owner's template and his column order. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -2733,6 +2742,275 @@ one.
   box with several values keep their place in `columns` and `resultLayout`, and their titles; a block or zone whose
   column count changed (a value added) renames nothing.
 - Web tests 9 + 44 passed, `tsc` clean.
+
+---
+
+## Items 37-44: the owner's list of 14 November 2026 (SilverZone 2.4.0)
+
+The owner ran 1,07,000 sheets on an office PC with the installed 2.3.3 and wrote a list (SilverZone `Knowledge`
+ADR-056 to ADR-062 hold the measurements, the reviews and every decision; the facts below are taken from them). Each
+item names what to port and what stays in SilverZone. The ADR named under each item is the canonical description; this
+file says how to bring the main CRATOR to it.
+
+## 37. Large runs: Start answers at once, the result files written by a process of their own
+
+### What the owner asked
+
+"When loading like 1 lakhs sheets, and pressing start processing, it takes a lot of time, like a lot. and it gets
+confusing regarding the program is working or not." And: "when it was processed, the results tab didn't open ...
+neither did the output excel formed. Large data should not do this to CRATOR." (SilverZone ADR-056.)
+
+### Behaviour
+
+- **Start answers at once.** The run exists from the click: the Process screen says *Preparing* with Stop, while the
+  scans are listed once (`src/generic/sheet_list.py`: one walk, no `Path.resolve()` per file); the same list is handed
+  to the bubble readers and the handwriting reader (no second listing).
+- **The record is written as the sheets are read**, and the batch is on the Results list as soon as its record is in
+  place, also before its result files exist.
+- **The result files are written by a finish process of its own, in steps** (the run's handwriting kept, the check
+  across sheets, the files, Access), recorded in the batch's `.crator/finish.json` (state, step, error), under the
+  batch's files lock. The Process and Results screens say the step; a failed step says which and keeps what was done;
+  **Save result files** is a job with its own progress. A full Excel worksheet (1,048,576 rows) goes on in
+  "Results (2)" with the same header; Access limits are said, not raised.
+- A quiet log; a growing log is read from where it was left; clean-ups run in the background.
+- The locks of a batch, in this order only: the run, then the files, then run.json (a leaf). See ADR-056 item 22.
+
+### Code to port
+
+`src/generic/sheet_list.py`; `src/generic/finish.py` (the steps, `finish.json`, the files lock, the files-behind note);
+`src/generic/batch_lock.py`; `agent/finish_jobs.py`; `main.py --finish`; the run watcher's finish in `agent/app.py`
+(`run_finish_process`); `src/generic/overlay.py` (the overlay function split from `load_run`); `agent/log_follow.py`;
+the web's `RunSteps.tsx`, `web/src/lib/finishJob.ts` and `web/src/api/largeRuns.ts`.
+
+### In the main CRATOR
+
+Everything except the bundle plan and the after-run seam (SilverZone ADR-056 "For the main CRATOR"). The main CRATOR
+has no `bundles.py` and no `result_files.py`: its `start_run` keeps its own refusals (an empty folder, the dated
+folder), and `write_result_files` writes beside the record as `build_outputs` does there. `agent/run_end.py` can be
+ported empty. No licence or telemetry change. Mac: shared code; a `mac_updates.md` entry for the finish process (a
+second Python process at the end of a run) until it has run on a Mac.
+
+### Guide
+
+Process (the Preparing line, Stop, the finish's steps), Results (a batch whose files are being written, Save result
+files as a job), Troubleshooting (a failed step).
+
+### Verified
+
+`tests/test_sheet_list.py`, `tests/test_finish.py`, `tests/test_files_behind.py`, `tests/test_run_handwriting_kept.py`,
+`tests/test_large_runs_agent.py`, `tests/test_record_sink.py`; web `tests/LargeRuns.test.ts`. The 1-lakh run: the first
+sheet read TODO-FIGURES s after the click, the result files of 1,09,080 sheets written in TODO-FIGURES.
+
+## 38. Results at a lakh of sheets
+
+### What the owner asked
+
+Item 7 of the same list (item 37): Results must open on a batch of a lakh of sheets, also while its handwriting is
+still being read.
+
+### Behaviour
+
+- Each batch's list is an index on this computer (`<local data>/results-index/`, never in the batch folder), built once
+  (right after a run, else at the first open, with *Preparing the list: n of m sheets*), updated when the record
+  changes (a correction, a reading added, run.json), and dropped when the batch goes.
+- The screen fetches only the rows in view; rows, counts and *n of m* always come from one version of the list.
+- "Preparing" is never an answer that something was done (409 with the progress); a selection made on a list that has
+  changed since is refused, never resolved on other sheets.
+- A correction, a bulk action or its Undo made while a reading is being added to the list is written at once, beside
+  that work; the list folds it in after.
+- A damaged index is built again once; an index that cannot be kept on the disk is kept in memory (bounded, about
+  512 MB for all batches), with a note above the list.
+- While a reading or corrections are being added to a list already on the screen, its rows stay with one line
+  (*Updating the list with the handwriting read: n of m sheets. The rows are shown as they were until it is done.*); a
+  sheet's picture is answered at once from the list as last committed; a picture or a sheet refused for a moment is
+  asked again by itself (while the list is updated, for as long as that lasts).
+
+### Code to port
+
+`agent/results_indexes.py`, `src/generic/results_index.py`; the `/runs/sheets`, `/runs/sheets/ids`,
+`/runs/sheets/match`, `/runs/sheets/position`, `/runs/index` endpoints and the summary's `version` in `agent/api.py`;
+the web's `web/src/api/resultsList.ts`, `web/src/lib/virtualRows.ts`, `web/src/lib/pictureRetry.ts`, the list in
+`ResultsPage.tsx` and the retry in `SheetViewer.tsx`; the uninstaller's line that removes the indexes
+(`build/installer/crator.iss`, `[UninstallDelete]`).
+
+### In the main CRATOR
+
+The same Results screen and the same record: port it with item 37 (SilverZone ADR-056 stage 2 and ADR-060, "For the
+main CRATOR": everything). Evaluate's checked-sheet previews read the index (`IndexSheets`). No licence change.
+
+### Verified
+
+`tests/test_results_index.py`, `test_results_indexes.py`, `test_results_index_review.py`, `test_results_index_sessions.py`,
+`test_results_index_closing.py`, `test_results_index_eval.py`, `test_results_index_merge.py`,
+`test_results_index_readings.py`, `test_results_while_updated.py`, `test_overlay.py`; web `tests/VirtualRows.test.ts`,
+`tests/ResultsListErrors.test.ts`, `tests/MomentaryRefusals.test.ts`. Measured on a record of 1,09,080 sheets
+(15 November 2026, inside the agent): a list page with a filter 50 ms, a sheet 5 ms, a correction 14 ms, the summary
+16 ms; beside 22 busy processes 76 / 8 / 16 / 25 ms. The list built from empty in 25 s (14% more than before the
+guarantees of ADR-060: a durable build, content digests); the update after a whole reading 26 s.
+
+## 39. Result columns: the order kept safely in the template, ticks, columns left out, Replace on import
+
+### What the owner asked
+
+"The order and the names set in the results folder should also reflect in the edit templates too ... user can tick
+the required columns and batch move it up and down ... columns can be disabled in the column order, by ticking them so
+that they don't appear in the excel ... in the template set this order and names." (SilverZone ADR-058.)
+
+### Behaviour and code
+
+Port in this order (SilverZone ADR-058, "For the main CRATOR", has the full list of functions):
+
+1. **The template's revision and the drawer's safe save**: a save names the revision it read; a template saved
+   elsewhere since answers *template changed*; the drawer merges what does not conflict and asks for the rest
+   (`library.file_revision`, `save(..., base_revision)`, `agent/template_saves.py`, `web/src/lib/templateMerge.ts`,
+   `web/src/editor/templateSaves.ts`, `TemplateConflictDialog.tsx`, the `DrawerEditor.tsx` changes). The main CRATOR's
+   drawer has the same bug (an older tab's save undid a column order saved from Results).
+2. **Ticks and group moves** in Column order (`web/src/lib/columnMoves.ts`, `ColumnOrder.tsx`).
+3. **Columns left out of the result files** (`result_layout` `hidden`, `export.visible_layout`, `set_result_layout(...,
+   hidden)`, the web's eye and header mark).
+4. **Use the template's order** (`src/generic/template_order.py`, `GET /runs/template-columns`).
+5. **Replace on import** (a template with the name of one already here: Replace, a backup kept, or Keep both;
+   `ImportReplaceDialog.tsx`).
+
+### In the main CRATOR
+
+It has no `Error`, `Handwriting To Check` or `Correction`: leave out `TEAM_COLUMNS`, those warnings and their tests; it
+has no `result_files.py`. Not the owner's order in his template. Mac: a `mac_updates.md` entry for the Column order
+window and the conflict dialog.
+
+### Verified
+
+`tests/test_template_saves.py`, `tests/test_result_columns_left_out.py`; web `tests/TemplateMerge.test.ts`,
+`tests/TemplateSaves.test.ts`, `tests/ColumnMoves.test.ts`.
+
+## 40. Offline handwriting faster on the processor, and on the graphics card
+
+### What the owner asked
+
+"Now that the local handwriting model has lot of work to do, its very slow, we need to make it much much faster ...
+One possible solution is we run this on the GPU, if the computer supports it." (SilverZone ADR-059.)
+
+### Behaviour
+
+- **On the processor, every reading unchanged** (port now; ADR-059 step 1 items 1, 4, 5, 6 and 7): one ink analysis per
+  box; OpenCV on one thread in the handwriting process; the checkpoint's batched fsync with its guarantee; a bounded
+  window of sheets in flight; the reader takes the processors the bubbles and the JPG copies leave (`jpg.done`); and the
+  flat memory (`hw_runloop.write_in_order`). Items 2 and 3 are about printed details: SilverZone only.
+- **On the graphics card** (port after it has run in SilverZone for some weeks; ADR-059 steps 2 and 3): Settings' *Read
+  handwriting on the graphics card* (Automatic / Off) and the Process screen's line saying where; NVIDIA, AMD and Intel
+  adapters through DirectML (`onnxruntime-directml` in the package); the card's answers checked against the processor
+  (each batch shape and one batch in 20 read on both; a value close to a decision read again on the processor; a card
+  that answers wrongly is dropped and what it read unchecked is read again on the processor); the hybrid; a speed probe
+  that drops a card slower than the processor would be. A small reading (under 300 sheets) stays on the processor.
+- Measured in SilverZone (15 November 2026, sheets per second, steady, the owner's template as it ships): this PC
+  (28 processors, RTX 4060) 45.3 with the card, 33.9 without, 22.0 with 2.3.3; six processors 26.0 / 15.8 (2.3.3 about
+  9.7, 1,000 sheets of one batch); eight 29.0 / 21.5; four 11.7 / 9.6. *Balanced* and *Maximum* give the same on four,
+  six and eight processors. A per-box variant was measured slower and is not built.
+
+### Code to port
+
+Now: `src/generic/handwriting_local.py` (`_analyse`), `src/generic/handwriting.py` (the window, the checkpoint), the
+reader's growth after the bubbles and the JPG copies (`jpg.done`, `agent/app.py`), `src/generic/hw_runloop.py`. Later: `hw_card.py`,
+`hw_columns.py`, `hw_adapters.py`, the `LocalZoneReader` routing and the hybrid, the Settings switch, the Process line,
+and the packaging change (SilverZone ADR-059 "Packaging").
+
+### Verified
+
+`tests/test_handwriting_speed.py`, `tests/test_hw_reader.py`, `tests/test_hw_agent.py`, `tests/test_hw_card.py` (with
+`tests/fake_card.py`); web `tests/HandwritingCard.test.ts`. On the owner's four batches the processor's readings are
+byte for byte 2.3.3's.
+
+## 41. "Do not read this value"
+
+### Behaviour
+
+A value of a template can be set **Do not read this value** in the drawer (`doNotRead`). Its box stays where it is, so
+every other value is read exactly as before, and it is never read, on this computer or with AI: its column is blank on
+every sheet, never flagged, and Results shows it as *not read*. The offline reader keeps its lines in the sheet's batch
+plan and runs each batch without them (`LocalTextReader.read_groups_skipping`); a batch that lost lines and holds a line
+near a decision is read again whole, so every decision is the processor's as before. AI is never asked about it
+(`handwriting_plan.without_not_read`).
+
+### In the main CRATOR
+
+Port step 1 of SilverZone ADR-061 with its tests (`tests/test_do_not_read.py`, `tests/test_not_read_and_hints.py`).
+Know: a line's reading depends on the other lines of its batch (padding to the batch's width); any change that adds,
+removes or resizes a box changes other values, so a change meant to leave readings alone must keep the batch plan. Not
+to port: printed values read once (printed details are SilverZone's).
+
+## 42. AI's e-mail addresses tidied; a doubtful letter settled by another value
+
+### What the owner asked
+
+The e-mail address often matches the parent's name; "Ai can take reference from that, a little bit, but not sway by
+it ... if this change makes it for the worse then leave it. Perform tests." (SilverZone ADR-062.)
+
+### Behaviour
+
+- **Port now**: an address AI reads for a value of kind E-mail address is tidied as AI's answer is laid over (spaces
+  out when one address remains, dots and dashes cut from its ends, a misspelt `gmail.com` written `gmail.com`; other
+  domains never changed); AI's own reading is kept beside it (`aiRead`) and Results shows *As read by the AI* (the
+  `tidy_email` functions of `src/generic/value_checks.py`, with `tests/test_email_tidy.py`).
+- **Port later**, after it has run in SilverZone for some weeks: an e-mail value may name another value of its zone
+  (`hintFrom`); one letter the offline reader was not sure of is settled by that value only where the two look alike
+  in handwriting; a letter is never added or left out, and the address is never made to match the name
+  (`src/generic/name_hint.py`, with `tests/test_name_hint.py`).
+
+## 43. Files replaced while they are read (Windows): never "missing", never failing written work
+
+### What was found
+
+On Windows a file cannot be opened at the instant another part of the program replaces it, and a file held open by a
+reader cannot be replaced (Python's own `open` does not share deleting). The old code took a refused read for "no
+file" or "empty": a refused read of `edits.json` returned no corrections, and the next correction rewrote the file
+from that, dropping every other one; a refused read of a status file showed "Nothing is running". The same pattern was
+found in `run.json`, `finish.json`, the files-behind note, the list of batches (`recent_runs.json`), a template's
+`template.json`, the grading record and the move's state. It is a generic bug: the main CRATOR has the same readers.
+
+### Behaviour
+
+`src/generic/patient_io.py` (standard library only) and its rules:
+
+- **Unread is never missing.** A refused open is tried again briefly; what still cannot be read raises, and is never
+  taken for "missing", "empty" or "no corrections", nor cached or written back.
+- **Patience by who waits.** A screen's request gives up after about 0.2 s and answers "try again in a moment" (409 or
+  503 with words, never a bare 500); work nobody watches (the finish, the run's watcher, jobs, the list's build, a worker
+  process) waits about 10 s rather than fail a step; code holding a lock a screen's request needs waits about 1.4 s at
+  most, or lets the lock go between tries.
+- **Bookkeeping after written work never fails it.** Once the files or a correction are written, a record that could
+  not be written about them is said as a warning, never as a failure (a correction is answered saved; its audit line
+  waits in `audit.waiting.jsonl` if `audit.jsonl` is held).
+- Files written whole, then renamed (`status.json` too), each writer with a temporary file of its own.
+
+Measured on the SilverZone PC (Microsoft Defender as it is): nothing but CRATOR's own readers and writers ever refused
+an open or a replace; a reader's longest refused open 94 ms; a small file's writer at worst 1.17 s.
+
+### Code to port
+
+`src/generic/patient_io.py` and its callers in `src/generic/runstore.py`, `finish.py`, `results_index.py`,
+`run_folders.py`, `library.py`, `src/engine/template_documents.py`, `agent/registry.py`, `agent/app.py` (the status file
+and its lock), `agent/api.py` (the busy words), with `tests/test_shared_files.py` (68 tests). SilverZone ADR-056 holds
+the design.
+
+### Known, not fixed
+
+At a lakh of sheets the list's build holds `sheets.jsonl` open for about 12 s and `load_run` about 7 s; a new run of
+the same batch whose record swap meets them waits (the swap tries again) and, past its wait, says "process it again".
+Reading in pieces with the file closed between them is the lasting fix (not built).
+
+## 44. Generic bugs found beside the scan moves
+
+- **Reading handwriting again from Results reads the batch's own sheets** from its record, not the folder as it is now
+  (`run_handwriting_extraction`'s sheet list for `record_path`; the main CRATOR without `sheet_files`).
+- **One browser window per scans folder**: a second tab processing the same scans folder is refused
+  (`scans_in_use` in `start_run` and `compress/start`).
+- Only if the main CRATOR takes the Google batch one day: its merge says why answers were left out instead of counting
+  them as "skipped".
+- **Know**, for any long file job run as a thread of the agent (a move, a copy, a hash of every scan): it shares the
+  agent's Python with every request; keep request handlers light, or give it a process of its own as the finish has.
+
+Not to port (SilverZone ADR-057): the moves to Processed_files / Error_files and the sheet count in the result file
+names.
 
 ---
 
