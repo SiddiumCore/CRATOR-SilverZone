@@ -246,25 +246,40 @@ def failure_words(error: BaseException) -> str:
 
 
 def write_finish_state(output_dir: Path, state: Dict[str, Any]) -> None:
-    """``.crator/finish.json``, written whole then renamed (a reader never sees half of it)."""
+    """``.crator/finish.json``, written whole then renamed (a reader never sees half of it). Windows refuses the rename
+    while a reader holds the file (the Results screen's look every 3 seconds): tried again (``patient_io.WRITE_WAITS``,
+    about 9.5 s), then PermissionError: a finish's "done", or its record of the run's handwriting, is never lost unsaid."""
+    from src.generic.patient_io import replace_patiently
+
     path = run_dir(output_dir) / FINISH_FILE
     temp = path.with_name(f"{FINISH_FILE}.{os.getpid()}.tmp")
     try:
         temp.write_bytes(json.dumps(state, indent=1, ensure_ascii=False).encode("utf-8"))
-        os.replace(temp, path)
-    except OSError:
+        replace_patiently(temp, path)
+    except OSError as error:
         try:
             temp.unlink()
         except OSError:
             pass
+        if isinstance(error, PermissionError):
+            raise
 
 
 def read_finish(output_dir: Path) -> Optional[Dict[str, Any]]:
-    """The batch's last finish (None for a batch made before finishes were recorded, or none yet)."""
+    """The batch's last finish (None for a batch made before finishes were recorded, or none yet). A finish.json that is
+    there and cannot be opened just now (being replaced, or held by another program) is waited for
+    (``patient_io.READ_WAITS``), then PermissionError: never "no finish", which would drop the run's handwriting
+    record, start its step again over a newer reading, or let its stage be deleted."""
+    from src.generic.patient_io import read_bytes_patiently
+
     try:
-        state = json.loads((run_dir(output_dir) / FINISH_FILE).read_text(encoding="utf-8"))
+        data = read_bytes_patiently(run_dir(output_dir) / FINISH_FILE)
+    except FileNotFoundError:
+        return None
+    try:
+        state = json.loads(data.decode("utf-8"))
         return state if isinstance(state, dict) else None
-    except (OSError, ValueError):
+    except ValueError:
         return None
 
 
@@ -346,7 +361,9 @@ def copy_whole(source: Path, target: Path) -> None:
             shutil.copyfileobj(reading, writing, 1024 * 1024)
             writing.flush()
             os.fsync(writing.fileno())
-        os.replace(temp, target)
+        from src.generic.patient_io import replace_patiently
+
+        replace_patiently(temp, target)  # refused while a reader holds it (the Results list reading it): tried again
     except BaseException:
         try:
             temp.unlink()
@@ -412,8 +429,10 @@ def keep_stage_until_kept(stage_dir: Path, output_dir: Path, keep_root: Path) ->
         keep_root = Path(keep_root)
         keep_root.mkdir(parents=True, exist_ok=True)
         kept = keep_root / f"{(state.get('runId') or 'run')}-{uuid.uuid4().hex[:8]}"
+        from src.generic.patient_io import replace_patiently
+
         try:
-            os.replace(stage_dir, kept)
+            replace_patiently(stage_dir, kept)  # a file of the stage held for a moment (antivirus, the indexer): tried again
         except OSError:
             kept = stage_dir  # another drive: left where it is (the window's next run would empty it: said then)
         state["handwritingFrom"] = str(kept)
@@ -440,7 +459,14 @@ def handwriting_read_again(output_dir: Path) -> None:
         stage = Path(str(state.get("handwritingFrom") or ""))
         state.pop("handwritingLost", None)
         state["handwritingKept"] = True
-        write_finish_state(output_dir, state)
+        try:
+            write_finish_state(output_dir, state)
+        except OSError:
+            # Not written (held past its waits): the stage still goes, so that its older rows are never put over this
+            # reading by the next finish (which then says the run's handwriting is lost: said, never silent).
+            if stage.name and stage.parent.name == KEPT_STAGES:
+                shutil.rmtree(stage, ignore_errors=True)
+            raise
     if stage.name and stage.parent.name == KEPT_STAGES:
         shutil.rmtree(stage, ignore_errors=True)
 

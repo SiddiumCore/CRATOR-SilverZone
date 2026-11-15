@@ -214,3 +214,95 @@ def test_a_status_poll_never_reads_half_a_status_and_never_refuses_its_writer(tm
     assert not broken
     assert read_status_file(status_file)["state"] == "done"
     assert not [item.name for item in tmp_path.iterdir() if item.name.endswith(".tmp")]
+
+
+# ------------------------------------------------------------------------------------------------ finish.json
+
+
+def finished_run(tmp_path: Path, state: dict) -> Path:
+    from src.generic.finish import write_finish_state
+    from tests.test_runstore import _make_run
+
+    out = _make_run(tmp_path, [tmp_path / "a.jpg", tmp_path / "b.jpg"])
+    write_finish_state(out, state)
+    return out
+
+
+def finish_file(out: Path) -> Path:
+    from src.generic.finish import FINISH_FILE
+
+    return runstore.run_dir(out) / FINISH_FILE
+
+
+def test_a_finish_never_drops_what_was_lost_of_the_runs_handwriting_on_a_read_that_failed(tmp_path, monkeypatch):
+    from src.generic import finish
+
+    lost = {"state": "failed", "step": "files", "handwritingLost": {"rows": 2}}
+    out = finished_run(tmp_path, lost)
+    with held(finish_file(out)) as hold:
+        released_at_the_next_replace(monkeypatch, hold)
+        said = refused(lambda: finish.run_finish(out, files=False))
+    assert finish.read_finish(out) == lost  # still said: the user is told to read the handwriting again
+    assert said
+
+
+def test_a_finish_record_cannot_be_read_just_now_is_never_no_finish(tmp_path):
+    from src.generic import finish
+
+    state = {"state": "done", "step": None, "handwritingFrom": str(tmp_path / "stage"), "handwritingKept": False}
+    out = finished_run(tmp_path, state)
+    with held(finish_file(out)):
+        with pytest.raises(PermissionError):
+            finish.read_finish(out)
+        with pytest.raises(PermissionError):
+            finish.pending_handwriting(out)  # the watcher keeps the stage aside when it cannot tell (never deletes it)
+    with held(finish_file(out), seconds=0.05):
+        assert finish.read_finish(out) == state
+
+
+def test_a_reader_of_finish_json_never_makes_a_finish_lose_its_state(tmp_path):
+    from src.generic import finish
+
+    out = finished_run(tmp_path, {"state": "running", "step": "files"})
+    done = {"state": "done", "step": None}
+    with read_open(finish_file(out), seconds=0.3):  # the Results screen's look at it
+        finish.write_finish_state(out, done)
+    assert finish.read_finish(out) == done
+
+
+def test_a_finish_state_refused_for_good_is_said_never_dropped(tmp_path, monkeypatch):
+    from src.generic import finish, patient_io
+
+    monkeypatch.setattr(patient_io, "WRITE_WAITS", (0.01, 0.01))
+    running = {"state": "running", "step": "files"}
+    out = finished_run(tmp_path, running)
+    with held(finish_file(out)):
+        with pytest.raises(PermissionError):
+            finish.write_finish_state(out, {"state": "done", "step": None})
+    assert finish.read_finish(out) == running
+    assert not [item.name for item in runstore.run_dir(out).iterdir() if item.name.endswith(".tmp")]
+
+
+def test_a_stage_held_for_a_moment_is_still_kept_out_of_the_windows_folder(tmp_path):
+    from src.generic import finish
+
+    out = finished_run(tmp_path, {"state": "pending", "step": "handwriting", "runId": "r1"})
+    stage = tmp_path / "window" / "handwriting_stage"
+    stage.mkdir(parents=True)
+    (stage / "handwriting.jsonl").write_text('{"path": "a.jpg", "values": {}}\n', encoding="utf-8")
+    with held(stage / "handwriting.jsonl", seconds=0.2):  # antivirus looking at the reader's last file
+        kept = finish.keep_stage_until_kept(stage, out, tmp_path / "local" / finish.KEPT_STAGES)
+    assert kept is not None and kept.parent == tmp_path / "local" / finish.KEPT_STAGES
+    assert not stage.exists() and (kept / "handwriting.jsonl").is_file()
+    assert finish.read_finish(out)["handwritingFrom"] == str(kept)
+
+
+def test_the_finish_puts_the_handwriting_in_the_record_while_the_list_reads_it(tmp_path):
+    from src.generic.finish import copy_whole
+
+    source, target = tmp_path / "stage.jsonl", tmp_path / "record.jsonl"
+    source.write_text('{"path": "a.jpg"}\n', encoding="utf-8")
+    target.write_text('{"path": "old"}\n', encoding="utf-8")
+    with read_open(target, seconds=0.3):
+        copy_whole(source, target)
+    assert target.read_text(encoding="utf-8") == '{"path": "a.jpg"}\n'

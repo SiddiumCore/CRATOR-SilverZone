@@ -3294,7 +3294,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				from src.generic.finish import BUSY_WORDS
 
 				return {"exit": code, "step": None, "error": BUSY_WORDS}
-			recorded = read_finish(outputs_dir) or {}
+			try:
+				recorded = read_finish(outputs_dir) or {}
+			except OSError:  # held by another program past its waits: the finish ended as its exit says; Results reads the rest
+				recorded = {"warnings": ["How the result files were written could not be read just now: see the batch on the Results screen."]}
 			recorded["exit"] = code
 			return recorded
 
