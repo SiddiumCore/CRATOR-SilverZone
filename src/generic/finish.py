@@ -103,16 +103,28 @@ def note_files_behind(output_dir: Path, what: str) -> None:
     else is asked for while it is held). Never raises: a record that cannot take the note is left as it is."""
     from src.generic.runstore import summary_lock
 
+    from src.generic.patient_io import replace_patiently
+
     path = run_dir(output_dir) / BEHIND_FILE
     try:
         with summary_lock(output_dir):
-            state = _read_behind(path) or {"n": 0, "what": []}
+            try:
+                state = _read_behind(path, strict=True) or {"n": 0, "what": []}
+            except OSError:
+                # Not readable just now: never taken for no note, whose count started again would let a write that
+                # began before this change clear it (the files said up to date without it). A count no write began
+                # with: only a write that begins after this change clears the note.
+                state = {"n": time.time_ns(), "what": []}
             names = [str(item) for item in state.get("what") or [] if str(item) != what] + [str(what)]
             state = {"n": int(state.get("n") or 0) + 1, "what": names[-BEHIND_SHOWN:],
                      "since": state.get("since") or datetime.now(timezone.utc).isoformat()}
             temp = path.with_name(f"{BEHIND_FILE}.{os.getpid()}.{threading.get_ident()}.tmp")
             temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
-            os.replace(temp, path)
+            try:
+                replace_patiently(temp, path)  # refused while Results' summary reads the note: tried again
+            except OSError:
+                temp.unlink(missing_ok=True)
+                raise
     except OSError:
         pass
 
@@ -125,11 +137,20 @@ def files_behind(output_dir: Path) -> Optional[Dict[str, Any]]:
     return {"what": list(state["what"]), "since": state.get("since")}
 
 
-def _read_behind(path: Path) -> Optional[Dict[str, Any]]:
+def _read_behind(path: Path, strict: bool = False) -> Optional[Dict[str, Any]]:
+    """The note (None: none). An instant it cannot be opened is waited out; after that ``strict`` raises the error."""
+    from src.generic.patient_io import read_bytes_patiently
+
     try:
-        state = json.loads(Path(path).read_text(encoding="utf-8"))
+        state = json.loads(read_bytes_patiently(path).decode("utf-8"))
         return state if isinstance(state, dict) else None
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return None
+    except OSError:
+        if strict:
+            raise
+        return None
+    except ValueError:
         return None
 
 
@@ -147,7 +168,7 @@ def _files_caught_up(output_dir: Path, seen: int) -> None:
     path = run_dir(output_dir) / BEHIND_FILE
     try:
         with summary_lock(output_dir):
-            state = _read_behind(path)
+            state = _read_behind(path, strict=True)  # not read just now: the note stays (never cleared unseen)
             if state is not None and int(state.get("n") or 0) == seen:
                 path.unlink(missing_ok=True)
     except OSError:

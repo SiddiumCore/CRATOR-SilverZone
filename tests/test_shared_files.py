@@ -81,6 +81,15 @@ def released_at_the_next_replace(monkeypatch, hold: Hold) -> None:
     monkeypatch.setattr(os, "replace", replacing)
 
 
+def short_write_waits(monkeypatch) -> None:
+    """The writers' waits made short (about 9.5 s in use); nothing to shorten in code from before them."""
+    try:
+        from src.generic import patient_io
+    except ImportError:
+        return
+    monkeypatch.setattr(patient_io, "WRITE_WAITS", (0.01, 0.01))
+
+
 def refused(action) -> bool:
     """Whether ``action`` said PermissionError (its consequences are checked first, so a test failing on the old code
     shows what was lost)."""
@@ -271,9 +280,9 @@ def test_a_reader_of_finish_json_never_makes_a_finish_lose_its_state(tmp_path):
 
 
 def test_a_finish_state_refused_for_good_is_said_never_dropped(tmp_path, monkeypatch):
-    from src.generic import finish, patient_io
+    from src.generic import finish
 
-    monkeypatch.setattr(patient_io, "WRITE_WAITS", (0.01, 0.01))
+    short_write_waits(monkeypatch)
     running = {"state": "running", "step": "files"}
     out = finished_run(tmp_path, running)
     with held(finish_file(out)):
@@ -281,6 +290,35 @@ def test_a_finish_state_refused_for_good_is_said_never_dropped(tmp_path, monkeyp
             finish.write_finish_state(out, {"state": "done", "step": None})
     assert finish.read_finish(out) == running
     assert not [item.name for item in runstore.run_dir(out).iterdir() if item.name.endswith(".tmp")]
+
+
+def test_a_reading_from_results_whose_finish_note_cannot_be_written_says_so_and_never_keeps_the_older_stage(tmp_path, monkeypatch):
+    from src.generic import finish
+
+    short_write_waits(monkeypatch)
+    stage = tmp_path / "local" / finish.KEPT_STAGES / "r1-0000"
+    stage.mkdir(parents=True)
+    (stage / "handwriting.jsonl").write_text('{"path": "a.jpg", "values": {}}\n', encoding="utf-8")
+    pending = {"state": "failed", "step": "handwriting", "handwritingFrom": str(stage), "handwritingKept": False}
+    out = finished_run(tmp_path, pending)
+    with read_open(finish_file(out), seconds=2.0):  # read past the write's waits: the note cannot go in
+        said = refused(lambda: finish.handwriting_read_again(out))
+    assert said  # the reading's job says it; finish.json still names the stage ...
+    assert not stage.exists()  # ... which is gone, so its older rows never go over this reading (the next finish says so)
+
+
+def test_a_change_noted_while_the_note_cannot_be_read_is_never_cleared_by_an_older_write(tmp_path, monkeypatch):
+    from src.generic import finish
+
+    out = finished_run(tmp_path, {"state": "done", "step": None})
+    finish.note_files_behind(out, "the first change")
+    seen = finish._behind_seen(out)  # a write of the files begins: it will show the first change
+    with held(runstore.run_dir(out) / finish.BEHIND_FILE) as hold:
+        released_at_the_next_replace(monkeypatch, hold)
+        finish.note_files_behind(out, "the second change")  # the Results summary reading the note at that instant
+    finish._files_caught_up(out, seen)  # that write ends: it does not show the second change
+    behind = finish.files_behind(out)
+    assert behind is not None and "the second change" in behind["what"]  # never "the files show everything"
 
 
 def test_a_stage_held_for_a_moment_is_still_kept_out_of_the_windows_folder(tmp_path):
@@ -321,11 +359,9 @@ def registry_of(tmp_path: Path, count: int = 3):
 
 
 def test_a_batch_added_never_wipes_the_list_when_it_cannot_be_read_at_that_instant(tmp_path, monkeypatch):
-    from src.generic import patient_io
-
     registry = registry_of(tmp_path)
     before = registry.dirs()
-    monkeypatch.setattr(patient_io, "WRITE_WAITS", (0.01, 0.01))
+    short_write_waits(monkeypatch)
     with held(registry.path) as hold:
         released_at_the_next_replace(monkeypatch, hold)
         said = refused(lambda: registry.add(tmp_path / "batch9"))
