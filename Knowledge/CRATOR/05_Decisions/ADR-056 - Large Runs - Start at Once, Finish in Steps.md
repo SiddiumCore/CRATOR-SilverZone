@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [windows, shared]
-last_verified: 2026-11-14
+last_verified: 2026-11-16
 tags: [crator, decision/adr, large-runs, process, results, export, performance]
 ---
 
@@ -301,6 +301,64 @@ Stage 2 (14 November 2026, under HEAVY.lock, the 1,09,080-sheet batch, a private
   restored with the same size and time, and rewritten; the agent's preparing, cancel, damaged index, full disk, forget,
   a writer dying mid-update and several writers at once; Evaluate's checked sheets and header preview byte for byte;
   a Google batch part merged both ways (moved scans before or after packing, a replaced scan).
+
+## Addendum (16 November 2026): the handwriting reader's start at a lakh
+
+- **Found** on the owner's run of 1,09,080 sheets (16 November 2026, 2.4.0 from source): the bubble reading started at
+  once, the first handwriting sheet was read about 70 s after the click (from his log and the processes' start times:
+  the handwriting worker 02:19:53, its card process 02:20:13.5, its reader processes 02:20:55.5). At 2 lakh sheets about
+  130 s.
+- **Cause.** `run_handwriting_extraction` worked out every sheet's key (`runstore.path_key`: the full path resolved,
+  case and Unicode normalised; 0.17-0.19 ms a sheet in his run, the cost decision 1 took out of the listing) three times
+  before it read the first sheet: the count of the sheets still to read, the loop over the sheets read before, the list
+  of the sheets to read (about 19 s each at 1,09,080). Then five more times a sheet while reading it (the stage file,
+  the card's check, the carried values, the row written, the row counted) and twice more in `write_in_order` at the end:
+  ten a sheet in all. The same in 2.3.3 (`97f0290`): old, not a regression.
+- **Why the runs of 14 and 15 November did not flag it.** They timed the first sheet read (the bubble reading's,
+  decision 2) and the handwriting's speed and end (ADR-059). The fed runs of 15 November sampled the handwriting every
+  5 s: its first sheet at 5-10 s (2,727 sheets), 35-40 s (40,905) and 50-55 s (59,994), taken for the reader waiting
+  for the bubble reading's straightened sheets. No check set the reader's start against the number of sheets.
+- **Change** (`src/generic/handwriting.py`, `SheetKeys`). Each sheet's key is worked out once in a reading and kept by
+  the path as written (`str(path)`, which is also the `path` of the sheet's rows). The key is `path_key`'s, character
+  for character (records, checkpoints, stage files and corrections are joined by it); only when it is worked out
+  changes. A new reading (nothing read before, the usual case) works out no key before its first sheet: every sheet is
+  to read, and each sheet's key is worked out in its own thread when it is read. A reading that continues one works out
+  each path once before its first sheet, the rows of its checkpoint, `handwriting.jsonl` and run record included (a
+  path written in another letter case is one more). Nothing is worked out again while reading or in `write_in_order`;
+  `carried_values` works out a row's key only once some row carries a value. The kept keys take about 230 bytes a sheet
+  with 151-character paths (about 0.05 GB at 2 lakh sheets). The continuing reading's pass on threads was measured
+  (4 threads 1.6 times as fast, 8 no faster) and not built.
+- **Verified.** Calls of `path_key` counted in readings with a stand-in reader (12 sheets; before / after): a new
+  reading 36 / 0 before the first sheet and 120 / 12 in all; half read before (one row's path in capitals, AI-boxed
+  values carried) 54 / 13 before the first sheet, 96 / 13 in all; all read before 48 / 12 before, 60 / 12 in all; a card
+  caught wrong with its sheets read again 36 / 0 before, 142 / 12 in all. In each, `handwriting.jsonl`, the progress
+  counts and the sheets read are the old code's (`tests/test_handwriting_keys.py` asserts the new numbers and the
+  behaviour). Without any reading, on 20,000 empty files given as the sheet list (this PC, 0.105 ms a key): the call to
+  the first sheet handed to the threads 6.31 s before, 0.086 s after (three runs each, within 0.01 s); all 20,000 read
+  before 8.5 s and 2.36 s, then `write_in_order` 2.25 s and 0.085 s; a new reading's `write_in_order` 3.83 s and 0.11 s.
+  Scaled (estimates): at 1,09,080 sheets 34 s to 0.5 s before the first sheet and 21 s to 0.6 s at the end; at
+  2,18,000, 69 s to 0.9 s and 42 s to 1.2 s. With the 0.17-0.19 ms of his run, about 1.7 times those before figures.
+- **Measured through the agent** (16 November 2026, exports of `2a57c04` and of the change, a private agent, the
+  owner's template as it will be, JPG copies, Balanced, the card Automatic, AI blocked; seconds from the click, the
+  processes' own start times):
+
+  | 1,09,080 sheets (WP-A's tree, hard links) | Before | After |
+  | --- | --- | --- |
+  | Handwriting worker started | 1.0 | 0.7 |
+  | Its card process started | 25.3-25.5 | 1.4 |
+  | Its 7 reader processes started | 75.6-75.7 | 2.2-2.3 |
+  | **First handwriting sheet read** | **81.1** | **6.8** |
+  | First bubble sheet read (unchanged) | 3.2 | 2.7 |
+
+  At 2 lakh sheets the after figure stays about the same (estimate: 0.5 s more of the sheet list). One batch (MBDL001,
+  2,727 sheets) through the agent, before against after, the card used and kept by both: 2,737 of 2,740 output files
+  byte for byte (`sheets.jsonl`, `handwriting.jsonl`, `counts.json`, the CSV, every JPG copy); the Excel workbook's
+  Results 218,240 cells equal, Run info different only in Output folder, Started and Processing speed; `run.json` and
+  `finish.json` different only in times, ids, paths and the card's own counts. A reading of that batch from Results
+  (`--hwRecord`, the card) killed with its 14 processes at 1,003 rows and continued: it started at 1,022 of 2,727 read
+  (the checkpoint whole) and ended 2,727 read, 1 failed, as the reading not stopped; `handwriting.jsonl` byte for byte
+  that reading's and the run's own.
+
 ## For the main CRATOR
 
 Port everything except the bundle plan and the after-run seam's use: the one listing (`sheet_list.py`, `skip_dir`

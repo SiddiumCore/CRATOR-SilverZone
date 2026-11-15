@@ -681,6 +681,30 @@ class GeminiZoneExtractor(ZoneRequest):
 
 from src.generic.runstore import path_key as _path_key
 
+KeyOf = Callable[[object], str]
+
+
+class SheetKeys:
+    """Each sheet's key in one reading, worked out once (ADR-056, addendum of 16 November 2026).
+
+    The key is ``runstore.path_key``'s, character for character: records, checkpoints, stage files and corrections are
+    joined by it. Working it out resolves the full path, about 0.2 ms a sheet on Windows; the reader used to do that
+    three times for every sheet before it read the first one (about a minute at 1,09,080 sheets) and about seven
+    times more while reading it and writing handwriting.jsonl. Kept by the path as written (``str(path)``, which is also
+    the ``path`` of the sheet's rows), so a sheet's ``Path`` and its rows' paths find the same key; a path written
+    another way (another letter case) is resolved once more and gives the same key. Thread-safe: two threads that ask
+    for the same new path both resolve it and keep the same key."""
+
+    def __init__(self) -> None:
+        self._keys: Dict[str, str] = {}
+
+    def __call__(self, path: object) -> str:
+        raw = str(path or "")
+        key = self._keys.get(raw)
+        if key is None:
+            key = self._keys[raw] = _path_key(raw)
+        return key
+
 
 def end_partial_line(path: Path) -> None:
     """A reading stopped while writing a row can leave half a line at the end
@@ -697,8 +721,10 @@ def end_partial_line(path: Path) -> None:
         pass
 
 
-def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
-    """Last attempt per sheet wins; only error-free attempts count as done."""
+def load_checkpoint(path: Path, key_of: Optional[KeyOf] = None) -> Dict[str, Dict[str, Any]]:
+    """Last attempt per sheet wins; only error-free attempts count as done. ``key_of``: the reading's ``SheetKeys``
+    (each row's key is then not worked out again for its sheet); ``path_key`` when not given."""
+    key_of = key_of or _path_key
     latest: Dict[str, Dict[str, Any]] = {}
     if not path.is_file():
         return latest
@@ -708,7 +734,7 @@ def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
         except (TypeError, json.JSONDecodeError):
             continue
         if isinstance(row, dict) and row.get("path"):
-            latest[_path_key(row["path"])] = row
+            latest[key_of(row["path"])] = row
         else:
             _drop_revoked(latest, row)
     return {key: row for key, row in latest.items() if not str(row.get("error") or "").strip()}
@@ -820,9 +846,11 @@ def planned_columns(zones: Sequence[Dict[str, Any]]) -> set:
     return {str(output.get("name")) for zone in zones for output in (zone.get("outputs") or [{"name": zone.get("name")}])}
 
 
-def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
+def carried_values(final_path: Path, planned: set, key_of: Optional[KeyOf] = None) -> Dict[str, Dict[str, Any]]:
     """Per sheet, the values (and unclear flags) of the columns a reading does not read, from
-    the run's ``handwriting.jsonl`` ({} when there is none or every column is read)."""
+    the run's ``handwriting.jsonl`` ({} when there is none or every column is read). ``key_of``: as ``load_checkpoint``;
+    a row with nothing to carry needs its key only to drop an earlier row's values of the same sheet."""
+    key_of = key_of or _path_key
     carried: Dict[str, Dict[str, Any]] = {}
     for row in read_rows(final_path):
         values = {column: value for column, value in (row.get("values") or {}).items() if column not in planned}
@@ -831,12 +859,12 @@ def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
             crossed = [column for column in row.get("crossed") or [] if column in values]
             ai_boxed = [column for column in row.get("aiBoxed") or [] if column in values]
             disagree = {column: text for column, text in (row.get("disagree") or {}).items() if column in values}
-            carried[_path_key(row["path"])] = {
+            carried[key_of(row["path"])] = {
                 "values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}),
                 **({"aiBoxed": ai_boxed} if ai_boxed else {}), **({"disagree": disagree} if disagree else {}),
             }
-        else:
-            carried.pop(_path_key(row["path"]), None)
+        elif carried:
+            carried.pop(key_of(row["path"]), None)
     return carried
 
 
@@ -921,8 +949,10 @@ def stage_signature(page_dimensions: Sequence[int]) -> str:
     return json.dumps({"page": [int(v) for v in page_dimensions]})
 
 
-def stage_file(folder: Path, path: object) -> Path:
-    return Path(folder) / (hashlib.sha1(_path_key(path).encode("utf-8")).hexdigest()[:24] + ".json")
+def stage_file(folder: Path, path: object, key: Optional[str] = None) -> Path:
+    """The stage file of a sheet, named after its key (``key``: the sheet's ``path_key`` when the caller has it)."""
+    key = _path_key(path) if key is None else key
+    return Path(folder) / (hashlib.sha1(key.encode("utf-8")).hexdigest()[:24] + ".json")
 
 
 def write_stage(folder: Path, path: object, page_dimensions: Sequence[int], page_to_original: np.ndarray) -> None:
@@ -950,14 +980,15 @@ def mark_stage_done(folder: Path) -> None:
         pass
 
 
-def recorded_matrices(sheets_path: Path) -> Dict[str, Tuple[str, np.ndarray]]:
+def recorded_matrices(sheets_path: Path, key_of: Optional[KeyOf] = None) -> Dict[str, Tuple[str, np.ndarray]]:
     """Reading a processed batch again (Results): path key -> (the scan's fingerprint
     when it was processed, page -> scan matrix), from the run record.
 
     The record keeps both for as long as the results folder exists; a sheet is
     reused only while its scan is unchanged (``scan_fingerprint``). Records
     written before 7 October 2026 have no fingerprint: those sheets are
-    straightened again."""
+    straightened again. ``key_of``: as ``load_checkpoint``."""
+    key_of = key_of or _path_key
     saved: Dict[str, Tuple[str, np.ndarray]] = {}
     for row in read_rows(sheets_path):
         values, scan = row.get("M"), row.get("scan")
@@ -968,7 +999,7 @@ def recorded_matrices(sheets_path: Path) -> Dict[str, Tuple[str, np.ndarray]]:
         except (TypeError, ValueError):
             continue
         if np.isfinite(matrix).all():
-            saved[_path_key(row["path"])] = (str(scan), matrix)
+            saved[key_of(row["path"])] = (str(scan), matrix)
     return saved
 
 
@@ -1030,9 +1061,9 @@ class StagedMatrices:
                 self._cond.wait(0.5)
             return self._done_seen
 
-    def take(self, path: object) -> Optional[np.ndarray]:
-        """The page -> scan matrix of this sheet, or None (straighten it here)."""
-        target = stage_file(self.folder, path)
+    def take(self, path: object, key: Optional[str] = None) -> Optional[np.ndarray]:
+        """The page -> scan matrix of this sheet, or None (straighten it here). ``key``: the sheet's key, when known."""
+        target = stage_file(self.folder, path, key)
         failed = target.with_suffix(".fail").name
         with self._cond:
             while target.name not in self._names and failed not in self._names and not self._finished:
@@ -1605,7 +1636,10 @@ def run_handwriting_extraction(
     # reading does not read keep the values the run has (written into each new
     # row, so the checkpoint keeps them for a later retry too).
     planned = planned_columns(zones + offline)
-    carried = carried_values(final_path, planned | set(not_read))  # a value not read keeps no earlier value or flag
+    # Each sheet's key, worked out once in this reading and kept (``SheetKeys``): a new reading works out none before
+    # its first sheet is read, a reading that continues one works out each sheet's once before it (ADR-056 addendum).
+    keys = SheetKeys()
+    carried = carried_values(final_path, planned | set(not_read), keys)  # a value not read keeps no earlier value or flag
 
     if zones and extractor is None:
         extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones, instructions=ai_instructions(document.get("crator")))
@@ -1634,21 +1668,23 @@ def run_handwriting_extraction(
     else:
         sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
     if demo_hashes is not None:
-        sheets = [path for path in sheets if _path_key(path) in demo_hashes]
+        sheets = [path for path in sheets if keys(path) in demo_hashes]
     total = len(sheets)
     end_partial_line(checkpoint_path)
-    done = load_checkpoint(checkpoint_path)
+    done = load_checkpoint(checkpoint_path, keys)
     if demo_hashes is not None:
         for path in sheets:
             if not _demo_image_matches(path, demo_hashes, (where.locate(path) or False) if where is not None else None):
-                done.pop(_path_key(path), None)
+                done.pop(keys(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
     reuse = None  # ADR-061: printed values read once (src/generic/print_reuse.py), set below
     refused: Dict[str, str] = {}  # ... and the values set so that are not, with why
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
     final = 0  # ... and once the JPG copies are done too (ADR-059)
-    pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+    # Nothing read before (a new reading, the usual case): every sheet is to read, and no key is needed yet. Else each
+    # sheet's key is worked out here, once (a row's key read just above is not worked out again for its sheet).
+    pending_count = sum(1 for path in sheets if keys(path) not in done) if done else total
     from src.generic.hw_runloop import Revocation
 
     revocation = Revocation()  # a card that gives a wrong answer: what it read unchecked is read again (ADR-059)
@@ -1700,13 +1736,13 @@ def run_handwriting_extraction(
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
     staged = StagedMatrices(Path(crops_from), aligner.page_dimensions) if crops_from is not None and pending_count else None
     grower: Optional[threading.Thread] = None
-    recorded = recorded_matrices(Path(record_path)) if record_path is not None and pending_count else {}
+    recorded = recorded_matrices(Path(record_path), keys) if record_path is not None and pending_count else {}
     straightened = {"before": 0, "here": 0}  # sheets straightened by the bubble reading (now or when processed) / here
     lock = threading.Lock()
     counters = {"processed": 0, "failed": 0}
     results: Dict[str, Dict[str, Any]] = {}
-    for path in sheets:
-        key = _path_key(path)
+    for path in (sheets if done else ()):  # the sheets read before (none in a new reading)
+        key = keys(path)
         if key in done:
             results[key] = done[key]
             # The explicit AI pass can be newer than this ordinary-read checkpoint.
@@ -1779,6 +1815,7 @@ def run_handwriting_extraction(
     from src.generic.hw_card import EVERY_VALUE_READ, ON_CARD, ON_PROCESSOR
 
     def work(path: Path) -> Dict[str, Any]:
+        key = keys(path)  # in a new reading, worked out here, in the sheet's thread; kept for the loop below and the end
         try:
             relative = str(path.relative_to(input_dir)).replace("\\", "/")
         except ValueError:
@@ -1795,10 +1832,10 @@ def run_handwriting_extraction(
         scan = found[0] if found is not None else path
         try:
             fed_at = time.perf_counter()
-            matrix = staged.take(path) if staged is not None else None
+            matrix = staged.take(path, key) if staged is not None else None
             waited = staged is not None and time.perf_counter() - fed_at > FEED_WAIT  # the bubble reading was behind
             if matrix is None and recorded:
-                saved = recorded.get(_path_key(path))
+                saved = recorded.get(key)
                 if saved is not None and saved[0] == (found[1] if found is not None else scan_fingerprint(path)):  # the scan has not changed since
                     matrix = saved[1]
             with lock:
@@ -1860,7 +1897,7 @@ def run_handwriting_extraction(
             if local_future is not None:
                 try:
                     readings = local_future.result()
-                    revocation.note(_path_key(path), readings)
+                    revocation.note(key, readings)
                     values, uncertain, crossed = local_reader.values(readings)  # type: ignore[union-attr]
                     if printed_names:
                         from src.generic.printed_check import clean_printed
@@ -1896,7 +1933,7 @@ def run_handwriting_extraction(
         except Exception:
             errors.append("Unexpected handwriting extraction failure")
         row["error"] = "; ".join(errors)[:200]
-        keep = carried.get(_path_key(path))
+        keep = carried.get(key)
         if not_read:  # ADR-061: blank because not read, not because empty (an earlier reading's value is not kept)
             row["values"].update({column: "" for column in not_read})
             row["notRead"] = list(not_read)
@@ -1911,7 +1948,7 @@ def run_handwriting_extraction(
                 row["disagree"] = keep["disagree"]
         return row
 
-    pending = [path for path in sheets if _path_key(path) not in results]
+    pending = [path for path in sheets if keys(path) not in results] if results else list(sheets)
     if staged is not None and local_reader is not None and max(after, final) > local_reader.processes:
         # Once the bubble reading is done, its workers' CPU reads handwriting too: a second pool of
         # reader processes, when enough sheets are left to repay starting them (about a second each).
@@ -1945,7 +1982,7 @@ def run_handwriting_extraction(
 
     def durable(row: Dict[str, Any]) -> None:
         """A sheet counts as read once its row is fsynced (src/generic/hw_runloop.py: one fsync for many rows)."""
-        again = revocation.counted_before(_path_key(row["path"]))  # a sheet read again: counted once
+        again = revocation.counted_before(keys(row["path"]))  # a sheet read again: counted once (its row's path: str(path))
         with lock:
             if not again:
                 counters["processed"] += 1
@@ -1966,7 +2003,7 @@ def run_handwriting_extraction(
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
             for path, future in completed_in_window(executor, work, pending, 4 * workers):
                 row = future.result()
-                if revocation.add(writer, path, _path_key(path), row):
+                if revocation.add(writer, path, keys(path), row):
                     for name in read_counts:
                         read_counts[name] += (row.get("reading") or {}).get(name, 0)
             if getattr(local_reader, "card", None) is not None:
@@ -1975,11 +2012,11 @@ def run_handwriting_extraction(
             if held or revoked:
                 local_reader.device.sheetsRevoked = len(held) + len(revoked)  # type: ignore[union-attr]
                 emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading again on the processor: {len(held) + len(revoked)} sheets")
-                held_keys = {_path_key(path) for path in held}
+                held_keys = {keys(path) for path in held}
                 for path, future in completed_in_window(executor, work, held + revoked, 4 * workers):
                     row = future.result()
                     writer.add(row)
-                    if _path_key(path) in held_keys:  # never written before: its reading counts now
+                    if keys(path) in held_keys:  # never written before: its reading counts now
                         for name in read_counts:
                             read_counts[name] += (row.get("reading") or {}).get(name, 0)
     finally:
@@ -2001,7 +2038,8 @@ def run_handwriting_extraction(
     from src.generic.hw_runloop import write_in_order
 
     # In the sheets' order: the rows read before this reading (``results``) and this reading's from the checkpoint.
-    write_in_order(final_path, (_path_key(path) for path in sheets), results, checkpoint_path, writer.start, _path_key)
+    # Every sheet's key and every row's path are known by now (``keys``): nothing is resolved again here.
+    write_in_order(final_path, (keys(path) for path in sheets), results, checkpoint_path, writer.start, keys)
     from src.generic.print_reuse import RECORD_FILE, write_record
 
     if reuse is not None or refused:
