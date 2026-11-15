@@ -465,15 +465,18 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
         brief = moves.brief(folder)
         try:
             other, looked = (moved_with(folder, strict=True) if brief is None else None), True
+            # A record that holds no proof of any scan (an older CRATOR): Move now is not offered, and the line says why.
+            old = brief is None and other is None and scan_moves.unprovable(folder)
         except OSError:
-            other, looked = None, False  # not read now: Move now is not offered on it (looked at again next poll)
+            other, looked, old = None, False, False  # not read now: Move now is not offered on it (looked at again)
         return {
             "moves": brief,
             "off": f"The scanned sheets folder is inside “{inside.name}”, so its scans stay where they are." if inside else None,
-            # Move now is offered for a batch never moved whose scans folder is still there and whose scans no other
-            # batch's move took.
-            "canMove": looked and bool(str(scans)) and scans.is_dir() and inside is None and other is None,
+            # Move now is offered for a batch never moved whose scans folder is still there, whose scans no other
+            # batch's move took, and whose record can prove which file is each sheet's scan.
+            "canMove": looked and not old and bool(str(scans)) and scans.is_dir() and inside is None and other is None,
             "movedWith": moved_with_words(other) if other else None,
+            "noMove": scan_moves.OLD_RECORD if old else None,
         }
 
     @router.post("/runs/moves/retry")
@@ -504,10 +507,13 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
                 raise HTTPException(status_code=400, detail=f"The scanned sheets folder is not available: {scans}")
             try:
                 other = moved_with(folder, strict=True)
+                old = scan_moves.unprovable(folder)
             except OSError:
                 raise HTTPException(status_code=409, detail=RECORD_UNREAD) from None
             if other:
                 raise HTTPException(status_code=409, detail=moved_with_words(other))
+            if old:
+                raise HTTPException(status_code=400, detail=scan_moves.OLD_RECORD)
             processed = (str(body.get("processedDir") or "")).strip() or None
             errors = (str(body.get("errorDir") or "")).strip() or None
             from src.generic.result_files import output_root

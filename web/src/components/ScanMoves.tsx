@@ -79,6 +79,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
 	const [movedWith, setMovedWith] = useState<string | null>(null);
+	const [noMove, setNoMove] = useState<string | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const [misses, setMisses] = useState(0);
@@ -89,6 +90,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 			if (!answer.moves) setMisses((count) => count + 1);
 			setCanMove(Boolean(answer.canMove));
 			setMovedWith(answer.movedWith ?? null);
+			setNoMove(answer.noMove ?? null);
 		} catch {
 			/* an older agent, or the batch is gone: nothing to show */
 		} finally {
@@ -130,6 +132,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	if (!loaded) return null;
 	if (!moves) {
 		if (movedWith && offerMove) return <p className="small muted">{movedWith}</p>;
+		if (noMove && offerMove) return <p className="small muted">{noMove}</p>;
 		if (!canMove || !offerMove) return null;
 		return (
 			<p className="small muted row wrap gap-2">
