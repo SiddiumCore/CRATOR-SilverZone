@@ -113,6 +113,13 @@ def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float
             return
         except OSError:
             if clock() + pause > deadline:
+                # The new record could not go in: the batch's record it replaced is put back, never left without one
+                # (the folder would show no results, and the next run would empty the new one).
+                if not final.exists() and previous.exists():
+                    try:
+                        previous.rename(final)
+                    except OSError:
+                        pass
                 raise
             sleep(pause)
             pause = min(pause * 2, 2.0)

@@ -423,3 +423,25 @@ def test_the_results_list_waits_out_an_instant_a_record_file_cannot_be_read(tmp_
         assert ri.edits_file_digest(out) == digest  # never "could not be read" on the screen
     with held(sheets, seconds=0.05):
         assert ri.file_digest(sheets) == whole
+
+
+# ------------------------------------------------------------------------------------------------ the record swap
+
+
+def test_a_new_record_that_cannot_go_in_never_leaves_the_batch_without_one(tmp_path):
+    from src.generic.run_folders import swap_in_record
+
+    staging, final, previous = tmp_path / ".crator.new", tmp_path / ".crator", tmp_path / ".crator.prev"
+    for folder, words in ((staging, "new"), (final, "old")):
+        folder.mkdir()
+        (folder / "run.json").write_text(words, encoding="utf-8")
+    now = [0.0]
+
+    def pause(seconds):
+        now[0] += seconds
+
+    with held(staging / "run.json"):  # a file of the new record held (the indexer, a backup) past the deadline
+        with pytest.raises(PermissionError):
+            swap_in_record(staging, final, previous, seconds=1.0, sleep=pause, clock=lambda: now[0])
+    assert (final / "run.json").read_text(encoding="utf-8") == "old"  # the batch still has its record
+    assert (staging / "run.json").read_text(encoding="utf-8") == "new"
