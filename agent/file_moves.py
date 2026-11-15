@@ -91,6 +91,10 @@ class FileMoves:
         self.guard: Optional[Callable[[Path, Path, Callable[[], Any]], Any]] = None
         self._lock = threading.RLock()
         self._seen: Dict[str, Dict[str, Any]] = {}
+        # A run that ended "done" whose move could not even be recorded (the list of moves or the move's own record
+        # could not be written): what the screens say about it, with the folders the run chose, until a move of it is
+        # asked for. In memory: after a restart Results offers Move now for it (a batch never moved).
+        self._not_moved: Dict[str, Dict[str, Any]] = {}
 
     # ------------------------------------------------------------ the list of moves not finished
 
@@ -162,7 +166,10 @@ class FileMoves:
         batch_dir = Path(batch_dir)
         if not runstore.has_run(batch_dir):
             return None
-        summary = runstore.read_summary(batch_dir)
+        try:
+            summary = runstore.read_summary(batch_dir)
+        except OSError as exc:  # its record not readable (past the watcher's wait of about 10 s)
+            return self._not_recorded(batch_dir, choice, exc)
         if not this_run(summary, run_id):
             log.warning("The record in %s is not this run's: its scans are not moved", batch_dir)
             return None
@@ -172,10 +179,39 @@ class FileMoves:
         if not isinstance(started, (int, float)):
             started = run_id if isinstance(run_id, (int, float)) else _epoch(summary.get("created"))
         scans = Path(str(summary.get("inputDir") or scans_dir))
-        self._add(batch_dir)  # listed before its state says "waiting" (the list holds every move not over)
-        state = scan_moves.request_move(batch_dir, scans, choice.get("processed"), choice.get("errors"), str(summary.get("created") or ""), started)
+        try:
+            # Listed before its state says "waiting" (the list holds every move not over). Work nobody watches: a list
+            # held a moment is waited for (about 10 s), the list's lock let go between tries (screens need it).
+            for attempt in range(40):
+                try:
+                    self._add(batch_dir)
+                    break
+                except PermissionError:
+                    if attempt == 39:
+                        raise
+                    time.sleep(0.25)
+            state = scan_moves.request_move(batch_dir, scans, choice.get("processed"), choice.get("errors"), str(summary.get("created") or ""), started)
+        except OSError as exc:
+            return self._not_recorded(batch_dir, choice, exc)
         self.start(batch_dir, wait_for)
         return state
+
+    def _not_recorded(self, batch_dir: Path, choice: Dict[str, Any], exc: OSError) -> Dict[str, Any]:
+        """A "done" run whose move could not be recorded: said on the run's finished panel and on Results (Try again
+        moves the scans to the folders the run chose), never a silent "done" with the scans left behind."""
+        words = ("The scans were not moved: CRATOR could not record their move (" + (
+            "a file of the batch's record or of CRATOR's list of moves was held by another program"
+            if isinstance(exc, PermissionError) else (exc.strerror or exc.__class__.__name__)) + "). Try again moves them.")
+        log.warning("The move of %s's scans could not be recorded: %s", batch_dir, exc)
+        with self._lock:
+            self._not_moved[path_text_key(batch_dir)] = {"message": words, "processed": choice.get("processed"),
+                                                         "errors": choice.get("errors")}
+        return {"state": "failed", "message": words}
+
+    def not_moved(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
+        """What a "done" run whose move could not be recorded left to say (and the folders it chose), or None."""
+        with self._lock:
+            return self._not_moved.get(path_text_key(batch_dir))
 
     def ask_again(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
         """Try again: another pass of the batch's move (its state "waiting" again); the job is started by the caller."""
@@ -186,6 +222,8 @@ class FileMoves:
 
     def ask_now(self, batch_dir: Path, processed: Optional[str], errors: Optional[str]) -> Dict[str, Any]:
         """Move now: the move of a batch processed earlier (its record says where its scans were read)."""
+        with self._lock:
+            self._not_moved.pop(path_text_key(batch_dir), None)
         summary = runstore.read_summary(batch_dir)
         scans = Path(str(summary.get("inputDir") or ""))
         self._add(batch_dir)  # listed before its state says "waiting"
@@ -333,6 +371,10 @@ class FileMoves:
     def brief(self, batch_dir: Path) -> Optional[Dict[str, Any]]:
         state = scan_moves.read_state(batch_dir)
         if not state:
+            missed = self.not_moved(batch_dir)
+            if missed:  # a "done" run whose move could not be recorded: shown as not moved, with Try again
+                return {"state": "failed", "message": missed["message"], "total": 0, "moved": {}, "left": 0, "retryable": 1,
+                        "running": False, "listFile": False}
             return None
         batch_key = path_text_key(batch_dir)
         unread = bool(state.get("unread"))
@@ -514,8 +556,9 @@ def build_moves_router(ctx: Any, moves: FileMoves) -> APIRouter:
                 raise HTTPException(status_code=409, detail=moved_with_words(other))
             if old:
                 raise HTTPException(status_code=400, detail=scan_moves.OLD_RECORD)
-            processed = (str(body.get("processedDir") or "")).strip() or None
-            errors = (str(body.get("errorDir") or "")).strip() or None
+            chosen = moves.not_moved(folder) or {}  # Try again after a run's move that was not recorded: its folders
+            processed = (str(body.get("processedDir") or chosen.get("processed") or "")).strip() or None
+            errors = (str(body.get("errorDir") or chosen.get("errors") or "")).strip() or None
             from src.generic.result_files import output_root
 
             root = output_root(folder)
