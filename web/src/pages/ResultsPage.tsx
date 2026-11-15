@@ -405,9 +405,11 @@ function RunPickerView() {
 	const [checking, setChecking] = useState(false);
 	// Each batch's last known state: a batch whose AI answers arrive while the list is open says so.
 	const seen = useRef<Map<string, AiBatch["state"]>>(new Map());
+	const listTries = useRef(0);
 	const load = useCallback(() => {
 		listRuns()
 			.then((response) => {
+				listTries.current = 0;
 				setRuns(response.runs);
 				// The sidebar badge follows the same list (deleted or removed results drop out).
 				syncReviewCount(response.runs);
@@ -423,10 +425,17 @@ function RunPickerView() {
 				}
 			})
 			.catch((error) => {
-				setRuns([]);
+				// The list of batches being written at that instant (503): asked again, never shown empty for it.
+				if (isMomentary(error) && listTries.current < 10) {
+					listTries.current += 1;
+					window.setTimeout(() => load(), 1000);
+					return;
+				}
+				listTries.current = 0;
+				setRuns((current) => current ?? []);
 				toast("error", "Results could not be listed", errorMessage(error));
 			});
-	}, [toast, syncReviewCount]);
+	}, [toast, syncReviewCount]); // eslint-disable-line react-hooks/exhaustive-deps
 	useEffect(load, [load]);
 	// While a batch waits for Google the list follows it (the agent asks Google every 30 seconds while it reads).
 	const waiting = (runs ?? []).filter((run) => aiBatchActive(run.aiBatch));
