@@ -27,6 +27,12 @@ tags: [crator, architecture/concurrency]
   processes read whole sheets as without the card (the hybrid, paced; a quarter of them stay free for the card's
   preparation and re-reads). The card process takes the card's lock only through `processor_beside`, never under the
   reader's own lock (the card hands sheets back to the reader pools under its lock).
+- Settings' **Check now** (ADR-059 item 36): a job of the agent (`agent/graphics_card.py`) starts one worker
+  (`main.py --hwCheck`, the platform's process-group options) with its own pool of reader processes (the count a run
+  uses once its bubbles are read) and the card process, as a run's handwriting process does; the agent ends the whole
+  tree on cancel or after 10 minutes. It is refused while a run or a Results reading is active, and a run or a
+  reading that starts cancels it first and waits for its tree to end (at most 20 s), so the card's named lock is
+  free for the run.
 - Printed values read once (ADR-061, SilverZone): the printed-details check, each box's comparison with the
   reading's print library and, when a box needs it, the page's streak map run in the sheet's own thread, before its
   crops go to a reader process (the boxes given are left out of the model's batches; the page is let go before the

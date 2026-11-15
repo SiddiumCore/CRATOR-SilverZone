@@ -360,6 +360,78 @@ on some shapes only was never dropped. All reproduced as tests first, then:
      learning only from readings made on the processor or checked against it); the Settings and Guide texts wait for
      the clean numbers (WP-F has drafted them).
 
+### Step 5: Settings says which card, whether it reads, and why not (WP-H, 15 November)
+
+36. **This computer's graphics card, and Check now** (`src/generic/hw_check.py`, `agent/graphics_card.py`,
+   `web/src/components/GraphicsCard.tsx`, under the switch of item 20). The owner pointed at another project of his
+   for the idea (a staged diagnosis, a short real test that proves the card works, a structured result, a refresh after
+   a driver update, automatic fallback); its means (`nvidia-smi`, NVIDIA only) were not taken.
+   - *The diagnosis* (`GET /api/graphics-card`, a fraction of a second, no card process, no console program): every
+     adapter DXGI lists (`hw_adapters.list_adapters`) with its maker, its own memory and its driver's version and date
+     (the registry's display class key, `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-...}`, read with
+     `winreg`, matched by maker id and name; for NVIDIA also NVIDIA's own number, 32.0.15.6094 = 560.94); which one
+     Automatic uses (`hw_adapters.choose`, unchanged) and, for each other, why not (Windows' own display without a
+     driver; a virtual or remote display; the same card listed again for a display it draws; less memory of its own;
+     an equal card listed later); and whether this copy has the graphics-card part (`hw_card.provider_available`).
+   - *Check now* (`POST /api/graphics-card/check`, a job, `agent/jobs.py`): the agent runs `main.py --hwCheck` (a
+     worker, headless like every worker), which runs the run's own card path and nothing of its own:
+     `hw_card.decide("auto", MIN_SHEETS)`, `hw_card.start_card` (the card process, its named lock, DirectML and not a
+     fallback, the column output bit for bit the full output's on the first batches), `CardReader` with the run's
+     reader-process functions (`prepare_in_worker`, `read_groups_in_worker`, `audit_in_worker`: every batch shape's
+     first batch checked against the processor before use, every answer checked, the guard), in a pool of the reader
+     processes a run uses here once its bubbles are read (`cpu_budget.handwriting_processes_final`: 16 on the test
+     PC). Generated test sheets (12 values each, invented words drawn with OpenCV's script font, never a scan; 8 a
+     reader process, 48 to 160) are read three times: on the card (it prepares its batch shapes), on the processor
+     alone exactly as a run without the card reads them (`handwriting._local_read`), and on the card again. Every value
+     of both card readings must be the processor's (text, unclear, blank, crossed out); otherwise "its readings of the
+     test sheets were not the processor's". Speed: sheets finished a second from the 20th to the 90th percent of the
+     sheets of a reading (its start and its end left out), card against processor. The card process and the reader
+     processes are ended however the check ends (`CardReader.close`, the pool shut down, each in a thread with a time
+     limit); each reading has 120 s, the card's start its own 180 s (`START_TIMEOUT`); the agent ends the worker's
+     whole tree after `JOB_TIMEOUT` (10 min) or when the job is stopped.
+   - *Never beside a reading*: refused while a run of this agent is active or a reading of handwriting from Results
+     runs ("CRATOR is reading sheets on this computer: check the graphics card after that reading ends."); the card's
+     named lock is honoured as in a run (another reading on the card: "in use by another reading"). The other way
+     round, a run or a Results reading that starts stops a check first and waits for its processes to end (at most
+     20 s, `stop_for_run`, one line each in `app.py`'s run start and `api.py`'s handwriting job): the check's card
+     process holds the card's lock while it reads, and a run that found it held would read on the processor throughout.
+     `start` asks whether CRATOR reads and registers its job under one lock, and `stop_for_run` lists and stops checks
+     under the same lock (WP-A's review); a run is active (its entry "preparing") before it stops checks, so a check is
+     either registered and stopped, or refused. *What counts as a reading*: a run of this agent from its entry
+     ("starting", "preparing") until its readers and its finish have ended, and a Results job of kind "handwriting"
+     (Read handwriting, Retry, Continue, Read with AI), whatever its size (one of fewer than 300 sheets reads on the
+     processor, and is still refused beside, for the processor's sake). *What does not*: the drawer's Test on sample
+     sheets (it never asks for the card), JPG copies still being made after a run's readers have ended, result files
+     being written for a batch again, Evaluate, Results' lists being built, a Google batch being sent or fetched. They
+     use the processor, not the card: a check beside them is right but its speed figure is lower.
+   - *Said*: a status, one line, details and what to do, in the Guide's words (`hw_check.describe`): ready ("NVIDIA
+     GeForce RTX 4060: CRATOR can read handwriting on it, about N times as fast as the processor on CRATOR's test
+     sheets": what was measured, not corrected by `READ_ONCE_GAIN`; the Guide says that a template with printed values
+     read once narrows the gap, about 13% where measured; task master, 15 November), about as
+     fast, slower (a run switches it off; Off keeps it out), could not use it (the reason CRATOR got, the same words as
+     the Process screen's line; update the driver from the maker's site, then Check now again), in use by another
+     reading, not checked yet (a card of 2 GB or more; or graphics built into the processor / a smaller card, tried in
+     each run and switched off when slower), no card CRATOR can use, the graphics-card part not installed in this copy.
+     The last check's facts and time are kept in the agent's data folder (`graphics_card.json`) and shown while the
+     card Automatic uses is the one checked. The driver's own words (`detail`) are kept there and in the agent's answer
+     for support, never on screen (as item 20).
+   - *What it does not do*: it does not change what a run does (Automatic chooses and drops a card as before; the
+     panel only reports); its speed is of test sheets at that moment (other programs change it), not a promise for a
+     run, which measures its own (item 33). It sees this agent's readings only: a reading of another CRATOR agent on
+     the same computer on the processor is not seen (one on the card is: its lock).
+   - *Decided not to build (task master, 15 November): trying the next card before the processor.* When the card
+     Automatic chose is refused, the reading goes to the processor, as before; it does not try another adapter. What it
+     would take: `hw_adapters` giving an ordered list (the same card's extra listings removed), `decide` / `start_card`
+     trying the next one only on a quick refusal at the start ("could not be used", an error message; never on "in use"
+     or a start that times out), at most once, and the record and the Process screen line naming both cards; changing
+     cards in the middle of a reading (a wrong answer, a card that stopped answering or is slower) would need a new card
+     reader, a new speed probe and revocation per card, in the module the identity of every reading rests on. Why not:
+     the next adapter is nearly always graphics built into the processor, which the speed probe usually drops after
+     about three minutes (probe time and ~1.3 GB of shared memory spent); a slow refusal would add up to
+     `START_TIMEOUT` (180 s) per card tried before the first sheet is read; on laptops both share one driver stack, so
+     one fault can take both. The panel shows a refused card and what to do (update the driver, Check now again), and
+     the processor reads the reading meanwhile with every value its own.
+
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
 case: the card is wrong by more than 0.008 (EPS / 2, item 32; 5.4 times the largest difference measured on this card)
@@ -537,3 +609,12 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
 - Port later: steps 2 and 3 (the card) after they have run in SilverZone for some weeks: `hw_card.py`,
   `hw_columns.py`, `hw_adapters.py`, the `LocalZoneReader` routing and the hybrid, the Settings switch and the Process
   line, and the packaging change.
+- With the card (item 36, generic, not SilverZone's): port Settings' **This computer's graphics card** with it, as one
+  piece: `src/generic/hw_check.py`, `agent/graphics_card.py` (its router and the `GraphicsCheck` built in `create_app`,
+  `stop_for_run` at a run's start and in Results' handwriting job), the `--hwCheck` dispatch in `main.py`,
+  `web/src/api/graphicsCard.ts`, `web/src/components/GraphicsCard.tsx` (one line under the switch in
+  `SettingsPage.tsx`), the Guide section `settings-graphics-check`, and the tests (`tests/test_hw_check.py`,
+  `tests/test_graphics_card_agent.py`, `web/tests/GraphicsCard.test.tsx`). Without the card (plain `onnxruntime`) the
+  panel says the graphics-card part is not installed and starts nothing, so it can ship before the packaging change;
+  the main CRATOR's frozen build must keep `main.py --hwCheck` reachable in its runner (it is in `main()`, before the
+  argument parser, like `--self-test`).

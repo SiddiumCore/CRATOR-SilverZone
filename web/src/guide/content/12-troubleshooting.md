@@ -310,14 +310,14 @@ If you clicked **Stop handwriting only** during processing (or the handwriting p
 ### Handwriting is read on the processor although the computer has a graphics card {#troubleshooting-handwriting-card}
 <!-- keywords: graphics card not used, GPU not used, handwriting slow, reading on the processor, graphics card stopped -->
 
-The line under the handwriting bar on the Process screen says why, in brackets:
+The line under the handwriting bar on the Process screen says why, in brackets. **Settings > Read handwriting on the graphics card** says which card CRATOR found, whether it can use it and why not; after updating the graphics driver, press **Check now** there to test the card in about a minute without starting a run (see [This computer's graphics card, and Check now](guide:settings-graphics-check)).
 
 | Line | What to do |
 |---|---|
 | "(turned off in Settings)" | Set **Read handwriting on the graphics card** to **Automatic** in [Settings](guide:settings-handwriting-card). |
 | "(the graphics card is in use by another reading)" | Another reading had the card first. Nothing to do: this reading uses the processor; it only takes longer. |
 | "(no graphics card this reader can use was found)" | Windows shows no graphics card CRATOR can use. Either the computer has none, or its driver is not installed (Device Manager then shows only "Microsoft Basic Display Adapter"), or the computer is being used through Remote Desktop. Install the card's driver, or run CRATOR at the computer itself. |
-| "(the graphics card could not be used)" | The card or its driver refused the reader (for example a driver too old for DirectML). Update the graphics driver. |
+| "(the graphics card could not be used)" | The card or its driver refused the reader (for example a driver too old for DirectML). Update the graphics driver, then press **Check now** in Settings. |
 | "(the graphics card reader did not start)" | The part of CRATOR that drives the card did not start in time. Process again; if it repeats, set **Read handwriting on the graphics card** to **Off**. |
 | "The graphics card stopped (...); reading continues on the processor" | The words in brackets say why: the card or its driver failed, stopped answering, became much slower (for example out of memory), or the run was slower with the card than without it ("this run was slower with the card than without it"; graphics built into the processor often is). Update the graphics driver; close programs that use the card (games, video editors) during a run. |
 | "The graphics card gave a wrong answer (...); what it read is read again on the processor, and reading continues on the processor" | The card computed wrongly (its answer was not numbers that add up, or differed from the processor's on a batch checked). CRATOR stopped using it for this reading and read again on the processor every sheet it had read without a check. Update the graphics driver; if it happens again, set **Off**. |
