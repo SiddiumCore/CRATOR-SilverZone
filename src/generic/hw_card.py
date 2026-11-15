@@ -129,7 +129,7 @@ SLOWER = "this run was slower with the card than without it"
 # planned without the layer (every value read; nothing compared, audited, taught or given). ON_PROCESSOR: no card in
 # this reading, or it was dropped: planned with the layer, as a processor run plans it.
 ON_CARD, ON_PROBE, ON_PROCESSOR = "card", "probe", "processor"
-EVERY_VALUE_READ = "the graphics card read these"  # why a sheet was planned without the layer (the reuse record)
+EVERY_VALUE_READ = "the graphics card was in use"  # why a sheet was planned without the layer (the reuse record)
 # A reading with values set "read it once": the processor run that would replace the card is faster than a probe's
 # plain stretch shows, by this factor (the real processor run with the layer against the plain stretch, measured on
 # 15 November, clean, faf0cbe: six 15.60 / 13.88 = 1.12, this PC 33.3 / 29.5 = 1.13). The probe compares the card's

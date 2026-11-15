@@ -42,7 +42,7 @@ export function ReadOnceChoice({ output, verdict, onChange, readOnly }: { output
 					? `Always read: ${verdict.reason}`
 					: on
 					? "Each print is learned from several sheets; every other sheet with exactly that print, and nothing written on the printed details, gets that reading, so now and then it gets back a space or a letter its own reading would have missed. The first two after that and every 20th are read anyway, as a check."
-					: "Tick when this value is printed the same on many sheets (a subject, a class): faster. A sheet with that print and nothing written on it gets the print's reading, learned from several sheets, so now and then it gets back a space or a letter its own reading would have missed."}
+					: "Tick when this value is printed the same on many sheets (a subject, a class). Faster where the processor reads the handwriting (about a quarter on 4 to 8 processors); while a graphics card is in use every value is read, which is faster there. A sheet with that print and nothing written on it gets the print's reading, learned from several sheets, so now and then it gets back a space or a letter its own reading would have missed."}
 			</span>
 		</div>
 	);
