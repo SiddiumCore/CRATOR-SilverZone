@@ -278,7 +278,10 @@ class FileMoves:
             if state.get("state") == "busy" and not job.cancel_event.is_set():
                 # Another CRATOR (one still closing) moves them: looked at again later.
                 if not job.cancel_event.wait(BUSY_RETRY):
-                    threading.Thread(target=self.start, args=(batch_dir,), daemon=True).start()
+                    from src.generic.patient_io import in_background
+
+                    # Work nobody watches: its reads wait for a file held a moment (about 10 s), never 0.2 s.
+                    threading.Thread(target=in_background, args=(self.start, batch_dir), daemon=True).start()
             else:
                 self._settle(batch_dir, state)  # kept while scans of it could still move: the Process screen says so
             return state
