@@ -83,6 +83,12 @@ def files_lock(output_dir: Path, wait: float = 0.0, waiting: Optional[Callable[[
         yield
 
 
+# How long background work that must write handwriting.jsonl (a Read with AI's merge, its kept answers put in) waits for
+# a writer of the batch's result files: as the run's own record swap (run_folders.swap_record), a files write at 1 lakh
+# sheets (Excel, Access) takes minutes.
+FILES_WRITER_WAIT = 3600.0
+
+
 def files_busy(output_dir: Path) -> bool:
     """Whether a writer holds the batch's result files now (``files_lock``). Never makes the lock file."""
     from src.generic import batch_lock
