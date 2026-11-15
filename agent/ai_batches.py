@@ -92,8 +92,46 @@ def cancel_path(folder: Path) -> Path:
     return ai_batch.batch_root(folder) / CANCEL_FILE
 
 
+def ai_batch_background(function: Any, *args: Any) -> Any:
+    """An AI batch's own work (its loop, packing, checking): nobody watches its reads, which wait for a file held a
+    moment (about 10 s, src/generic/patient_io.py) rather than fail a step."""
+    from src.generic.patient_io import in_background
+
+    return in_background(function, *args)
+
+
 def read_state(folder: Path) -> Optional[Dict[str, Any]]:
     return ai_batch.read_json(state_path(folder))
+
+
+UNREAD = object()  # a file that is there and could not be read within its waits
+
+
+class StateUnread(OSError):
+    """A batch's state or manifest that is there and could not be read just now: looked at again, never written over."""
+
+
+def _json_now(path: Path) -> Any:
+    """A JSON file as it is now: None (none, or not JSON), ``UNREAD`` (there, and not readable within its waits: a screen
+    about 0.2 s, the batch's own work about 10 s, src/generic/patient_io.py), else the dict."""
+    from src.generic.patient_io import read_bytes_patiently
+
+    try:
+        data = read_bytes_patiently(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return UNREAD
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def read_state_now(folder: Path) -> Any:
+    """``read_state``, except that a state that cannot be read just now is ``UNREAD``: never "no AI batch"."""
+    return _json_now(state_path(folder))
 
 
 def active(state: Optional[Dict[str, Any]]) -> bool:
@@ -270,6 +308,7 @@ class AiBatches:
         self._checking: set = set()  # ... and the screens say "Checking"
         self._packing: Dict[str, Any] = {}
         self._progress: Dict[str, Any] = {}
+        self._shown: Dict[str, Any] = {}  # each batch's state as a screen was last told (kept while it cannot be read)
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -284,11 +323,19 @@ class AiBatches:
 
     def _index(self) -> List[str]:
         # Read and written under the same lock: on Windows a file being read cannot be replaced.
-        with self._lock:
+        from src.generic.patient_io import holding, read_bytes_patiently
+
+        with self._lock, holding():  # the screens need this lock: short waits under it
             try:
-                items = json.loads(self.index_path.read_text(encoding="utf-8"))
+                data = read_bytes_patiently(self.index_path)
+            except FileNotFoundError:
+                return []
+            # Another error is raised (the loop says it and looks again): a list not read is never written back as
+            # empty by _add_index / _drop_index, which would drop every other waiting batch.
+            try:
+                items = json.loads(data.decode("utf-8"))
                 return [str(item) for item in items if isinstance(item, str)]
-            except (OSError, ValueError, TypeError):
+            except (ValueError, TypeError):
                 return []
 
     def _set_index(self, items: List[str]) -> None:
@@ -320,16 +367,27 @@ class AiBatches:
 
     def state(self, folder: Path) -> Optional[Dict[str, Any]]:
         name = str(folder)
-        state = read_state(folder)
+        state = read_state_now(folder)
+        if state is UNREAD:
+            # Not read just now: the screen keeps what it showed last (never "no AI batch": its strip would stop).
+            if name in self._shown:
+                return self._shown[name]
+            raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
         if state and state.get("state") == "packing" and name in self._packing:
             state["packed"] = self._packing[name]
         if state and name in self._progress:
             state["progress"] = self._progress[name]
-        return brief(state, check_every=self.check_every, checking=name in self._checking,
-                     cancelling=active(state) and cancel_path(folder).exists())
+        shown = brief(state, check_every=self.check_every, checking=name in self._checking,
+                      cancelling=active(state) and cancel_path(folder).exists())
+        self._shown[name] = shown
+        return shown
 
     def is_active(self, folder: Path) -> bool:
-        return active(read_state(folder))
+        """Whether the batch waits for Google. Not read just now: ``BatchBusy`` (never a reading at full price)."""
+        state = read_state_now(folder)
+        if state is UNREAD:
+            raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
+        return active(state)
 
     # ------------------------------------------------------------------ the checking thread
 
@@ -337,7 +395,7 @@ class AiBatches:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
-        self._thread = threading.Thread(target=self._loop, name="crator-ai-batches", daemon=True)
+        self._thread = threading.Thread(target=ai_batch_background, args=(self._loop,), name="crator-ai-batches", daemon=True)
         self._thread.start()
 
     def stop_thread(self) -> None:
@@ -356,11 +414,15 @@ class AiBatches:
             self._wake.clear()
 
     def _schedule(self, folder: Path) -> None:
+        from src.generic.patient_io import holding
+
         name = str(folder)
-        with self._lock:
+        with self._lock, holding():  # short waits under the lock: a state not read is looked at next round
             if name in self._busy or name in self._packing_now:
                 return
-            state = read_state(folder)
+            state = read_state_now(folder)
+            if state is UNREAD:
+                return  # looked at again next round: never dropped from the list for a read that failed
             if state is None or not active(state):
                 self._forced.discard(name)
                 self._checking.discard(name)
@@ -372,7 +434,7 @@ class AiBatches:
                 # Google yet. The run's lock tells whether another agent is packing it now.
                 self._busy.add(name)
                 self._forced.discard(name)
-                self._pool.submit(self._repack, folder)
+                self._pool.submit(ai_batch_background, self._repack, folder)
                 return
             if state.get("state") == "error" and not forced:
                 return
@@ -380,7 +442,7 @@ class AiBatches:
                 return
             self._busy.add(name)
             self._forced.discard(name)
-        self._pool.submit(self._advance_safely, folder, forced)
+        self._pool.submit(ai_batch_background, self._advance_safely, folder, forced)
 
     def _due(self, state: Dict[str, Any], folder: Path) -> bool:
         now = time.time()
@@ -400,7 +462,8 @@ class AiBatches:
         folders = [Path(folder)] if folder is not None else self.waiting_runs()
         count = 0
         for item in folders:
-            if not active(read_state(item)):
+            state = read_state_now(item)
+            if state is not UNREAD and not active(state):  # not read just now: still signalled
                 continue
             with self._lock:
                 self._forced.add(str(item))
@@ -418,7 +481,11 @@ class AiBatches:
             self._advance(folder, lock, forced)
         except Exception as exc:
             log.exception("A Google batch step failed")
-            state = read_state(folder) or {}
+            state = read_state_now(folder)
+            if isinstance(exc, (StateUnread, PermissionError)) or state is UNREAD:
+                # A file not readable or writable just now (the state, a manifest, the AI key file): looked at again
+                # next round, never an error written over the state.
+                state = None
             if state and lock.held:
                 state["errorFrom"] = state.get("state") if state.get("state") != "error" else state.get("errorFrom")
                 state["state"] = "error"
@@ -441,7 +508,9 @@ class AiBatches:
         folder = Path(folder)
         name = str(folder)
         with self._lock:
-            current = read_state(folder)
+            current = read_state_now(folder)
+            if current is UNREAD:
+                raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
             if name in self._busy or name in self._packing_now:
                 raise BatchBusy("This batch's AI batch is busy: try again in a moment.")
             if active(current):
@@ -459,11 +528,14 @@ class AiBatches:
                 "sheets": 0, "parts": [], "result": {}, "filesWritten": False, "warnings": [], "packStarted": time.time(),
             }
             ai_batch.batch_root(folder).mkdir(parents=True, exist_ok=True)
+            try:
+                self._add_index(folder)  # listed before its state says "packing": a list not written never loses the batch
+            except OSError:
+                raise BatchBusy("The list of waiting AI batches cannot be written just now: try again in a moment.") from None
             self._save(folder, state)
-            self._add_index(folder)
             self._packing_now.add(name)
             self._packing[name] = {"done": 0, "total": 0}
-        threading.Thread(target=self._pack_new, args=(folder,), name="crator-ai-batch-pack", daemon=True).start()
+        threading.Thread(target=ai_batch_background, args=(self._pack_new, folder), name="crator-ai-batch-pack", daemon=True).start()
         return self.state(folder) or {}
 
     def _pack_new(self, folder: Path) -> None:
@@ -484,10 +556,12 @@ class AiBatches:
         try:
             if not lock.acquire():
                 return  # another agent is packing it
-            with self._lock:
-                state = read_state(folder)
-                if not active(state) or state.get("state") != "packing" or name in self._packing_now:
-                    return
+            from src.generic.patient_io import holding
+
+            with self._lock, holding():  # short waits under the lock the screens need
+                state = read_state_now(folder)
+                if state is UNREAD or not active(state) or state.get("state") != "packing" or name in self._packing_now:
+                    return  # not read just now: looked at again next round
                 state.update(message="Packing the sheets for Google", packStarted=time.time(), parts=[])
                 state.pop("errorFrom", None)
                 self._save(folder, state)
@@ -509,7 +583,9 @@ class AiBatches:
             from src.engine.template_documents import template_file
             from src.generic import runstore
 
-            state = read_state(folder) or {}
+            state = read_state_now(folder)
+            if state is UNREAD or not state or not state.get("id"):
+                raise StateUnread("This batch's AI batch cannot be read just now; it is packed when it can be.")
             batch_dir = ai_batch.batch_root(folder) / str(state.get("id"))
             batch_dir.mkdir(parents=True, exist_ok=True)
             log_path = batch_dir / "pack.log"
@@ -548,13 +624,17 @@ class AiBatches:
                         pass
             if cancelled and self._stop.is_set() and not cancel_path(folder).exists():
                 return  # the agent is stopping: packed again at the next start
-            state = read_state(folder) or {}
+            fresh = read_state_now(folder)
+            if fresh is not UNREAD and fresh:
+                state = fresh  # else the state read first: this agent holds the run's lock, nobody wrote it since
             if cancelled or cancel_path(folder).exists():
                 self._finish(folder, state, cancelled=True)
                 return
             if process.returncode != 0:
                 raise RuntimeError("Packing the sheets for Google stopped with an error (see pack.log in .crator/ai-batch).")
-            manifest = ai_batch.read_json(batch_dir / ai_batch.MANIFEST_FILE)
+            manifest = _json_now(batch_dir / ai_batch.MANIFEST_FILE)
+            if manifest is UNREAD:
+                raise StateUnread("The packed sheets' list cannot be read just now; looked at again in a moment.")
             if manifest is None:
                 raise RuntimeError("Packing the sheets for Google left no manifest.")
             ai_batch.mark_image_changed(folder, manifest)
@@ -576,8 +656,8 @@ class AiBatches:
             self._save(folder, state)
         except Exception as exc:
             log.exception("Packing a Google batch failed")
-            state = read_state(folder) or {}
-            if state:
+            state = None if isinstance(exc, StateUnread) else read_state_now(folder)
+            if state and state is not UNREAD:  # a state not read just now is never written over
                 state.update(state="error", errorFrom="packing", message=str(exc)[:300])
                 self._save(folder, state)
         finally:
@@ -592,7 +672,9 @@ class AiBatches:
         """Stop the batch: parts not answered yet are cancelled at Google; answers already downloaded
         are still used, nothing is read at full price, and the result files are written with the
         rest as read offline. Only a mark (``cancel``): the next step does it."""
-        state = read_state(folder)
+        state = read_state_now(folder)
+        if state is UNREAD:
+            raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
         if not active(state):
             raise BatchBusy("This batch has no AI batch waiting.")
         cancel_path(folder).parent.mkdir(parents=True, exist_ok=True)
@@ -606,11 +688,11 @@ class AiBatches:
         """The run is processed again into the same folder: its waiting batch is cancelled at Google
         (best effort) and forgotten, without writing result files; its answers would belong to sheets
         that are no longer there. While a step works on it, a mark (``superseded``) makes the step do it."""
-        state = read_state(folder)
-        if not active(state):
+        state = read_state_now(folder)
+        if state is not UNREAD and not active(state):
             return
         lock = RunLock(folder)
-        if not lock.acquire():
+        if state is UNREAD or not lock.acquire():  # not read just now: the mark, which the next step reads
             (ai_batch.batch_root(folder) / "superseded").write_text(now_text(), encoding="utf-8")
             with self._lock:
                 self._forced.add(str(folder))
@@ -622,7 +704,10 @@ class AiBatches:
             lock.release()
 
     def _supersede_held(self, folder: Path) -> None:
-        state = read_state(folder)
+        state = read_state_now(folder)
+        if state is UNREAD:  # not read just now: the mark, the next step does it
+            (ai_batch.batch_root(folder) / "superseded").write_text(now_text(), encoding="utf-8")
+            return
         if not active(state):
             return
         api_key = (self.key() or ("", ""))[0]
@@ -643,7 +728,9 @@ class AiBatches:
     # ------------------------------------------------------------------ the steps
 
     def _advance(self, folder: Path, lock: RunLock, forced: bool) -> None:
-        state = read_state(folder)
+        state = read_state_now(folder)
+        if state is UNREAD:
+            return  # looked at again next round: never dropped for a read that failed
         if state is None or not active(state):
             self._drop_index(folder)
             return
@@ -665,7 +752,9 @@ class AiBatches:
                 with self._lock:
                     self._forced.add(str(folder))
                 return  # packed again by the next round (_schedule -> _repack)
-        manifest = ai_batch.read_json(ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE)
+        manifest = _json_now(ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE)
+        if manifest is UNREAD:
+            return  # never "the packed sheets are missing" (packed again, sent again) for a read that failed
         if manifest is None:
             if state.get("cancelRequested"):
                 self._finish(folder, state, cancelled=True)

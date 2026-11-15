@@ -580,7 +580,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     current = _sheet_states(Path(results_dir), wanted, whole_record)
     try:
         meta = load_template_meta(Path(results_dir))[1]
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):  # not readable just now is raised: paid answers are never laid as blanks
         meta = None
     zones = {str(zone.get("name")): zone for zone in ai_unsure_zones(meta) if zone.get("kind") == "icr"}
     mobile = list(manifest.get("mobile") or [])
