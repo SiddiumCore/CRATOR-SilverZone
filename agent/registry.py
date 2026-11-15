@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.generic.library import local_data_dir, user_data_dir
 from src.generic.runstore import current_counts, has_run, read_summary
@@ -27,20 +27,12 @@ MAX_ENTRIES = 200
 
 def _waiting(folder: str) -> bool:
     try:
-        from agent.ai_batches import active, state_path
-        from src.generic.sheet_files import UNREAD, read_json_now
+        from agent.ai_batches import UNREAD, active, read_state_now
 
-        state = read_json_now(state_path(Path(folder)))
+        state = read_state_now(Path(folder))
         return state is UNREAD or active(state)  # a state not read just now keeps its batch on the list
     except Exception:
         return False
-
-
-def _change_waits() -> Iterable[float]:
-    """How long a change to the list waits for it to be readable (``patient_io.WRITE_WAITS``, about 9.5 s)."""
-    from src.generic.patient_io import WRITE_WAITS
-
-    return WRITE_WAITS
 
 
 def _key(path: Path | str) -> str:
@@ -60,22 +52,38 @@ class RunRegistry:
                 except FileExistsError:
                     pass  # Another agent copied it first; keep the local record.
         self._lock = threading.RLock()
+        # The list as last parsed, by the file's time and size: every Results request asks whether its batch is on it
+        # (WP-A's review, item 4); it is read again only when the file changed.
+        self._parsed: Optional[Tuple[Tuple[int, int], List[Dict[str, Any]]]] = None
 
     def _load(self, waits: Optional[Iterable[float]] = None) -> List[Dict[str, Any]]:
         """The list (empty: none yet, or damaged). A list that is there and cannot be opened just now (another agent
-        replacing it, another program holding it) is waited for (``waits``, by default ``patient_io.READ_WAITS``), then
+        replacing it, another program holding it) is waited for (``waits``, by default ``patient_io.read_waits()``), then
         PermissionError: never read as empty, which ``add`` and ``remove`` would write back over every batch on it."""
-        from src.generic.patient_io import READ_WAITS, read_bytes_patiently
+        from src.generic.patient_io import read_bytes_patiently
 
         try:
-            data = read_bytes_patiently(self.path, READ_WAITS if waits is None else waits)
+            stat = self.path.stat()
+            mark: Optional[Tuple[int, int]] = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:
+            return []
+        except OSError:
+            mark = None
+        parsed = self._parsed
+        if mark is not None and parsed is not None and parsed[0] == mark:
+            return list(parsed[1])
+        try:
+            data = read_bytes_patiently(self.path, waits)
         except FileNotFoundError:
             return []
         try:
             payload = json.loads(data.decode("utf-8"))
-            return [item for item in payload if isinstance(item, dict) and item.get("dir")]
+            entries = [item for item in payload if isinstance(item, dict) and item.get("dir")]
         except (ValueError, TypeError):
-            return []
+            entries = []
+        if mark is not None:
+            self._parsed = (mark, entries)
+        return list(entries)
 
     def _save(self, entries: List[Dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -112,16 +120,29 @@ class RunRegistry:
                 pass
 
     def add(self, output_dir: Path | str) -> None:
+        from src.generic.patient_io import holding, retried
+
         key = _key(output_dir)
-        with self._lock:
-            entries = [item for item in self._load(_change_waits()) if _key(item["dir"]) != key]
-            entries.insert(0, {"dir": str(Path(output_dir).resolve()), "opened": time.time()})
-            self._save(entries)
+
+        def change() -> None:
+            # Short waits under the lock (every Results request needs it); background work tries again with it let go.
+            with self._lock, holding():
+                entries = [item for item in self._load() if _key(item["dir"]) != key]
+                entries.insert(0, {"dir": str(Path(output_dir).resolve()), "opened": time.time()})
+                self._save(entries)
+
+        retried(change)
 
     def remove(self, output_dir: Path | str) -> None:
+        from src.generic.patient_io import holding, retried
+
         key = _key(output_dir)
-        with self._lock:
-            self._save([item for item in self._load(_change_waits()) if _key(item["dir"]) != key])
+
+        def change() -> None:
+            with self._lock, holding():
+                self._save([item for item in self._load() if _key(item["dir"]) != key])
+
+        retried(change)
 
     def dirs(self) -> List[str]:
         """Every batch folder on the list (most recent first)."""
