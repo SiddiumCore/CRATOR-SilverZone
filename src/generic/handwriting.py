@@ -1247,6 +1247,12 @@ def _run_ai_unsure_extraction(
     from src.generic.fields import mobile_columns
 
     final_path = output_dir / FINAL_FILE
+    from src.generic.patient_io import file_digest_hex
+
+    try:
+        started_from = file_digest_hex(final_path)  # before its rows are read: the file this merge starts from
+    except OSError:
+        started_from = ""
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
     mobile = mobile_columns(document.get("crator"))
@@ -1361,15 +1367,29 @@ def _run_ai_unsure_extraction(
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     from src.generic.patient_io import replace_patiently
 
-    try:
-        replace_patiently(temp, final_path)  # refused while Results reads handwriting.jsonl: tried again (about 9.5 s)
-    except PermissionError:
-        # Still held: AI's answers (paid) are kept whole under a name of their own, never only in a .tmp file the next
-        # pass writes over; the job is told which (agent/api.py puts it in place itself, or says what to do).
-        kept = final_path.with_name(f"{final_path.stem}.ai-answers-{datetime.now():%Y%m%d-%H%M%S}.jsonl")
+    def keep_aside() -> None:
+        # AI's answers (paid) are kept whole under a name of their own, never only in a .tmp file the next pass writes
+        # over; the job is told which (agent/api.py puts it in place itself, or says what to do). The name carries the
+        # digest of the handwriting.jsonl this merge started from: put in only over that very file, never over rows
+        # written since (WP-A's re-check, point 2).
+        kept = final_path.with_name(f"{final_path.stem}.ai-answers-{datetime.now():%Y%m%d-%H%M%S}-{started_from or 'unread'}.jsonl")
         os.replace(temp, kept)
         result_path.write_text(json.dumps({"keptAnswers": kept.name, "sheetsRead": counters["sheets"],
                                            "boxesReplaced": counters["boxes"], "failed": counters["failed"]}), encoding="utf-8")
+
+    try:
+        now = file_digest_hex(final_path) if started_from else ""
+    except OSError:
+        now = started_from  # not readable just now: the replace below says whether it is held
+    if now != started_from:
+        # Written while AI read (Save result files putting the run's handwriting in): rows read before that never go
+        # over it (they would drop what it wrote). Kept aside; the job says so.
+        keep_aside()
+        raise RuntimeError("handwriting.jsonl was written again while AI read the unsure boxes: AI's answers are kept aside")
+    try:
+        replace_patiently(temp, final_path)  # refused while Results reads handwriting.jsonl: tried again (about 9.5 s)
+    except PermissionError:
+        keep_aside()  # still held
         raise
     result = {
         "sheetsRead": counters["sheets"], "boxesReplaced": counters["boxes"],

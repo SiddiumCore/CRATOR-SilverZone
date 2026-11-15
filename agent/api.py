@@ -68,23 +68,49 @@ def put_kept_answers_in_place(record: Path, result_path: Path) -> None:
     """The reader could not put AI's answers into handwriting.jsonl (Results held it past the waits): it kept them whole
     under their own name (src/generic/handwriting.py). Put in place now (tried again, about 9.5 s); else the job says
     exactly where they are and what to do. Any other failure of the reader: as before."""
-    from src.generic.handwriting import FINAL_FILE
-    from src.generic.patient_io import replace_patiently
-
     try:
         kept = str(json.loads(result_path.read_text(encoding="utf-8")).get("keptAnswers") or "")
     except (OSError, ValueError, AttributeError):
         kept = ""
     if not kept or not (Path(record) / kept).is_file():
         raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+    put_kept_in(Path(record), Path(record) / kept, "AI's answers were read and are")
+
+
+def kept_base(kept: Path) -> str:
+    """The digest of the handwriting.jsonl a kept answers file's rows replace (the last part of its name), or ""."""
+    base = Path(kept).name[:-len(".jsonl")].rsplit("-", 1)[-1] if Path(kept).name.endswith(".jsonl") else ""
+    return base if len(base) == 16 and all(char in "0123456789abcdef" for char in base) else ""
+
+
+def put_kept_in(record: Path, kept: Path, said: str) -> None:
+    """``kept`` (a Read with AI's answers that could not go in) replaces handwriting.jsonl only while it is the very file
+    those answers were merged into (its digest, in the name): never over rows written since, such as the run's
+    handwriting a Save result files put in (WP-A's re-check, point 2). Else, or held, ``RuntimeError`` with words."""
+    from src.generic.handwriting import FINAL_FILE
+    from src.generic.patient_io import file_digest_hex, replace_patiently
+
+    final = Path(record) / FINAL_FILE
     try:
-        replace_patiently(Path(record) / kept, Path(record) / FINAL_FILE)
+        now: Optional[str] = file_digest_hex(final)  # a missing file: the digest of no bytes
+    except OSError:
+        now = None
+    if now is not None and kept_base(kept) != now:
+        why = ("the batch's handwriting was written again since that reading began (for example Save result files putting "
+               "the run's handwriting in)" if kept_base(kept) else "it is not known which handwriting they were merged into")
+        raise RuntimeError(
+            f"{said} saved in the batch's .crator folder as {kept.name}, but {why}, so they are not put over it: that "
+            f"could drop what was written since. No handwriting of this batch is read until this is settled. To read "
+            f"the unsure boxes with AI again (paid again), rename {kept.name} to {kept.name}.superseded.")
+    try:
+        if now is None:
+            raise PermissionError(13, "held", str(final))
+        replace_patiently(kept, final)
     except OSError:
         raise RuntimeError(
-            f"AI's answers were read and are saved in the batch's .crator folder as {kept}, but another program kept "
-            f"{FINAL_FILE} there open, so they are not in the results yet. Close that program, then rename {kept} to "
-            f"{FINAL_FILE} in the .crator folder (replacing it). Do not read with AI again: these answers are already "
-            "paid for.") from None
+            f"{said} saved in the batch's .crator folder as {kept.name}, but another program keeps {FINAL_FILE} there "
+            f"open, so they are not in the results yet and nothing is read with AI until they are. Close that program "
+            "and try again. Do not read with AI again: these answers are already paid for.") from None
 
 
 KEPT_ANSWERS = "handwriting.ai-answers-*.jsonl"  # src/generic/handwriting.py: a Read with AI merge that could not go in
@@ -97,22 +123,13 @@ def put_kept_answers_first(folder: Path) -> None:
     never put in again. Not possible just now: ``RuntimeError`` with the same words as the job's (the reading is
     refused)."""
     from src.generic.finish import handwriting_read_again, note_files_behind
-    from src.generic.handwriting import FINAL_FILE
-    from src.generic.patient_io import replace_patiently
 
     record = Path(folder) / ".crator"
     found = sorted(record.glob(KEPT_ANSWERS))
     if not found:
         return
     newest = found[-1]
-    try:
-        replace_patiently(newest, record / FINAL_FILE)
-    except OSError:
-        raise RuntimeError(
-            f"AI's answers of an earlier Read with AI are saved in the batch's .crator folder as {newest.name}, but "
-            f"another program keeps {FINAL_FILE} there open, so they are not in the results yet and nothing is read "
-            f"again until they are. Close that program and try again, or rename {newest.name} to {FINAL_FILE} in the "
-            ".crator folder (replacing it). Do not read with AI again: these answers are already paid for.") from None
+    put_kept_in(record, newest, "AI's answers of an earlier Read with AI are")
     for older in found[:-1]:
         try:
             older.rename(older.with_name(older.name + ".superseded"))

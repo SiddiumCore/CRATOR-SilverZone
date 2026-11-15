@@ -136,6 +136,22 @@ def read_bytes_patiently(path: Any, waits: Optional[Iterable[float]] = None) -> 
         return handle.read()
 
 
+def file_digest_hex(path: Any) -> str:
+    """A short digest of a file's bytes (16 hex digits), read patiently: which file a writer started from. A missing
+    file is the digest of no bytes (no rows either way); held past the waits: PermissionError."""
+    import hashlib
+
+    hasher = hashlib.blake2b(digest_size=8)
+    try:
+        handle = open_patiently(path, "rb")
+    except FileNotFoundError:
+        return hasher.hexdigest()
+    with handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            hasher.update(block)
+    return hasher.hexdigest()
+
+
 def replace_patiently(source: Any, target: Any, waits: Optional[Iterable[float]] = None) -> None:
     """``os.replace``, tried again after each wait while a reader holds ``target`` (or a file of a folder being
     renamed); PermissionError after the waits. The caller removes its temporary file."""
