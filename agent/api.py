@@ -87,6 +87,41 @@ def put_kept_answers_in_place(record: Path, result_path: Path) -> None:
             "paid for.") from None
 
 
+KEPT_ANSWERS = "handwriting.ai-answers-*.jsonl"  # src/generic/handwriting.py: a Read with AI merge that could not go in
+
+
+def put_kept_answers_first(folder: Path) -> None:
+    """Before any handwriting or AI reading of the batch starts (WP-A's review, M4: the owner pays for these): AI's
+    answers a Read with AI could not put into handwriting.jsonl are put in place first, so nothing is read, or paid
+    for, again. The newest file is the whole record as that merge left it; older ones are kept as ``.superseded`` and
+    never put in again. Not possible just now: ``RuntimeError`` with the same words as the job's (the reading is
+    refused)."""
+    from src.generic.finish import handwriting_read_again, note_files_behind
+    from src.generic.handwriting import FINAL_FILE
+    from src.generic.patient_io import replace_patiently
+
+    record = Path(folder) / ".crator"
+    found = sorted(record.glob(KEPT_ANSWERS))
+    if not found:
+        return
+    newest = found[-1]
+    try:
+        replace_patiently(newest, record / FINAL_FILE)
+    except OSError:
+        raise RuntimeError(
+            f"AI's answers of an earlier Read with AI are saved in the batch's .crator folder as {newest.name}, but "
+            f"another program keeps {FINAL_FILE} there open, so they are not in the results yet and nothing is read "
+            f"again until they are. Close that program and try again, or rename {newest.name} to {FINAL_FILE} in the "
+            ".crator folder (replacing it). Do not read with AI again: these answers are already paid for.") from None
+    for older in found[:-1]:
+        try:
+            older.rename(older.with_name(older.name + ".superseded"))
+        except OSError:
+            pass
+    note_files_behind(folder, "the unsure handwriting read with AI")  # the files do not show them yet (review F1)
+    handwriting_read_again(folder)  # these answers are the batch's reading now (review F2)
+
+
 def put_back(source: Path, target: Path, folder: Path, what: str) -> bool:
     """A file set aside before a reading, put back after it failed or was cancelled: a put-back refused while Results
     reads the file is tried again (about 9.5 s); one that still fails is logged and the file set aside kept beside it
@@ -104,6 +139,8 @@ def put_back(source: Path, target: Path, folder: Path, what: str) -> bool:
 
 LIST_BUSY = "The list of batches is being written just now: try again in a moment."
 RECORD_BUSY = "This batch's record is being written just now: try again in a moment."
+COLUMNS_BUSY = ("This batch's template or record could not be read just now (another program has it open): the column "
+                "order was not saved. Save it again in a moment.")
 CORRECTIONS_BUSY = ("This batch's corrections cannot be read or written just now (another program has edits.json open): "
                     "nothing was {}. Try again in a moment.")
 
@@ -862,8 +899,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         path = Path(str(folder)).expanduser()
         if not runstore.has_run(path):
             raise _error(404, "That folder has no CRATOR results (.crator record). Choose the output folder of a CRATOR run.")
-        registry.add(path)
-        summary = runstore.read_summary(path)
+        try:
+            registry.add(path)
+        except PermissionError:  # the list of batches held at that instant (WP-A's review, L6)
+            raise _error(503, LIST_BUSY) from None
+        try:
+            summary = runstore.read_summary(path)
+        except PermissionError:
+            raise _error(503, RECORD_BUSY) from None
         return {"ok": True, "dir": str(path.resolve()), "summary": summary}
 
     @router.get("/runs/peek")
@@ -1038,10 +1081,15 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "sealFailure": failure.get("code") if failed else None,
             }
         page = batch.document.get("pageDimensions") or summary.get("pageDimensions")
+        try:
+            ai_state, ai_unread = ai_batches.state(folder), False
+        except BatchBusy:  # its state not read just now and never shown: the batch opens, the screen asks again
+            ai_state, ai_unread = None, True
         return {
             "dir": str(folder),
             "summary": summary,
             "pageDimensions": page,
+            "aiBatchUnread": ai_unread,
             # What the review shows: the frame plus zones outside it (contact boxes below the markers).
             "viewExtent": view_extent(meta, page),
             "overlay": overlay_model(meta),
@@ -1051,7 +1099,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "infoColumns": role_columns(meta, "info") if meta else [],
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
             # Its Google batch (AI at half price): waiting, finished, or None.
-            "aiBatch": ai_batch_shown(folder),
+            "aiBatch": ai_state,
             # Every column of the result files in order, CRATOR's own among the template's (Column order).
             "resultColumns": result_columns(summary),
             "files": files,
@@ -1603,6 +1651,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 layout = set_result_layout(folder, layout, body.get("titles"), body.get("hidden"))
             except ColumnOrderError as exc:
                 raise _error(400, str(exc)) from None
+            except PermissionError:  # the batch's template or run.json held at that instant: nothing was saved
+                raise _error(409, COLUMNS_BUSY) from None
             ordered = [item for item in layout if isinstance(item, str)]
         else:
             columns = body.get("columns")
@@ -1612,6 +1662,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 ordered = set_column_order(folder, columns)
             except ColumnOrderError as exc:
                 raise _error(400, str(exc)) from None
+            except PermissionError:
+                raise _error(409, COLUMNS_BUSY) from None
         from src.generic.finish import note_files_behind
 
         note_files_behind(folder, "the new column order")  # until files in that order are written (review F1)
@@ -1774,6 +1826,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         again = body.get("again", False)
         if not isinstance(again, bool):
             raise _error(400, "again must be true or false.")
+        try:
+            put_kept_answers_first(folder)  # paid answers a Read with AI could not put in: in first, never read again
+        except RuntimeError as exc:
+            raise _error(409, str(exc)) from None
         summary = runstore.read_summary(folder)
         template_folder = folder / ".crator" / "template"
         from src.generic.fields import compile_template
@@ -2053,6 +2109,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         from src.generic.fields import compile_template
         from src.generic.handwriting_plan import ai_unsure_zones, batch_columns
 
+        try:
+            put_kept_answers_first(folder)  # paid answers a Read with AI could not put in: in first, never sent again
+        except RuntimeError as exc:
+            raise _error(409, str(exc)) from None
         try:
             meta = compile_template(read_template(template_file(folder / ".crator" / "template"))).get("crator") or {}
         except TemplateLocked:
