@@ -1032,3 +1032,209 @@ def test_a_change_the_note_cannot_take_is_still_said_until_a_later_write(tmp_pat
     finish.write_finish_state(out, {"state": "done", "step": None, "started": "2100-01-01T00:00:00+00:00"})
     finish._files_caught_up(out, finish._behind_seen(out))
     assert finish.files_behind(out) is None  # a write that began after it shows it
+
+
+# ------------------------------------------------------------------------------------------------ WP-A's last review
+
+
+def keep_stage(finish, stage: Path, out: Path, keep_root: Path, run_id: str):
+    """``keep_stage_until_kept`` as the agent calls it (with its run's id; code before that took no ``run_id``)."""
+    try:
+        return finish.keep_stage_until_kept(stage, out, keep_root, run_id=run_id)
+    except TypeError:
+        return finish.keep_stage_until_kept(stage, out, keep_root)
+
+
+def test_the_runs_handwriting_kept_where_finish_json_could_not_say_is_put_in_by_the_next_save(tmp_path):
+    from src.generic import finish
+    from src.generic.library import local_data_dir
+    from tests.test_overlay import make_record
+
+    out = make_record(tmp_path, 6, 13, "none")
+    summary = json.loads((runstore.run_dir(out) / "run.json").read_text(encoding="utf-8"))
+    (runstore.run_dir(out) / "run.json").write_text(json.dumps(dict(summary, runId="r1")), encoding="utf-8")
+    stage = tmp_path / "window" / "handwriting_stage"
+    stage.mkdir(parents=True)
+    rows = "".join(json.dumps({"path": str(tmp_path / "scans" / f"S{index:04d}.jpg"), "rel": f"scans/S{index:04d}.jpg",
+                               "values": {"School": "KEPT"}, "uncertain": [], "crossed": [], "error": ""}) + "\n" for index in range(6))
+    (stage / "handwriting.jsonl").write_text(rows, encoding="utf-8")
+    finish.write_finish_state(out, {"state": "pending", "step": "handwriting", "steps": ["handwriting", "check", "files"],
+                                    "runId": "r1", "handwritingFrom": str(stage), "handwritingKept": False})
+    with held(finish_file(out)):  # at the run's end: finish.json cannot be read to say where the stage goes
+        with pytest.raises(OSError):
+            keep_stage(finish, stage, out, local_data_dir() / finish.KEPT_STAGES, "r1")
+    finish.write_result_files(out, ["csv"])  # Save result files, later
+    assert (runstore.run_dir(out) / "handwriting.jsonl").read_text(encoding="utf-8") == rows  # the run's handwriting is in
+    state = finish.read_finish(out)
+    assert not state.get("handwritingLost") and state.get("handwritingKept")  # nothing says lost; nothing read again
+
+
+def test_a_correction_bulk_action_and_undo_saved_while_the_audit_is_held_are_saved_and_audited_in_order(api, tmp_path):
+    from tests.test_results_bulk import _audit
+
+    out, run, origin = opened(api, tmp_path)
+    audit = runstore.run_dir(out) / "audit.jsonl"
+    with held(audit):
+        single = api.post("/api/runs/sheet/edit", json={"dir": run, "i": 3, "values": {"Q2": "C"}}, headers=origin)
+        bulk = api.post("/api/runs/sheets/bulk", json={"dir": run, "action": "verify", "items": [0, 2]}, headers=origin)
+        undo = api.post("/api/runs/sheets/bulk", json={"dir": run, "action": "undo", "undo": bulk.json().get("undo")}, headers=origin)
+    assert [single.status_code, bulk.status_code, undo.status_code] == [200, 200, 200]  # saved: said saved
+    last = api.post("/api/runs/sheet/edit", json={"dir": run, "i": 5, "values": {"Q2": "C"}}, headers=origin)
+    assert last.status_code == 200
+    lines = _audit(out)
+    assert len(lines) == 1 + 1 + 2 + 2 + 1  # the first correction, then everything said while it was held, then the last
+    assert [line.get("via") for line in lines[2:6]] == ["bulk", "bulk", "undo", "undo"]  # in order
+    assert lines[-1]["sheet"].endswith("S005.jpg") and not (runstore.run_dir(out) / "audit.waiting.jsonl").exists()
+
+
+def test_the_status_lock_never_waits_long(tmp_path):
+    from agent.app import status_lock
+    from src.generic import patient_io
+
+    with patient_io.background(), status_lock(tmp_path / "status.json"):
+        assert patient_io.read_waits() == patient_io.LOCKED_WAITS  # "Stop handwriting only" waits about 1.4 s at most
+        assert patient_io.write_waits() == patient_io.LOCKED_WAITS
+
+
+def test_a_handwriting_stop_after_the_run_ended_writes_nothing_and_beside_the_watcher_loses_nothing(tmp_path):
+    from agent.app import mark_handwriting_stopping, read_status_file, status_lock, write_status_file
+
+    status_file = tmp_path / "status.json"
+    write_status_file(status_file, {"state": "done", "omrState": "done", "contactState": "done"})
+    mark_handwriting_stopping(status_file, lambda: True)
+    assert read_status_file(status_file) == {"state": "done", "omrState": "done", "contactState": "done"}  # its last word
+    write_status_file(status_file, {"state": "running", "omrState": "running", "contactState": "running"})
+    mark_handwriting_stopping(status_file, lambda: False)  # the window's run is another one now
+    assert read_status_file(status_file)["contactState"] == "running"
+    changing = threading.Event()
+
+    def watcher() -> None:
+        with status_lock(status_file):  # the watcher's read-change-write
+            status = read_status_file(status_file)
+            changing.set()
+            threading.Event().wait(0.3)
+            status["omrState"] = "done"
+            write_status_file(status_file, status)
+
+    other = threading.Thread(target=watcher)
+    other.start()
+    changing.wait(5)
+    mark_handwriting_stopping(status_file, lambda: True)  # the stop arrives while the watcher writes
+    other.join()
+    final = read_status_file(status_file)
+    assert final["omrState"] == "done" and final["contactState"] == "stopping"  # neither change lost
+
+
+def test_an_ai_batch_start_never_waits_long_under_the_lock_the_screens_need(tmp_path, monkeypatch):
+    from src.generic import patient_io
+
+    batches = ai_batches_of(tmp_path)
+    folder = tmp_path / "out"
+    (folder / ".crator").mkdir(parents=True)
+    waits = []
+    monkeypatch.setattr(type(batches), "_save", lambda self, where, state: waits.append(patient_io.write_waits()))
+    monkeypatch.setattr(threading.Thread, "start", lambda self: None)  # no packing in this test
+    batches.start(folder, ["csv"], 1)
+    assert waits == [patient_io.LOCKED_WAITS]
+
+
+def test_a_summary_opens_while_its_google_batchs_state_cannot_be_read(api, tmp_path):
+    from agent.ai_batches import state_path
+
+    out, run, origin = opened(api, tmp_path)
+    state = state_path(out)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"state": "submitted", "id": "b1", "parts": []}), encoding="utf-8")
+    with held(state):
+        answer = api.get("/api/runs/summary", params={"dir": run})
+    assert answer.status_code == 200 and answer.json()["aiBatch"] is None and answer.json()["aiBatchUnread"] is True
+
+
+def test_paid_answers_kept_aside_go_in_before_another_reading_and_nothing_is_read_again(api, tmp_path, monkeypatch):
+    import subprocess
+
+    from tests.test_ai_batch import _open, _seed
+
+    out = _seed(tmp_path)
+    record = runstore.run_dir(out)
+    kept_rows = [dict(json.loads(line), uncertain=[]) for line in (record / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()]
+    kept = "".join(json.dumps(row) + "\n" for row in kept_rows)
+    (record / "handwriting.ai-answers-20261115-120000.jsonl").write_text(kept, encoding="utf-8")
+    started = []
+    real = subprocess.Popen
+
+    def popen(command, *args, **kwargs):
+        if any("--handwritingOnly" == str(part) for part in command):
+            started.append(command)
+            raise OSError("TEST: no reading is started here")
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run = _open(api, out)
+    answer = api.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure"}, headers={"Origin": "http://127.0.0.1:5757"})
+    assert answer.status_code == 400 and "no unsure" in answer.json()["detail"]  # no reading starts: nothing left to read
+    time.sleep(0.5)
+    assert (record / "handwriting.jsonl").read_text(encoding="utf-8") == kept  # the paid answers are in the record
+    assert started == []  # nothing read (or paid for) again
+    assert not list(record.glob("handwriting.ai-answers-*.jsonl"))
+
+
+def test_a_column_order_with_the_template_held_is_answered_in_words(api, tmp_path):
+    out, run, origin = opened(api, tmp_path)
+    with held(runstore.run_dir(out) / "template" / "template.json"):
+        answer = api.post("/api/runs/columns", json={"dir": run, "layout": ["Q1"]}, headers=origin)
+    assert answer.status_code == 409 and "Save it again in a moment" in answer.json()["detail"]
+
+
+def test_a_first_look_at_a_finish_that_cannot_be_read_is_unknown_never_none(tmp_path):
+    from src.generic import finish
+
+    out = finished_run(tmp_path, {"state": "running", "step": "files"})
+    with held(finish_file(out)):
+        assert finish.finish_state(out)["state"] == "unknown"  # the screen polls on, never "no finish"
+
+
+def test_a_note_kept_in_memory_is_written_into_its_file_at_the_next_look(tmp_path, monkeypatch):
+    from src.generic import finish
+
+    short_write_waits(monkeypatch)
+    out = finished_run(tmp_path, {"state": "done", "step": None})
+    finish.note_files_behind(out, "the first change")
+    with read_open(runstore.run_dir(out) / finish.BEHIND_FILE, seconds=2.0):
+        finish.note_files_behind(out, "the second change")
+    assert finish._note_key(out) in finish._UNSAVED_NOTES  # kept in memory while its file was held
+    finish.files_behind(out)  # Results' next look
+    written = json.loads((runstore.run_dir(out) / finish.BEHIND_FILE).read_text(encoding="utf-8"))
+    assert "the second change" in written["what"] and finish._note_key(out) not in finish._UNSAVED_NOTES  # survives a restart
+
+
+def test_the_template_librarys_lock_never_waits_long(tmp_path):
+    from src.generic import library as library_module
+    from src.generic import patient_io
+
+    with patient_io.background(), library_module._LOCK:  # a template import in a job: the list waits on this lock
+        assert patient_io.read_waits() == patient_io.LOCKED_WAITS and patient_io.write_waits() == patient_io.LOCKED_WAITS
+
+
+def test_a_batch_whose_record_is_held_stays_on_the_list_of_batches(tmp_path):
+    from tests.test_runstore import _make_run
+
+    registry = registry_of(tmp_path, 0)
+    out = _make_run(tmp_path, [tmp_path / "a.jpg"])
+    registry.add(out)
+    assert [item["dir"] for item in registry.list()] == [str(out.resolve())]
+    with held(runstore.run_dir(out) / "run.json"):
+        listed = registry.list()
+    assert [item["dir"] for item in listed] == [str(out.resolve())] and listed[0].get("unread")  # never left out
+
+
+def test_opening_a_batch_while_the_list_of_batches_is_held_is_a_momentary_answer(api, tmp_path):
+    from src.generic.library import local_data_dir
+
+    out, run, origin = opened(api, tmp_path)
+    listed = local_data_dir() / "recent_runs.json"
+    stat = listed.stat()
+    os.utime(listed, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))
+    with held(listed):
+        answer = api.post("/api/runs/open", json={"dir": str(out)}, headers=origin)
+    assert answer.status_code == 503 and "try again in a moment" in answer.json()["detail"]
