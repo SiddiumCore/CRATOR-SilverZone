@@ -257,6 +257,8 @@ class LocalZoneReader:
                 self.card = hw_card.start_card(setup, self.device, prepare=self._card_prepare, read_groups=self._card_groups,
                                                on_change=on_device or (lambda _record: None), audit=self._card_audit,
                                                processes=lambda: self.processes)
+            # Faster with the card, or not: measured in this run (hw_card.SpeedProbe, ADR-059 item 33).
+            self.probe = hw_card.SpeedProbe(self.device, pending) if self.card is not None else None
             if on_device is not None:
                 on_device(self.device)
 
@@ -335,18 +337,27 @@ class LocalZoneReader:
         extra = [quiet, skip] if skip is not None else ([quiet] if quiet else [])
         card = getattr(self, "card", None)
         beside = False  # ADR-059: read whole on the processor beside the card (the card has more than it can read)
-        if card is not None and not card.failed and not processor:
-            from src.generic.hw_card import processor_beside, processor_slots
-
-            # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
-            if processor_beside(card, getattr(self, "_beside", 0), self.processes):
+        probe = getattr(self, "probe", None) if card is not None and not card.failed else None
+        if probe is not None:
+            probing = probe.route()  # every sheet handed out while the card reads counts for the probe
+            if processor:
                 with self._lock:
-                    beside = getattr(self, "_beside", 0) < processor_slots(self.processes)
-                    if beside:
-                        self._beside = getattr(self, "_beside", 0) + 1
-                        self.device.sheetsProcessor += 1
-            if not beside:
-                return card.submit(crops, scales) if skip is None else card.submit(crops, scales, skip)
+                    self.device.sheetsAudit += 1
+            elif probing:
+                with self._lock:
+                    self.device.sheetsProbe += 1
+            else:
+                from src.generic.hw_card import processor_beside, processor_slots
+
+                # Asked outside our lock: the card holds its own while it hands sheets back to our pools.
+                if processor_beside(card, getattr(self, "_beside", 0), self.processes):
+                    with self._lock:
+                        beside = getattr(self, "_beside", 0) < processor_slots(self.processes)
+                        if beside:
+                            self._beside = getattr(self, "_beside", 0) + 1
+                            self.device.sheetsProcessor += 1
+                if not beside:
+                    return self._probed(card.submit(crops, scales) if skip is None else card.submit(crops, scales, skip))
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
@@ -361,13 +372,29 @@ class LocalZoneReader:
                         self._beside -= 1
 
             future.add_done_callback(answered)
-            return future
+            return self._probed(future) if probe is not None else future
         future: "Future[List[Dict[str, Any]]]" = Future()
         try:
             with self._lock:
                 future.set_result(_local_read(crops, self.charsets, scales, *extra))
         except Exception as exc:
             future.set_exception(exc)
+        return future
+
+    def _probed(self, future: "Future[Any]") -> "Future[Any]":
+        """A sheet handed out while the card reads: its end counts for the speed probe; once two probes in a row found
+        this run slower with the card, the card is dropped (in its own thread: never inside a caller's lock)."""
+        probe, card = self.probe, self.card
+
+        def finished(_future: "Future[Any]") -> None:
+            from src.generic import hw_card
+
+            probe.finished()
+            if probe.slower and hw_card.PROBE_ACT and not card.failed:
+                threading.Thread(target=card._fail, args=(hw_card.SLOWER, probe.slower), name="crator-card-slower",
+                                 daemon=True).start()
+
+        future.add_done_callback(finished)
         return future
 
     def values(self, results: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], List[str], List[str]]:
@@ -1363,6 +1390,17 @@ def _run_ai_unsure_extraction(
     return result
 
 
+READ_ONCE_THREADS_PER_READER = 2  # sheet threads a reader process with printed values read once (ADR-059 item 34)
+
+
+def _reads_once(meta: Optional[Dict[str, Any]]) -> bool:
+    """Whether the template sets any value "read it once" (ADR-061): the sheet threads it needs (the layer may still
+    refuse a value; a thread too many costs nothing)."""
+    from src.generic.print_reuse import read_once
+
+    return any(read_once(output) for zone in (meta or {}).get("zones") or [] for output in zone.get("outputs") or [])
+
+
 def run_handwriting_extraction(
     input_dir: Path,
     output_dir: Path,
@@ -1545,7 +1583,13 @@ def run_handwriting_extraction(
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
         final = max(after, int(local_processes_final or 0)) if after else 0
-        workers = max(workers, min(24, max(local_reader.processes, after, final) + 2))
+        readers = max(local_reader.processes, after, final)
+        workers = max(workers, min(24, readers + 2))
+        if read_once and _reads_once(document.get("crator")):
+            # ADR-061 / ADR-059 item 34: a sheet spends longer in its thread before a reader takes it (the printed-details
+            # check, each box compared with the prints): READ_ONCE_THREADS_PER_READER threads a reader keep them fed
+            # (measured, 16 readers: 18 threads 22.7 sheets a second, 32 threads 31.2). Whether the card reads or not.
+            workers = max(workers, min(64, READ_ONCE_THREADS_PER_READER * readers + 2))
         if getattr(local_reader, "card", None) is not None:
             # The card batches lines across sheets: more sheets waiting on it at once, and some read beside it (hybrid).
             workers = max(workers, 64 + max(local_reader.processes, after, final))

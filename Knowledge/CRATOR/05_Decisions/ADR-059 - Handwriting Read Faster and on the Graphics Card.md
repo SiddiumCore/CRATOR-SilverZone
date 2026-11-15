@@ -211,10 +211,13 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    unchecked is read again, and the reading waits for such checks (up to 300 s from their start) when it closes the
    card, before it takes the sheets to read again. (The failure itself was not a fault: on a busy machine the shapes'
    first checks were not back when the card was caught, so it had read nothing unchecked: sheetsRevoked 0, rightly.)
-30. **The floor** (F3): over every 30 s of reading (after the first 60 s) the card must read a batch's columns at least
-   1.25 times as fast as all the reader processes would (their seconds a column, measured by the checks); twice in a
-   row below and it is dropped as "not faster than the processor". It does not depend on the card's own history, so a
-   card slow from its first batch (a small or built-in card), or spilling on some shapes, is caught.
+30. **The floor** (F3; replaced by item 33 in the last window): over every 30 s of reading (after the first 60 s) the
+   card had to read a batch's columns at least 1.25 times as fast as all the reader processes would (their seconds a
+   column, measured by the checks). It judged the card alone against an estimate of the processor that was not the
+   run: 16 readers at the speed of one check made while the others idled overstated the processor 1.35 to 2.1 times,
+   and the readers' other work (preparing every sheet, the guard's re-reads, the checks, sheets beside the card) was
+   left out. It sat at the line for a card that made the run 1.5-1.7 times faster (today's template) and dropped one
+   that made it about 20% faster (printed values read once: the card short of work, its batches smaller).
 31. **The JPG marker** (F4): when the run's JPG copies cannot be made, the marker that lets the reader take their
    processors is written once the readers' folder is made (it was written before the folder was made anew, and lost:
    the reader waited to the end). Finished and failed copies wrote it already (the job writes it however it ends).
@@ -254,6 +257,36 @@ on some shapes only was never dropped. All reproduced as tests first, then:
    - *The price.* Lines read again: 12.9% at EPS 0.01, ~18% at 0.016 (the processor's merged values of the 6,152
      lines); measured in the last window on this PC and on the emulated 6 processors (more than about 5% of the sheets
      a second anywhere goes back to the coordinator before the soak).
+33. **Faster with the card, or dropped: measured in the run (the last window, 15 November).** `hw_card.SpeedProbe`,
+   asked by `LocalZoneReader.submit` for every sheet it hands out while the card reads. After `PROBE_WARMUP` (60 s from
+   the card's start), for `PROBE_SECONDS` (20 s) every new sheet is read by the reader processes alone, as if the card
+   were off (the card keeps its process and finishes what it holds; nothing on screen changes). Sheets finished a second
+   over the probe's last 14 s (the first `PROBE_SETTLE`, 6 s, let the pipeline turn over) against the minute before it,
+   with the card (its first 30 s and the 6 s after a probe left out). Slower with the card by more than `PROBE_MARGIN`
+   (5%) in two probes in a row: dropped, "this run was slower with the card than without it", the two rates in the
+   record's detail. After a failed probe the next follows in `PROBE_CONFIRM` (50 s), so a card that slows the run is
+   gone about 2.5 minutes after its start; after a passed one in 5 minutes, 15 once the card is 1.3 times faster or more.
+   No verdict under 50 sheets in a window, nor with fewer than twice the sheets in flight left. Every probe is in the
+   record (`probes`: when, sheets a second with and without the card, sheets in each window, verdict); the sheets read
+   in probes are counted (`sheetsProbe`), as are the whole sheets read on the processor for a printed value's audit
+   (`sheetsAudit`). The checks do not depend on it: a probe only sends sheets to the processor, whose readings are the
+   processor's; every batch the card does read is validated and checked as before (shown by
+   `test_the_probe_changes_no_check`). A card merely waiting for work gives the same rate with and without it and is
+   kept. Its price: a probe reads at the processor's speed for 20 s, so it costs 20 s x (1 - without / with); measured
+   in the last window (to be written with the figures).
+   **What the probe cannot see.** It compares two stretches of the same run, a minute apart: whatever changes between
+   them changes the comparison (another program starting, the bubble reading ending and the readers growing, the
+   printed values' prints being learned early in a batch, a folder of different sheets). Two probes in a row and a 5%
+   margin keep a single disturbance from dropping a card, not a lasting one that coincides with the probes. It measures
+   the reader processes alone only for 14 s: work that piles up behind the processor more slowly than that (memory, the
+   PC's heat) is not seen. It cannot see a card that would have been faster later (a reading that starts with sheets
+   the card is poor at); a dropped card is not tried again in that reading. In the last 2 x in-flight sheets of a
+   reading nothing is decided, so a card that slows only the end of a reading stays to the end.
+34. **Sheet threads with printed values read once** (the last window): a sheet spends longer in its thread before a
+   reader process takes it (the printed-details check, each box compared with the prints), so with any value set "read
+   it once" the reading keeps `READ_ONCE_THREADS_PER_READER` (2) threads a reader process + 2 (at most 64), with the card
+   or without it; with the card at least 64 + readers as before (`handwriting.run_handwriting_extraction`). Measured on
+   this PC, 16 readers, the template as it will be, on the processor: 18 threads 22.7 sheets a second, 32 threads 31.2.
 
 **What is guaranteed, and what is not.** With the processor (Off, plain onnxruntime, a small reading, or a card that
 was refused or dropped) every value is the processor's. With the card, every value is the processor's except in one
