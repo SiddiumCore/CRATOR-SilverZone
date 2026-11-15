@@ -139,7 +139,8 @@ def test_a_card_that_read_faster_says_how_much():
     assert result["status"] == hw_check.READY
     assert result["summary"] == "NVIDIA GeForce RTX 4060: CRATOR can read handwriting on it, about 1.9 times as fast as the processor here."
     assert "Checked 15 November 2026 at 19:20." in result["details"]
-    assert any("every one of the 1536 values the same as the processor's reading" in line for line in result["details"])
+    assert any("read 128 test sheets twice and the processor once: every one of the 1536 values the same on the graphics "
+               "card as on the processor" in line for line in result["details"])
     assert any("41.0 on the graphics card, 21.5 on the processor (16 reader processes" in line for line in result["details"])
     assert result["todo"] == ""
     assert "about 4 times as fast" in hw_check.describe(FOUND, _read(43.0, 10.2))["summary"]

@@ -242,8 +242,8 @@ def describe(diagnosis: Dict[str, Any], check: Optional[Dict[str, Any]] = None) 
         out["todo"] = _update_driver(card)
         return out
     sheets, values = int(check.get("sheets") or 0), int(check.get("values") or 0)
-    details.append(f"The graphics card read {sheets} test sheets three times: every one of the {values} values the same "
-                   "as the processor's reading.")
+    details.append(f"The graphics card read {sheets} test sheets twice and the processor once: every one of the {values} "
+                   "values the same on the graphics card as on the processor.")
     if check.get("audits"):
         details.append(f"Every kind of batch it read was checked against the processor before use ({check['audits']} "
                        "checks, all within the limit).")
