@@ -78,7 +78,10 @@ def read_summary(output_dir: Path) -> Dict[str, Any]:
     path = run_dir(output_dir) / "run.json"
     if not path.is_file():
         raise RunNotFound(f"No CRATOR results were found in {output_dir}")
-    return json.loads(path.read_text(encoding="utf-8"))
+    from src.generic.patient_io import read_bytes_patiently
+
+    # An instant it is replaced (a name, the column order, the handwriting record) is waited out, never an error.
+    return json.loads(read_bytes_patiently(path).decode("utf-8"))
 
 
 COUNTS_FILE = "counts.json"
@@ -122,14 +125,26 @@ def current_counts(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -
     return base
 
 
+def _edits_bytes(output_dir: Path) -> Optional[bytes]:
+    """edits.json's bytes (None: there is none). An instant it cannot be opened (Windows: while it is replaced, or while
+    another program holds it) is waited out (``patient_io.READ_WAITS``); after that a PermissionError, never "no
+    corrections": a correction saved from that read would drop every other one, result files would leave them out."""
+    from src.generic.patient_io import read_bytes_patiently
+
+    try:
+        return read_bytes_patiently(run_dir(output_dir) / "edits.json")
+    except FileNotFoundError:
+        return None
+
+
 def read_edits(output_dir: Path) -> Dict[str, Any]:
-    path = run_dir(output_dir) / "edits.json"
-    if not path.is_file():
+    data = _edits_bytes(output_dir)
+    if data is None:
         return {}
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(data.decode("utf-8"))
         return payload if isinstance(payload, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except json.JSONDecodeError:
         return {}
 
 
@@ -150,10 +165,8 @@ def edits_digest(edits: Dict[str, Any]) -> int:
 
 def read_edits_digest(output_dir: Path) -> Tuple[Dict[str, Any], int]:
     """``read_edits`` and the digest of the very bytes it parsed (one read)."""
-    path = run_dir(output_dir) / "edits.json"
-    try:
-        data = path.read_bytes()
-    except OSError:
+    data = _edits_bytes(output_dir)
+    if data is None:
         return {}, 0
     try:
         payload = json.loads(data.decode("utf-8"))
@@ -309,7 +322,15 @@ def check_hidden(raw: Any, layout: Sequence[Any]) -> Dict[str, List[str]]:
 def _write_json_atomic(path: Path, payload: Any) -> None:
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, path)
+    from src.generic.patient_io import replace_patiently
+
+    # Windows refuses the replace while a reader holds the file (a result file's writer reading edits.json, the
+    # Results list's look at it): tried again (about 9.5 s), then the temporary file goes and the error is raised.
+    try:
+        replace_patiently(temp, path)
+    except PermissionError:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 LABEL_LIMIT = 120
