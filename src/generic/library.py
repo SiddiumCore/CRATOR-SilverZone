@@ -311,6 +311,12 @@ class TemplateLibrary:
         }
 
     def list(self) -> List[Dict[str, Any]]:
+        # Under the library's lock: a template a Replace has moved aside for an instant is never left out (the Process
+        # screen would then pick the default template in its place).
+        with _LOCK:
+            return self._list()
+
+    def _list(self) -> List[Dict[str, Any]]:
         seen = set()
         items = []
         for root in (self.user_root, self.builtin_root):

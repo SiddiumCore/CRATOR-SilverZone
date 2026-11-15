@@ -190,7 +190,9 @@ def summary_lock(output_dir: Path, wait: float = 15.0) -> Iterator[None]:
     def busy() -> BaseException:
         return TimeoutError("run.json is being written by another part of CRATOR; try again in a moment.")
 
-    with batch_lock.hold(output_dir, batch_lock.SUMMARY_AT, wait=wait, busy=busy):
+    from src.generic.patient_io import holding
+
+    with batch_lock.hold(output_dir, batch_lock.SUMMARY_AT, wait=wait, busy=busy), holding():  # short waits under it
         yield
 
 
@@ -320,7 +322,9 @@ def check_hidden(raw: Any, layout: Sequence[Any]) -> Dict[str, List[str]]:
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
-    temp = path.with_suffix(path.suffix + ".tmp")
+    # A temporary file of its own: the finish process and the agent both write counts.json (one temp file shared by two
+    # writers could be emptied or replaced under the other).
+    temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
     from src.generic.patient_io import replace_patiently
 
@@ -872,6 +876,12 @@ def _restore_entry(edits: Dict[str, Any], key: str, base_values: Dict[str, Any],
     return audit_rows, changed
 
 
+def _holding() -> Any:
+    from src.generic.patient_io import holding
+
+    return holding()
+
+
 def _edits_stat(folder: Path) -> Optional[Tuple[int, int]]:
     try:
         stat = (folder / "edits.json").stat()
@@ -927,7 +937,7 @@ def save_edit_and_reload(
     key = _sheet_key(row)
     base_values = base.values(row)
     now = datetime.now(timezone.utc).isoformat()
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         before = _edits_stat(folder)  # edits.json as this correction found it (the Results index checks it was its own)
         edits, found_digest = read_edits_digest(output_dir)
         entry = copy.deepcopy(edits.get(key) or {})
@@ -982,7 +992,7 @@ def bulk_edit(
         raise ValueError("No sheets were selected.")
     now = datetime.now(timezone.utc).isoformat()
     via = "revert" if action == "revert" else "bulk"
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         found_stat = _edits_stat(folder)
         edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []
@@ -1083,7 +1093,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     columns = [str(column) for column in record.get("columns") or []]
     base = base or _BaseView(output_dir)
     now = datetime.now(timezone.utc).isoformat()
-    with _EDIT_LOCK:
+    with _EDIT_LOCK, _holding():  # the batch's corrections are a screen's: never a long wait under this lock
         found_stat = _edits_stat(folder)
         edits, found_digest = read_edits_digest(output_dir)
         audit_rows: List[Dict[str, Any]] = []

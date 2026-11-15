@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import tempfile
-import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Protocol
 
@@ -14,21 +13,6 @@ from src.engine.labels import TemplateError
 
 PLAIN_NAME = "template.json"
 LOCKED_NAME = "template.locked"
-# On Windows a file cannot be opened at the instant it is replaced, nor while another program holds it unshared, and a
-# file a reader holds open cannot be replaced (PermissionError, gone in moments): tried again after each wait, as
-# ``src.generic.patient_io`` does (a read, about 0.2 s; a save, about 9.5 s; the engine does not import src.generic).
-_READ_WAITS = (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1)
-_WRITE_WAITS = _READ_WAITS + (0.25,) * 37
-
-
-def _patiently(action, waits):
-    for attempt in range(len(waits) + 1):
-        try:
-            return action()
-        except PermissionError:
-            if attempt == len(waits):
-                raise
-            time.sleep(waits[attempt])
 
 
 class TemplateLocked(TemplateError):
@@ -77,7 +61,11 @@ def read_template_text(folder_or_file: Path, *, encoding: str = "utf-8-sig") -> 
     codec = _codec
     if path.suffix.lower() == ".locked" and codec is None:
         raise TemplateLocked()
-    data = _patiently(path.read_bytes, _READ_WAITS)
+    from src.generic.patient_io import read_bytes_patiently
+
+    # On Windows a file cannot be opened at the instant it is replaced, nor while another program holds it unshared:
+    # waited out (a screen about 0.2 s, background work about 10 s: src/generic/patient_io.py).
+    data = read_bytes_patiently(path)
     if path.suffix.lower() == ".locked":
         try:
             data = codec.decode(data)
@@ -142,7 +130,11 @@ def write_template(
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-        _patiently(lambda: os.replace(temp, target), _WRITE_WAITS)
+        from src.generic.patient_io import LOCKED_WAITS, replace_patiently
+
+        # Refused while a reader holds the template (a run's checks): tried again, briefly (a save holds the library's
+        # lock, which the template list needs).
+        replace_patiently(temp, target, LOCKED_WAITS)
         (folder / other).unlink(missing_ok=True)
     finally:
         temp.unlink(missing_ok=True)
