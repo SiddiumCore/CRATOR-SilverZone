@@ -1500,3 +1500,65 @@ def test_a_saved_correction_is_never_failed_by_audit_lines_that_are_not_utf8(tmp
     runstore._append_audit(folder, [{"n": 3}])  # never raised (the correction is saved)
     lines = [json.loads(line)["n"] for line in (folder / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
     assert lines == [1, 2, 3]
+
+
+def test_answers_left_merging_by_a_merge_that_died_go_in_and_nothing_is_read_again(api, tmp_path, monkeypatch):
+    import subprocess
+
+    from tests.test_ai_batch import _open, _seed
+
+    out = _seed(tmp_path)
+    record = runstore.run_dir(out)
+    kept_rows = [dict(json.loads(line), uncertain=[]) for line in (record / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()]
+    kept = "".join(json.dumps(row) + "\n" for row in kept_rows)
+    merging = record / f"handwriting.ai-answers-20261115-120000-{digest_of(record / 'handwriting.jsonl')}.jsonl.merging"
+    merging.write_text(kept, encoding="utf-8")  # its merge waited for the files lock; the agent was closed meanwhile
+    started = []
+    real = subprocess.Popen
+
+    def popen(command, *args, **kwargs):
+        if any("--handwritingOnly" == str(part) for part in command):
+            started.append(command)
+            raise OSError("TEST: no reading is started here")
+        return real(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run = _open(api, out)
+    answer = api.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure"}, headers={"Origin": "http://127.0.0.1:5757"})
+    assert answer.status_code == 400 and "no unsure" in answer.json()["detail"]  # nothing left to read
+    time.sleep(0.5)
+    assert (record / "handwriting.jsonl").read_text(encoding="utf-8") == kept  # the paid answers are in the record
+    assert started == []  # nothing read (or paid for) again
+    assert not list(record.glob("handwriting.ai-answers-*"))
+
+
+def test_a_live_merges_answers_are_never_adopted(tmp_path):
+    from agent.api import keep_merging, put_kept_answers_first
+    from src.generic import batch_lock
+
+    out = tmp_path / "out"
+    record = out / ".crator"
+    record.mkdir(parents=True)
+    final = record / "handwriting.jsonl"
+    final.write_text('{"path": "a.jpg"}\n', encoding="utf-8")
+    merging = record / f"handwriting.ai-answers-20261115-120000-{digest_of(final)}.jsonl.merging"
+    merging.write_text('{"path": "a.jpg", "values": {"Name": "AI"}}\n', encoding="utf-8")
+    holding, release = threading.Event(), threading.Event()
+
+    def live_merge() -> None:  # a merge waiting for the files lock holds its merge lock (another process in use)
+        with batch_lock.hold(out, batch_lock.MERGE_AT):
+            holding.set()
+            release.wait(30)
+
+    merge = threading.Thread(target=live_merge)
+    merge.start()
+    try:
+        assert holding.wait(10)
+        put_kept_answers_first(out)
+        keep_merging(record)
+        assert merging.is_file() and final.read_text(encoding="utf-8") == '{"path": "a.jpg"}\n'  # its own, untouched
+    finally:
+        release.set()
+        merge.join(30)
+    keep_merging(record)  # its merge has ended: adopted
+    assert not merging.exists() and merging.with_suffix("").is_file()
