@@ -713,13 +713,14 @@ class _Clock:
         return self.now
 
 
-def _simulate(rates, minutes=30.0, pending=10 ** 6, in_flight=40, step=0.05):
+def _simulate(rates, minutes=30.0, pending=10 ** 6, in_flight=40, step=0.05, gain=1.0):
     """The speed probe in a simulated run: ``rates(t)`` gives (sheets a second with the card, without it) at t seconds
     after the card's start; sheets finish at the rate of the path they took (the card's, or the processor's during a
     probe once the pipeline has turned over). Returns the record, the probe and when the card was found slower."""
     clock = _Clock()
     record = hw_card.DeviceRecord(name="Test card")
     probe = hw_card.SpeedProbe(record, pending, clock=clock)
+    probe.gain = gain  # a reading with values read once: hw_card.READ_ONCE_GAIN
     for _ in range(in_flight):
         probe.route()
     owed, slower_at = 0.0, None
@@ -755,6 +756,23 @@ def test_a_card_that_makes_the_run_faster_is_kept_and_probed_ever_more_rarely():
     assert at[0] < 70 and all(b - a >= hw_card.PROBE_LATER for a, b in zip(at, at[1:]))  # clearly faster: 15 minutes
     lost = sum(p["seconds"] * (1 - p["without"] / p["withCard"]) for p in record.probes)
     assert lost / (40 * 60) <= 0.03  # the price: the time the probes cost, at most 3% of a 40-minute run
+
+
+def test_with_values_read_once_the_probe_counts_the_layer_by_its_factor():
+    """R2 (ADR-059 item 35): a probe's stretch is read plain; with values read once the processor run that would replace
+    the card is READ_ONCE_GAIN (1.13) times the stretch. A card 1.05 times the stretch passes without values read once
+    and fails with them (under 0.95 x 1.13), twice in a row: dropped, the corrected figure in its reason; 1.10 times
+    passes. Each probe records the factor it applied."""
+    record, probe, slower_at = _simulate(lambda t: (21.0, 20.0), minutes=12)
+    assert slower_at is None and not probe.slower and record.probes and all(p["factor"] == 1.0 for p in record.probes)
+    record, probe, slower_at = _simulate(lambda t: (21.0, 20.0), minutes=12, gain=hw_card.READ_ONCE_GAIN)
+    assert slower_at is not None and slower_at <= 4 * 60, slower_at
+    assert [p["verdict"] for p in record.probes] == ["slower with the card", "slower with the card"]
+    assert all(p["factor"] == hw_card.READ_ONCE_GAIN and abs(p["without"] - 20.0) < 1.5 for p in record.probes), record.probes
+    assert "measured x 1.13 for the values read once), in two probes in a row" in probe.slower, probe.slower
+    record, probe, slower_at = _simulate(lambda t: (22.0, 20.0), minutes=12, gain=hw_card.READ_ONCE_GAIN)
+    assert slower_at is None and not probe.slower, record.probes
+    assert all(p["verdict"] != "slower with the card" for p in record.probes), record.probes
 
 
 def test_a_card_merely_short_of_work_is_kept():

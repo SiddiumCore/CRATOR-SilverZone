@@ -329,8 +329,8 @@ class LocalZoneReader:
 
     def route(self) -> str:
         """Where a new sheet is read (ADR-059 item 35, rule R), asked once per sheet before it is planned; its answer
-        goes with the sheet to ``submit``: ``hw_card.ON_CARD`` (the card reads new sheets now: planned without printed
-        values read once), ``ON_PROBE`` (a speed probe's stretch: read on the processor, planned with them) or
+        goes with the sheet to ``submit``: ``hw_card.ON_CARD`` (the card reads new sheets now) or ``ON_PROBE`` (a speed
+        probe's stretch: read on the processor), both planned without printed values read once (the card is in use), or
         ``ON_PROCESSOR`` (no card in this reading, or it was dropped). An ON_CARD or ON_PROBE sheet counts for the probe:
         it is ended by ``submit`` (its reading back), or by ``release`` when it is never submitted."""
         from src.generic.hw_card import ON_CARD, ON_PROBE, ON_PROCESSOR
@@ -1710,7 +1710,10 @@ def run_handwriting_extraction(
             emit(f"CRATOR_STAGE status=extracting_contact_info message=Printed values read once per print: {', '.join(reuse.columns)}")
             device_record = getattr(local_reader, "device", None)
             if device_record is not None and getattr(local_reader, "card", None) is not None:
-                device_record.readOnce = True  # ADR-059 item 35: not while the card reads (its line says so)
+                device_record.readOnce = True  # ADR-059 item 35: not while the card is in use (its line says so)
+                from src.generic.hw_card import READ_ONCE_GAIN
+
+                local_reader.probe.gain = READ_ONCE_GAIN  # the processor that would replace the card reads once (R2)
                 device_changed(device_record)
     # E-mail values another value may settle a letter of: their doubtful letters are kept in the row (ADR-062). A value
     # set "Do not read" (ADR-061) has none: its hint is not taken.
@@ -1720,7 +1723,7 @@ def run_handwriting_extraction(
     from src.generic.fields import email_columns
 
     ai_emails = email_columns(document.get("crator"))
-    from src.generic.hw_card import EVERY_VALUE_READ, ON_CARD, ON_PROBE
+    from src.generic.hw_card import EVERY_VALUE_READ, ON_CARD, ON_PROCESSOR
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1749,8 +1752,8 @@ def run_handwriting_extraction(
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             plan, early = None, None
-            # ADR-059 item 35 (rule R): where this sheet is read, asked once before it is planned; printed values are
-            # read once where the processor reads (no card, a dropped one, a probe's stretch), not where the card does.
+            # ADR-059 item 35 (rule R, R2): where this sheet is read, asked once before it is planned; printed values are
+            # read once only where the card is not in use (no card in the reading, or it was dropped).
             asks = getattr(local_reader, "route", None) if local_crops is not None else None  # LocalZoneReader's
             if asks is not None:
                 route = asks()
@@ -1761,7 +1764,7 @@ def run_handwriting_extraction(
             routed = {"route": route} if asks is not None else {}
             try:
                 if reuse is not None and local_crops is not None:
-                    if route == ON_CARD:
+                    if route is not None and route != ON_PROCESSOR:  # the card is in use (it reads it, or a probe's stretch)
                         reuse.planned(False, why=EVERY_VALUE_READ)  # every value read: nothing compared, taught or given
                         device_record = getattr(local_reader, "device", None)
                         if device_record is not None:
@@ -1775,7 +1778,7 @@ def run_handwriting_extraction(
                         except Exception:
                             early = None
                         plan = reuse.decide(local_crops, page_to_original, None, early or [], early is not None, page=page)
-                        reuse.planned(True, in_probe=route == ON_PROBE)
+                        reuse.planned(True)
                 page = None  # the page is not kept while the sheet is read
                 skip = plan.skip if plan is not None and plan.any_skipped() else None
                 if local_reader is None:

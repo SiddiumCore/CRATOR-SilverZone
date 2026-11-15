@@ -1,8 +1,9 @@
-"""ADR-059 item 35 (rule R): printed values read once (ADR-061) where the processor reads, not where the graphics card
-does. One question per new sheet, before it is planned: does the card read new sheets now? Yes: planned without the
-layer (every value read; nothing compared, audited, taught or given). No (no card, a dropped card, a speed probe's
-stretch): planned with it, as a processor run plans it. The card played by tests/fake_card.py, the invented sheets of
-tests/test_print_reuse.py."""
+"""ADR-059 item 35 (rule R, as ruled again: R2): printed values read once (ADR-061) only where the graphics card is
+not in use. One question per new sheet, before it is planned: is the card in use (it reads the sheet, or a speed
+probe's stretch reads it on the processor)? Yes: planned without the layer (every value read; nothing compared,
+audited, taught or given). No (no card in the reading, or it was dropped): planned with it, as a processor run plans
+it. The probe's verdict counts the layer by a factor (READ_ONCE_GAIN). The card played by tests/fake_card.py, the
+invented sheets of tests/test_print_reuse.py."""
 
 from __future__ import annotations
 
@@ -74,9 +75,11 @@ def _watch(monkeypatch, before_submit=None):
 
 
 def _never_both(seen):
-    """The invariant: a sheet planned with the layer is never read by the card; a sheet the card reads has no plan."""
+    """The invariant (R2): a layer plan only on a processor ticket (no card in the reading, or it was dropped); so a
+    sheet planned with the layer is never read by the card, and a sheet the card reads has no plan."""
     for sheet in seen["sheets"]:
         assert not (sheet["planned"] and sheet["carded"]), sheet
+        assert not sheet["planned"] or sheet["route"] in (None, "processor"), sheet
 
 
 def _device(folder):
@@ -151,7 +154,7 @@ def test_while_the_card_reads_every_sheet_is_planned_without_read_once_and_reads
         assert not any(counts.get(k) for k in ("reused", "audit", "read", "marked", "blank", "notTaughtByCard", "established")), (column, counts)
         assert counts["prints"] == 0, (column, counts)
     assert record["sheetsAuditedOnProcessor"] == 0
-    assert record.get("sheets") == {"withReadOnce": 0, "withReadOnceInProbes": 0, "withoutReadOnce": {CARD_READ: 24}}, record
+    assert record.get("sheets") == {"withReadOnce": 0, "withoutReadOnce": {CARD_READ: 24}}, record
     assert with_read_once({}, tmp_path / "once")["readOnce"].get("sheets") == record["sheets"]
     assert device.get("readOnce") is True and device.get("sheetsEveryValueRead") == 24, device
 
@@ -196,23 +199,27 @@ def test_after_a_drop_the_rest_is_a_processor_run_with_read_once(tmp_path, monke
     first_given = _first_given(seen["plans"])  # a print's readings and its first audits come first, as on the processor
     assert first_given and all(first >= CONFIRM + FIRST_AUDITS for first in first_given.values()), first_given
     carded = sum(sheet["route"] == "card" for sheet in sheets)
-    assert record["sheets"] == {"withReadOnce": len(after), "withReadOnceInProbes": 0, "withoutReadOnce": {CARD_READ: carded}}, record
+    assert record["sheets"] == {"withReadOnce": len(after), "withoutReadOnce": {CARD_READ: carded}}, record
     assert len(after) + carded == 60 and len(seen["plans"]) == len(after) == seen["learned"]
     assert device["sheetsEveryValueRead"] == carded
 
 
 @needs_reader
-def test_a_probe_stretch_reads_with_read_once_and_the_card_after_it_without(tmp_path, monkeypatch):
-    """Test c. A speed probe's stretch: its sheets (read on the processor) use the layer, the sheets after it are plain
-    again; the prints learned are kept; every planned sheet's audits and teachings are resolved once, also those still
-    open when the stretch ended; the probe's "without" rate is taken from the stretch's sheets."""
+def test_a_probe_stretch_reads_plain_and_the_card_run_reads_as_if_unticked_on_every_sheet(tmp_path, monkeypatch):
+    """Test c (R2). A speed probe's stretch: its sheets, read on the processor while the card is in use, have no plan,
+    like every other sheet; the whole card run reads as the same template with "read it once" unticked, on EVERY sheet;
+    no print learned; the probe's "without" rate is taken from the stretch's sheets and its verdict counts the layer by
+    READ_ONCE_GAIN (recorded as the probe's factor; 1.0 for a template without values read once)."""
     scans = _sheets(tmp_path / "scans", 80)
-    plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
     _small_card_reading(monkeypatch)
     _fake(monkeypatch, noise=1e-3)
     _one_stretch(monkeypatch)
+    card = dict(local_processes=2, info_threads=2, device="auto")
+    unticked, _, _ = _read(tmp_path, scans, "unticked", _zone(read_once=()), monkeypatch, **card)
+    plain_probes = _device(tmp_path / "unticked")["probes"]
+    _one_stretch(monkeypatch)
     seen = _watch(monkeypatch)
-    once, record, _ = _read(tmp_path, scans, "stretch", _zone(), monkeypatch, local_processes=2, info_threads=2, device="auto")
+    once, record, _ = _read(tmp_path, scans, "stretch", _zone(), monkeypatch, **card)
     device = _device(tmp_path / "stretch")
     assert device["used"] == "card" and not device["dropped"], device
     routes = _CountedProbe.routes
@@ -221,25 +228,22 @@ def test_a_probe_stretch_reads_with_read_once_and_the_card_after_it_without(tmp_
     assert len(routes) == 80 and len(routes) - 1 - last >= 5, (len(routes), first, last)
     sheets = seen["sheets"]
     _never_both(seen)
-    assert all(sheet["planned"] == (sheet["route"] == "probe") for sheet in sheets), sheets
+    assert not any(sheet["planned"] for sheet in sheets) and not seen["plans"] and seen["learned"] == 0
     assert sum(sheet["route"] == "probe" for sheet in sheets) == in_stretch == device["sheetsProbe"]
-    assert len(seen["plans"]) == seen["learned"] == in_stretch  # each audit and teaching resolved once
-    assert record["sheets"] == {"withReadOnce": in_stretch, "withReadOnceInProbes": in_stretch,
-                                "withoutReadOnce": {CARD_READ: 80 - in_stretch}}, record
-    assert sum(counts.get("prints", 0) for counts in record["readOnce"].values()) > 0  # kept after the stretch
-    assert not any(counts.get("notTaughtByCard") for counts in record["readOnce"].values())
+    assert once == unticked  # every sheet, the stretch's too
+    assert record["sheets"] == {"withReadOnce": 0, "withoutReadOnce": {CARD_READ: 80}}, record
+    assert not any(counts.get("prints") for counts in record["readOnce"].values())
     probe = device["probes"][0]
-    assert 0 < probe["sheetsWithout"] <= in_stretch, probe
+    assert 0 < probe["sheetsWithout"] <= in_stretch and probe["factor"] == hw_card.READ_ONCE_GAIN, probe
+    assert plain_probes and plain_probes[0]["factor"] == 1.0, plain_probes  # no value read once: as before
     assert device["sheetsRevoked"] == 0
-    _same_as_read(once, plain)
 
 
 @needs_reader
 def test_never_both_at_the_edges_of_a_stretch_and_at_a_drop(tmp_path, monkeypatch):
-    """The invariant on its own: a sheet planned with the layer is never read by the card and a sheet the card reads
-    never has a plan, across a stretch's two edges and a drop; a sheet routed to the card whose card is dropped before
-    it is read goes to the processor whole and plain (its row exactly the plain reading's); prints learned in the
-    stretch are used at once after the drop."""
+    """The invariant on its own (R2): a layer plan only on a processor ticket, across a stretch's two edges and a drop;
+    a sheet routed to the card whose card is dropped before it is read goes to the processor whole and plain; after the
+    drop the layer works, learning as a processor run does (nothing was learned in the stretch)."""
     scans = _sheets(tmp_path / "scans", 80)
     plain, _, _ = _read(tmp_path, scans, "plain", _zone(read_once=()), monkeypatch)
     _small_card_reading(monkeypatch)
@@ -266,14 +270,14 @@ def test_never_both_at_the_edges_of_a_stretch_and_at_a_drop(tmp_path, monkeypatc
     forced = [sheet for sheet in sheets if sheet["forced"]]
     assert len(forced) == 1 and not forced[0]["planned"] and not forced[0]["carded"], forced
     for sheet in sheets:
-        assert sheet["planned"] == (sheet["route"] in ("probe", "processor")), sheet
+        assert sheet["planned"] == (sheet["route"] == "processor"), sheet
     after = [sheet for sheet in sheets if sheet["route"] == "processor"]
-    assert after and any(sheet["given"] for sheet in after[:3]), after[:3]  # the stretch's prints, kept: given at once
+    assert after and any(sheet["given"] for sheet in after), after[:3]  # the layer works after the drop
+    first_given = _first_given(seen["plans"])
+    assert all(first >= CONFIRM + FIRST_AUDITS for first in first_given.values()), first_given  # learnt as a processor run
     _same_as_read(once, plain)
-    carded = sum(sheet["route"] == "card" for sheet in sheets)
-    probed = sum(sheet["route"] == "probe" for sheet in sheets)
-    assert record["sheets"] == {"withReadOnce": probed + len(after), "withReadOnceInProbes": probed,
-                                "withoutReadOnce": {CARD_READ: carded}}, record
+    in_use = sum(sheet["route"] in ("card", "probe") for sheet in sheets)
+    assert record["sheets"] == {"withReadOnce": len(after), "withoutReadOnce": {CARD_READ: in_use}}, record
 
 
 def _view(plan):
@@ -339,7 +343,7 @@ def test_the_device_line_says_printed_values_are_read_on_every_sheet_while_the_c
     assert "readOnce" not in record.as_dict()
     record.readOnce, record.sheetsEveryValueRead = True, 7
     assert hw_card.device_line(record) == ("Reading handwriting on the graphics card (Test Card 8GB); printed values are "
-                                           "read on every sheet the card reads")
+                                           "read on every sheet while the card is in use")
     assert record.as_dict()["readOnce"] is True and record.as_dict()["sheetsEveryValueRead"] == 7
     record.dropped, record.reason = True, hw_card.SLOWER
     assert hw_card.device_line(record) == f"The graphics card stopped ({hw_card.SLOWER}); reading continues on the processor"
@@ -409,4 +413,4 @@ def test_a_reader_with_a_card_that_cannot_be_asked_plans_no_sheet_with_read_once
     monkeypatch.setattr(handwriting, "LocalZoneReader", NoRoute)
     _rows, record, _ = _read(tmp_path, scans, "closed", _zone(), monkeypatch)
     assert len(seen["sheets"]) == 8 and not seen["plans"], (len(seen["sheets"]), len(seen["plans"]))
-    assert record["sheets"] == {"withReadOnce": 0, "withReadOnceInProbes": 0, "withoutReadOnce": {CARD_READ: 8}}, record
+    assert record["sheets"] == {"withReadOnce": 0, "withoutReadOnce": {CARD_READ: 8}}, record

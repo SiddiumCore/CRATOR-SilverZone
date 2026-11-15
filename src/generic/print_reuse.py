@@ -68,9 +68,8 @@ class PrintReuse:
         self.library = PrintLibrary(self.columns)
         self._lock = threading.Lock()
         self.sheets_audited = 0  # sheets read on the processor for an audit
-        # ADR-059 item 35 (rule R): sheets planned with the layer (of them in a speed probe's stretch) and without it, why
+        # ADR-059 item 35 (rule R): sheets planned with the layer and without it, and why
         self.sheets_with = 0
-        self.sheets_with_in_probes = 0
         self.sheets_without: Dict[str, int] = {}
 
     @classmethod
@@ -162,13 +161,12 @@ class PrintReuse:
                 self.sheets_audited += 1
         return plan
 
-    def planned(self, with_layer: bool, in_probe: bool = False, why: str = "") -> None:
-        """Count a sheet (ADR-059 item 35): planned with the layer (``decide``; ``in_probe``: in a speed probe's
-        stretch), or without it and why (the graphics card read it: every value read, nothing compared or learned)."""
+    def planned(self, with_layer: bool, why: str = "") -> None:
+        """Count a sheet (ADR-059 item 35): planned with the layer (``decide``: no card in the reading, or it was
+        dropped), or without it and why (the graphics card in use: every value read, nothing compared or learned)."""
         with self._lock:
             if with_layer:
                 self.sheets_with += 1
-                self.sheets_with_in_probes += int(in_probe)
             else:
                 self.sheets_without[why] = self.sheets_without.get(why, 0) + 1
 
@@ -181,8 +179,7 @@ class PrintReuse:
 
     def summary(self) -> Dict[str, Any]:
         with self._lock:
-            sheets = {"withReadOnce": self.sheets_with, "withReadOnceInProbes": self.sheets_with_in_probes,
-                      "withoutReadOnce": dict(self.sheets_without)}
+            sheets = {"withReadOnce": self.sheets_with, "withoutReadOnce": dict(self.sheets_without)}
         return {"values": self.library.summary(), "sheetsAuditedOnProcessor": self.sheets_audited, "sheets": sheets}
 
 

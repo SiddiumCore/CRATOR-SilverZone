@@ -123,14 +123,18 @@ PROBE_MIN_SHEETS = 50
 PROBE_LEFT_FACTOR = 2
 PROBE_ACT = True  # False: probes measured and recorded, the card never dropped for speed (measurements only)
 SLOWER = "this run was slower with the card than without it"
-# Printed values read once (ADR-061) where the processor reads, not where the card does (ADR-059 item 35, rule R): one
-# question per new sheet, asked before it is planned (``handwriting.LocalZoneReader.route``), and its answer goes with
-# the sheet to ``submit``. ON_CARD: the card reads new sheets now: the sheet is planned without the layer (every value
-# read; nothing compared, audited, taught or given). ON_PROBE: a probe's stretch: read on the processor and planned
-# with the layer (the probe measures the real alternative). ON_PROCESSOR: no card in this reading, or it was dropped:
-# planned with the layer, as a processor run plans it.
+# Printed values read once (ADR-061) only where the card is not in use (ADR-059 item 35, rule R as ruled again, R2):
+# one question per new sheet, asked before it is planned (``handwriting.LocalZoneReader.route``), and its answer goes
+# with the sheet to ``submit``. ON_CARD: the card reads it; ON_PROBE: a probe's stretch, read on the processor; both
+# planned without the layer (every value read; nothing compared, audited, taught or given). ON_PROCESSOR: no card in
+# this reading, or it was dropped: planned with the layer, as a processor run plans it.
 ON_CARD, ON_PROBE, ON_PROCESSOR = "card", "probe", "processor"
 EVERY_VALUE_READ = "the graphics card read these"  # why a sheet was planned without the layer (the reuse record)
+# A reading with values set "read it once": the processor run that would replace the card is faster than a probe's
+# plain stretch shows, by this factor (the real processor run with the layer against the plain stretch, measured on
+# 15 November, clean, faf0cbe: six 15.60 / 13.88 = 1.12, this PC 33.3 / 29.5 = 1.13). The probe compares the card's
+# rate with the stretch's times it (SpeedProbe.gain); a reading without such values: 1.0.
+READ_ONCE_GAIN = 1.13
 # Fewer sheets than this are read on the processor: the card's start (5-6 s) and the check of every batch shape's
 # first batch before use cost more than the card saves. Measured with 4 reader processes (review 2): 75 sheets 9.9 s on
 # the card against 8.1 s on the processor, 150 sheets 13.3 s both, 300 sheets 21.1 s against 29.0 s.
@@ -212,7 +216,7 @@ def device_line(record: DeviceRecord) -> str:
     if record.used == "card" and not record.dropped:
         if record.readOnce:  # item 35: with the card every value is read; without it, read once
             return (f"Reading handwriting on the graphics card ({record.name}); printed values are read on every sheet "
-                    "the card reads")
+                    "while the card is in use")
         return f"Reading handwriting on the graphics card ({record.name})"
     if record.dropped and record.wrong:
         return (f"The graphics card gave a wrong answer ({record.reason}); what it read is read again on the processor, "
@@ -1290,6 +1294,7 @@ class SpeedProbe:
         self._next = self._started + PROBE_WARMUP
         self._failed = 0  # probes in a row that found the run slower with the card
         self.slower: Optional[str] = None
+        self.gain = 1.0  # READ_ONCE_GAIN for a reading with values read once (set before its first sheet)
 
     def route(self) -> bool:
         """A sheet is handed out: True while a probe is under way (read it on the processor)."""
@@ -1330,26 +1335,28 @@ class SpeedProbe:
         sheets_off = sum(1 for t in self._done if off_from <= t < off_to)
         rate_on = sheets_on / (start - on_from) if start > on_from else 0.0
         rate_off = sheets_off / (off_to - off_from)
+        without = rate_off * self.gain  # the processor run that would replace the card (READ_ONCE_GAIN, item 35)
         if sheets_on < PROBE_MIN_SHEETS or sheets_off < PROBE_MIN_SHEETS or start - on_from < 2 * PROBE_SETTLE:
             verdict = "no verdict"
-        elif rate_on < (1.0 - PROBE_MARGIN) * rate_off:
+        elif rate_on < (1.0 - PROBE_MARGIN) * without:
             verdict = "slower with the card"
             self._failed += 1
         else:
-            verdict = "faster with the card" if rate_on > (1.0 + PROBE_MARGIN) * rate_off else "as fast with the card"
+            verdict = "faster with the card" if rate_on > (1.0 + PROBE_MARGIN) * without else "as fast with the card"
             self._failed = 0
         self.record.probes.append({"at": round(start - self._started, 1), "withCard": round(rate_on, 2),
-                                   "without": round(rate_off, 2), "sheetsWithCard": sheets_on, "sheetsWithout": sheets_off,
-                                   "seconds": round(off_to - start, 1), "verdict": verdict})
+                                   "without": round(rate_off, 2), "factor": self.gain, "sheetsWithCard": sheets_on,
+                                   "sheetsWithout": sheets_off, "seconds": round(off_to - start, 1), "verdict": verdict})
         self._probe = None
         self._card_since = now + self._settle
         if self._failed >= 2:
-            self.slower = (f"{rate_on:.1f} sheets a second with the card against {rate_off:.1f} without it, "
+            corrected = f" ({rate_off:.1f} measured x {self.gain:g} for the values read once)" if self.gain != 1.0 else ""
+            self.slower = (f"{rate_on:.1f} sheets a second with the card against {without:.1f} without it{corrected}, "
                            f"in two probes in a row")
             self._next = float("inf")
         elif self._failed:
             self._next = now + PROBE_CONFIRM
-        elif verdict != "no verdict" and rate_on >= CLEARLY_FASTER * rate_off:
+        elif verdict != "no verdict" and rate_on >= CLEARLY_FASTER * without:
             self._next = now + PROBE_LATER
         else:
             self._next = now + PROBE_AGAIN

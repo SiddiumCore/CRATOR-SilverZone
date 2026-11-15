@@ -110,10 +110,11 @@ on, prints, established, retired and why; the values ticked and refused, with wh
 
 ### Step 4: the graphics card
 
-**Superseded in part by ADR-059 item 35 (rule R, 15 November 2026): read once only where the processor reads.** While
-the card reads new sheets, a sheet is planned without this layer (every value read; nothing compared, audited, taught or
-given); with no card, after the card is dropped, and in a speed probe's stretch, it is planned with it, exactly as
-below for the processor. Measured: with the card the layer never paid (-12 to -24% on 6, 8 and 16 readers, a wash on
+**Superseded in part by ADR-059 item 35 (rule R and R2, 15 November 2026): read once only where the card is not in
+use.** While the card is in use (it reads new sheets, or a speed probe's stretch reads them on the processor), a sheet
+is planned without this layer (every value read; nothing compared, audited, taught or given); with no card in the
+reading, or after the card is dropped, it is planned with it, exactly as below for the processor (the probe's verdict
+counts the layer by a factor, READ_ONCE_GAIN). Measured: with the card the layer never paid (-12 to -24% on 6, 8 and 16 readers, a wash on
 4). The rules below still hold for the sheets the processor reads; the card paths they describe (a card-unchecked
 reading, `notTaughtByCard`, an audit read on the processor while the card reads) are no longer reached.
 
