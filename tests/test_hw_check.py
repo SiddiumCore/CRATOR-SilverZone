@@ -276,6 +276,26 @@ def test_a_check_that_runs_out_of_time_says_so_and_ends_everything(one_card, mon
     assert not link.alive() and all(pool._shutdown for pool in pools)
 
 
+@pytestmark_reader
+def test_a_reading_that_is_not_the_processors_is_said(one_card):
+    """A card wrong where nothing checked it (the one case the checks cannot rule out, ADR-059 step 4): the test sheets'
+    values are compared one by one. Played here by a processor reading that differs in one value."""
+    from fake_card import ThreadLink
+    from src.generic import handwriting as hw
+
+    class Pool(ThreadPoolExecutor):
+        def submit(self, fn, *args):
+            if fn is not hw._local_read:
+                return super().submit(fn, *args)
+            return super().submit(lambda *a: [dict(row, text=row["text"] + "x") if i == 0 else row for i, row in enumerate(fn(*a))], *args)
+
+    facts = hw_check.run_check(2, sheets=2, pool_factory=lambda n: Pool(max_workers=2), link_factory=ThreadLink)
+    assert facts["outcome"] == "different" and facts["differ"] == 2 * 2, facts  # one value a sheet, in both card readings
+    assert facts["reason"] == "its readings of the test sheets were not the processor's"
+    result = hw_check.describe(FOUND, {**facts, "when": "now"})
+    assert result["status"] == hw_check.FAILED and "(its readings of the test sheets were not the processor's)" in result["summary"]
+
+
 def test_no_card_or_no_card_part_starts_nothing(monkeypatch):
     monkeypatch.setattr(hw_card, "provider_available", lambda: False)
     started = []
