@@ -95,17 +95,38 @@ def prepare(gray: np.ndarray, streaks: Optional[np.ndarray] = None) -> Dict[str,
 
 def with_streaks(prepared: Dict[str, Any], streaks: Optional[np.ndarray]) -> Dict[str, Any]:
     """``prepare(gray, streaks)`` for a box already made ready without them (``prepared = prepare(gray)``): the same
-    dict, its streak columns set by ``prepare``'s own rule (nothing else in it depends on them)."""
+    dict, its streak columns set by ``prepare``'s own rule (nothing else in it depends on them). The parts of a
+    comparison that depend on the box alone (``_new_part``) do not depend on its streaks either: they are shared; the
+    verdicts remembered for it (``SAME_MEMO``) are not, a verdict with the streaks may differ."""
     out = dict(prepared)
+    out.pop(SAME_MEMO, None)
     out["streaks"] = None
     if streaks is not None and len(streaks) == prepared["any"].shape[1] and np.any(streaks):
         out["streaks"] = np.asarray(streaks, bool)
     return out
 
 
+# Kept in a box's own dict while it is compared (one sheet's box, in one sheet's thread): what the comparisons with it
+# share, made once (NEW_PARTS), and the verdicts already given for it per print (SAME_MEMO, print_library.match). They go
+# with the box when its sheet is done, never with a stored print (``kept``): bounded by one box's comparisons.
+NEW_PARTS, SAME_MEMO = "_parts", "_same"
+
+
 def kept(prepared: Dict[str, Any]) -> Dict[str, Any]:
-    """What a stored print keeps (no page context: its streaks are not needed once stored)."""
-    return {k: v for k, v in prepared.items() if k != "streaks"}
+    """What a stored print keeps (no page context: its streaks are not needed once stored; nor what its comparisons as a
+    new box shared or remembered)."""
+    return {k: v for k, v in prepared.items() if k not in ("streaks", NEW_PARTS, SAME_MEMO)}
+
+
+def _new_part(new: Dict[str, Any], name: str, make) -> Any:
+    """A part of a comparison that depends on the new box alone, made at its first comparison and used by the others."""
+    parts = new.get(NEW_PARTS)
+    if parts is None:
+        parts = new[NEW_PARTS] = {}
+    got = parts.get(name)
+    if got is None:
+        got = parts[name] = make()
+    return got
 
 
 # -------------------------------------------------------------------------------------------------- placing
@@ -244,6 +265,26 @@ def _page_streak_pixels(new: Dict[str, Any], print_rows: Tuple[int, int]) -> np.
     return out
 
 
+def _upright_streaks(new: Dict[str, Any]) -> np.ndarray:
+    """The box's upright lines of ink (85 % of its height or more), widened by a column each side (the new box alone)."""
+    H = new["norm"].shape[0]
+    upright = cv2.morphologyEx(new["any"], cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
+    return cv2.dilate(upright, np.ones((1, 3), np.uint8))
+
+
+def _faint_streaks(new: Dict[str, Any]) -> np.ndarray:
+    """The faint ink of the box's narrow faint columns (a streak STREAK_W columns wide or less; the new box alone)."""
+    Wd = new["norm"].shape[1]
+    faint = (new["any"] > 0) & (new["dark"] < STREAK_DARK)
+    cols = np.flatnonzero(faint.mean(axis=0) >= STREAK_ROWS)
+    keep = np.zeros(Wd, bool)
+    if cols.size:
+        for run in np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1):
+            if run.size <= STREAK_W:
+                keep[max(0, run[0] - 1):min(Wd, run[-1] + 2)] = True
+    return (keep[None, :] & (new["any"] > 0) & (new["strong"] == 0)).astype(np.uint8)
+
+
 def compare(new: Dict[str, Any], ex: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The five differences (pixels) between a new box and a stored print; None when either holds no print."""
     return _differences(new, ex, early=False)
@@ -283,16 +324,8 @@ def _differences(new: Dict[str, Any], ex: Dict[str, Any], early: bool) -> Option
     ay0, ay1 = max(0, int(np.floor(y0 + pl["dy"])) - READ_PAD_Y), min(H, int(np.ceil(y1 + pl["dy"])) + READ_PAD_Y)
     area[ay0:ay1, ax0:ax1] = 1
     # Scanner streaks (only their faint pixels; anything as dark as the print still counts).
-    upright = cv2.morphologyEx(new["any"], cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
-    streak = cv2.dilate(upright, np.ones((1, 3), np.uint8)) & (1 - area)
-    faint = (new["any"] > 0) & (new["dark"] < STREAK_DARK)
-    cols = np.flatnonzero(faint.mean(axis=0) >= STREAK_ROWS)
-    keep = np.zeros(Wd, bool)
-    if cols.size:
-        for run in np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1):
-            if run.size <= STREAK_W:
-                keep[max(0, run[0] - 1):min(Wd, run[-1] + 2)] = True
-    streak = streak | ((keep[None, :] & (new["any"] > 0) & (new["strong"] == 0)).astype(np.uint8))
+    streak = _new_part(new, "upright", lambda: _upright_streaks(new)) & (1 - area)
+    streak = streak | _new_part(new, "faint", lambda: _faint_streaks(new))
     if new.get("streaks") is not None:
         streak = streak | _page_streak_pixels(new, (int(np.floor(y0 + pl["dy"])), int(np.ceil(y1 + pl["dy"]))))
     k = np.ones((2 * TOL + 1, 2 * TOL + 1), np.uint8)
@@ -300,12 +333,12 @@ def _differences(new: Dict[str, Any], ex: Dict[str, Any], early: bool) -> Option
     out = {"extra": _pieces(extra)}
     if early and out["extra"]:
         return None
-    missing = ex_strong & (1 - cv2.dilate(new["any"], k))
+    missing = ex_strong & (1 - _new_part(new, "any_tol", lambda: cv2.dilate(new["any"], k)))
     out["missing"] = _pieces(missing)
     if early and out["missing"]:
         return None
     inner = cv2.erode(covered, np.ones((3, 3), np.uint8)) & (1 - cv2.dilate(streak, np.ones((1, 3), np.uint8)))
-    sd = cv2.GaussianBlur(new["norm"], (3, 3), 0.6) - cv2.GaussianBlur(ex_norm, (3, 3), 0.6)
+    sd = _new_part(new, "blur", lambda: cv2.GaussianBlur(new["norm"], (3, 3), 0.6)) - cv2.GaussianBlur(ex_norm, (3, 3), 0.6)
     sq = np.ones((2, 2), np.uint8)
     darker = cv2.morphologyEx(((sd > SHAPE_T) & (inner > 0)).astype(np.uint8), cv2.MORPH_OPEN, sq)
     out["darker"] = _pieces(darker)
