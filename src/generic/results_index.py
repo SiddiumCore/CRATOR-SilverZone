@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequ
 
 from src.generic import overlay
 from src.generic.runstore import SAME_MIN_SHEETS, path_key, read_edits, read_edits_digest, read_summary, run_dir
+from src.generic.patient_io import open_patiently, read_bytes_patiently
 
 SCHEMA = 5
 INDEX_FOLDER = "results-index"
@@ -226,7 +227,7 @@ def file_digest(path: Path) -> int:
     """A digest of a file's bytes (0: no file), the one ``OffsetHandwriting`` takes while it reads the file."""
     hasher = hashlib.blake2b(digest_size=8)
     try:
-        with path.open("rb") as handle:
+        with open_patiently(path) as handle:  # an instant it is replaced is waited out, never "changed" nor an error
             for block in iter(lambda: handle.read(1 << 20), b""):
                 hasher.update(block)
     except FileNotFoundError:
@@ -239,7 +240,7 @@ def edits_file_digest(output_dir: Path) -> int:
     from src.generic.runstore import edits_bytes_digest
 
     try:
-        return edits_bytes_digest((run_dir(output_dir) / "edits.json").read_bytes())
+        return edits_bytes_digest(read_bytes_patiently(run_dir(output_dir) / "edits.json"))
     except FileNotFoundError:
         return 0
 
@@ -259,7 +260,7 @@ def _lines_with_offsets(path: Path, errors: str = "strict", hasher: Any = None) 
     if not path.is_file():
         return
     offset = 0
-    with path.open("rb") as handle:
+    with open_patiently(path) as handle:
         for raw in handle:
             if hasher is not None:
                 hasher.update(raw)
@@ -278,7 +279,9 @@ def _lines_with_offsets(path: Path, errors: str = "strict", hasher: Any = None) 
 def _read_at(path: Path, offset: int, length: int, expected: int) -> Dict[str, Any]:
     """The line at ``offset``, checked against its hash: anything else (a file replaced or rewritten since) is Stale."""
     try:
-        with path.open("rb") as handle:
+        # An instant the file is replaced is waited out: a line not read is never taken for a record that changed
+        # (that answer has the whole list built again).
+        with open_patiently(path) as handle:
             handle.seek(offset)
             raw = handle.read(length)
     except OSError as exc:
@@ -296,7 +299,7 @@ def _read_many(path: Path, places: Dict[Any, Tuple[int, int, int]], parse: bool 
     if not places:
         return out
     try:
-        with path.open("rb") as handle:
+        with open_patiently(path) as handle:
             for key, (offset, length, expected) in sorted(places.items(), key=lambda item: item[1][0]):
                 handle.seek(offset)
                 raw = handle.read(length)

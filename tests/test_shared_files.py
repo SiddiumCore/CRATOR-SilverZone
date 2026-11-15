@@ -401,3 +401,25 @@ def test_a_template_saved_while_a_reader_has_it_open_is_saved(tmp_path):
     assert read_template(folder) == {"name": "two"}
     with held(folder / "template.json", seconds=0.05):
         assert read_template(folder) == {"name": "two"}
+
+
+# ------------------------------------------------------------------------------------------------ the Results list's reads
+
+
+def test_the_results_list_waits_out_an_instant_a_record_file_cannot_be_read(tmp_path):
+    from src.generic import results_index as ri
+
+    out = corrected_run(tmp_path)
+    sheets = runstore.run_dir(out) / "sheets.jsonl"
+    data = sheets.read_bytes()
+    first = data.split(b"\n")[0] + b"\n"
+    place = (0, len(first), ri._hash(first))
+    digest, whole = ri.edits_file_digest(out), ri.file_digest(sheets)
+    with held(sheets, seconds=0.05):
+        assert ri._read_at(sheets, *place)["file"] == "a.jpg"  # never "the record changed": the list built again
+    with held(sheets, seconds=0.05):
+        assert ri._read_many(sheets, {"a": place})["a"]["file"] == "a.jpg"
+    with held(runstore.run_dir(out) / "edits.json", seconds=0.05):
+        assert ri.edits_file_digest(out) == digest  # never "could not be read" on the screen
+    with held(sheets, seconds=0.05):
+        assert ri.file_digest(sheets) == whole
