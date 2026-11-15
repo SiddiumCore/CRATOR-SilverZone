@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import threading
+import time
 from array import array
 from bisect import bisect_left
 from pathlib import Path
@@ -148,6 +149,49 @@ def read_json(path: Path) -> Optional[Dict[str, Any]]:
     return value if isinstance(value, dict) else None
 
 
+# On Windows a file cannot be opened at the instant it is replaced, nor while another program holds it unshared
+# (PermissionError; CRATOR's own replaces pass in well under a millisecond): a reader tries again after each wait
+# (review of 15 November 2026), and what it could not read is never kept as if it had been read.
+READ_WAITS = (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1)
+
+
+def open_patiently(path: PathLike, mode: str = "rb", waits: Iterable[float] = READ_WAITS, **options: Any):
+    """``open``, tried again after each wait while it is refused (PermissionError). FileNotFoundError and any other
+    error at once; PermissionError once the waits are over."""
+    waits = tuple(waits)
+    for attempt in range(len(waits) + 1):
+        try:
+            return open(path, mode, **options)
+        except PermissionError:
+            if attempt == len(waits):
+                raise
+            time.sleep(waits[attempt])
+    raise AssertionError("unreachable")
+
+
+def read_bytes_patiently(path: PathLike, waits: Iterable[float] = READ_WAITS) -> bytes:
+    with open_patiently(path, "rb", waits) as handle:
+        return handle.read()
+
+
+UNREAD = object()  # a file that is there and could not be read at this instant
+
+
+def read_json_now(path: PathLike) -> Any:
+    """``read_json``, except that a file that is there and cannot be read now (``READ_WAITS`` over) is ``UNREAD``."""
+    try:
+        data = read_bytes_patiently(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return UNREAD
+    try:
+        value = json.loads(data.decode("utf-8"))
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
 class _Keys:
     """Sorted 64-bit hashes of path keys with a number each: a compact lookup for 1 lakh paths (about 12 bytes a path,
     no string kept). Two different paths with one hash would answer for each other: about 1 in 10^9 at 1 lakh."""
@@ -227,12 +271,17 @@ def record_fields(line: str) -> Optional[Tuple[str, str, str]]:
     return path, json.loads(f'"{rel.group(1)}"') if rel else "", scan.group(1) if scan else ""
 
 
-def record_rows(output_dir: PathLike, every: int = 1) -> Iterable[Tuple[str, str, str]]:
-    """``(path, rel, scan)`` of the batch's sheets (every ``every``-th one), streamed from ``sheets.jsonl``."""
+def record_rows(output_dir: PathLike, every: int = 1, strict: bool = False) -> Iterable[Tuple[str, str, str]]:
+    """``(path, rel, scan)`` of the batch's sheets (every ``every``-th one), streamed from ``sheets.jsonl``.
+    ``strict``: a record that is there and cannot be read now raises (OSError), never reads as empty."""
     path = Path(output_dir) / ".crator" / "sheets.jsonl"
     try:
-        handle = path.open("r", encoding="utf-8", errors="replace")
+        handle = open_patiently(path, "r", encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return
     except OSError:
+        if strict:
+            raise
         return
     with handle:
         for number, line in enumerate(handle):
@@ -265,12 +314,17 @@ def scans_key(scans: PathLike) -> str:
     return path_text_key(real).casefold()
 
 
-def registry_lines(scans: PathLike) -> List[Dict[str, Any]]:
-    """The moves out of ``scans`` (however it is spelled), oldest first."""
+def registry_lines(scans: PathLike, strict: bool = False) -> List[Dict[str, Any]]:
+    """The moves out of ``scans`` (however it is spelled), oldest first. ``strict``: a list that is there and cannot
+    be read now raises (OSError), never reads as empty."""
     lines: List[Dict[str, Any]] = []
     try:
-        data = registry_path().read_bytes()
+        data = read_bytes_patiently(registry_path())
+    except FileNotFoundError:
+        return lines
     except (OSError, ValueError):
+        if strict:
+            raise
         return lines
     wanted = scans_key(scans)
     for raw in data.splitlines():
@@ -306,6 +360,7 @@ class Locations:
         self.folder = moves_folder(output_dir)
         self._lock = threading.RLock()
         self._plan_stamp: Optional[Tuple[int, int]] = None
+        self.plan_unread = False  # the plan is there and could not be read at the last look
         self._roots: Dict[str, Path] = {}
         self._keys: Optional[_Keys] = None
         self._by_number: Optional[Dict[int, int]] = None  # record number -> plan position (None: the same)
@@ -341,6 +396,7 @@ class Locations:
 
     def _load_plan(self, plan: Path, stamp: Optional[Tuple[int, int]]) -> None:
         self._plan_stamp = stamp
+        self.plan_unread = False
         self._roots, self._keys, self._by_number = {}, None, None
         self._kinds, self._places, self._sizes, self._times = bytearray(), [], array("q"), array("q")
         self._proof, self._copies, self._originals_sample = bytearray(), {}, []
@@ -351,7 +407,13 @@ class Locations:
         numbers: Dict[int, int] = {}
         same = True
         try:
-            with plan.open("r", encoding="utf-8") as handle:
+            handle = open_patiently(plan, "r", encoding="utf-8")
+        except OSError:
+            # Not read now (held by another program): not kept as "no plan" either; read again at the next look.
+            self._plan_stamp, self.plan_unread = None, True
+            return
+        try:
+            with handle:
                 header = json.loads(handle.readline() or "{}")
                 self._roots = {kind: Path(root) for kind, root in (header.get("roots") or {}).items()}
                 for line in handle:
@@ -373,9 +435,11 @@ class Locations:
                     self._times.append(found[1] if found else -1)
                     if position % 2500 == 0:
                         self._originals_sample.append(str(item["p"]))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
             pairs = []
             self._kinds, self._places, self._sizes, self._times = bytearray(), [], array("q"), array("q")
+            if isinstance(error, OSError):
+                self._plan_stamp, self.plan_unread = None, True  # read again at the next look
         self._proof = bytearray(len(self._places))
         self._keys = _Keys(pairs)
         self._by_number = None if same else numbers
@@ -440,11 +504,14 @@ class Locations:
         if self._record is None or stamp != self._record_stamp:
             pairs: List[Tuple[int, int]] = []
             sizes, times = array("q"), array("q")
-            for path, _rel, scan in record_rows(self.output_dir):
-                found = _pair(scan)
-                pairs.append((hash(path_text_key(path)), len(sizes)))
-                sizes.append(found[0] if found else -1)
-                times.append(found[1] if found else -1)
+            try:
+                for path, _rel, scan in record_rows(self.output_dir, strict=True):
+                    found = _pair(scan)
+                    pairs.append((hash(path_text_key(path)), len(sizes)))
+                    sizes.append(found[0] if found else -1)
+                    times.append(found[1] if found else -1)
+            except OSError:
+                return None  # the record not read now: nothing to recognise it by, and nothing kept
             self._record, self._record_stamp = (_Keys(pairs), sizes, times), stamp
         keys, sizes, times = self._record
         number = keys.get(text)
@@ -472,12 +539,19 @@ class Locations:
             return position is not None and self._proof[position] == MOVED
 
     def _left_elsewhere(self, text: str) -> bool:
-        """Whether another batch's move (one that read the same scans) took the scan read at ``text`` away."""
+        """Whether another batch's move (one that read the same scans) took the scan read at ``text`` away. When the
+        batch's record or the list of moves cannot be read at this instant, it may have: only a file with the sheet's
+        own fingerprint is then taken for it (``find``), never another file at its place."""
         scans = self._scans()
+        if scans is UNREAD:
+            return True
         if scans is None:
             return False
+        lines = self._registry(scans)
+        if lines is UNREAD:
+            return True
         own = path_text_key(self.output_dir)
-        for line in self._registry(scans):
+        for line in lines:
             batch = str(line.get("batch") or "")
             if batch and path_text_key(batch) != own:
                 try:
@@ -580,8 +654,8 @@ class Locations:
         """The scan, moved out of its scans folder by another batch's move (a batch that read the same scans): the
         places those moves put it, then the same place below each folder they used; only a file with this sheet's
         own fingerprint."""
-        scans = batch_scans_folder(self.output_dir)
-        if scans is None:
+        scans = self._scans()
+        if scans is None or scans is UNREAD:
             return None
         if not rel:
             try:
@@ -592,7 +666,8 @@ class Locations:
                 return None
         own = path_text_key(self.output_dir)
         roots: List[Tuple[str, Optional[str]]] = []
-        for line in self._registry(scans):
+        lines = self._registry(scans)
+        for line in ([] if lines is UNREAD else lines):
             batch = str(line.get("batch") or "")
             if batch and path_text_key(batch) != own:
                 try:
@@ -618,20 +693,31 @@ class Locations:
                     return place
         return None
 
-    def _scans(self) -> Optional[Path]:
-        """The scans folder the batch read (its record's ``inputDir``), read again only when the record changed."""
-        stamp = self._stamp(self.output_dir / ".crator" / "run.json")
+    def _scans(self) -> Any:
+        """The scans folder the batch read (its record's ``inputDir``), read again only when the record changed;
+        ``UNREAD`` when the record could not be read at this instant (not kept: read again at the next look)."""
+        path = self.output_dir / ".crator" / "run.json"
+        stamp = self._stamp(path)
         cached = getattr(self, "_scans_cache", None)
         if cached is None or cached[0] != stamp:
-            cached = self._scans_cache = (stamp, batch_scans_folder(self.output_dir))
+            summary = read_json_now(path)
+            if summary is UNREAD:
+                return UNREAD
+            text = str((summary or {}).get("inputDir") or "")
+            cached = self._scans_cache = (stamp, Path(text) if text else None)
         return cached[1]
 
-    def _registry(self, scans: Path) -> List[Dict[str, Any]]:
-        """``registry_lines`` of the scans folder, read again only when it changed."""
+    def _registry(self, scans: Path) -> Any:
+        """``registry_lines`` of the scans folder, read again only when it changed; ``UNREAD`` when it could not be
+        read at this instant (not kept)."""
         stamp = self._stamp(registry_path())
         cached = getattr(self, "_registry_cache", None)
         if cached is None or cached[0] != stamp:
-            cached = self._registry_cache = (stamp, registry_lines(scans) if stamp is not None else [])
+            try:
+                lines = registry_lines(scans, strict=True) if stamp is not None else []
+            except OSError:
+                return UNREAD
+            cached = self._registry_cache = (stamp, lines)
         return cached[1]
 
     def locate(self, sheet: Any) -> Optional[Path]:
@@ -732,17 +818,26 @@ def batch_scans_found(output_dir: PathLike, sample: int = 40) -> bool:
     return False
 
 
-def moved_with(output_dir: PathLike, sample: int = 10) -> Optional[str]:
-    """The name of another batch whose move took this batch's scans (both read the same scans), else None."""
-    scans = batch_scans_folder(output_dir)
+def moved_with(output_dir: PathLike, sample: int = 10, strict: bool = False) -> Optional[str]:
+    """The name of another batch whose move took this batch's scans (both read the same scans), else None.
+    ``strict``: when the batch's record or the list of moves cannot be read now, OSError (never "none": Move now is
+    offered and allowed only on what was read)."""
+    if strict:
+        summary = read_json_now(Path(output_dir) / ".crator" / "run.json")
+        if summary is UNREAD:
+            raise PermissionError(f"{Path(output_dir).name}: its record cannot be read just now")
+        text = str((summary or {}).get("inputDir") or "")
+        scans = Path(text) if text else None
+    else:
+        scans = batch_scans_folder(output_dir)
     if scans is None:
         return None
     own = path_text_key(output_dir)
-    others = [str(line.get("batch")) for line in registry_lines(scans) if line.get("batch") and path_text_key(str(line.get("batch"))) != own]
+    others = [str(line.get("batch")) for line in registry_lines(scans, strict=strict) if line.get("batch") and path_text_key(str(line.get("batch"))) != own]
     if not others:
         return None
     rows = []
-    for number, row in enumerate(record_rows(output_dir)):
+    for number, row in enumerate(record_rows(output_dir, strict=strict)):
         rows.append(row)
         if number >= sample:
             break
@@ -752,4 +847,6 @@ def moved_with(output_dir: PathLike, sample: int = 10) -> Optional[str]:
             place = where.planned_place(path)
             if place is not None and _stat_pair(place) == _pair(scan) and not os.path.exists(path):
                 return Path(batch).name
+        if strict and where.plan_unread:
+            raise PermissionError(f"{Path(batch).name}: the plan of its move cannot be read just now")
     return None

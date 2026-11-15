@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [windows]
-last_verified: 2026-11-14
+last_verified: 2026-11-15
 tags: [crator, decision/adr, silverzone, process, output, bundles, files, handwriting, ai-batch]
 ---
 
@@ -97,7 +97,9 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    be removed, only the copy made and checked in that very call is removed again. Same drive: a rename (atomic, keeps the file time). Another drive: copy to `<name>.crator-part`, hash
    while copying against the run's sha256, flush, hash the copy again, rename, then remove the scan; if the scan cannot
    be removed, the copy goes so that each file is in one place. A file changed since it was read, a link leaving the
-   scans folder, a new path over 259 characters: left with the reason. Open in another program / no permission: tried
+   scans folder, a new path over 259 characters: left with the reason. A sheet whose record holds neither its size
+   and time nor its bytes as read (`scan`, `sha256`: a file that could not be looked at when it was read) is never
+   moved on its name: it stays for good, "with no record of what it was when it was read". Open in another program / no permission: tried
    again after 2 s and 10 s, then left with the reason. Space for every copy is checked before the first; a full disk, a
    drive that disappears (20 device errors in a row) or a folder that cannot be changed at all stop the move with a
    message (what moved stays moved). One process at a time moves a batch: an operating-system lock on
@@ -113,6 +115,15 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    move as a job (`jobs`, kind `move`: the updater waits for it, a stop of CRATOR stops it between two files) once the
    run's JPG copies are done; it does not wait for the AI step after the run (packing and the unsure pass read through
    `sheet_files`). Moves not finished go on when the agent starts. Results opens at once.
+   Only a run named after its bundles is asked about the move (`app.py`, `start_run`: the switch is read only with a
+   bundle layout's output root). Every run the SilverZone Process screen starts is one: the agent always reports
+   `bundleLayout`, the screen then always starts a bundle run (and shows the switch only there), and a scans folder
+   that is not a bundle and holds no bundle folders (the owner's `EBSR002`: `<letter>BDL<number>` is the only bundle
+   name, `bundles.BUNDLE_NAME`) cannot be started at all: Start stays greyed out with "“EBSR002” is not a bundle
+   folder, so the results cannot be named after its bundles ..." and the agent refuses it (400). A run asked for
+   without `bundleLayout` (only through the API, as a test harness can) therefore moves nothing after it, even with
+   the switch on; Results offers Move now for it like for any batch never moved (decision 9), and Move now moves its
+   scans on the same proof (tested).
    One truth for "is this move over": the batch's own `moves/state.json`. Every answer reads it (a run or JPG copies
    refused, the plan's busy and left lines, "running" on the screens, what goes on at start); `file_moves.json` only
    says which batches to look at: a batch is put on it before its state says "waiting" and taken off after its state
@@ -140,7 +151,8 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    remembered with the other Process choices), the problems, and a Ready line; the batch line names the result files
    once the sheets are counted (`result files E2_1928`). The finished panel and Results show the move (progress,
    counts, the folders' Open buttons, what stayed and why, **Try again**; Results offers **Move now** for a batch never
-   moved whose scans folder is there). `POST /session/{id}/run`: `moveScans`, `processedDir`, `errorDir`;
+   moved whose scans folder is there, and not for one whose record proves no sheet's scan: its line says why and what
+   to do, `scan_moves.OLD_RECORD`, and Move now is refused with it). `POST /session/{id}/run`: `moveScans`, `processedDir`, `errorDir`;
    `GET /api/runs/moves`, `POST /api/runs/moves/retry`, `POST /api/runs/moves/open`.
 
 Bugs found and fixed on the way (both fail on launch at `97f0290`):
@@ -197,7 +209,8 @@ real problems. Each was reproduced, made a failing test and fixed:
   written blocks nothing and shows as stopped, with Try again.
 - **F5, a power cut dropped a move silently.** `state.json` and `file_moves.json` are written durably (flushed, then
   replaced). A plan without a readable state is a move not over ("stopped", Try again goes on); at start the agent
-  also looks at the batches it knows for such a plan, should the list of moves have been lost.
+  also looks at the batches it knows for such a plan, should the list of moves have been lost. (Review 2: only a state
+  lost on disk, with nobody at the move; one not read at an instant is not that.)
 - **F6, one folder path of 248 characters stopped the whole move.** The plan checks folder lengths (247) as well as
   file lengths (259); those sheets (and other files) stay with "too long", the rest moves.
 - **F7, an older batch lost its pictures when another batch moved the same scans.** Every move is written durably to
@@ -219,6 +232,95 @@ real problems. Each was reproduced, made a failing test and fixed:
   writer imports the resolver exists (source and a fresh process); a scans drive that disappears stops the move as
   "not available" instead of marking every scan "not found"; reasons that cannot pass (a link, too long, changed) get
   no Try again and no warning before every run of the folder.
+
+## Review 2 (15 November 2026): readers of the move's record
+
+WP-A's run of 10,000 sheets with Results in use (private agent, tip `9d60d16`): one status poll answered "stopped" (no
+counts, not running) while the move went on and finished; the move took 28 s against 8 s on `dba319b`.
+
+**Cause (proven, `tests/test_move_record_readers.py`, every test fails on `9d60d16`).** On Windows a file cannot be
+opened at the instant it is replaced, nor while another program holds it unshared (PermissionError), and a file a
+reader holds open cannot be replaced. `scan_moves.read_state` read `state.json` with `sheet_files.read_json`, which
+turns any OSError into "no state", and F5's rule turned "no state beside a plan" into "the computer stopped"
+(`stopped`, `recovered`). The same read decided more than the screen: `FileMoves.busy_scans` / `busy_batch` took that
+"stopped" for "not moving", so a run, JPG copies or processing the batch again could start on a scans folder while its
+scans moved (the worse defect); at start `resume` wrote "waiting" over a state it had not read. Every other reader was
+checked for the same mistake and had it: `file_moves.json` read as empty (a run let in; the other moves dropped from
+the list when one was added); the mover reading its own plan as empty and ending "done" with nothing moved; the
+resolver keeping a failed read of `run.json`, the plan, the record or the list of moves as if it had read it (until the
+file changed), and with `run.json` not read answering a file at a sheet's original place that another batch's move had
+taken away (F1's rule bypassed); `moved_with` offering Move now on a misread; and the screens' look at the move's lock
+taking it for an instant, so that a mover starting then answered "Another CRATOR is moving these scans" and waited
+30 s. On the writer's side a reader holding `state.json` made every replace fail: `write_json` slept 50 ms, 100 ms ...
+up to 9.5 s and then raised, which stopped the move (measured: two screens looking without a pause, 1,000 scans took
+16.9 s and the move ended "stopped" at 747).
+
+**Rules now.**
+
+- A reader's open refused with PermissionError is tried again for about 0.2 s (`sheet_files.READ_WAITS`); what still
+  cannot be read is "unread", never "missing" or "empty", and no cache keeps it.
+- "Cut short" is concluded only from the disk and only with nobody at the move: `state.json` missing or damaged
+  (looked at again after 5 and 20 ms), the plan read, and the move's lock free (`lock_state` False). A state not read
+  is "moving" while a process holds the lock, else "unread" (neither over nor going on); both carry `unread`, and
+  nobody writes over them (`request_move`, `retry`, `end_cut_short`, `resume` leave them as they are).
+- "Busy" holds while someone is at a move whose state says waiting or moving or was not read (a job here or a process
+  holding the lock): a run, JPG copies or the batch processed again are refused; a list of moves that cannot be read
+  refuses too ("CRATOR cannot read its list of scans being moved just now ..."), and is never written from a failed
+  read.
+- The mover reads its own record patiently (about 5 s); a plan or progress it cannot read stops the move with the
+  reason (Try again), never "done"; a state it cannot read ends the job without writing anything. Its counts while it
+  moves never wait for a reader (`write_json(patient=False)`: two tries within 3 ms, else the next save, half a second
+  later, carries them); the states the move depends on (moving, its end) are written as before, tried again quickly
+  first. The lock is taken again for about 90 ms before another process is believed to be at the move.
+  `moved-files.txt` is written whole (a temporary file, then a replace).
+- The screens: a state not read with someone at it shows "moving" with the counts last read; with nobody at it, what
+  was last read when that was final, else "The record of this move cannot be read just now (another program has it
+  open); it is read again in a moment." (and the screen looks again). Move now is neither offered nor done on a misread
+  ("The record of the moves of these scans cannot be read just now ...").
+
+**Measured** (this computer, while another package's timings ran; the plain moves vary between 1.4 and 2.7 s for
+1,000 scans):
+
+| | `9d60d16` | now |
+|---|---|---|
+| `state.json` written as often as can be, a reader without a pause (3 s) | 10 saves, median 174 ms, slowest 1,872 ms; 22 reads refused | 92 saves, median 16 ms (the flush to disk), slowest 33 ms, 9 count saves left to the next; 0 reads refused |
+| 1,000 scans moved as a job, two screens looking without a pause | 16.9 s, ended "stopped" at 747; "stopped" seen 54 times | 3.2 s, done; never seen |
+| 1,000 scans, a screen look 8 times a second and a picture once a second | within the noise | within the noise (2.6 s against 2.2-2.6 s alone) |
+
+**The trade-off kept: the move shares the agent's Python with every request.** At the rate the screens look (about
+eight times a second in WP-A's run) the readers of the move's record cost the mover nothing measurable, before the fix
+too, so they do not explain a move 3.5 times slower. What does slow it that much: the move is a thread of the agent;
+CPU-bound Python work in its other threads (any request: the Results list, a summary, an edit) holds the interpreter
+lock, and the mover, which gives it up at every file operation (four per scan), waits for it each time. Measured: a
+thread busy half of the time made the move of 1,000 scans 4.4 times slower (1.0 s to 4.5 s, same code). On the tip
+every summary request did per-sheet work and the Results page asked for it every 3 seconds (WP-A, by reading), where
+on `dba319b` the agent was idle. Task master's ruling (15 November 2026): the move stays a thread of the agent for
+now (its stop, its progress and the updater's wait stay as they are); WP-A removes that waste and measures the agent's CPU seconds and the move's time with Results in use on both tips. What
+would change it: a move still more than about 1.5 times slower with Results in use than without; then the scans are
+moved by a process of their own (`main.py --move`, as ADR-056's finish process), which no request can slow.
+
+## Batches read by 2.3.3 and earlier (15 November 2026)
+
+The owner's PC holds many batches read by 2.3.3 and older; Results offers them Move now. Every released version since
+2.2.0 writes the same line for a sheet (`runner._record`, unchanged from 2.2.0 to 2.3.3, read in git; the mac builds
+2.0.0 and 2.1.0 too): `i, file, rel, path, folder, sha256, scan, status, ...`, where `sha256` is the scan's bytes as
+read ("" when the file could not be opened) and `scan` its size and time as read (left out when the file could not be
+looked at). Records made before 7 October 2026 (never released) have neither. A launch-made record (WP-A's 2.3.3 run of the
+owner's E2, 1,986 sheets: every line with both; `run.json` without `runId` or `resultCount`), copied with a hard-linked
+copy of its scans and Move now's steps run on it: the plan gave every sheet its fingerprint and hash, all 1,986 moved
+(1,967 to Processed_files, 19 to Error_files) in 1.0 to 1.6 s, each sheet's picture found with the bytes of its record, by
+its record line and by its path, and reading handwriting again finds the scans. Nothing differs from a batch of this
+version, so Move now and Try again work on such batches as on new ones.
+
+What was wrong: a line without either (a sheet whose file could not be looked at when it was read, or a whole record
+older than 2.2.0) was planned and moved on its file name alone: the same E2 with `scan` and `sha256` taken out of
+every line moved all 1,986 scans, and a new scan of the same name put at such a sheet's place was moved as that sheet's.
+Now such a sheet stays for good ("with no record of what it was when it was read"; no Try again), also in a plan made
+before this rule; and a batch none of whose sheets has proof is not offered Move now: Results says "The scans of this
+batch stay where they are: the CRATOR that read it kept no record of what each scan was ... To move them, process the
+batch again with this version." and Move now is refused with the same words (`scan_moves.unprovable`, which stops at
+the first line with proof). Its pictures are shown where the sheets were read, as before any move.
+`tests/test_old_records_move.py`.
 
 ## Validation (14 November 2026)
 
@@ -267,3 +369,10 @@ First validation, before the rebase:
   out instead of counting them as "skipped".
 - **Do not port**: the moves to Processed_files / Error_files and the count in the result file names (too much machinery
   for the generic product; bundle naming and `result_files.py` are SilverZone-only, ADR-054).
+- **Know, for any long file job run as a thread of the agent** (a move, a copy, a hash of every scan): it shares the
+  agent's Python with every request, and CPU-bound request work slows it several times over (a move of 1,000 scans
+  4.4 times slower beside a thread busy half the time). Keep request handlers light, or give such a job a process of
+  its own as the finish process has.
+- **Port the reading rule** wherever a state file that is replaced whole is read while it is written (Windows refuses
+  the open at that instant): a refused open is tried again briefly, and what still cannot be read is never taken for
+  "missing" or "empty", nor cached.
