@@ -782,7 +782,13 @@ class GenericRun:
         # Never under a writer of the batch's result files (finish.files_lock, ADR-056): it is waited for; and under
         # run.json's lock (review R4-7: a writer of run.json never puts the old record's over the new one). A reader
         # (review screen, antivirus) may briefly hold a file open: retried (E3).
-        swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting)
+        from .run_folders import RecordNotSwapped
+
+        try:
+            swap_record(self.output_dir, self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev", waiting=waiting)
+        except RecordNotSwapped as error:
+            self.progress("CRATOR_WARNING message=" + error.strerror)  # said plainly on the run's end (the watcher reads it)
+            raise
         self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:

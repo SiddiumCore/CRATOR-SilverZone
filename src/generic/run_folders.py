@@ -90,6 +90,22 @@ def swap_record(output_dir: Path, staging: Path, final: Path, previous: Path, *,
             swap_in_record(staging, final, previous)
 
 
+class RecordNotSwapped(PermissionError):
+    """A run's new record could not be put in place (a file of the batch's record held by another program past the
+    swap's 30 s): its words say what the batch shows now and what to do."""
+
+
+def not_swapped_words(staging: Path, final: Path, previous: Path) -> str:
+    if final.exists():
+        return ("The new reading could not be put in place: a file of the batch's record was held by another program "
+                "(Windows refused to rename its .crator folder). The batch still shows its earlier reading: process it "
+                f"again. The new reading is left in “{staging}” and is removed by the next run.")
+    return ("The new reading could not be put in place, and the batch's earlier record could not be put back either: a "
+            "file of it was held by another program. The earlier record is in "
+            f"“{previous}”: rename that folder to .crator to see the earlier reading, or process the batch again. The "
+            f"new reading is left in “{staging}”.")
+
+
 def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float = 30.0,
                    sleep: Callable[[float], None] = time.sleep,
                    clock: Callable[[], float] = time.monotonic) -> None:
@@ -111,7 +127,7 @@ def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float
                 final.rename(previous)
             staging.rename(final)
             return
-        except OSError:
+        except OSError as error:
             if clock() + pause > deadline:
                 # The new record could not go in: the batch's record it replaced is put back, never left without one
                 # (the folder would show no results, and the next run would empty the new one).
@@ -120,6 +136,6 @@ def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float
                         previous.rename(final)
                     except OSError:
                         pass
-                raise
+                raise RecordNotSwapped(getattr(error, "errno", None) or 13, not_swapped_words(staging, final, previous)) from error
             sleep(pause)
             pause = min(pause * 2, 2.0)
