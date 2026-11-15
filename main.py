@@ -333,6 +333,11 @@ def main():
         from src.utils.self_test import main as self_test
 
         sys.exit(self_test("runner", sys.argv[2:]))
+    if len(sys.argv) >= 2 and sys.argv[1] == "--hwCheck":
+        # Settings' graphics card check (src/generic/hw_check.py, ADR-059 item 36): generated test sheets, no scan.
+        from src.generic.hw_check import check_main
+
+        sys.exit(check_main(sys.argv[2:]))
     entry_point_for_args(parse_args())
 
 
