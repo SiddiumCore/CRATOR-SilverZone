@@ -3,7 +3,7 @@ import type { BubbleField, Zone } from "../api/platform";
 import { useElementSize } from "../ui";
 import { boxesIntersect, snapRect, unionBox, type SnapResult } from "../ui/workspace";
 import { nextZoomLevel, wheelZoomFactor } from "../lib/zoom";
-import { bubbleCentres, fieldBounds, normalizeRect, refKey, type ItemRef, type Rect, type ToolKind } from "./model";
+import { bubbleCentres, fieldBounds, innerBoxes, normalizeRect, refKey, type ItemRef, type Rect, type ToolKind } from "./model";
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 type Interaction =
@@ -91,7 +91,8 @@ const FieldShape = memo(function FieldShape({ field, selected, hovered }: { fiel
 
 const ZoneShape = memo(function ZoneShape({ zone, selected, hovered, fontSize }: { zone: Zone; selected: boolean; hovered: boolean; fontSize: number }) {
 	// Several values in one handwriting box, each with its own box (the offline reader reads those; owner, 8 November 2026).
-	const valueBoxes = zone.kind === "handwriting" && (zone.outputs?.length ?? 0) > 1 ? (zone.outputs ?? []).filter((output) => output.rect) : [];
+	// A correction window's print boxes are drawn the same way (ADR-064).
+	const valueBoxes = zone.kind === "correction" ? innerBoxes(zone) : zone.kind === "handwriting" && (zone.outputs?.length ?? 0) > 1 ? innerBoxes(zone) : [];
 	return (
 		<g className={`ed-zone ${zone.kind} ${selected ? "selected" : ""} ${hovered ? "hovered" : ""} ${zone.locked ? "locked" : ""}`} data-kind="zone" data-id={zone.id}>
 			<rect x={zone.rect[0]} y={zone.rect[1]} width={zone.rect[2]} height={zone.rect[3]} rx={5} vectorEffect="non-scaling-stroke" />
@@ -101,8 +102,8 @@ const ZoneShape = memo(function ZoneShape({ zone, selected, hovered, fontSize }:
 			</text>
 			{valueBoxes.map((output) => (
 				<g key={output.name} className="ed-value-box" data-value={output.name}>
-					<rect x={output.rect![0]} y={output.rect![1]} width={output.rect![2]} height={output.rect![3]} rx={3} vectorEffect="non-scaling-stroke" />
-					<text x={output.rect![0] + 3} y={output.rect![1] + fontSize * 0.95} fontSize={fontSize * 0.8}>
+					<rect x={output.rect[0]} y={output.rect[1]} width={output.rect[2]} height={output.rect[3]} rx={3} vectorEffect="non-scaling-stroke" />
+					<text x={output.rect[0] + 3} y={output.rect[1] + fontSize * 0.95} fontSize={fontSize * 0.8}>
 						{output.name}
 					</text>
 				</g>

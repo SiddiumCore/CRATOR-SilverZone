@@ -18,7 +18,7 @@ const mergeOutput = fileURLToPath(new URL("../node_modules/.cache/template-merge
 const savesOutput = fileURLToPath(new URL("../node_modules/.cache/template-saves-tests.mjs", import.meta.url));
 const cardOutput = fileURLToPath(new URL("../node_modules/.cache/handwriting-card-tests.mjs", import.meta.url));
 const listErrorsOutput = fileURLToPath(new URL("../node_modules/.cache/results-list-errors-tests.mjs", import.meta.url));
-const readOnceOutput = fileURLToPath(new URL("../node_modules/.cache/printed-read-once-tests.mjs", import.meta.url));
+const windowOutput = fileURLToPath(new URL("../node_modules/.cache/correction-window-tests.mjs", import.meta.url));
 const nameHintOutput = fileURLToPath(new URL("../node_modules/.cache/name-hint-tests.mjs", import.meta.url));
 const momentaryOutput = fileURLToPath(new URL("../node_modules/.cache/momentary-refusals-tests.mjs", import.meta.url));
 const graphicsOutput = fileURLToPath(new URL("../node_modules/.cache/graphics-card-tests.mjs", import.meta.url));
@@ -36,7 +36,7 @@ await build({ absWorkingDir: root, entryPoints: ["tests/TemplateMerge.test.ts"],
 await build({ absWorkingDir: root, entryPoints: ["tests/TemplateSaves.test.ts"], outfile: savesOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/HandwritingCard.test.ts"], outfile: cardOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/ResultsListErrors.test.ts"], outfile: listErrorsOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
-await build({ absWorkingDir: root, entryPoints: ["tests/PrintedReadOnce.test.tsx"], outfile: readOnceOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
+await build({ absWorkingDir: root, entryPoints: ["tests/CorrectionWindow.test.tsx"], outfile: windowOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/NameHint.test.ts"], outfile: nameHintOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/MomentaryRefusals.test.ts"], outfile: momentaryOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/GraphicsCard.test.tsx"], outfile: graphicsOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
@@ -53,5 +53,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput, cardOutput, listErrorsOutput, readOnceOutput, nameHintOutput, momentaryOutput, graphicsOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput, cardOutput, listErrorsOutput, windowOutput, nameHintOutput, momentaryOutput, graphicsOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);
