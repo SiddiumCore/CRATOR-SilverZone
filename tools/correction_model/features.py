@@ -23,6 +23,9 @@ def _init(model, t):
     from src.generic import correction_marks as cm
     import sheets as q
 
+    if os.environ.get("CORRECTION_ZONES") == "0":  # the areas not looked at blanked as in round 2 (for comparison)
+        cm.ZONES_SEEN = False
+
     o = ort.SessionOptions()
     o.intra_op_num_threads = 1
     o.inter_op_num_threads = 1
@@ -43,8 +46,7 @@ def _one(item):
     image = cv2.imread(path, cv2.IMREAD_COLOR)
     crop = pc.page_crop(image, q.matrix(batch, source), q.WINDOW)
     ignore = list(q.IGNORE_RECTS)
-    chance, ink = cm.cell_chances(crop, ignore, _S["prepared"])
-    found = cm.found_marks(chance, ink, ignore, _S["t"]) + cm.colour_marks(crop, ignore, _S["prepared"])
+    found, chance, ink = cm.candidates(crop, ignore, _S["prepared"], _S["t"])
     found = [m for m in found if m.get("counts") and (m.get("colour") or m["ink"] >= cm.MIN_INK)]
     if found:
         text = cm.text_mask(ink, chance, q.VALUE_RECTS)

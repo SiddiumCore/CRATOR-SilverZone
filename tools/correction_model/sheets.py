@@ -28,6 +28,14 @@ TPL = Path(CONFIG.get("template", "template"))
 H1 = Path(CONFIG["h1"]) if CONFIG.get("h1") else None  # an earlier synthetic set kept for hold-out (optional)
 BATCHES = tuple(CONFIG.get("batches", {}))
 BATCH_DIR = {name: Path(folder) for name, folder in CONFIG.get("batches", {}).items()}
+# Round 3: a fresh set of batches (scans and WP-M's labels), used for training and the pooled cross-validation; its
+# matrices are in the work folder like the others ("fresh_batches": {name: folder}, "fresh_labels": [CSV files of
+# sheet labels], "fresh_design": the folder of the sample design, membership.csv and set_counts.json).
+FRESH = tuple(CONFIG.get("fresh_batches", {}))
+BATCH_DIR.update({name: Path(folder) for name, folder in CONFIG.get("fresh_batches", {}).items()})
+FRESH_MATRICES = WORK / "data"
+FRESH_DESIGN = Path(CONFIG.get("fresh_design", "fresh_design"))
+FRESH_LABELS = [Path(v) for v in CONFIG.get("fresh_labels", [])]
 
 # The correction window and its print boxes (page units) and the areas not looked at (its own and every other zone
 # overlapping it, such as barcodes), as the template has them.
@@ -92,7 +100,7 @@ def _batch_index():
     found = {}
     for batch, folder in BATCH_DIR.items():
         for path in folder.iterdir():
-            if path.suffix.lower() in (".jpg", ".jpeg"):
+            if path.suffix.lower() in (".jpg", ".jpeg", ".tif", ".tiff"):
                 found.setdefault(path.name, batch)
     return found
 

@@ -70,8 +70,7 @@ def _one(item):
     image = cv2.imread(path, cv2.IMREAD_COLOR)
     crop = pc.page_crop(image, q.matrix(batch, source), q.WINDOW)
     ignore = list(q.IGNORE_RECTS)
-    chance, ink = cm.cell_chances(crop, ignore, _S["prepared"])
-    found = cm.found_marks(chance, ink, ignore, 0.5) + cm.colour_marks(crop, ignore, _S["prepared"])
+    found, chance, ink = cm.candidates(crop, ignore, _S["prepared"], 0.5)
     found = [m for m in found if m.get("counts") and (m.get("colour") or m["ink"] >= cm.MIN_INK)]
     if not found:
         return key, [], 0.0

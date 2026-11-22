@@ -99,6 +99,26 @@ python tools/correction_model/write_stage2.py
 python tools/correction_model/robustness.py rob.json
 ```
 
+Round 3 (23 November 2026, night): the fresh set joins (configuration: `fresh_batches`, `fresh_labels`,
+`fresh_design`); the finder looks at the window at half its resolution (`correction_marks.FINDER_SCALE`, training
+with `CORRECTION_SCALE=2`); the second stage is fitted on the old and the fresh labelled sheets pooled, with the
+operating rule (the highest recall whose design-weighted pooled out-of-fold precision is at least 85 %):
+
+```
+set CORRECTION_V6=1 & set CORRECTION_V7=1 & set CORRECTION_INIT=model_v6.pt & python tools/correction_model/train.py v7 11000
+set CORRECTION_SCALE=2 & set CORRECTION_INIT=model_v7.pt & python tools/correction_model/train.py v8 12000
+set CORRECTION_SCALE=2 & set CORRECTION_INIT=model_v8.pt & set CORRECTION_LR=1e-3 & python tools/correction_model/train.py v9 14000
+python tools/correction_model/mark_pictures_fresh.py                     # the fresh set's numbered marks
+python tools/correction_model/features.py lab <work>\model_v9.onnx feat_real_v9.json 0.5
+python tools/correction_model/features.py fresh <work>\model_v9.onnx feat_fresh_v9.json 0.5
+python tools/correction_model/changed_scans.py <work>\model_v9.onnx edge_negs_v9.json 800
+python tools/correction_model/pooled_cross_validate.py v9 2 --negs edge_negs_v9.json
+python tools/correction_model/pooled_curve.py r3_cv_v9_V2.json 2
+python tools/correction_model/pooled_final_stage.py v9 r3_cv_v9_V2.json 2 --negs edge_negs_v9.json
+python tools/correction_model/write_stage2.py
+python tools/correction_model/step_costs.py 4 200; python tools/correction_model/timing_parallel.py model_v9.onnx 8 1 Pcore 30
+```
+
 Copy the chosen finder `model_<name>.onnx` to `src/generic/models/correction_marks.onnx` and update its size and
 SHA-256 in `src/generic/models/MODELS.md` (a test checks them).
 

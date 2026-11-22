@@ -39,8 +39,7 @@ def _init(model):
 def candidates(crop):
     cm, q = _S["cm"], _S["q"]
     ignore = list(q.IGNORE_RECTS)
-    chance, ink = cm.cell_chances(crop, ignore, _S["prepared"])
-    found = cm.found_marks(chance, ink, ignore, 0.5) + cm.colour_marks(crop, ignore, _S["prepared"])
+    found, chance, ink = cm.candidates(crop, ignore, _S["prepared"], 0.5)
     found = [m for m in found if m.get("counts") and (m.get("colour") or m["ink"] >= cm.MIN_INK)]
     if found:
         text = cm.text_mask(ink, chance, q.VALUE_RECTS)
