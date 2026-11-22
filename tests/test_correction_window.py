@@ -284,7 +284,7 @@ def test_reading_an_old_batch_again_keeps_its_printed_values_and_its_checks_answ
 
     final = tmp_path / "handwriting.jsonl"
     rows = [{"path": "a.jpg", "values": {"Participant_Name_Printed": "ORVA TELIN", "Mobile": "9"}, "uncertain": [], "marked": ["Participant_Name_Printed"]},
-            {"path": "b.jpg", "values": {"Participant_Name_Printed": "SEL TOR", "Mobile": "8"}, "uncertain": []}]
+            {"path": "b.jpg", "values": {"Participant_Name_Printed": "QUIVEN DARSOL", "Mobile": "8"}, "uncertain": []}]
     final.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     carried = carried_values(final, {"Mobile", "Email"}, lambda path: str(path))
     assert carried["a.jpg"] == {"values": {"Participant_Name_Printed": "ORVA TELIN"}, "uncertain": [], "marked": ["Participant_Name_Printed"]}
