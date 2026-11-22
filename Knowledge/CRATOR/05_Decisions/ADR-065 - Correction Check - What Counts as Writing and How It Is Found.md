@@ -8,12 +8,14 @@ tags: [crator, decision/adr, printed-details, correction, model, silverzone]
 
 # ADR-065: Correction check: what counts as writing and how it is found
 
-- Status: built and measured in source on 22-23 November 2026 (branch `wp-q`, on `launch` = published 2.4.0), round 2
-  of 23 November. The correction window of ADR-064 (`src/generic/correction.py`: `correction_marks`,
-  `correction_prepare`) calls this module; until that integration the run still uses `printed_check.marks`.
-  SilverZone only: the printed-details check is SilverZone-only, so this is not in `Update_this.md`. **The measured
-  accuracy does not reach the targets set for it** (90 % of marked sheets holding a correction at 97 % of corrections
-  caught): at 97 % it is about 57 % (see Measured, with the whole curve); the owner chooses the operating point.
+- Status: built and measured in source on 22-23 November 2026 (branch `wp-q`, on `launch` = published 2.4.0); this is
+  round 3 (23 November, night). The correction window of ADR-064 (`src/generic/correction.py`: `correction_marks`,
+  `correction_prepare`) calls this module (WP-K's integration of round 2 passed its checks). SilverZone only: the
+  printed-details check is SilverZone-only, so this is not in `Update_this.md`. **Operating point: the owner's
+  "balanced" rule** (about 92 % of corrections caught, about 83 % of marked sheets real): the threshold of the
+  highest recall whose pooled cross-validated precision is at least 85 %, written in the module: `THRESHOLD` = 0.60,
+  which measures 85.9 % precision at 89.5 % recall, marking 3.9 % of sheets. The original targets (90 % at 97 %) are
+  not reached; the whole curve is below.
 - Builds on ADR-055 (printed details corrected by hand) and ADR-064 (printed details: the correction window only).
 
 ## Context
@@ -34,7 +36,7 @@ First answer (afternoon): any pen or pencil mark of about 1.5 mm or more. On his
 about 14 %, most of it stray lines. His final answer (evening): "my final goal is if there are any corrections either
 in name, class, section or anything, our program should catch it ... I don't want to give the team so many sheets
 just to check and find nothing; 2 lakh sheets is a lot to open." The task master's definition from those words
-(tightened for lines on 23 November):
+(tightened for lines on 23 November; the owner, 23 November: notes count):
 
 - a correction (marked): handwritten letters or digits anywhere in the window (a value written beside, above, below or
   in place of a printed detail, or a note); a line drawn through printed text roughly along the text line (within
@@ -44,7 +46,7 @@ just to check and find nothing; 2 lakh sheets is a lot to open." The task master
 - not a correction: a tick; an underline with nothing written; a stray line, dot or scratch, also one that touches or
   crosses one letter of a longer word steeply or at its edge, starts or ends at a letter, or is a short tail;
   smudges, folds, bleed-through, scanner streaks and borders; faint pencil traces that are not letters; print taken
-  for writing.
+  for writing (bold, smeared or offset print).
 
 `POLICY` in `correction_marks.py` is the one setting: `"corrections"` (the default, the definition above) or `"P1"`
 (any mark: its longest side at least `MIN_EXTENT` = 9 px, 1.5 mm at 150 dpi, and at least `MIN_INK` = 25 ink
@@ -60,24 +62,33 @@ print).
    (colour, one pixel per template unit), the print boxes and the areas not looked at, and the template picture's crop
    of the window. `prepare` (once per window and crop size) turns the picture into fixed print (left out inside the
    print boxes: there the picture shows the template sheet's own names) and blank paper.
-2. **The finder** (`models/correction_marks.onnx`, v6, 12,697 weights, onnxruntime CPU, one thread, one session per
-   process shared by threads): a small fully convolutional net; for every 4 x 4 pixel cell, the chance that it holds
-   writing (pen or pencil, any colour) rather than print, paper, scanner noise or the scan's edges. Cells at
-   `CELL_CHANCE` = 0.5 or more are grouped into marks (pieces along a line joined: a black line through black print is
-   seen only between the letters). A coloured-ink backstop adds red ink where the template picture has no print and
-   blue, violet or green ink anywhere, away from this sheet's black ink. Under `"P1"` a mark of the size floor counts.
-3. **The second stage** (policy `"corrections"`): for each mark of the size floor, 45 features (`FEATURES`: size,
+2. **The finder** (`models/correction_marks.onnx`, v9, 12,697 weights, onnxruntime CPU, one thread, no spinning,
+   full graph optimisation, one session per process shared by threads): a small fully convolutional net that looks at
+   the window at **half its resolution** (`FINDER_SCALE` = 2: the crop's ink per channel against its paper and the
+   fixed print, resized; four times less to compute) and gives every 8 x 8 pixel cell the chance that it holds
+   writing (pen or pencil, any colour) rather than print, paper, scanner noise or the scan's edges. The chances are
+   spread linearly over the crop's 4 x 4 cells; cells at `CELL_CHANCE` = 0.5 or more are grouped into marks, measured
+   on the crop's own full-resolution pixels. A coloured-ink backstop adds red ink where the template picture has no
+   print and blue, violet or green ink anywhere, away from this sheet's black ink. **Areas not looked at** (the
+   caller's `ignore_rects`: the barcodes inside the window) are seen too (`ZONES_SEEN`): a mark counts only by its part
+   outside them (writing lying wholly on a barcode never counts; a circle round the paper type running into its
+   barcode is measured whole). Under `"P1"` a mark of the size floor counts.
+3. **The second stage** (policy `"corrections"`): for each mark of the size floor, 49 features (`FEATURES`: size,
    stroke, shape, Hu moments, colour, darkness, its ink and stroke against the print beside it; against this sheet's
    printed text: on it, through the middle of its line, below, above, enclosing it, how many printed letters it
    touches and crosses, whether it ends at a letter, how much of the printed row it spans; the gap to the print boxes;
-   the gap to the window's edges and how far it runs along one) and boosted trees over them (200 trees of depth 3, the
-   generated module `correction_stage2.py`, no model file, no new dependency); a mark is a correction at a chance of
-   `THRESHOLD` = 0.06 or more (chosen by the rule fixed before measuring: the highest threshold whose cross-validated
-   recall reaches 97 %).
+   the gap to the window's edges and how far it runs along one; a tick's V: where its lowest point lies, the slopes of
+   its two arms, how well two straight arms fit) and boosted trees over them (200 trees of depth 3, the generated
+   module `correction_stage2.py`, no model file, no new dependency). A mark is a correction at a chance of
+   `THRESHOLD` = 0.60 or more: **the operating rule** fixed before the clean test and written in the data module
+   (`TARGET_PRECISION` = 0.85): the threshold of the highest recall whose pooled out-of-fold precision (the old and
+   the fresh labelled sheets, nested cross-validation by sheet, weighted by the sample design) is at least 85 %, for
+   three threshold steps in a row.
 4. `marked` = any mark counts; `where` = the counted marks' rectangles (relative to the crop) for the drawer's Test.
+   The second stage runs only on sheets with a candidate mark.
 
 The answer depends on the sheet alone: no state between sheets, the same crop gives the same answer in any batch and
-order (checked by the tests; the module's verdicts were rerun on all 7,117 sheets).
+order (checked by the tests; the module's verdicts were rerun on all 7,117 old and 6,122 fresh sheets).
 
 ### What it was trained on (and what is not in the repository)
 
@@ -85,200 +96,200 @@ The owner's own scans, which stay on his PC; **nothing of them is in this reposi
 names, no images; the tests draw their pictures from scratch). Only the weights and the trees are here. Scripts:
 `tools/correction_model/` (README: inputs, steps, seed, versions).
 
-- The finder: 3,966 clean windows of MBDL001, EBDL002 and EBDL004 (not marked by the check of that day nor by WP-P's
-  prototype; sheets where an earlier model found writing off the print left out), with synthetic marks drawn on the
-  scan and saved again with the scanner's own JPEG tables: strikes, underlines, circles, ticks, crosses, scribbles,
-  letters written over, words and letters (handwriting fonts and real handwriting cut from the boxes at the bottom of
-  400 other sheets), real answer-grid marks, stray lines, curves; blue / black ballpoint, blue / black gel, red,
-  green, violet, HB and light pencil; dots under the size floor labelled not writing; "fixed print" put on the crop
-  and the template picture together; scanner streaks; print letters an earlier model took for writing shown more
-  often. v6 (round 2, from v4, 12,000 steps) adds scans changed in ways these batches do not show, all labelled not
-  writing: a dark scanner border, the lid beyond the paper's edge, a punch hole or an edge shadow at any of the
-  window's edges; the scan saved again by another JPEG encoder (quality 45-95, 4:2:0 or 4:4:4); the scan at another
-  resolution (x0.6-0.95, x2); more streaks.
-- The second stage: WP-L's labels of 1,385 of the owner's sheets (a stratified sample: all 973 sheets the any-mark
-  finder v4 marks, the 12 more that the check of that day marks, 400 random others), first by sheet, then **mark by
-  mark**: every candidate mark of every sheet with a correction or with a mark on or near print outlined, numbered
-  and given a kind (four helpers, calibration agreement 97-100 % on correction or not, 94-99 % on the kind). A
-  candidate takes its mark's kind; every candidate of a sheet without a correction is not one. Added: 90 candidates
-  that the changed scans above make on 800 clean training sheets (not corrections). The shipped model is fitted on
-  all of it for the owner's definition (any correction, notes included: "V2" below).
+- The finder: 3,966 clean windows of MBDL001, EBDL002 and EBDL004 and (round 3) the 1,218 windows of the fresh set
+  (seven JPG batches DBDL004, DBDL006, GBDL008, HBDL007, IBDL001, IBDL002, TBDL002) that WP-M labelled clean, with
+  synthetic marks drawn on the scan and saved again with the scanner's own JPEG tables: strikes, underlines, circles,
+  ticks, crosses, scribbles, letters written over, words and letters (handwriting fonts and real handwriting cut from
+  the boxes at the bottom of 400 other sheets), real answer-grid marks, stray lines, curves; blue / black ballpoint,
+  blue / black gel, red, green, violet, HB and light pencil; dots under the size floor labelled not writing; "fixed
+  print" put on the crop and the template picture together; scanner streaks; print letters an earlier model took for
+  writing shown more often; scans changed in ways the batches rarely show (round 2): a dark scanner border, the lid
+  beyond the paper's edge, a punch hole or an edge shadow at any edge; JPEG of another encoder; another resolution;
+  and (round 3) the black print of the print boxes shifted by up to 10 x 14 px against the red labels and the template
+  picture (all rows together or each on its own: a printer feeding the sheet a little off). v7 at full resolution,
+  then v8 and v9 retrained from it at half resolution (26,000 steps).
+- The second stage: the owner's sheets labelled by eye, **pooled**: WP-L's 1,385 sheets of the three old batches (a
+  stratified sample: all 973 sheets the any-mark finder v4 marks, the 12 more the check of that day marks, 400 random
+  others) and WP-M's 2,441 sheets of the fresh set (the union of the sheets any detector marked, 2,013 + 29, and 400
+  random others), every candidate mark of every sheet with a correction or with a mark on or near print outlined,
+  numbered and given a kind (WP-L: 1,282 marks; WP-M: 1,838 marks, reviewed). A candidate takes its mark's kind; every
+  candidate of a sheet without a correction is not one. Added: the candidates that changed scans make on 800 clean
+  training sheets (not corrections). Fitted for the owner's definition (any correction, notes included: "V2").
 
 ## Measured
 
-The real labels are the target: of the marked sheets at least 90 % hold a real correction, of the sheets with a real
-correction at least 97 % are marked; synthetic clear corrections at least 98 %; twins' false alarms at most 0.5 %.
-Two variants of the truth: **V1** = a correction of a detail (C-correction and C-filled sheets; notes not counted),
-**V2** = any correction (notes too: the owner's definition). Every second-stage number on real sheets below is
-**nested 5-fold cross-validation** over all 1,385 labelled sheets (outer folds by sheet, stratified by batch; inside
-each, 5 more folds choose the threshold by the rule above; the model fitted on the outer training part only), with
-the finder v6; a final measurement on fresh sheets is to be made by WP-K on the frozen model.
+The real labels are the target. Every second-stage number on real sheets below is **nested 5-fold cross-validation**
+over all 3,826 labelled sheets, old and fresh pooled (outer folds by sheet, stratified by batch; inside each, 5 more
+folds choose the threshold by the operating rule; the model fitted on the outer training part only), with the finder
+v9. "Design-weighted" weights each labelled sheet by its stratum's size over its labelled count, so the numbers stand
+for all aligned sheets (13,239: 7,117 old, 6,122 fresh). The final measurement is WP-K's, once, on the owner's second
+clean set, after the freeze.
 
-### Real sheets: the whole precision / recall curve
+### Real sheets: the whole precision / recall curve (V2, out-of-fold, design-weighted)
 
-Out-of-fold sheet scores of the nested cross-validation. "All sheets" estimates precision and recall over every
-aligned sheet with the sample design (each labelled sheet weighted by its stratum's size over its labelled count)
-and gives the share of all 7,117 sheets that would be marked, and that share of 15 lakh sheets. Real corrections are
-3.9 % of sheets (V2; 3.4 % V1): about 59,000 (51,000) of 15 lakh, the floor of what a perfect check marks. None of the
-400 random sheets outside the finder's marks held a correction (95 % upper bound: 0.75 % of those 6,132 sheets).
-
-| threshold | V2: precision / recall (labelled) | V2 all sheets: precision, marked, at 15 lakh | V1: precision / recall (labelled) | V1 all sheets: precision, marked, at 15 lakh |
+| threshold | pooled: precision / recall | marked, at 15 lakh | old three batches | fresh set |
 | --- | --- | --- | --- | --- |
-| 0.02 | 45.5 % / 98.6 % | 42.5 %, 9.12 %, 136,800 | 39.7 % / 98.8 % | 37.1 %, 9.06 %, 135,900 |
-| 0.04 | 52.8 % / 97.5 % | 48.8 %, 7.87 %, 118,000 | | |
-| **0.06 (shipped)** | **57.0 % / 97.1 %** | **52.3 %, 7.31 %, 109,600** | | |
-| 0.10 | 65.0 % / 95.7 % | 65.0 %, 5.79 %, 86,800 | 58.5 % / 96.3 % | 56.5 %, 5.79 %, 86,900 |
-| 0.20 | 75.1 % / 95.0 % | 75.1 %, 4.97 %, 74,600 | 67.8 % / 95.0 % | 67.8 %, 4.76 %, 71,400 |
-| 0.30 | 80.4 % / 93.6 % | 80.4 %, 4.58 %, 68,700 | 73.3 % / 93.0 % | 73.3 %, 4.31 %, 64,700 |
-| 0.50 | 85.9 % / 89.3 % | 85.9 %, 4.09 %, 61,300 | 80.0 % / 86.0 % | 80.0 %, 3.65 %, 54,800 |
-| 0.70 | 90.2 % / 85.7 % | 90.2 %, 3.74 %, 56,100 | 84.7 % / 82.6 % | 84.7 %, 3.32 %, 49,700 |
-| 0.90 | 95.8 % / 81.8 % | 95.8 %, 3.36 %, 50,400 | 89.1 % / 70.7 % | 89.1 %, 2.70 %, 40,500 |
+| 0.06 | 44.4 % / 97.6 % | 8.25 %, 123,700 | 51.4 % / 96.8 % | 37.9 % / 98.6 % |
+| 0.10 | 50.0 % / 96.8 % | 7.26 %, 108,900 | 58.1 % / 96.4 % | 42.5 % / 97.2 % |
+| 0.20 | 62.5 % / 94.8 % | 5.70 %, 85,400 | 69.2 % / 94.3 % | 55.5 % / 95.4 % |
+| 0.30 | 70.5 % / 92.6 % | 4.93 %, 73,900 | 75.7 % / 91.4 % | 65.0 % / 94.0 % |
+| 0.40 | 77.4 % / 91.3 % | 4.43 %, 66,500 | 79.7 % / 90.4 % | 74.6 % / 92.6 % |
+| 0.50 | 82.9 % / 90.7 % | 4.11 %, 61,700 | 83.0 % / 89.3 % | 82.7 % / 92.6 % |
+| **0.60 (the rule, shipped)** | **85.9 % / 89.5 %** | **3.92 %, 58,700** | 84.8 % / 88.2 % | 87.2 % / 91.2 % |
+| 0.70 | 87.7 % / 87.7 % | 3.76 %, 56,300 | 86.9 % / 85.7 % | 88.7 % / 90.3 % |
+| 0.80 | 92.5 % / 83.9 % | 3.41 %, 51,100 | 93.4 % / 80.7 % | 91.4 % / 88.0 % |
+| 0.90 | 94.3 % / 80.5 % | 3.20 %, 48,000 | 95.1 % / 76.4 % | 93.5 % / 85.7 % |
 
-(V1 is a second model fitted on V1's labels, measured the same way; at 0.05 it is 49.7 % / 97.5 %.) With the
-threshold chosen inside each fold by the rule, as it would be in use: **V2 56.8 % precision, 96.1 % recall** (269 of
-280 sheets with a correction marked, 205 sheets without one marked); **V1 50.1 % / 97.1 %** (235 of 242; 234). The
-choice of threshold inside a fold moves those two numbers by a few points between runs; the curve above is the
-stable picture. The shipped threshold, 0.06, comes from the same rule over all 1,385 sheets.
+Real corrections are about 3.5 % of sheets (51,000-59,000 of 15 lakh: the floor of what a perfect check marks). With
+the threshold chosen inside each fold, as in use: **86.9 % precision, 89.1 % recall** (443 of 497 sheets with a
+correction marked, 67 without), design-weighted 84.5 % / 89.1 %; old 89.1 % / 87.5 %, fresh 84.3 % / 91.2 %. The
+shipped module marks 280 of the 7,117 old sheets (3.93 %) and 230 of the 6,122 fresh ones (3.76 %); on the labelled
+sheets those verdicts are in-sample, so the cross-validated numbers are the honest ones.
 
-The check of that day (`printed_check`, never fitted to these labels): V2 67.3 % / 87.5 %, V1 58.8 % / 88.4 %, marks
-5.11 % of sheets (about 76,700 of 15 lakh). At the same recall (threshold 0.5) the new check marks 4.09 % with 85.9 %
-precision. The shipped module marks 460 of the 7,117 sheets (6.46 %: MBDL001 5.2 %, EBDL002 6.5 %, EBDL004 7.9 %;
-about 97,000 of 15 lakh); on the labelled sheets those verdicts are in-sample (the model was fitted on them), so the
-cross-validated numbers above are the honest ones.
+What it catches at 0.60 (out-of-fold, sheets holding each kind): hand-filled forms 149 of 152, written values 151 of
+170, notes 109 of 123, circles 21 of 24, letters over print 38 of 48, strikes along the text 18 of 24. The 59 false
+sheets: stray strokes 39, print or nothing 8, smudges 4, faint traces 3, ticks 3 (of 89 sheets with a tick: round 2
+marked 12 ticks on the fresh set at 0.7), underlines 2; 30 old, 29 fresh.
 
-What it catches and misses at 0.06 (out-of-fold, sheets holding each kind of correction): written values 125 of
-127, hand-filled forms 72 of 72, circles 15 of 15, letters over print 32 of 33, notes 41 of 43, strikes along the
-text 13 of 16. The 205 V2 false alarms: stray lines and strokes 127 sheets (64 of them on print, 43 next to it),
-print or nothing 27 (print near the window's edge, bold print), smudges and stains 26, underlines 7, faint traces 7,
-ticks 6, print 5. Most false alarms are the boundary of the definition: a stray stroke touching a letter against a
-short strike through letters.
+For comparison, round 2's frozen module measured by WP-K on the fresh set (V2): 43.9 % / 98.5 % / 8.1 % marked at its
+threshold 0.06, 82.9 % / 91.7 % / 4.0 % at 0.7; the check of that day there: 13.5 % / 92.7 % / 24.6 % marked.
 
-### Second-stage variants (same nested cross-validation, V1 / V2)
+**The cost of the half-resolution finder** (the speed below): the same second stage on the full-resolution finder v7
+gives 85.1 % / 91.8 % at its rule threshold (0.44), 4.05 % marked: half resolution costs about 2.3 points of recall at
+the balanced point (and, at the finder alone, about 2.5 points of the synthetic corrections, mostly faint pencil).
 
-| | nested precision / recall | precision near 97.5 % recall (out-of-fold) |
+### Second-stage and finder variants (pooled nested cross-validation, V2, out-of-fold at the rule)
+
+| | precision / recall at the rule | threshold |
 | --- | --- | --- |
-| **trees, real mark labels + changed-scan negatives (shipped)** | 50.1 / 97.1 %, 56.8 / 96.1 % | 49.7 %, 55.4 % |
-| trees, real mark labels only | 53.5 / 97.1 %, 60.9 / 96.8 % | 50.2 %, 56.3 % |
-| trees + synthetic marks (weight 0.2) + changed-scan negatives | 50.6 / 96.7 %, 52.9 / 97.1 % | 46.6 %, 43.5 % (at 99 %) |
-| trees + the handwriting reader's features (below) | 51.8 / 96.7 %, 53.3 / 96.1 % | 51.4 %, 56.6 % (at 96.4 %) |
-| a patch CNN averaged with the trees | 57.9 / 96.7 %, 62.3 / 96.8 % | 56.2 %, 57.7 % (at 97.1 %) |
-| trees on the v4 finder's marks, without the edge, box and print-contrast features | 51.3 / 97.5 %, 56.3 / 95.7 % | 48.7 %, 54.3 % |
-
-The CNN gains about 6 points of precision for V1 and 0-3 for V2 at the same recall and would be a second model file
-(an eighth encrypted model): not shipped. Synthetic marks in the training hurt the real precision. The changed-scan
-negatives cost nothing on the real sheets and are what the robustness below needs.
-
-**The handwriting reader as a feature** (the task master's experiment, not in the module): the app's offline reader
-(`handwriting_local`, PP-OCRv6 small, the contact box's) on each candidate's own ink (its pixels on white, one line,
-letters and digits), giving how many characters it reads, their mean and lowest probability and their density. No
-gain in the cross-validation (the curve moves by at most 2 points either way); cost, one thread under the timing
-lock: 79 of 600 random sheets have a candidate (2.1 marks each); 9.7 ms median, 91.5 ms p95 per such sheet on a
-P-core (25 / 243 ms on an E-core), 2.8 ms a sheet on average (7.3 ms). Not used.
+| **finder v9 (half), trees, real labels + changed-scan negatives (shipped)** | 85.9 % / 89.5 % | 0.60 |
+| finder v7 (full resolution), same | 85.1 % / 91.8 % | 0.44 |
+| finder v8 (half, fewer steps), cells spread as blocks | 87.0 % / 87.5 % | 0.62 |
+| finder v8, cells spread linearly | 85.7 % / 88.1 % | 0.60 |
+| finder v8 with cells at 0.3 (more candidates) | 87.0 % / 86.3 % | 0.60 |
+| v9 + synthetic marks in the trees (weight 0.3) | 85.2 % / 88.1 % | 0.68 |
+| v7 with the areas not looked at blanked (round 2's way) | 84.7 % / 91.1 % (nested) | |
 
 ### Synthetic (hold-out: H1 = WP-P's 1,260 + 420 small marks on 420 sheets with fonts and strokes I never used; H2 = 1,200
 on 400 other sheets with real handwriting cut from other donors and other fonts)
 
-| | P1: clear corrections (ink / HB pencil) | `"corrections"`: clear corrections (ink / pencil) | twins marked |
+| | P1 (finder v9): clear corrections | `"corrections"` at 0.60: clear corrections (ink / pencil) | twins marked |
 | --- | --- | --- | --- |
-| H1 | 97.8 % (98.0 / 97.1) | 92.2 % (93.1 / 87.7) | P1 35 / 420, corrections 15 / 420 (3.6 %) |
-| H2 | 97.6 % (97.6 / 97.9) | 88.8 % (90.5 / 79.5) | P1 37 / 400, corrections 9 / 400 (2.2 %) |
+| H1 | 95.8 % (round 2's v6: 97.8 %) | **65.3 %** (67.6 / 54.0) | P1 48 / 420, corrections 2 / 420 (0.5 %) |
+| H2 | 94.5 % (97.6 %) | **52.8 %** (55.9 / 34.6) | P1 40 / 400, corrections 0 / 400 |
 
-Under `"corrections"` by kind (H1 / H2): circles 100 / 99 %, scribbles 99 / 99 %, strikes 98 / 93 %, letters over
-print 95 % / 93 % (font) and 80 % (real handwriting), words above or beside 100 % (H1), words 95 % (font) and 92 % (real
-handwriting, round 1: 77 %) (H2); **single letters remain weak: 44 % (H1), 64 % (font) and 53 % (real) (H2)** (round 1:
-65-67 %). By field 81-95 %; the school line (81 % on H2) and the names (84 %) are the weakest. The synthetic marks
-that are not corrections are mostly marked (85 %: ticks 85-95 %, underlines 69-81 %, stray lines 78-97 %): at a
-threshold set for 97 % recall on real sheets the second stage keeps nearly every mark near the print. Under P1 the
-finder v6 equals v4 (H1 97.8 % against 97.7 %, H2 97.6 % against 97.5 %; twins 35 and 37 against 37 and 39).
+At the balanced point the second stage follows the owner's real corrections (mostly written values and filled
+forms) and rejects much of what I drew: circles 97 %, boxes 92 %, words above or beside a value 93-94 % (H1), words in
+a handwriting font 78 %, but strikes 45-50 %, letters over print 27-54 %, real handwritten words cut from other
+sheets 30 % and **single letters 4-17 %**. The twins meet the 0.5 % target. Training the trees on these synthetic
+marks too (weight 0.3) lowers the real recall at the rule (88.1 % against 89.5 %); not done.
 
 ### Robustness (the hold-out H2: 400 twins and 1,132 clear corrections, the scan changed before the check)
 
-| change | twins marked: `"corrections"` / P1 | corrections found: `"corrections"` / P1 | round 1 (v4): twins marked |
-| --- | --- | --- | --- |
-| none | 9 / 37 | 87.8 % / 97.6 % | 6 / 41 |
-| scan x2 then cut | 8 / 36 | 87.5 % / 96.2 % | 4 / 41 |
-| scan x0.8 (lower resolution) | 10 / 33 | 83.7 % / 96.7 % | 16 / 150 |
-| JPEG quality 75, standard tables | 10 / 38 | 86.9 % / 97.3 % | 6 / 74 |
-| right-margin marks (scanner border, punch hole, edge shadow) | 9 / 36 | 87.5 % / 97.2 % | 307 / 357 |
-| subject and school lines from another sheet | 11 / 52 | 72.1 % / 82.1 % | 4 / 57 |
-| *not trained for:* a skewed page's dark corner | 11 / 39 | 87.6 % / 97.3 % | |
-| *not trained for:* a torn, jagged bottom edge + a staple | 46 / 118 | 88.7 % / 97.3 % | |
-| *not trained for:* scan x0.65 | 45 / 101 | 82.5 % / 97.2 % | |
-| *not trained for:* JPEG quality 50 | 19 / 61 | 86.7 % / 98.0 % | |
+| change | twins marked: `"corrections"` / P1 | round 2 (v6): P1 twins |
+| --- | --- | --- |
+| none | 0 / 35 | 37 |
+| scan x2 then cut | 1 / 36 | 36 |
+| scan x0.8 | 0 / 33 | 33 |
+| JPEG quality 75, standard tables | 1 / 43 | 38 |
+| right-margin marks (scanner border, punch hole, edge shadow) | 0 / 35 | 36 |
+| subject and school lines from another sheet | 0 / 93 | 52 |
+| a skewed page's dark corner | 0 / 35 | 39 |
+| a torn, jagged bottom edge + a staple | 9 / 46 | 118 |
+| scan x0.65 | 3 / 41 | 101 |
+| JPEG quality 50 | 6 / 51 | 61 |
+| **black print offset 6-12 px against the red labels (round 3)** | **2 / 48** | 103 (corrections: 35) |
 
-(The "swap" recall drop is the test erasing marks drawn on those lines, not a loss.) Round 1's finder had learned the
-three batches' resolution, JPEG noise and empty right margin; v6 does not depend on them within the trained range. It
-still takes a jagged dark band along an edge (the staple alone: 9 / 37, as with no change) and scans below about 0.7
-of the resolution for writing. The window of the owner's sheets is inside the page at the top and bottom, so a torn
-edge can only reach its left and right sides there; scans at 150 dpi are 1.0.
+(Clear corrections found under `"corrections"` stay at 47-52 % in every row: the second stage's synthetic recall,
+above.) The finder no longer depends on the old batches' resolution, JPEG noise, right margin or print registration
+within these ranges; pasted print of other sheets raises P1's marks (seams) but not `"corrections"`.
 
 ### Cost
 
-One thread, 400 real sheets, two repeats, under the team's timing lock (23 November 2026), the scan already decoded
-(JPEG decode left out: 5.9 ms on a P-core, 10.8 ms on an E-core), the window's cut (`page_crop`, 3.0 ms) included:
+One thread unless said, the scan already decoded (JPEG decode left out: 6 ms on a P-core, 11 ms on an E-core), the
+window's cut (`page_crop`) included; 23 November 2026, under the team's timing lock. Before = round 2's module (finder
+v6 at full resolution), after = round 3's.
 
-| | `"corrections"` median / p95 | `"P1"` median / p95 |
-| --- | --- | --- |
-| a P-core (logical processor 4) | 19.4-20.0 ms / 23.1-24.2 ms | 19.1-19.5 ms / 21.1-24.9 ms |
-| an E-core (logical processor 20) | 41.6-43.5 ms / 59-68 ms | 41.5-41.6 ms / 56-57 ms |
+| step (median ms) | P-core, before | P-core, after | E-core, before | E-core, after |
+| --- | --- | --- | --- | --- |
+| the cut (`page_crop`, the caller's) | 3.0 | 3.0 | 6.0 | 6.0 |
+| input planes (paper level, ink, resize) | 3.1 | 2.0 | 5.7 | 3.3 |
+| the finder (`session.run`) | 11.6 | 2.7 | 29.6 | 6.6 |
+| grouping the cells | 0.05 | 0.03 | 0.07 | 0.04 |
+| coloured backstop | 2.5 | 2.3 | 3.9 | 3.7 |
+| second stage (mean; only sheets with a candidate) | 0.6 | 0.4 | 0.9 | 0.9 |
+| **the whole check, one process alone** | **20.0** | **9.7** | **46.7** | **20.7** |
+| **8 processes side by side, one on each P-core** | 44.4 | **12.0** (p95 16.0) | | |
+| **12 processes side by side, one on each E-core** | | | 119.8 | **25.8** (p95 35.0) |
+| 8 processes x 2 threads on the 16 P logical processors (both threads of every P-core busy) | 107.1 | 23.6 | | |
+| 6 processes x 2 threads on the 12 E-cores | | | 113.7 | 27.2 |
+| 12 processes x 2 threads, not pinned (the runner's largest plan) | 153.5 | 36.2 | | |
 
-The finder is about 10 ms of it on a P-core (v6 has v4's size), the input planes 3 ms, the coloured backstop 2 ms;
-the second stage runs only on sheets with a candidate and adds well under a millisecond a mark. An unpinned single
-thread lands on either kind of core; office PCs with slower cores will be slower again.
+`prepare` runs once per window and crop size (about 15 ms). The second stage runs on the sheets with a candidate (about
+one in five). What is left: the cut and the coloured backstop are now half of the time on a core of its own; with both
+threads of a P-core busy the check takes 24 ms, over the 20 ms asked for; the E-core and the one-process-per-core
+numbers are within the limits.
 
 ## Shipping (what the release build must carry)
 
-- `src/generic/models/correction_marks.onnx` (56,547 bytes, v6), listed in `MODELS.md` with its SHA-256 (the test
-  `test_model_files_match_models_md` checks it). The build copies the whole `src/generic/models` folder and encrypts
-  every `.onnx` (`licensing/tools/encrypt_models.py`; the name bound into the ciphertext is `correction_marks.onnx`);
-  the module opens it through `model_assets.load_model_bytes`, plain from the source.
-- `src/generic/correction_stage2.py`: the second stage's trees, a generated Python module (78 KB of numbers); the
-  build compiles it like every `src.generic` module (`PACKAGED_MODULES` picks it up).
-- `tools/nuitka/release_build.check_payload` requires **seven** encrypted models (5 ICR, PP-OCR, this one); so do the
-  macOS builder, its self-test and their test.
-- `model_assets.validate_encrypted_models(group="correction")` checks it at a batch's preflight (the run calls it when
-  the template has a correction window: ADR-064's integration); the `icr` group is now `icr_*.onnx.enc` only.
-- The packaged self-test (`src/utils/self_test.py`, agent and runner) opens the model, marks a scribble under P1 and
-  runs the second stage (`check_correction_marks`).
+Files to swap for round 3 (from branch `wp-q`): `src/generic/correction_marks.py`, `src/generic/correction_stage2.py`,
+`src/generic/models/correction_marks.onnx` and its size / SHA-256 line in `src/generic/models/MODELS.md` (the test
+`test_model_files_match_models_md` checks it); `tests/test_correction_marks.py` goes with them. Nothing else changes:
+
+- `src/generic/models/correction_marks.onnx` (56,547 bytes, v9): the build copies the whole `src/generic/models`
+  folder and encrypts every `.onnx` (`licensing/tools/encrypt_models.py`; the name bound into the ciphertext is
+  `correction_marks.onnx`); the module opens it through `model_assets.load_model_bytes`, plain from the source.
+- `src/generic/correction_stage2.py`: the second stage's trees, the operating rule and its threshold, a generated
+  Python module (80 KB of numbers); the build compiles it like every `src.generic` module.
+- `tools/nuitka/release_build.check_payload` requires **seven** encrypted models (5 ICR, PP-OCR, this one): unchanged.
+- `model_assets.validate_encrypted_models(group="correction")` checks it at a batch's preflight; the packaged self-test
+  (`src/utils/self_test.py`) opens the model, marks a scribble under P1 and runs the second stage.
 - Own model, own training data: no third-party notice (MODELS.md has its provenance).
 
 ## Integration (ADR-064)
 
 `src/generic/correction.py`: `correction_prepare` returns `correction_marks.prepare(reference, shape, value_rects)`
 and `correction_marks` returns `correction_marks.marks(...)`; only `marked` is used by the run, `where` is for the
-drawer's Test. The window's picture must take what lies outside the page from `reference_full.jpg` (the dot at the
-top right of the owner's sheets is print only if the picture has it), and the preflight calls
-`validate_encrypted_models(group="correction")`. Measured with the handwriting aligner's matrices; the bubble
-worker's may differ by a few pixels (the finder was trained with the picture shifted up to 4 px). Changing the
-operating point is one number, `THRESHOLD` in `correction_stage2.py` (the curve above gives its cost); write it
-through `tools/correction_model/write_stage2.py`, not by hand, and measure again.
+drawer's Test. The window's picture must take what lies outside the page from `reference_full.jpg`, and the preflight
+calls `validate_encrypted_models(group="correction")`. The barcodes passed as `ignore_rects` are now seen by the finder
+(a mark counts by its part outside them); nothing changes for the caller. Changing the operating point is one number,
+`THRESHOLD` in `correction_stage2.py` (the curve above gives its cost); write it through
+`tools/correction_model/write_stage2.py`, not by hand, and measure again.
 
 ## Alternatives tried and not taken
 
 - **Rules** (today's check, WP-P's prototype): 49-73 % of synthetic corrections.
-- **A larger finder** (v5, 21,553 weights): the same recall, 25 ms on a P-core: over the budget.
-- **A patch CNN in the second stage**: see the variants table (a second model file for 0-6 points).
-- **Synthetic marks, or the handwriting reader, in the second stage**: no gain on the real sheets (tables above).
-- **Round 1's second stage** (two tree models on synthetic marks and sheet labels; WP-L's half 2 used once): 64.6 %
-  precision at 84.9 % recall (V1), 73.2 % at 85.0 % (V2), marking 5.17 % of sheets; replaced because the per-mark
-  labels and the tightened line rule describe the owner's definition better and the round-2 curve dominates it.
+- **The full-resolution finder** (v7, round 2's size): 2.3 points more recall at the balanced point, twice the time
+  (over the speed limit on E-cores and under load). **A larger finder** (v5): over the budget already in round 1.
+- **A patch CNN in the second stage** (round 2): 0-6 points of precision, an eighth model file. **The handwriting
+  reader as a feature** (round 2): no gain, 10 ms a sheet with a candidate. **Synthetic marks in the trees**: lower
+  real recall (rounds 2 and 3).
+- **Rounds 1 and 2's operating points** (recall first: 97 % recall at about 57 % precision, 7 % of sheets marked):
+  replaced by the owner's balanced rule.
 - **Comparing with other sheets' print at run time**: not deterministic per sheet. **Reading the print (OCR)**:
   stopped by the owner. **AI**: never for printed details.
 
 ## Limits and next steps
 
-- **The real targets are not reached.** At 97 % recall about 57 % of the marked sheets hold a correction (about 7.3 %
-  of all sheets, 1.1 lakh of 15 lakh, against a floor of about 59,000); 90 % precision is reached only at about 86 %
-  recall. The gap is the boundary between a short strike through printed letters and a stray stroke touching them,
-  and between faint writing and faint traces: 127 of the 205 false alarms are stray strokes, most of them on or next
-  to print. More labelled real marks of exactly that boundary (strikes and strays on print) are the most promising
-  next step; then a second stage that sees the mark's pixels (the CNN gained up to 6 points) if a model file is
-  acceptable.
-- Single synthetic letters are found less than half the time under `"corrections"` (real single letters are rare in
-  the labels; the real written values are found at 98 %).
-- The changed scans not trained for (a jagged dark edge, resolution below about 0.7, JPEG quality 50) mark 5-11 % of
-  clean sheets; a batch scanned differently should be measured before it is run.
-- The recall estimate over all sheets rests on 400 random sheets without a candidate holding none (upper bound
-  above); WP-K's fresh-sheet measurement is the check of both numbers.
-- Trained and measured on one sheet design (the owner's) and three batches; another design needs its own
-  measurement. Faint pencil paler than about grey 205 on paper 240 is below the ink floor.
+- **Balanced, not the original targets**: about 86 % of marked sheets real and 89.5 % of corrections caught; 97 %
+  recall costs precision below 50 % (the curve). Most misses are written values and notes the second stage scores
+  low (19 written, 14 notes of 52 missed sheets), then letters over print and short strikes; most false alarms are
+  stray strokes on or next to print.
+- **Synthetic marks are found far less than real ones** at this point (53-65 %; single letters under 17 %): an
+  isolated letter, a short strike or a letter over print on a real sheet is at risk. More labelled real marks of those
+  kinds are the most promising next step.
+- **Speed**: within the limits on one process per core and on E-cores; 24 ms with both threads of every P-core busy.
+  The remaining cost is the cut (3 ms, the caller's `page_crop`) and the coloured backstop (2.3 ms).
+- Changed scans not trained for still raise P1's marks (a jagged dark edge, JPEG quality 50: 11-13 % of clean sheets)
+  but not the default policy's (under 2.3 %).
+- Trained and measured on one sheet design (the owner's) and eleven batches; another design needs its own measurement.
+  Faint pencil paler than about grey 205 on paper 240 is below the ink floor; the half-resolution finder misses faint
+  pencil more often than the full one.
+
+## History
+
+- Round 1 (22 November): finder v4, two tree models on synthetic marks and sheet labels; on WP-L's half 2 (used once):
+  64.6 % / 84.9 % (V1), 73.2 % / 85.0 % (V2), marking 5.17 %.
+- Round 2 (23 November, early): finder v6 (robust to edges, resolution, JPEG), one tree model on WP-L's mark-by-mark
+  labels, the recall-first rule (threshold 0.06): nested CV 56.8 % / 96.1 % (V2) on the old sheets; on the fresh set
+  (WP-K) 43.9 % / 98.5 %.
