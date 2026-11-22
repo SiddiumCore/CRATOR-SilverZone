@@ -3,8 +3,9 @@ only need the correction window").
 
 * The template: a zone ``kind: "correction"`` with print boxes and areas left out, no column, never read; a
   printed-details zone saved before (ADR-055) is the same window.
-* The check: one detector entry point (``correction.correction_marks``), today ``printed_check.marks``; made by the
-  bubble reading on every straightened sheet (``runner.SheetProcessor``), its verdict in the record row.
+* The check: one detector entry point (``correction.correction_marks``), the correction check of ADR-065
+  (``correction_marks.marks``, policy "corrections"); made by the bubble reading on every straightened sheet
+  (``runner.SheetProcessor``, which checks the check's model first), its verdict in the record row.
 * The Correction column: 1 / 0 whenever the check ran (Handwriting Off too), blank when it could not; a batch read
   before keeps its own check's answer.
 """
@@ -127,8 +128,10 @@ def test_the_check_says_marked_clean_or_unchecked(tmp_path):
 
 
 def test_every_check_goes_through_the_one_detector_entry_point(tmp_path, monkeypatch):
-    """ADR-064: the accurate detector replaces ``correction_marks`` (and ``correction_prepare``) and nothing else; today
-    they are printed_check.marks and template_part unchanged."""
+    """ADR-064: the accurate detector replaces ``correction_marks`` (and ``correction_prepare``) and nothing else; they
+    are ADR-065's ``correction_marks.marks`` (policy "corrections") and ``correction_marks.prepare``."""
+    from src.generic import correction_marks as finder
+
     calls = []
     real = correction.correction_marks
 
@@ -145,23 +148,32 @@ def test_every_check_goes_through_the_one_detector_entry_point(tmp_path, monkeyp
     assert calls == [((220, 700, 3), [[10, 40, 420, 46], [10, 110, 70, 56]], [[450, 40, 200, 60], [500, 150, 150, 40]])]
     crop = printed_check.page_crop(cv2.imread(str(scan)), np.eye(3), WINDOW["rect"])
     rects = [box["rect"] for box in WINDOW["printBoxes"]]
-    assert real(crop, rects, [], None, None) == printed_check.marks(crop, rects, [], None, None)
+    assert real(crop, rects, [], None, None) == finder.marks(crop, rects, [], None, None, policy="corrections")
+    reference = check.reference(0)
+    prepared = correction.correction_prepare(reference, crop.shape[:2], rects)
+    assert prepared.keys() == finder.prepare(reference, crop.shape[:2], rects).keys()
+    assert real(crop, rects, [], None, prepared) == finder.marks(crop, rects, [], reference, None, policy="corrections")
 
 
-def test_a_legacy_window_is_checked_against_the_page_picture_exactly_as_before(tmp_path):
-    """A printed-details zone of a run snapshot made before: the same verdict as ADR-055's PrintedCheck (the owner's
-    7,117 aligned sheets: 0 differences, ADR-064)."""
-    from src.generic.handwriting import PrintedCheck
+def test_a_legacy_window_is_checked_against_the_page_picture_as_before(tmp_path):
+    """A printed-details zone of a template or run snapshot made before: the same detector entry point, with the page
+    picture as its template picture (white beyond the page, as before ADR-064). Since ADR-065 its verdict is the new
+    check's; ADR-055's PrintedCheck answers only for batches read before (``sheet_state``)."""
+    from src.generic import correction_marks as finder
 
     folder = tmp_path / "template"
     folder.mkdir()
     cv2.imwrite(str(folder / "reference.jpg"), _page(name="ORVA TELIN"))
-    old = PrintedCheck({"crator": {"zones": [OLD, CONTACT, BARCODE]}}, folder)
     new = correction.CorrectionCheck.for_template({"zones": [OLD, CONTACT, BARCODE]}, folder)
+    reference = printed_check.page_crop(cv2.imread(str(folder / "reference.jpg")), np.eye(3), OLD["rect"])
+    assert np.array_equal(new.reference(0), reference)
+    rects = [output["rect"] for output in OLD["outputs"]]
     for index, blue in enumerate((False, True)):
         scan = tmp_path / f"s{index}.png"
         cv2.imwrite(str(scan), _page(blue_pen=blue))
-        assert bool(old.marked(scan, np.eye(3))) == (new.state(scan, np.eye(3))["printedCheck"] == "marked") == blue
+        crop = printed_check.page_crop(cv2.imread(str(scan)), np.eye(3), OLD["rect"])
+        expected = finder.marks(crop, rects, [BARCODE["rect"], OLD["ignore"][0]], reference, None, policy="corrections")["marked"]
+        assert (new.state(scan, np.eye(3))["printedCheck"] == "marked") == expected == blue
 
 
 def test_a_new_window_takes_the_template_picture_beyond_the_page_from_reference_full(tmp_path):
@@ -181,11 +193,17 @@ def test_a_new_window_takes_the_template_picture_beyond_the_page_from_reference_
     assert legacy.reference(0)[50, 720].min() > 200  # as before ADR-064: white beyond the page
 
 
-def test_the_bubble_reading_checks_every_straightened_sheet(tmp_path):
+def test_the_bubble_reading_checks_every_straightened_sheet(tmp_path, monkeypatch):
     """runner.SheetProcessor: the record row says the check's verdict (``printedCheck``); a template without a window
-    gets no such key."""
+    gets no such key. A template with a window has the check's model checked first (ADR-065: in a release it is
+    encrypted; a damaged or missing one stops the batch before any sheet is read)."""
     from src.engine import template_documents as documents
+    from src.generic import model_assets
     from src.generic.runner import SheetProcessor
+
+    groups = []
+    real_validate = model_assets.validate_encrypted_models
+    monkeypatch.setattr(model_assets, "validate_encrypted_models", lambda *, group=None: groups.append(group) or real_validate(group=group))
 
     def processor(zones):
         source = tmp_path / ("with" if zones else "without")
@@ -201,9 +219,11 @@ def test_the_bubble_reading_checks_every_straightened_sheet(tmp_path):
     cv2.imwrite(str(clean), _page())
     cv2.imwrite(str(written), _page(blue_pen=True))
     with_window = processor([WINDOW, CONTACT])
+    assert groups == ["correction"]
     assert with_window.process(0, clean)["printedCheck"] == "clean"
     assert with_window.process(1, written)["printedCheck"] == "marked"
     assert "printedCheck" not in processor([CONTACT]).process(0, written)
+    assert groups == ["correction"]  # no window: no model to check
 
 
 # ------------------------------------------------------------------------------------------ the Correction column

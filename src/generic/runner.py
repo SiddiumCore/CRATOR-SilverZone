@@ -373,6 +373,10 @@ class SheetProcessor:
         from src.generic.correction import CorrectionCheck
 
         self.correction = CorrectionCheck.for_template(self.meta, self.snapshot_path.parent, Path(template_source_dir))
+        if self.correction is not None:  # its model (ADR-065), checked before any sheet is read
+            from src.generic.model_assets import validate_encrypted_models
+
+            validate_encrypted_models(group="correction")
         # A run with handwriting: leave how each sheet was straightened for the
         # handwriting reader, which then does not straighten it again
         # (src/generic/handwriting.py, "Sheets straightened by the bubble workers").

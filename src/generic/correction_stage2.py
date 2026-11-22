@@ -4,7 +4,7 @@ tools/correction_model from the owner's sheets labelled mark by mark (1,385 shee
 Each tree is a flat list of nodes [feature, threshold, left, right, value]; a leaf has feature -1."""
 
 FEATURES = ('log_extent', 'log_ink', 'log_width', 'log_height', 'stroke', 'spread', 'log_turn', 'pieces', 'holes', 'fill', 'darkness', 'coloured', 'on_text', 'text_core', 'text_below', 'text_above', 'text_near', 'text_inside', 'peak', 'mean', 'angle', 'elongation', 'rel_height', 'text_gap', 'strong', 'corners', 'hu1', 'hu2', 'hu3', 'hu4', 'hu5', 'hu6', 'hu7', 'letters_touched', 'contact', 'letters_both_sides', 'chars_through', 'ends_at_text', 'row_cover', 'row_chars', 'edge_gap', 'edge_run', 'box_gap', 'ink_vs_text', 'stroke_vs_text')
-THRESHOLD = 0.06
+THRESHOLD = 0.7
 MODELS = [
     {"base": 0.54326, "rate": 0.1, "trees": [
         [[24, 0.42525, 1, 8, 0.0], [1, 5.6113, 2, 5, 0.0], [5, 3.2433, 3, 4, 0.0], [-1, 0.0, -1, -1, -2.5152], [-1, 0.0, -1, -1, -1.5459], [10, 0.2822, 6, 7, 0.0], [-1, 0.0, -1, -1, -1.5134], [-1, 0.0, -1, -1, 0.91399], [34, 0.5284, 9, 12, 0.0], [18, 0.97275, 10, 11, 0.0], [-1, 0.0, -1, -1, -0.19008], [-1, 0.0, -1, -1, 1.4722], [3, 2.97, 13, 14, 0.0], [-1, 0.0, -1, -1, -1.6864], [-1, 0.0, -1, -1, 0.2512]],

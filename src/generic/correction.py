@@ -15,10 +15,12 @@ the bubble worker: runner.SheetProcessor), and its record row says so (``printed
 is the same window (``windows``): its values' boxes are its print boxes, it is never read and has no columns.
 
 **The detector** is one function, ``correction_marks`` (with ``correction_prepare`` for the part that depends on the
-template alone); every check of a sheet goes through it. It is today's ``printed_check.marks`` unchanged, until the
-accurate detector replaces it (ADR-064). Its inputs, per window: the window's crop of the scan (colour, one pixel per
-template unit), the print boxes and the areas not looked at relative to that crop (the window's ``ignore`` and every
-other zone of the template that overlaps it, such as the barcodes), and the template picture's crop of the window.
+template alone); every check of a sheet goes through it. It is the correction check of ADR-065
+(``src/generic/correction_marks.py``: a learned print-versus-writing finder and a second stage that keeps corrections
+only, the policy ``"corrections"``; its operating point is ``THRESHOLD`` in ``correction_stage2.py``). Its inputs, per
+window: the window's crop of the scan (colour, one pixel per template unit), the print boxes and the areas not looked
+at relative to that crop (the window's ``ignore`` and every other zone of the template that overlaps it, such as the
+barcodes), and the template picture's crop of the window.
 """
 
 from __future__ import annotations
@@ -39,12 +41,16 @@ ROW_KEY = "printedCheck"
 
 # ------------------------------------------------------------------------------------------------ the detector
 
+# The policy the run uses (ADR-065): corrections only; "P1" (any mark of the size floor) is kept in the module.
+POLICY = "corrections"
+
+
 def correction_prepare(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects: Sequence[Sequence[float]]) -> Any:
     """What the detector takes from the template picture of a window, the same for every sheet (made once per window
-    and crop size): today ``printed_check.template_part``."""
-    from src.generic.printed_check import template_part
+    and crop size): ``correction_marks.prepare`` (ADR-065)."""
+    from src.generic import correction_marks as detector
 
-    return template_part(reference, shape, value_rects)
+    return detector.prepare(reference, shape, value_rects)
 
 
 def correction_marks(
@@ -57,11 +63,12 @@ def correction_marks(
     """THE detector: writing on a window of one sheet, ``{"marked": bool, ...}``. ``crop``: the window (colour, one
     pixel per template unit, ``printed_check.page_crop``); ``value_rects``: the print boxes and ``ignore_rects``: the
     areas not looked at, both relative to the crop; ``reference``: the template picture's crop of the window;
-    ``prepared``: ``correction_prepare(reference, crop's shape, value_rects)``, made once by the caller. Today:
-    ``printed_check.marks`` unchanged (ADR-064: the accurate detector replaces it here, nowhere else)."""
-    from src.generic.printed_check import marks
+    ``prepared``: ``correction_prepare(reference, crop's shape, value_rects)``, made once by the caller. The correction
+    check of ADR-065, ``correction_marks.marks`` under ``POLICY`` (ADR-064: the accurate detector replaces the rules
+    here, nowhere else); ``where`` (the marks that count, relative to the crop) is for the drawer's Test."""
+    from src.generic import correction_marks as detector
 
-    return marks(crop, value_rects, ignore_rects, reference, prepared)
+    return detector.marks(crop, value_rects, ignore_rects, reference, prepared, policy=POLICY)
 
 
 # ------------------------------------------------------------------------------------------------ the windows
