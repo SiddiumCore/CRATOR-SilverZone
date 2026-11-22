@@ -2,4 +2,4 @@
 
 APP_ID = "crator-omr"
 APP_NAME = "CRATOR"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.5.0"
