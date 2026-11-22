@@ -21,6 +21,8 @@ from src.generic.print_reuse import PrintReuse, with_read_once
 from tests.test_hw_reader import _fake, _watch_revocation
 from tests.test_print_reuse import _read, _same_as_read, _sheets, _small_card_reading, _zone
 
+pytestmark = pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
+
 needs_reader = pytest.mark.skipif(not hl.available(), reason="the offline reader is not installed")
 
 CARD_READ = "the graphics card was in use"  # why a sheet is planned without the layer (the reuse record)

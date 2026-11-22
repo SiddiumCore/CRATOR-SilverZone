@@ -22,6 +22,12 @@ ZONES = [
     {"id": "z_printed", "kind": "handwriting", "name": "Printed details", "engine": "local", "printed": True, "rect": [0, 180, 1000, 180],
      "outputs": [{"name": "Participant_Name_Printed", "rect": [10, 218, 600, 60]}, {"name": "Section_Printed", "rect": [140, 294, 100, 58]}]},
 ]
+# A batch read before ADR-064 keeps its printed-details zone as that version compiled it (its run snapshot is raw):
+# its printed values are columns of the batch, its check's answer is in its handwriting rows.
+OLD_PRINTED = {"id": "z_printed", "kind": "handwriting", "name": "Printed details", "rect": [0, 180, 1000, 180], "required": False,
+               "engine": "local", "charset": "text", "printed": True,
+               "outputs": [{"name": "Participant_Name_Printed", "hint": "", "rect": [10, 218, 600, 60]},
+                           {"name": "Section_Printed", "hint": "", "rect": [140, 294, 100, 58]}]}
 WORDS = ["MAPLE", "RIVER", "STONE", "CLOUD", "?", "", "LEAF*", "1"]
 
 
@@ -31,6 +37,7 @@ def make_record(tmp_path: Path, count: int, seed: int, handwriting: str = "part"
     folder = out / ".crator"
     (folder / "template").mkdir(parents=True)
     meta = normalize_crator({"fields": [ROLL], "zones": ZONES}, PAGE)
+    meta["zones"] = [OLD_PRINTED if zone["id"] == "z_printed" else zone for zone in meta["zones"]]  # as read before ADR-064
     (folder / "template" / "template.json").write_text(json.dumps({"crator": meta}), encoding="utf-8")
     columns = ["Q1", "Q2", "roll", "Date", "Mobile", "Email", "School", "Participant_Name_Printed", "Section_Printed"]
     (folder / "run.json").write_text(json.dumps({"columns": columns, "counts": {"total": count}, "intelligenceColumns": ["Q1", "Q2"],

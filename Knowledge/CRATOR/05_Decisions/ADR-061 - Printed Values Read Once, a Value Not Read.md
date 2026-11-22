@@ -8,6 +8,11 @@ tags: [crator, decision/adr, handwriting, offline-reader, printed-details, perfo
 
 # ADR-061: A value set "Do not read", and printed values read once per print
 
+> **Superseded in part by ADR-064 (22 November 2026):** printed values are not read any more, so nothing is read once:
+> steps 2 to 5 are unreachable (the drawer's tick, Settings > Printed values read once, the agent's `printedReadOnce` and
+> the worker's `--hwReadOnce` are removed; the modules are deleted in a later cleanup, ADR-064 Next steps). Step 1,
+> "Do not read this value", stays.
+
 - Status: built and tested in source on 14 November 2026 (branch `wp-f`, on `wp-d`). Step 1 ("Do not read") ships
   without the rest; the read-once layer does nothing for a template that ticks no value.
 - Builds on ADR-055 (printed details and their check), ADR-059 (the offline reader's parts, the graphics card and its

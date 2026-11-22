@@ -25,9 +25,6 @@ export type Preferences = {
 	 * (Automatic, the default) or "off" (always the processor). The card is checked against the processor (ADR-059: what the checks guarantee, and the
 	 * one case they cannot rule out). */
 	handwritingCard: "auto" | "off";
-	/** Printed values ticked "read it once" in their template are read once per print ("on", the default) or every
-	 * value is read on every sheet ("off"; ADR-061). */
-	printedReadOnce: "on" | "off";
 	workersMode: WorkersMode;
 	/** The Custom worker count (null until one is chosen). */
 	workers: number | null;
@@ -65,7 +62,6 @@ export const DEFAULT_PREFS: Preferences = {
 	formats: ["csv", "xlsx"],
 	handwriting: "template",
 	handwritingCard: "auto",
-	printedReadOnce: "on",
 	workersMode: "balanced",
 	workers: null,
 	outputMode: "replace",
@@ -99,14 +95,14 @@ const PREFS_KEY = "crator-prefs-v2";
  * is kept. Unknown values fall back to the defaults.
  */
 export function migratePreferences(raw: Record<string, unknown>): { prefs: Preferences; checkWorkers: boolean } {
-	const prefs = { ...DEFAULT_PREFS, ...raw } as Preferences & { readHandwriting?: unknown };
+	const prefs = { ...DEFAULT_PREFS, ...raw } as Preferences & { readHandwriting?: unknown; printedReadOnce?: unknown };
 	delete prefs.readHandwriting;
+	delete prefs.printedReadOnce; // Settings > Printed values read once left with the printed values (ADR-064)
 	const rules = typeof raw.handwritingRules === "number" ? raw.handwritingRules : 0;
 	if (rules < HANDWRITING_RULES && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
 	prefs.handwritingRules = HANDWRITING_RULES;
 	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
 	if (prefs.handwritingCard !== "auto" && prefs.handwritingCard !== "off") prefs.handwritingCard = DEFAULT_PREFS.handwritingCard;
-	if (prefs.printedReadOnce !== "on" && prefs.printedReadOnce !== "off") prefs.printedReadOnce = DEFAULT_PREFS.printedReadOnce;
 	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
 	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
 	if (prefs.aiAfter !== "batch" && prefs.aiAfter !== "now") prefs.aiAfter = DEFAULT_PREFS.aiAfter;

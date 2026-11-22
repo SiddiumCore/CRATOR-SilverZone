@@ -40,6 +40,8 @@ export const ZONE_TOOLS: Array<{ kind: ZoneKind; label: string; hint: string; ke
 	{ kind: "icr", label: "ICR boxes", hint: "Row of boxes with one handwritten character each (mobile number, date). Read offline.", key: "k" },
 	{ kind: "handwriting", label: "Handwriting", hint: "Free handwriting (name, e-mail) read offline or with AI.", key: "w" },
 	{ kind: "image", label: "Image crop", hint: "Save this area of every sheet as a picture (photo, signature).", key: "g" },
+	// SilverZone (ADR-064): the details printed on the sheet, never read; a sheet written on there gets 1 in Correction.
+	{ kind: "correction", label: "Correction window", hint: "Where the details are printed on the sheet (names, school, class, codes). Never read: a sheet a student wrote on there gets 1 in the Correction column.", key: "p" },
 ];
 
 const KIND_DEFAULTS: Record<FieldKind, Partial<BubbleField>> = {
@@ -223,8 +225,7 @@ export function usedColumns(fields: BubbleField[], zones: Zone[]): Set<string> {
 	const columns = new Set<string>();
 	for (const field of fields) for (const column of fieldColumns(field)) columns.add(column.toLowerCase());
 	for (const zone of zones) {
-		const outputs = zone.kind === "handwriting" && zone.outputs?.length ? zone.outputs.map((output) => output.name) : [zone.name];
-		for (const column of outputs) columns.add(column.toLowerCase());
+		for (const column of itemColumns({ zone })) columns.add(column.toLowerCase());
 	}
 	return columns;
 }
@@ -405,7 +406,10 @@ export function movedKeys(keys: string[], moving: Set<string>, index: number): s
 
 /** The columns one item writes to the result files (src/generic/fields.py zone_columns, engine labels or the joined column). */
 export function itemColumns(item: { field: BubbleField } | { zone: Zone }): string[] {
-	if ("zone" in item) return item.zone.kind === "handwriting" && item.zone.outputs?.length ? item.zone.outputs.map((output) => output.name) : [item.zone.name];
+	if ("zone" in item) {
+		if (item.zone.kind === "correction") return []; // the correction window has no column (ADR-064)
+		return item.zone.kind === "handwriting" && item.zone.outputs?.length ? item.zone.outputs.map((output) => output.name) : [item.zone.name];
+	}
 	return fieldColumns(item.field);
 }
 
@@ -487,7 +491,7 @@ export function resultColumns(meta: TemplateDocument["crator"], layers: Array<{ 
  * other print (owner, 1 November 2026). Any other two items must not overlap, or the same bubbles or code
  * would be read twice, or the wrong ink read. Touching edges (as smart guides leave them) do not overlap.
  */
-export const OVERLAP_FREE: ReadonlySet<string> = new Set(["image", "handwriting"]);
+export const OVERLAP_FREE: ReadonlySet<string> = new Set(["image", "handwriting", "correction"]);
 const OVERLAP_SLACK = 1;
 
 /** Overlapping pairs of items that must not overlap, keyed "a|b" (item keys, sorted), with their names. */
@@ -515,7 +519,23 @@ export function newOverlap(before: TemplateDocument["crator"], after: TemplateDo
 	return null;
 }
 
-const ZONE_PREFIX: Record<ZoneKind, string> = { barcode: "barcode", qr: "qr", icr: "icr", handwriting: "handwriting", image: "image" };
+const ZONE_PREFIX: Record<ZoneKind, string> = { barcode: "barcode", qr: "qr", icr: "icr", handwriting: "handwriting", image: "image", correction: "correction" };
+
+/** The boxes inside a zone, drawn on the sheet and kept inside it: a handwriting box's values with their own box, or
+ * a correction window's print boxes (ADR-064). */
+export function innerBoxes(zone: Zone): Array<{ name: string; rect: [number, number, number, number] }> {
+	if (zone.kind === "correction") return zone.printBoxes ?? [];
+	if (zone.kind !== "handwriting") return [];
+	return (zone.outputs ?? []).filter((output) => output.rect).map((output) => ({ name: output.name, rect: output.rect! }));
+}
+
+/** ``zone`` with its inner boxes (``innerBoxes``) moved by (dx, dy); {} when it has none. */
+export function movedInnerBoxes(zone: Zone, dx: number, dy: number): Partial<Zone> {
+	const move = (rect: [number, number, number, number]): [number, number, number, number] => [rect[0] + dx, rect[1] + dy, rect[2], rect[3]];
+	if (zone.kind === "correction") return zone.printBoxes?.length ? { printBoxes: zone.printBoxes.map((box) => ({ ...box, rect: move(box.rect) })) } : {};
+	if (!zone.outputs?.some((output) => output.rect)) return {};
+	return { outputs: zone.outputs.map((output) => (output.rect ? { ...output, rect: move(output.rect) } : output)) };
+}
 
 /** Zones that still carry an automatic name are renamed barcode_1, barcode_2 ... by screen position. */
 export function renameAutoZones(zones: Zone[]): Zone[] {

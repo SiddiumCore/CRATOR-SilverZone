@@ -115,6 +115,7 @@ def _read(tmp_path, sheets, name, zone, monkeypatch, read_once=True, **reading):
 
 
 @needs_reader
+@pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 def test_a_print_read_once_gives_every_sheet_the_model_s_own_reading_and_spares_the_model(tmp_path, sheets, monkeypatch):
     plain, none, _ = _read(tmp_path, sheets, "plain", _zone(read_once=()), monkeypatch)
     once, record, asked = _read(tmp_path, sheets, "once", _zone(), monkeypatch)
@@ -143,6 +144,7 @@ def test_a_print_read_once_gives_every_sheet_the_model_s_own_reading_and_spares_
 
 
 @needs_reader
+@pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 def test_the_settings_switch_off_reads_every_value(tmp_path, sheets, monkeypatch):
     rows, record, asked = _read(tmp_path, sheets, "off", _zone(), monkeypatch, read_once=False)
     assert not any(row.get("reused") for row in rows.values())
@@ -173,6 +175,7 @@ def test_only_admitted_printed_values_are_read_once():
     assert reuse.columns == ["Subject_Printed"] and "not to be read" in refused["Class_Printed"]
 
 
+@pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 def test_the_template_keeps_read_once_only_when_on():
     zone = _zone()
     zone["outputs"][2]["readOnce"] = "yes"
@@ -219,6 +222,7 @@ def _noted(monkeypatch):
 
 
 @needs_reader
+@pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monkeypatch):
     """Under rule R (ADR-059 item 35) nothing the card reads comes near a print. A card right on every batch shape's
     first (checked) batch and wrong after it (its wrong answers change the text), never caught, reads every sheet, and
@@ -242,6 +246,7 @@ def test_a_card_wrong_on_unchecked_batches_never_teaches_a_print(tmp_path, monke
 
 
 @needs_reader
+@pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 @pytest.mark.parametrize("late", [0.0, 3.0])
 def test_a_card_caught_giving_wrong_answers_leaves_every_value_as_the_processor_reads_it(tmp_path, monkeypatch, late):
     """A card right on each batch shape's first, checked, batch and wrong after it (its wrong answers change the text),

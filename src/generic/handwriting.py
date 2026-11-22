@@ -859,9 +859,12 @@ def carried_values(final_path: Path, planned: set, key_of: Optional[KeyOf] = Non
             crossed = [column for column in row.get("crossed") or [] if column in values]
             ai_boxed = [column for column in row.get("aiBoxed") or [] if column in values]
             disagree = {column: text for column, text in (row.get("disagree") or {}).items() if column in values}
+            # A batch read before ADR-064: its printed values are not read again, nor is its check (ADR-055) made again.
+            marked = [column for column in row.get("marked") or [] if column in values]
             carried[key_of(row["path"])] = {
                 "values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}),
                 **({"aiBoxed": ai_boxed} if ai_boxed else {}), **({"disagree": disagree} if disagree else {}),
+                **({"marked": marked} if marked else {}),
             }
         elif carried:
             carried.pop(key_of(row["path"]), None)
@@ -1946,6 +1949,8 @@ def run_handwriting_extraction(
                 row["aiBoxed"] = keep["aiBoxed"]
             if keep.get("disagree"):
                 row["disagree"] = keep["disagree"]
+            if keep.get("marked") and not row.get("marked"):
+                row["marked"] = keep["marked"]  # ADR-064: a batch read before it keeps its check's verdict
         return row
 
     pending = [path for path in sheets if keys(path) not in results] if results else list(sheets)

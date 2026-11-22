@@ -33,7 +33,13 @@ WORDS = ["MAPLE", "RIVER", "STONE", "Ünïcode", "?", "", "LEAF*", "1", "50%", "
 
 
 def make_meta():
-    return normalize_crator({"fields": [ROLL, SEAT], "zones": ZONES}, PAGE)
+    """The template as the batch's run snapshot holds it: a batch read before ADR-064 keeps its printed-details zone as
+    that version compiled it (raw in the snapshot; its printed values are columns of the batch)."""
+    from tests.test_overlay import OLD_PRINTED
+
+    meta = normalize_crator({"fields": [ROLL, SEAT], "zones": ZONES}, PAGE)
+    meta["zones"] = [OLD_PRINTED if zone["id"] == "z_printed" else zone for zone in meta["zones"]]
+    return meta
 
 
 def hw_row(rng, path: str, rel: str):

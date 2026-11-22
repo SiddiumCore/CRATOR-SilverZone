@@ -247,6 +247,13 @@ class TemplateLibrary:
             document = import_legacy(document, name=template_id.replace("-", " ").title())
         document["crator"]["id"] = template_id
         document["crator"]["builtin"] = folder.resolve().parent == self.builtin_root.resolve()
+        # A printed-details zone saved before ADR-064 is a correction window now (as fields.normalize_zone reads it):
+        # the drawer and every screen see the window, and its next save stores it so.
+        from src.generic.correction import from_printed_zone
+
+        zones = document["crator"].get("zones")
+        if isinstance(zones, list) and any(from_printed_zone(zone) is not None for zone in zones):
+            document["crator"]["zones"] = [from_printed_zone(zone) or zone for zone in zones]
         return document
 
     def load(self, template_id: str) -> Dict[str, Any]:
@@ -289,7 +296,7 @@ class TemplateLibrary:
             "pageDimensions": document.get("pageDimensions"),
             "questions": questions,
             "fields": len(meta.get("fields") or []),
-            "zones": {kind: sum(1 for zone in zones if zone.get("kind") == kind) for kind in ("barcode", "qr", "icr", "handwriting", "image")},
+            "zones": {kind: sum(1 for zone in zones if zone.get("kind") == kind) for kind in ("barcode", "qr", "icr", "handwriting", "image", "correction")},
             "handwritingEngines": {
                 engine: sum(1 for zone in zones if zone.get("kind") == "handwriting" and (zone.get("engine") or "gemini") == engine)
                 for engine in ("gemini", "local")

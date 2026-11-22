@@ -385,7 +385,6 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" as const } : {}),
 		...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
 		handwritingDevice: prefs.handwritingCard,
-		printedReadOnce: prefs.printedReadOnce,
 	});
 
 	/**

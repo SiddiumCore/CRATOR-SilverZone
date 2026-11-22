@@ -39,6 +39,7 @@ import {
 	Trash,
 	UploadSimple,
 	Warning,
+	NotePencil,
 } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import {
@@ -100,10 +101,12 @@ import {
 	fieldSummary,
 	fitFieldToRect,
 	gridPatch,
+	innerBoxes,
 	itemColumns,
 	kindDefaults,
 	layerSequence,
 	linkedSize,
+	movedInnerBoxes,
 	movedKeys,
 	newId,
 	newOverlap,
@@ -184,6 +187,7 @@ const TOOL_ICONS: Record<string, JSX.Element> = {
 	icr: <NumberSquareOne size={18} />,
 	handwriting: <Signature size={18} />,
 	image: <ImageIcon size={18} />,
+	correction: <NotePencil size={18} />,
 };
 
 const DEFAULT_GRID: Record<FieldKind, [number, number]> = {
@@ -688,7 +692,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// Another tool, another selection, or the value gone: no value box is being drawn any more.
 	useEffect(() => {
 		if (!valueBox) return;
-		if (tool !== "handwriting" || singleZone?.id !== valueBox.zoneId || !valueBoxZone?.outputs?.[valueBox.index] || (valueBoxZone.outputs?.length ?? 0) < 2) setValueBox(null);
+		// A correction window's print box (ADR-064) is drawn with its own tool, a value's box with the handwriting tool.
+		const window = valueBoxZone?.kind === "correction";
+		const gone = window ? !valueBoxZone?.printBoxes?.[valueBox.index] : !valueBoxZone?.outputs?.[valueBox.index] || (valueBoxZone.outputs?.length ?? 0) < 2;
+		if (tool !== (window ? "correction" : "handwriting") || singleZone?.id !== valueBox.zoneId || gone) setValueBox(null);
 	}, [valueBox, tool, singleZone?.id, valueBoxZone]);
 
 	// Undo or delete can remove selected items: keep the selection to what exists.
@@ -1028,6 +1035,20 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			const index = valueBox.index;
 			setValueBox(null);
 			setTool("select");
+			if (zone?.kind === "correction") {
+				// A correction window's print box (ADR-064): kept inside the window.
+				const box = zone.printBoxes?.[index];
+				const inside = box ? intersectRect(rawRect, zone.rect) : null;
+				if (!box) return;
+				if (!inside || inside[2] < 4 || inside[3] < 4) {
+					toast("info", "Draw the print box inside its correction window", `Drag over the part of “${zone.name}” where ${box.name} is printed.`);
+					return;
+				}
+				const rect = inside.map((value) => Math.round(value)) as Zone["rect"];
+				update((meta) => ({ ...meta, zones: meta.zones.map((item) => (item.id === zone.id ? { ...item, printBoxes: (item.printBoxes ?? []).map((printBox, i) => (i === index ? { ...printBox, rect } : printBox)) } : item)) }), { guard: true });
+				setSelection([{ type: "zone", id: zone.id }]);
+				return;
+			}
 			if (!zone || !zone.outputs?.[index]) return;
 			const inside = intersectRect(rawRect, zone.rect);
 			if (!inside || inside[2] < 4 || inside[3] < 4) {
@@ -1070,6 +1091,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			// Read as Use defaults sets it (offline when this computer has the reader).
 			...(kind === "handwriting" ? { ...zoneDefaultsPatch({ id: "", kind, name: kind, rect }, handwritingEngine), outputs: [] } : {}),
 			...(kind === "barcode" ? { symbology: "any" } : {}),
+			...(kind === "correction" ? { printBoxes: [] } : {}),
 		};
 		if (!update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }), { guard: true })) return;
 		setSelection([{ type: "zone", id: zone.id }]);
@@ -1414,7 +1436,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		const own = new Set(columnEntries.map((entry) => entry.column));
 		const keys: string[] = [];
 		if (zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column)))) keys.push("check");
-		if (zones.some((zone) => zone.kind === "handwriting" && zone.printed === true && itemColumns({ zone }).some((column) => own.has(column)))) keys.push("correction");
+		// A correction window (ADR-064) gives the Correction column.
+		if (zones.some((zone) => zone.kind === "correction")) keys.push("correction");
 		return keys;
 	}, [zones, columnEntries]);
 	const columnRows = useMemo(
@@ -1733,7 +1756,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const optionsBar = (
 		<div className="ws-options" role="toolbar" aria-label="Tool options">
-			{valueBox && valueBoxZone ? (
+			{valueBox && valueBoxZone?.kind === "correction" ? (
+				<>
+					<span className="ws-options-tool">
+						{TOOL_ICONS.correction} Print box {valueBoxZone.printBoxes?.[valueBox.index]?.name ?? ""}
+					</span>
+					<span className="ws-options-hint">Drag over the part of “{valueBoxZone.name}” where it is printed. Esc to stop.</span>
+				</>
+			) : valueBox && valueBoxZone ? (
 				<>
 					<span className="ws-options-tool">
 						{TOOL_ICONS.handwriting} Box of {valueBoxZone.outputs?.[valueBox.index]?.name ?? "the value"}
@@ -1892,7 +1922,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					drawingValue={valueBox && valueBox.zoneId === singleZone.id ? valueBox.index : null}
 					onDrawValueBox={(index) => {
 						setValueBox(index === null ? null : { zoneId: singleZone.id, index });
-						setTool(index === null ? "select" : "handwriting");
+						setTool(index === null ? "select" : singleZone.kind === "correction" ? "correction" : "handwriting");
 					}}
 					instructions={document?.crator.handwritingInstructions ?? ""}
 					onInstructions={(text) => update((meta) => ({ ...meta, handwritingInstructions: text.trim() ? text : undefined }), { coalesce: "template:ai-instructions" })}
@@ -2196,15 +2226,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	);
 }
 
-/** A handwriting zone's value boxes moved with it (several values, each with its own box). */
+/** A zone's inner boxes moved with it (a handwriting box's values with their own box, a correction window's print boxes). */
 function movedValueBoxes(zone: Zone, dx: number, dy: number): Partial<Zone> {
-	if (!zone.outputs?.some((output) => output.rect)) return {};
-	return { outputs: zone.outputs.map((output) => (output.rect ? { ...output, rect: [output.rect[0] + dx, output.rect[1] + dy, output.rect[2], output.rect[3]] as Zone["rect"] } : output)) };
+	return movedInnerBoxes(zone, dx, dy);
 }
 
 /** A zone resized to ``rect``, but never smaller than the value boxes inside it (they stay inside the zone). */
 function aroundValueBoxes(zone: Zone, rect: Rect): Zone["rect"] {
-	const boxes = (zone.outputs ?? []).map((output) => output.rect).filter((box): box is Zone["rect"] => Boolean(box));
+	const boxes = innerBoxes(zone).map((box) => box.rect);
 	if (!boxes.length) return rect as Zone["rect"];
 	const x0 = Math.min(rect[0], ...boxes.map((box) => box[0]));
 	const y0 = Math.min(rect[1], ...boxes.map((box) => box[1]));
@@ -2216,7 +2245,7 @@ function aroundValueBoxes(zone: Zone, rect: Rect): Zone["rect"] {
 /** A side panel change of a zone: a new position (X, Y) moves its value boxes with it, and a new size never
  *  leaves one outside it. */
 function withZonePatch(zone: Zone, patch: Partial<Zone>): Zone {
-	if (!patch.rect || !zone.outputs?.some((output) => output.rect)) return { ...zone, ...patch };
+	if (!patch.rect || !innerBoxes(zone).length) return { ...zone, ...patch };
 	const moved = { ...zone, ...patch, ...movedValueBoxes(zone, patch.rect[0] - zone.rect[0], patch.rect[1] - zone.rect[1]) };
 	return { ...moved, rect: aroundValueBoxes(moved, patch.rect) };
 }

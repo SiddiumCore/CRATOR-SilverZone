@@ -194,19 +194,6 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "The box is too small")
         return rect
 
-    # ---------------------------------------------------------- printed values read once (ADR-061)
-
-    @router.post("/read-once")
-    async def read_once(request: Request):
-        """For each printed value (``values``: name, rect, charset), whether it can be read once and reused: names
-        never, a print too small only as a line of words; the reason the drawer shows under the tick."""
-        from src.generic.print_reuse import admission_of
-
-        body = await json_body(request)
-        page = reference_image(body)
-        values = body.get("values") if isinstance(body.get("values"), list) else []
-        return {"values": await run_in_threadpool(lambda: admission_of(page, values[:64]))}
-
     # ---------------------------------------------------------- capabilities
 
     @router.get("/capabilities")

@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import INFORMATION, issue, sheet_status
+from src.generic.correction import MARKED, UNCHECKED, sheet_state
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.value_checks import form_issues
 
@@ -429,6 +430,7 @@ class _Handwriting:
         self.quiet: set = set()  # columns read without flagging unclear handwriting
         self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
         self.printed: List[str] = []  # printed-details columns (src/generic/printed_check.py)
+        self.window = False  # the template has a correction window (ADR-064, src/generic/correction.py)
         self.all_matched = False  # every row is some sheet's exact path (bind): a miss is no row, never resolved
 
     def bind(self, sheet_paths: set) -> "_Handwriting":
@@ -487,6 +489,10 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     from src.generic.handwriting_plan import printed_columns
 
     summary["printedColumns"] = printed_columns(meta)
+    # A correction window (ADR-064): the files have a Correction column, from the bubble reading's check.
+    from src.generic.correction import has_window
+
+    summary["correctionWindow"] = has_window(meta)
     # Values set "Do not read" (ADR-061): blank on every sheet; Results says so instead of showing an empty value.
     from src.generic.handwriting_plan import not_read_columns
 
@@ -496,6 +502,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     handwriting.quiet = quiet_columns(meta)
     handwriting.checks = checked_columns(meta)
     handwriting.printed = list(summary["printedColumns"])
+    handwriting.window = bool(summary["correctionWindow"])
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         if len(rows) <= _BASE_CACHE_ONE:  # a large batch is never kept (review R4-8)
@@ -613,6 +620,8 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             sheet["light"] = layer.get("light", sheet.get("light"))
         sheets.append(sheet)
         written = handwriting.get(str(sheet.get("path", "")))
+        # Correction (ADR-064): the bubble reading's check, or for a batch read before it the handwriting reading's.
+        correction = sheet_state(sheet, written, handwriting.printed, handwriting.window, sheet["values"])
         if written:
             _merge_handwriting(sheet["values"], written)
             # Validated AI boxed readings supersede the offline reader's reasons.
@@ -641,12 +650,14 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                     text = str(offline or "").strip()
                     sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
             # Printed details a student wrote on: one note for the sheet (1 in the Correction column).
-            if any(column in sheet["values"] for column in written.get("marked") or []):
+            if correction == MARKED:
                 sheet["issues"].append(issue("", "pr_marked"))
             sheet["issues"].extend(name_hint_notes(written, sheet["values"]))  # a letter settled by another value (ADR-062)
-        if handwriting.printed and not printed_checked(written, handwriting.printed):
-            # Not checked (Handwriting Off, a sheet that could not be aligned, the check failed): its Correction is
-            # blank, not 0, which would say nothing was written (owner, 12 November 2026).
+        elif correction == MARKED:
+            sheet["issues"].append(issue("", "pr_marked"))
+        if correction == UNCHECKED:
+            # Not checked (a sheet that could not be aligned, the check failed; before ADR-064 also Handwriting Off):
+            # its Correction is blank, not 0, which would say nothing was written (owner, 12 November 2026).
             sheet["printedUnchecked"] = True
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November

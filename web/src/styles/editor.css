@@ -180,6 +180,19 @@
 	stroke: rgba(102, 112, 123, 0.8);
 }
 
+/* The correction window (ADR-064): where the details are printed; its print boxes dashed inside it. */
+.ed-zone.correction rect {
+	fill: rgba(194, 96, 18, 0.05);
+	stroke: rgba(194, 96, 18, 0.85);
+}
+
+.ed-zone.correction .ed-value-box rect {
+	fill: rgba(194, 96, 18, 0.04);
+	stroke: rgba(194, 96, 18, 0.9);
+	stroke-width: 1;
+	stroke-dasharray: 5 3;
+}
+
 .ed-zone text {
 	fill: #14181d;
 	font-family: var(--font-sans);
