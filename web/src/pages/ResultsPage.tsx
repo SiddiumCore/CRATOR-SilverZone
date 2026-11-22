@@ -2649,6 +2649,7 @@ function ReviewView({
 										<span className="xsmall muted">
 											{position >= 0 ? `${formatNumber(position + 1)} of ${formatNumber(total)}` : `Not in this list (${formatNumber(total)} sheets)`} · {detail.folder}
 										</span>
+										{detail.turned && <span className="xsmall muted">Scanned upside down: read and shown upright</span>}
 									</div>
 								</div>
 								<Button size="sm" variant={detail.verified ? "subtle" : "default"} icon={<CheckCircle size={14} weight={detail.verified ? "fill" : "regular"} />} onClick={toggleVerified} data-tip={detail.verified ? "Mark not verified" : "Mark verified"} data-tip-key="V">

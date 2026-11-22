@@ -148,6 +148,8 @@ export type Status = {
 	rate?: number | null;
 	seconds?: number;
 	workers?: { processes: number; threadsPerProcess: number; threads?: number };
+	/** Sheets scanned upside down and read upright (ADR-063). */
+	turned?: number;
 	numThreads?: number;
 	handwriting?: HandwritingRecord;
 	/** The run's id (run.json runId) and, when its result files could not be written, the step and why (ADR-056). */

@@ -1301,6 +1301,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "zones": sheet.get("zones", {}),
                 "light": sheet.get("light", []),
                 "aligned": sheet.get("M") is not None,
+                "turned": bool(sheet.get("turned")),  # scanned upside down: read and shown upright (ADR-063)
                 "hwError": sheet.get("hwError"),
                 "aiRead": sheet.get("aiRead") or {},  # each value AI gave that was laid over tidied or settled (ADR-062)
             }

@@ -1484,6 +1484,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 						)}
 						.
 					</p>
+					{status.turned ? <p className="small muted">{plural(status.turned, "sheet")} scanned upside down: read and shown upright.</p> : null}
 					{status.warnings?.map((warning) => (
 						<Notice key={warning} tone="warning">
 							{warning}

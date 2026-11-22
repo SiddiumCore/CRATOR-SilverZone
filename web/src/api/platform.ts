@@ -506,6 +506,8 @@ export type SheetDetail = SheetRow & {
 	zones: Record<string, { v?: string; fmt?: string; ok?: boolean; low?: boolean }>;
 	light: string[];
 	aligned: boolean;
+	/** Scanned upside down: read, and shown, upright (ADR-063). */
+	turned?: boolean;
 	hwError?: string | null;
 	/** A value AI gave that was laid over tidied or with a letter settled by another value: AI's own reading (ADR-062). */
 	aiRead?: Record<string, string>;
