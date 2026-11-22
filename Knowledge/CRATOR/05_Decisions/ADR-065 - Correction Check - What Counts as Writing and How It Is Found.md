@@ -131,7 +131,7 @@ and gives the share of all 7,117 sheets that would be marked, and that share of 
 | 0.20 | 75.1 % / 95.0 % | 75.1 %, 4.97 %, 74,600 | 67.8 % / 95.0 % | 67.8 %, 4.76 %, 71,400 |
 | 0.30 | 80.4 % / 93.6 % | 80.4 %, 4.58 %, 68,700 | 73.3 % / 93.0 % | 73.3 %, 4.31 %, 64,700 |
 | 0.50 | 85.9 % / 89.3 % | 85.9 %, 4.09 %, 61,300 | 80.0 % / 86.0 % | 80.0 %, 3.65 %, 54,800 |
-| **0.70 (2.5.0, for now)** | 90.2 % / 85.7 % | 90.2 %, 3.74 %, 56,100 | 84.7 % / 82.6 % | 84.7 %, 3.32 %, 49,700 |
+| 0.70 | 90.2 % / 85.7 % | 90.2 %, 3.74 %, 56,100 | 84.7 % / 82.6 % | 84.7 %, 3.32 %, 49,700 |
 | 0.90 | 95.8 % / 81.8 % | 95.8 %, 3.36 %, 50,400 | 89.1 % / 70.7 % | 89.1 %, 2.70 %, 40,500 |
 
 (V1 is a second model fitted on V1's labels, measured the same way; at 0.05 it is 49.7 % / 97.5 %.) With the
@@ -271,6 +271,17 @@ it is a file swap. Checked through a private agent with the owner's migrated tem
   The check alone, paired sheet by sheet in one thread (the scan opened in colour, the window cut, the detector): on
   a P-core 22.8 -> 31.6 ms, on an E-core 38.1 -> 68.8 ms. The finder is slower on the small cores; office PCs
   should be timed before the release.
+
+**Round 3, half resolution, swapped in** (23 November 2026, `int-250`): the five files of `wp-q` 31ac6d8
+(`correction_marks.py` with `FINDER_SCALE` 2, `correction_stage2.py` with its own rule's `THRESHOLD` 0.60,
+`models/correction_marks.onnx`, its `MODELS.md` line, `tests/test_correction_marks.py`), byte for byte; nothing else
+changes. The owner's choice for 2.5.0: a sheet's Correction is AI's verdict on the sheets the local finder flags (any
+mark), 0 on the others; when no AI is used (Offline only, no key, AI failing for a sheet) it is this check's answer
+(WP-AI builds the AI side on a branch from `int-250`). On MBDL001 through private agents (Handwriting Off, two runs
+each, alternating, the PC quiet): Correction 1 on 60 of 2,726 sheets (53 with round 2 at 0.7, 152 with the rules);
+every other column the same; the whole run 32.8-33.4 s against 34.5-35.6 s before the switch and 39.0-39.2 s with
+round 2; the bubble worker's record and check 20-21 ms a sheet against 23-24 and 33. The check alone in one thread:
+16.2 ms on a P-core (18.5 before the switch, 25.6 round 2), 30.0 ms on an E-core (32.6, 52.0).
 
 ## Alternatives tried and not taken
 

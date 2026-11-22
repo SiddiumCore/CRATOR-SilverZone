@@ -11,7 +11,8 @@ tags: [crator, decision/adr, silverzone, printed-details, correction, results, e
 - Status: built and tested in source on 22 November 2026 (branch `wp-p`, on `launch` = `bb079b4`, the published 2.4.0).
   The check's detector is today's (ADR-055) behind one entry point; the accurate detector (WP-Q) replaces it there.
   Since 23 November 2026 (branch `int-250`, for 2.5.0) the entry point calls ADR-065's correction check (policy
-  "corrections", threshold 0.7); a legacy window goes through it too, with its page picture as before.
+  "corrections"; round 3's half-resolution check at its threshold 0.60 since the same day); a legacy window goes
+  through it too, with its page picture as before.
   **SilverZone only**: not in `Update_this.md`.
 - Supersedes in part ADR-055 (the printed values are no longer read; the check, its result and the Correction column
   stay) and ADR-061 steps 2 to 5 (nothing printed is read, so nothing is read once; "Do not read this value", step 1,
