@@ -571,6 +571,13 @@ Each zone is labelled with its name and, once read, its value (for example *Mobi
 
 Normally the scan is shown aligned: cut to the frame between the corner markers and straightened, so the boxes sit exactly on the bubbles. When the corner markers were not found, there is nothing to align to. The viewer then shows the original scan without boxes, with the note *Alignment markers were not found on this sheet, so it is shown unaligned. You can still check and type its values.*
 
+### Sheets scanned upside down {#results-viewer-upside-down}
+<!-- keywords: upside down, turned, rotated, 180 degrees, scanned the wrong way up, read upright -->
+
+A sheet that went through the scanner upside down is read as if it had been scanned upright, and the viewer shows it upright with its boxes on the bubbles. Under the file name the sheet says *Scanned upside down: read and shown upright*. Nothing else marks it: its status, answers, codes and handwriting are those of the sheet scanned upright, and the scan file itself is not changed (**File** and **File Path** name it as it is). See [Sheets scanned upside down](guide:process-upside-down).
+
+A batch processed before CRATOR could do this keeps what it read: a sheet read upside down then stays so in Results and in **Read all handwriting again**. Process that batch again to read it upright.
+
 ### Zones outside the frame {#results-viewer-outside}
 <!-- keywords: outside markers, below markers, contact boxes, extra area, view extent -->
 

@@ -3121,6 +3121,65 @@ CRATOR's test sheets"; 128 test sheets read twice on the card and once on the pr
 check took 9.5 s (the card's start 0.6 s), the button was busy 15.3 s; with the card's lock held by another process
 the answer was "in use" after 0.3 s; nothing left behind.
 
+
+## 46. Sheets scanned upside down are read, copied and shown upright
+
+### What the owner asked
+
+22 November 2026: "Is it possible to rotate the omr to the correct position, if its rotated 180 degrees. It will not
+be rotated 90 degrees ... make it efficient and fast". A sheet scanned upside down must be read exactly as if scanned
+upright (bubbles, codes, handwriting, everything), its JPG copy saved upright, Results showing it upright; the scan
+never changed; an upright sheet never turned. SilverZone ADR-063.
+
+### Behaviour
+
+- Before: the corner marker is the same in every corner, so a turned scan straightened onto an upside-down page with
+  a square frame and was read silently wrong (on 300 of the owner's sheets turned: none refused, every answer and
+  every barcode wrong). One real upside-down scan was in his batches.
+- After the frame is found, the page is compared with the template's picture (`reference.jpg`) as it is and turned
+  180 degrees: the share of the picture's ink within one pixel of the page's ink at 192 x 192 (0.25 ms a sheet).
+  Clearly turned (wins by `TURN_MARGIN` 0.15 and reaches `TURN_FLOOR` 0.40): the grey scan is turned (`cv2.rotate`)
+  and straightened again, kept only when that page is clearly upright; the turn is folded into the scan -> page
+  matrix, so the record's `M` and every later cut from the scan (handwriting, the printed check, Results, AI crops,
+  Evaluate's checked sheets) give the upright pixels, identical to an upright scan's. A frame the checks refuse is
+  tried turned when its page lines up better turned. Not clear either way: read as scanned, as before, with
+  `"orient": [upright, turned]` in the record. A template without a picture: no test.
+- Measured (7,138 sheets of three batches, as scanned, turned losslessly and turned as JPEG: 21,349 pages): right way
+  >= 0.502, wrong way <= 0.365, gap >= 0.259; no wrong decision with any rule from 0.05/0.30 to 0.20/0.45. The
+  constants' comment in `orientation.py` says so; re-measure them on the main CRATOR's own sheet designs before
+  trusting them there (a page that looks the same turned gives "not clear", never a wrong turn).
+- Record: `"turned": 1` on a turned sheet only (an upright sheet's record byte for byte as before); `run.json`
+  `turned` / `orientUnsure` counts when not 0. Process's finished panel: "N sheets scanned upside down: read and shown
+  upright."; Results' sheet panel: "Scanned upside down: read and shown upright". No flag, no status change.
+- The JPG copies made with a run: after the last copy the job (still running) waits for the bubble reading to end,
+  then makes the copy of each sheet the run's record marks turned again, upright, from its scan; every copy is put in
+  place in one step (`patient_io.replace_patiently`), never seen half written; the scans move after the run waits for
+  it. **JPG copies made without reading (the main CRATOR's Tools compression, SilverZone's compress only) have no
+  template and keep the scan's orientation.**
+- A record made before this keeps what it holds (Results, Read handwriting again): such batches must be processed
+  again. Auto-calibration is not changed (it straightens without the frame check).
+
+### Code to port
+
+`src/generic/orientation.py` (new); `src/generic/runner.py`: `straighten_checked` = `_straighten_frame` (the old body,
+with `first=` handing over a refused frame) then `orientation.settle`; `SheetProcessor._process` writes `turned` /
+`orient`; `GenericRun._run` the counts from `RecordSink.orientation_counts` (`src/generic/record_sink.py`);
+`src/generic/frame_check.py` `LazyReference.orientation`; `src/engine/sheet.py` `Straightened.turned` / `orient`;
+`agent/api.py` `run_sheet` `turned`; `agent/app.py` `read_run_counts` `turned`; web `SheetDetail.turned`,
+`RunStatus.turned`, one line each in `ResultsPage.tsx` (sheet head) and `ProcessPage.tsx` (finished panel); Guide
+sections `process-upside-down`, `results-viewer-upside-down`. `src/tools/jpg_compressor.py`
+`compress_image_file(turn=)` and its one-step replace. Only with copies made beside a run (not in the main CRATOR
+today): `src/generic/turned_copies.py`, `upright=` through `begin_compression` / `run_compressor_job` /
+`turn_copies_upright`, `reading_ended` in `start_run`.
+
+### Verified
+
+`tests/test_upside_down.py` (19; the last one goes through the agent with SilverZone's bundle layout, copies and the
+scans move). The owner's three batches old against new: every record byte for byte the same except the one sheet
+really scanned upside down. 300 sheets upright against turned (lossless), on a private agent: every cell of the CSV,
+Excel and Access files the same but the scan's full path; every Results picture of a turned sheet byte for byte its
+upright twin's.
+
 ---
 
 ## Checklist after porting

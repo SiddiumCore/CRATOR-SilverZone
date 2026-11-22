@@ -494,6 +494,24 @@ Read this file first when continuing the project. It contains the current design
       `test_checked_sheets.py`, `test_design_render.py`, `test_eval_design_api.py`, `test_icr_handwriting_local.py`,
       `test_inspection_fixes.py`, `test_model_assets.py`, `test_phase4_review.py`, `test_privacy_acceptance.py`,
       `test_runstore.py`, `test_scoring_excel.py`, `test_usage.py`, `test_value_checks.py`.
+- **22 November 2026: sheets scanned upside down are read, copied and shown upright** ([[Knowledge/CRATOR/05_Decisions/ADR-063 - Sheets Scanned Upside Down Read Upright|ADR-063]];
+  branch `wp-r` from `bb079b4`; `Update_this.md` item 46). Before: a scan turned 180 degrees straightened onto an
+  upside-down page (the marker is the same in every corner) and was read silently wrong (300 of the owner's sheets
+  turned: none refused, every answer and barcode wrong); one real upside-down scan in his batches, EBDL002/EBDL0020114.
+  Now `straighten_checked` compares the page with the template's picture as it is and turned (0.25 ms a sheet);
+  clearly turned: read from the scan turned, the turn in the matrix (`"turned": 1`; Results "Scanned upside down: read
+  and shown upright"; Process "N sheets scanned upside down: read and shown upright."); not clear: read as scanned
+  (`"orient"`, `orientUnsure` in run.json); the run's JPG copies of turned sheets made again upright before the scans
+  move; JPG copies made alone keep the scan's orientation; a record made before keeps what it holds (process such a
+  batch again). Measured: 21,349 pages of three batches, right way >= 0.502, wrong way <= 0.365, gap >= 0.259 (rule
+  0.15 / 0.40); old against new, every record of MBDL001, EBDL002, EBDL004 byte for byte the same but EBDL0020114;
+  end to end on a private agent, 300 sheets upright against the same with 60 turned (lossless, Offline handwriting):
+  CSV, Excel and Access the same in every cell but FILENM, handwriting rows and Read handwriting again the same, 184
+  of 184 Results pictures byte for byte, the drawer's Test the same; 60 JPGs with 12 turned, copies with the run and
+  the scans moved: the 12 copies made again upright (1.2-1.4 grey levels from the upright originals' copies, 29-34 if
+  left turned), the 48 others byte for byte, the 60 scans unchanged after the move. Speed: the test 0.23 ms a sheet;
+  MBDL001 with 13 workers, three pairs under HEAVY.lock, before 15.7 / 18.6 / 17.5 s, now 16.1 / 16.7 / 18.1 s (whole
+  runs vary about 20 % on this PC).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
