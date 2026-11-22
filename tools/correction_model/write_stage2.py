@@ -10,6 +10,13 @@ sys.path.insert(0, str(HERE))
 import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 
 
+RULE = ("# The operating rule, fixed before the clean test (the owner, 23 November 2026: \"balanced\", about 92 % caught and\n"
+        "# about 83 % real): THRESHOLD is the one of the highest recall whose pooled out-of-fold precision (the old and the\n"
+        "# fresh labelled sheets, nested cross-validation by sheet, weighted by the sample design) is at least\n"
+        "# TARGET_PRECISION, for three threshold steps in a row.\n"
+        "TARGET_PRECISION = {}\n")
+
+
 def num(v):
     return float(f"{v:.5g}")
 
@@ -30,7 +37,8 @@ def main():
         " (all data stays on his PC). Do not edit by hand: train again.\n"
         'Each tree is a flat list of nodes [feature, threshold, left, right, value]; a leaf has feature -1."""\n\n'
         f"FEATURES = {tuple(cm.FEATURES)!r}\n"
-        f"THRESHOLD = {final['threshold']}\n"
+        + (RULE.format(final["target_precision"]) if "target_precision" in final else "")
+        + f"THRESHOLD = {final['threshold']}\n"
         "MODELS = [\n" + ",\n".join(parts) + ",\n]\n"
     )
     OUT.write_bytes(text.encode("utf-8"))

@@ -17,7 +17,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 
-PATCH = 224
+S = int(os.environ.get("CORRECTION_SCALE", "1"))  # the finder's scale (correction_marks.FINDER_SCALE): its input is 1 / S of the crop
+PATCH = 224 if S == 1 else 160  # patch side in the finder's input pixels (the half-scale window is 192 high)
 BORDER = 6  # cells at the patch's edge left out of the loss (their context is cut)
 SEED = 20261122
 
@@ -199,6 +200,66 @@ def resampled(crop, rng):
 
 
 V6 = os.environ.get("CORRECTION_V6", "") == "1"
+V7 = os.environ.get("CORRECTION_V7", "") == "1"
+
+
+def shift_print(sheet, rng):
+    """v7: the black print offset against the red labels and the template's picture (a printer feeding the sheet a
+    little off): the dark, unsaturated ink of the print boxes moved by a few pixels, all boxes together or each row on
+    its own; the red labels stay. Done on the scan's region before any mark is drawn; the sheet's crop and printed
+    words are made again from it."""
+    import cv2
+
+    import synth_marks as gen
+    import sheets as q
+    from src.generic import printed_check as pc
+
+    region = sheet.region.astype(np.float32)
+    hgt, wid = region.shape[:2]
+    b, g, r = region[..., 0], region[..., 1], region[..., 2]
+    hi = np.maximum(np.maximum(b, g), r)
+    red = (r - np.maximum(g, b)) > pc.RED_EXCESS
+    paper = np.median(region[hi >= np.percentile(hi, 60)], axis=0)
+    sx, sy = sheet.scale()
+    together = rng.random() < 0.6
+    gdx, gdy = rng.uniform(-10, 10), rng.uniform(-14, 14)
+    out = region.copy()
+    for rect in q.BOXES.values():
+        x, y, w, h = q.rel(rect)
+        pts = sheet.to_region([[x - 4, y - 4], [x + w + 4, y + h + 4]])
+        x0, y0 = int(max(0, pts[0, 0])), int(max(0, pts[0, 1]))
+        x1, y1 = int(min(wid, pts[1, 0])), int(min(hgt, pts[1, 1]))
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            continue
+        part = region[y0:y1, x0:x1]
+        dark = ((hi[y0:y1, x0:x1] < 170) & ~red[y0:y1, x0:x1]).astype(np.uint8)
+        if not dark.any():
+            continue
+        mask = cv2.dilate(dark, np.ones((5, 5), np.uint8)) > 0
+        layer = np.where(mask[..., None], np.clip(part / np.maximum(paper, 1), 0, 1), 1.0).astype(np.float32)
+        dx, dy = (gdx, gdy) if together else (rng.uniform(-8, 8), rng.uniform(-10, 10))
+        moved = cv2.warpAffine(layer, np.float32([[1, 0, dx * sx], [0, 1, dy * sy]]), (x1 - x0, y1 - y0),
+                               flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(1.0, 1.0, 1.0))
+        base = np.where(mask[..., None], paper[None, None, :], out[y0:y1, x0:x1])
+        out[y0:y1, x0:x1] = base * moved
+    sheet.region = np.clip(out, 0, 255).astype(np.uint8)
+    sheet.single = sheet.region
+    sheet.crop_single = pc.page_crop(sheet.region, sheet.m_region, q.WINDOW)
+    sheet.words = gen.print_words(sheet.crop_single)
+
+
+def fresh_clean_names():
+    """v7: the fresh set's sheets WP-M labelled clean (N-nothing), JPG batches only (their JPEG tables are copied)."""
+    import csv
+
+    import sheets as q
+
+    out = []
+    for path in q.FRESH_LABELS:
+        for r in csv.DictReader(open(path, newline="", encoding="utf-8-sig")):
+            if r["label"].strip() == "N-nothing" and r["file"].lower().endswith(".jpg") and q.matrix(r["batch"], r["file"]) is not None:
+                out.append(r["file"])
+    return sorted(set(out))
 
 
 def sample_inputs(crop, rng, barcodes_visible=None, ref=None):
@@ -206,13 +267,14 @@ def sample_inputs(crop, rng, barcodes_visible=None, ref=None):
     or not), the template picture shifted a few pixels, the print boxes' edges moved, sometimes no picture."""
     import cv2
 
-    import sheets as q
     from src.generic import correction_marks as cm
+    import sheets as q
 
+    assert cm.FINDER_SCALE == S, "CORRECTION_SCALE must be the draft module's FINDER_SCALE"
     ref = q.check_reference() if ref is None else ref
     if barcodes_visible is None:
-        barcodes_visible = rng.random() < 0.5
-    ignore = q.always_ignored() if barcodes_visible else list(q.IGNORE_RECTS)
+        barcodes_visible = rng.random() < (0.7 if V7 else 0.5)  # round 3: the module sees the barcodes (ZONES_SEEN)
+    ignore = (q.always_ignored() if not V7 else []) if barcodes_visible else list(q.IGNORE_RECTS)
     dx, dy = int(rng.integers(-4, 5)), int(rng.integers(-4, 5))
     if dx or dy:
         ref = cv2.warpAffine(ref, np.float32([[1, 0, dx], [0, 1, dy]]), (ref.shape[1], ref.shape[0]), borderMode=cv2.BORDER_REPLICATE)
@@ -226,17 +288,21 @@ def sample_inputs(crop, rng, barcodes_visible=None, ref=None):
 
 
 def cell_labels(label, ignore, shape4):
-    """Per 4 x 4 cell: 1 (2+ visible drawn pixels), 0 (none), 255 (one, or not looked at)."""
-    from src.generic.correction_marks import CELL, _box
+    """Per finder cell (CELL x CELL pixels of its input, FINDER_SCALE x that of the crop): 1 (2+ visible drawn
+    pixels), 0 (none), 255 (one, or not looked at)."""
+    from src.generic import correction_marks as cmd
+    from src.generic.correction_marks import _box
 
+    blk = cmd.CELL * cmd.FINDER_SCALE
     hgt, wid = shape4
-    pad = np.zeros((hgt * CELL, wid * CELL), np.uint8)
-    pad[:label.shape[0], :label.shape[1]] = label
-    counts = pad.reshape(hgt, CELL, wid, CELL).sum(axis=(1, 3))
+    pad = np.zeros((hgt * blk, wid * blk), np.uint8)
+    h, w = min(label.shape[0], hgt * blk), min(label.shape[1], wid * blk)
+    pad[:h, :w] = label[:h, :w]
+    counts = pad.reshape(hgt, blk, wid, blk).sum(axis=(1, 3))
     out = np.where(counts >= 2, 1, np.where(counts == 0, 0, 255)).astype(np.uint8)
     for rect in ignore:
         x0, y0, x1, y1 = _box(rect, label.shape)
-        out[y0 // CELL:-(-y1 // CELL), x0 // CELL:-(-x1 // CELL)] = 255
+        out[y0 // blk:-(-y1 // blk), x0 // blk:-(-x1 // blk)] = 255
     return out
 
 
@@ -266,6 +332,8 @@ class Stream(IterableDataset):
                 name = self.names[rng.integers(len(self.names))]
             try:
                 sheet = gen.Sheet(q.batch_of(name), name)
+                if V7 and rng.random() < 0.25:
+                    shift_print(sheet, rng)
             except Exception:  # noqa: BLE001
                 continue
             for _ in range(3):
@@ -294,31 +362,33 @@ class Stream(IterableDataset):
                 x, ignore = sample_inputs(crop, rng, ref=ref)
                 h4, w4 = x.shape[0] // 4, x.shape[1] // 4
                 y = cell_labels(label, ignore, (h4, w4))
+                blk = 4 * S
                 if art is not None and label.any():  # drawn ink under an artefact: neither writing nor not
-                    hid = np.zeros((h4 * 4, w4 * 4), bool)
+                    hid = np.zeros((h4 * blk, w4 * blk), bool)
                     both = art & label
-                    hid[:both.shape[0], :both.shape[1]] = both[:h4 * 4, :w4 * 4]
-                    y[hid.reshape(h4, 4, w4, 4).any(axis=(1, 3))] = 255
+                    hh_, ww_ = min(both.shape[0], h4 * blk), min(both.shape[1], w4 * blk)
+                    hid[:hh_, :ww_] = both[:hh_, :ww_]
+                    y[hid.reshape(h4, blk, w4, blk).any(axis=(1, 3))] = 255
                 if art is not None and rng.random() < 0.7:  # look at the edges more often
                     ys, xs = np.nonzero(art[::8, ::8])
                     if len(xs):
                         i = int(rng.integers(len(xs)))
-                        label_corner = (xs[i] * 8 - PATCH / 2 + rng.uniform(-40, 40), ys[i] * 8 - PATCH / 2 + rng.uniform(-40, 40))
+                        label_corner = (xs[i] * 8 / S - PATCH / 2 + rng.uniform(-40, 40) / S, ys[i] * 8 / S - PATCH / 2 + rng.uniform(-40, 40) / S)
                     else:
                         label_corner = None
                 else:
                     label_corner = None
-                # patch corners: around the marks, and anywhere
+                # patch corners (in the finder's input pixels): around the marks, and anywhere
                 corners = []
                 if label.any():
                     n_, lab, st, _c = cv2.connectedComponentsWithStats(label.astype(np.uint8), 8)
                     for i in rng.permutation(np.arange(1, n_))[:3]:
                         bx, by, bw, bh = st[i, :4]
-                        cx = bx + bw / 2 + rng.uniform(-60, 60)
-                        cy = by + bh / 2 + rng.uniform(-60, 60)
+                        cx = (bx + bw / 2 + rng.uniform(-60, 60)) / S
+                        cy = (by + bh / 2 + rng.uniform(-60, 60)) / S
                         corners.append((cx - PATCH / 2, cy - PATCH / 2))
                 for hx, hy, hw, hh, _dark in [self.hard[name][i] for i in rng.permutation(len(self.hard.get(name, [])))[:2]]:
-                    corners.append((hx + hw / 2 - PATCH / 2 + rng.uniform(-50, 50), hy + hh / 2 - PATCH / 2 + rng.uniform(-50, 50)))
+                    corners.append(((hx + hw / 2 + rng.uniform(-50, 50)) / S - PATCH / 2, (hy + hh / 2 + rng.uniform(-50, 50)) / S - PATCH / 2))
                 if rng.random() < 0.2:  # a corner of the window
                     corners.append((float(rng.choice([0, x.shape[1]])), float(rng.choice([0, x.shape[0]]))))
                 if label_corner is not None:
@@ -362,6 +432,10 @@ def main():
         suspect = set(json.loads((q.WORK / "data" / os.environ["CORRECTION_SUSPECT"]).read_text(encoding="utf-8")))
         names = [n for n in names if n not in suspect]
         print(f"training pool: {len(names)} sheets ({len(suspect)} suspect left out)", flush=True)
+    if V7:  # the fresh set's clean sheets join the pool, as often as the old batches' together (by repetition)
+        fresh = fresh_clean_names()
+        names = names + fresh * max(1, len(names) // max(1, 2 * len(fresh)))
+        print(f"training pool with {len(fresh)} fresh clean sheets: {len(names)} entries", flush=True)
     hard = json.loads((q.WORK / "data" / os.environ["CORRECTION_HARD"]).read_text(encoding="utf-8")) if os.environ.get("CORRECTION_HARD") else {}
     hard = {k: v for k, v in hard.items() if k in set(names)}
     workers = int(os.environ.get("CORRECTION_WORKERS", "6"))

@@ -26,7 +26,14 @@ def _init(model, barcodes_visible):
     import onnxruntime as ort
 
     import sheets as q
-    from src.generic import correction_marks as cm
+
+    if os.environ.get("CORRECTION_DRAFT"):  # the round-3 draft module (policy CORRECTION_POLICY for "marked"; CORRECTION_ZONES=0: round 2's areas)
+        from src.generic import correction_marks as cm
+
+        if os.environ.get("CORRECTION_ZONES") == "0":
+            cm.ZONES_SEEN = False
+    else:
+        from src.generic import correction_marks as cm
 
     o = ort.SessionOptions()
     o.intra_op_num_threads = 1
@@ -52,7 +59,7 @@ def _one(item):
     m = q.matrix(batch, source)
     crop = pc.page_crop(image, m, q.WINDOW)
     t2 = time.perf_counter()
-    result = cm.marks(crop, q.VALUE_RECTS, _S["ignore"], None, _S["prepared"])
+    result = cm.marks(crop, q.VALUE_RECTS, _S["ignore"], None, _S["prepared"], policy=os.environ.get("CORRECTION_POLICY") or None)
     t3 = time.perf_counter()
     chance, ink = cm.cell_chances(crop, _S["ignore"], _S["prepared"])
     # where this sheet's print text is: strong ink inside the print boxes, widened 12 px (for a "near the text" policy)
@@ -95,6 +102,17 @@ def items_for(which, limit):
         path = os.environ.get("CORRECTION_LABELS") or str(q.WORK / "data" / "wpl_v3.csv")  # the sheet labels (CSV: file, label)
         lab = {r["file"] for r in csv.DictReader(open(path, newline="", encoding="utf-8-sig"))}
         out = [(n, str(q.BATCH_DIR[q.batch_of(n)] / n), q.batch_of(n), n) for n in q.split()["aligned"] if n in lab]
+    elif which in ("fresh", "freshall"):  # round 3: the owner's fresh set (WP-M's labelled sheets, or every aligned one)
+        import csv
+
+        if which == "fresh":
+            names = set()
+            for path in q.FRESH_LABELS:
+                names |= {r["file"] for r in csv.DictReader(open(path, newline="", encoding="utf-8-sig")) if r["label"].strip()}
+        else:
+            names = {n for b in q.FRESH for n in json.loads((q.FRESH_MATRICES / f"matrices_{b}.json").read_text(encoding="utf-8"))}
+        out = [(n, str(q.BATCH_DIR[q.batch_of(n)] / n), q.batch_of(n), n) for n in sorted(names)
+               if q.batch_of(n) != "YBDL005" and q.matrix(q.batch_of(n), n) is not None]
     else:
         out = [(n, str(q.BATCH_DIR[q.batch_of(n)] / n), q.batch_of(n), n) for n in q.split()["aligned"]]
     return out[:limit] if limit else out

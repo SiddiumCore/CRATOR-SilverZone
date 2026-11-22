@@ -20,6 +20,8 @@ VARIANTS = ["none", "scale2", "scale08", "jpeg75", "edge", "swap"]
 # shapes the v6 finder's training never drew (added after it was trained): a skewed page's dark corner, a torn or
 # folded bottom edge, a stapled top edge; and a wider range of resolution and JPEG quality
 VARIANTS_NEW = ["corner", "torn", "scale065", "jpeg50"]
+# round 3: the black print offset against the red labels (v7 is trained for it): all rows by up to 12 px
+VARIANTS_R3 = ["offset"]
 _S = {}
 
 
@@ -90,6 +92,32 @@ def corner_marks(crop, rng, kind):
     return out
 
 
+def offset_print(crop, rng):
+    """The black print of every print box moved together by (dx, dy), |dy| 6-12 px, |dx| up to 8 px; red stays."""
+    q = _S["q"]
+    out = crop.astype(np.float32)
+    b, g, r = out[..., 0], out[..., 1], out[..., 2]
+    hi = np.maximum(np.maximum(b, g), r)
+    red = (r - np.maximum(g, b)) > 40
+    paper = np.median(out[hi >= np.percentile(hi, 60)], axis=0)
+    dx = rng.uniform(-8, 8)
+    dy = rng.uniform(6, 12) * (1 if rng.random() < 0.5 else -1)
+    src = out.copy()
+    for rect in q.VALUE_RECTS:
+        x, y, w, h = [int(round(v)) for v in rect]
+        x0, y0, x1, y1 = max(0, x - 4), max(0, y - 4), min(out.shape[1], x + w + 4), min(out.shape[0], y + h + 4)
+        part = src[y0:y1, x0:x1]
+        dark = ((hi[y0:y1, x0:x1] < 170) & ~red[y0:y1, x0:x1]).astype(np.uint8)
+        if not dark.any():
+            continue
+        mask = cv2.dilate(dark, np.ones((5, 5), np.uint8)) > 0
+        layer = np.where(mask[..., None], np.clip(part / np.maximum(paper, 1), 0, 1), 1.0).astype(np.float32)
+        moved = cv2.warpAffine(layer, np.float32([[1, 0, dx], [0, 1, dy]]), (x1 - x0, y1 - y0), borderMode=cv2.BORDER_CONSTANT, borderValue=(1.0, 1.0, 1.0))
+        base = np.where(mask[..., None], paper[None, None, :], out[y0:y1, x0:x1])
+        out[y0:y1, x0:x1] = base * moved
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def swap(crop, name, rng):
     """The subject line and the school lines of another clean sheet pasted in their boxes."""
     q = _S["q"]
@@ -118,6 +146,8 @@ def _one(item):
         crop = edge_marks(crop, rng)
     elif variant in ("corner", "torn"):
         crop = corner_marks(crop, rng, variant)
+    elif variant == "offset":
+        crop = offset_print(crop, rng)
     elif variant == "swap":
         crop = swap(crop, source, rng)
     a = cm.marks(crop, q.VALUE_RECTS, q.IGNORE_RECTS, None, _S["prepared"])["marked"]
@@ -130,7 +160,7 @@ def main():
     import evaluate
 
     out = Path(sys.argv[1])
-    variants = sys.argv[2:] or VARIANTS + VARIANTS_NEW
+    variants = sys.argv[2:] or VARIANTS + VARIANTS_NEW + VARIANTS_R3
     items = evaluate.items_for("h2", 0)
     rows = {r["file"]: r for r in report.manifest("h2")}
     work = [(k, p, b, s, v) for v in variants for (k, p, b, s) in items if rows[k]["twin"] or (not rows[k].get("small") and report.clear(rows[k], "h2"))]
