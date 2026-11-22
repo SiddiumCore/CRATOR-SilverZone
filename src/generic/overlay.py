@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.generic.assemble import INFORMATION, issue, sheet_status
+from src.generic.correction import MARKED, UNCHECKED, has_window, sheet_state
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.runstore import (
     _merge_handwriting,
@@ -28,7 +29,6 @@ from src.generic.runstore import (
     intelligence_on,
     load_template_meta,
     path_key,
-    printed_checked,
     read_edits,
     read_summary,
     run_dir,
@@ -119,6 +119,7 @@ class Layers:
             column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
         ]
         summary["printedColumns"] = printed_columns(meta)
+        summary["correctionWindow"] = has_window(meta)  # ADR-064: as runstore.load_run's summary
         from src.generic.handwriting_plan import not_read_columns
 
         summary["notReadColumns"] = not_read_columns(meta)  # ADR-061: as runstore.load_run's summary
@@ -127,6 +128,7 @@ class Layers:
         self.quiet = quiet_columns(meta)
         self.checks = checked_columns(meta)
         self.printed = list(summary["printedColumns"])
+        self.window = bool(summary["correctionWindow"])
         self.handwriting = HandwritingRows(folder / "handwriting.jsonl") if handwriting is None else handwriting
         self.edits = read_edits(output_dir) if edits is None else edits
         self.smart = intelligence_on(summary) if intelligent is None else bool(intelligent) and bool(summary.get("intelligenceColumns"))
@@ -156,6 +158,7 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
         sheet["status"] = layer.get("status", sheet.get("status"))
         sheet["light"] = layer.get("light", sheet.get("light"))
     written = layers.handwriting.get(str(sheet.get("path", "")))
+    correction = sheet_state(sheet, written, layers.printed, layers.window, sheet["values"])  # ADR-064
     if written:
         _merge_handwriting(sheet["values"], written)
         # Validated AI boxed readings supersede the offline reader's reasons.
@@ -179,10 +182,12 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
             if column in sheet["values"] and column not in layers.quiet:
                 text = str(offline or "").strip()
                 sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
-        if any(column in sheet["values"] for column in written.get("marked") or []):
+        if correction == MARKED:
             sheet["issues"].append(issue("", "pr_marked"))
         sheet["issues"].extend(name_hint_notes(written, sheet["values"]))  # a letter settled by another value (ADR-062)
-    if layers.printed and not printed_checked(written, layers.printed):
+    elif correction == MARKED:
+        sheet["issues"].append(issue("", "pr_marked"))
+    if correction == UNCHECKED:
         sheet["printedUnchecked"] = True
     if layers.checks:
         sheet["issues"].extend(form_issues(sheet["values"], layers.checks))

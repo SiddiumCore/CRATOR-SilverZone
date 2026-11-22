@@ -105,7 +105,9 @@ BUBBLE_KINDS = (
     "choice",
     "grid",
 )
-ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image")
+# "correction": the correction window (SilverZone, ADR-064, src/generic/correction.py): where the details printed on
+# the sheet are; never read, no column, a sheet written on there gets 1 in the Correction column.
+ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image", "correction")
 ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
 ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd", "class")
@@ -382,6 +384,13 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         raise TemplateModelError("Each zone must be an object")
     zone = copy.deepcopy(raw)
+    # A printed-details zone of a template made before ADR-064 (ADR-055: handwriting, printed, a box for each value)
+    # is a correction window now: never read, no columns (owner, 22 November 2026).
+    from src.generic.correction import from_printed_zone
+
+    window = from_printed_zone(zone)
+    if window is not None:
+        zone = window
     kind = str(zone.get("kind") or "")
     if kind not in ZONE_KINDS:
         raise TemplateModelError(f"Unknown zone kind '{kind}'")
@@ -506,9 +515,12 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")
+    if kind == "correction":
+        _normalize_window(zone)
     if kind != "handwriting":
         zone.pop("printed", None)
-        zone.pop("ignore", None)
+        if kind != "correction":
+            zone.pop("ignore", None)
     _normalize_locked(zone)
     # Unclear handwriting is flagged for review unless the author turns it off
     # (the value is still read). Stored only when off.
@@ -517,6 +529,36 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
     else:
         zone.pop("flagUnclear", None)
     return zone
+
+
+def _normalize_window(zone: Dict[str, Any]) -> None:
+    """A correction window (ADR-064, src/generic/correction.py): ``printBoxes``, where each detail is printed (a name and
+    a rectangle inside the window), and ``ignore``, areas inside it not looked at (one the window no longer holds is
+    dropped, as for a printed-details zone). Nothing of it is read: no engine, values or kind of text."""
+    for key in ("outputs", "engine", "charset", "check", "hint", "printed", "symbology"):
+        zone.pop(key, None)
+    zone["required"] = False
+    raw_boxes = zone.get("printBoxes") or []
+    zone.pop("boxes", None)
+    boxes = []
+    for index, raw_box in enumerate(raw_boxes):
+        if not isinstance(raw_box, dict):
+            raise TemplateModelError(f"Each print box of '{zone['name']}' must be an object with a name and a rectangle")
+        name = _clean_label(raw_box.get("name") or f"Box {index + 1}", f"A print box of '{zone['name']}'")
+        rect = _zone_rect(raw_box.get("rect"), f"Print box '{name}'")
+        if not _inside(rect, zone["rect"]):
+            raise TemplateModelError(f"The print box '{name}' must lie inside the correction window '{zone['name']}'")
+        boxes.append({"name": name, "rect": rect})
+    zone["printBoxes"] = boxes
+    ignore = []
+    for rect in zone.get("ignore") or []:
+        box = _zone_rect(rect, f"An area left out of '{zone['name']}'")
+        if _inside(box, zone["rect"]):
+            ignore.append(box)
+    if ignore:
+        zone["ignore"] = ignore
+    else:
+        zone.pop("ignore", None)
 
 
 def _inside(rect: Sequence[float], outer: Sequence[float]) -> bool:
@@ -659,6 +701,8 @@ def local_text_targets(zone: Dict[str, Any]) -> List[Tuple[str, List[int], str]]
 
 
 def zone_columns(zone: Dict[str, Any]) -> List[str]:
+    if zone["kind"] == "correction":
+        return []  # the correction window has no column of its own (ADR-064): the run's Correction column says it
     if zone["kind"] == "handwriting":
         return [output["name"] for output in zone["outputs"]]
     return [zone["name"]]

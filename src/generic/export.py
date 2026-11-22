@@ -99,7 +99,7 @@ def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
     Results screen's Column order or its template) over its columns, or the default order."""
     columns = list(summary.get("columns") or [])
     optional = {"check"} if zone_columns_to_check(summary, columns) else set()
-    if corrected_columns_of(summary, columns):
+    if has_correction(summary, columns):
         optional.add("correction")
     return result_layout.resolve(summary.get("resultLayout"), columns, optional)
 
@@ -120,11 +120,17 @@ def corrected_columns_of(summary: Dict[str, Any], columns: Sequence[str]) -> Lis
     return [column for column in columns if column in printed]
 
 
+def has_correction(summary: Dict[str, Any], columns: Sequence[str]) -> bool:
+    """Whether the files have a Correction column: the batch's template has a correction window (ADR-064,
+    ``correctionWindow``), or printed-details columns (a batch read before it)."""
+    return bool(summary.get("correctionWindow")) or bool(corrected_columns_of(summary, columns))
+
+
 def correction(sheet: Dict[str, Any]) -> str:
     """The Correction column: 1 for a sheet a student wrote on in the printed details (to check for a correction),
-    0 otherwise, like Error (owner, 11 November 2026); blank for a sheet the check did not look at (Handwriting Off,
-    a sheet that could not be aligned: ``runstore.printed_checked``), where 0 would say nothing was written (owner,
-    12 November 2026)."""
+    0 otherwise, like Error (owner, 11 November 2026); blank for a sheet the check did not look at (a sheet that could
+    not be aligned, the check failed: ``correction.sheet_state``; before ADR-064 also Handwriting Off), where 0 would
+    say nothing was written (owner, 12 November 2026)."""
     if sheet.get("printedUnchecked"):
         return ""
     return "1" if any(item.get("code") == "pr_marked" for item in sheet.get("issues", [])) else "0"
@@ -139,8 +145,8 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout
     chunk of sheets after another (finish.write_result_files) so it is worked out once."""
     columns = list(summary.get("columns") or [])
     zone_columns = zone_columns_to_check(summary, columns)
-    # Whether the files have Correction (the batch has printed details), whichever columns are left out.
-    printed = corrected_columns_of(summary, columns)
+    # Whether the files have Correction (the batch has a correction window), whichever columns are left out.
+    printed = has_correction(summary, columns)
     layout = visible_layout(summary) if layout is None else list(layout)  # without the columns left out of the files
     # Handwriting To Check names only columns the files have (task master's ruling, 14 November 2026): a value left out
     # of the files cannot be checked there. Status and Review Notes describe the sheet and stay as they are.

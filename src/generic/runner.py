@@ -349,6 +349,10 @@ class SheetProcessor:
 
             validate_encrypted_models(group="icr")
         self.image_zones = [zone for zone in zones if zone["kind"] == "image"]
+        # The correction window (ADR-064): every straightened sheet is checked here; its record row says the verdict.
+        from src.generic.correction import CorrectionCheck
+
+        self.correction = CorrectionCheck.for_template(self.meta, self.snapshot_path.parent, Path(template_source_dir))
         # A run with handwriting: leave how each sheet was straightened for the
         # handwriting reader, which then does not straighten it again
         # (src/generic/handwriting.py, "Sheets straightened by the bubble workers").
@@ -571,6 +575,7 @@ class SheetProcessor:
             # Full precision: a later handwriting reading reuses it (src/generic/handwriting.py).
             M=geometry.matrix_to_list(page_to_original, digits=None),
             size=[int(image.shape[1]), int(image.shape[0])],
+            **(self.correction.state(path, page_to_original) if self.correction is not None else {}),
         )
         if smart is not None:
             record["ai"] = smart

@@ -1,4 +1,6 @@
-"""Printed details a student wrote on (SilverZone; owner, 11 November 2026).
+"""Printed details a student wrote on (SilverZone; owner, 11 November 2026). Since ADR-064 (owner, 22 November 2026)
+the printed details are not read at all: the zone is a correction window (tests/test_correction_window.py); the check's
+rules and the Correction column below are as they were, and a batch read before keeps its own answers.
 
 * ``src/generic/printed_check.py``: a sheet counts as written on when the zone holds pen or pencil, or dark writing
   where nothing is printed (beside, above or below a printed value, or taller, thinner or struck through); print, the
@@ -250,12 +252,13 @@ OFFLINE = {"id": "z_school", "kind": "handwriting", "name": "School", "engine": 
 
 
 @pytest.mark.parametrize("engine", ["local", "gemini"])
-def test_a_printed_zone_is_read_offline_and_keeps_its_labels_and_areas_left_out(engine):
-    """Set to AI too (a template saved before AI was taken out of printed details): it is an offline zone."""
+def test_a_printed_zone_is_a_correction_window_now_never_read(engine):
+    """ADR-064: set to AI or offline, a printed-details zone with a box for each value is a correction window: its
+    values' boxes are its print boxes (labels and read-once ticks go: nothing is read), its areas left out stay."""
     zone = normalize_crator({"zones": [_zone(engine=engine)]}, PAGE)["zones"][0]
-    assert zone["printed"] is True and zone["engine"] == "local" and zone["ignore"] == [[800.0, 262.0, 190.0, 38.0]]
-    assert [output.get("label") for output in zone["outputs"]] == [None, None, "Parent:"]
-    assert all(output.get("rect") for output in zone["outputs"])
+    assert zone["kind"] == "correction" and zone["ignore"] == [[800, 262, 190, 38]]
+    assert zone["printBoxes"] == [{"name": output["name"], "rect": output["rect"]} for output in _zone()["outputs"]]
+    assert not {"outputs", "engine", "printed"} & zone.keys()
 
 
 def test_printed_needs_a_box_for_each_value():
@@ -272,21 +275,18 @@ def test_an_area_left_out_outside_the_zone_is_dropped():
 
 
 @pytest.mark.parametrize("engine", ["template", "local", "ai-unsure", "ai-batch"])
-def test_printed_details_are_read_offline_and_never_asked_of_ai(engine):
+def test_printed_details_are_never_read_nor_asked_of_ai(engine):
     meta = normalize_crator({"zones": [_zone(engine="gemini"), CONTACT, OFFLINE]}, PAGE)
     ai, offline, _skipped = plan_zones(meta, engine)
-    assert "Printed details" not in [zone["name"] for zone in ai]
-    if engine in ("template", "local"):
-        printed = [zone for zone in offline if zone["name"] == "Printed details"][0]
-        assert printed["engine"] == "local" and all(output.get("rect") for output in printed["outputs"])
-    assert printed_columns(meta) == ["Participant_Name_Printed", "Section_Printed", "Parent_name_Printed"]
+    assert "Printed details" not in [zone["name"] for zone in ai + offline]  # ADR-064: not read at all
+    assert printed_columns(meta) == []
     zones = ai_unsure_zones(meta)
     assert [zone["name"] for zone in zones] == ["Contact", "School"]
     written = {"status": "ok", "issues": [issue("", "pr_marked")]}
     assert unsure_columns(written, zones) == set() and asked_columns(written, zones) == set()
     assert batch_columns(written, zones) == {"Email", "Mobile"}  # the contact box, as on every sheet; never the print
     # A flag left on a printed value by an older reading is never asked either.
-    older = {"status": "review", "issues": [{"col": column, "code": "pr_marked"} for column in printed_columns(meta)]}
+    older = {"status": "review", "issues": [{"col": column, "code": "pr_marked"} for column in ["Participant_Name_Printed", "Section_Printed"]]}
     assert unsure_columns(older, zones) == set() and batch_columns(older, zones) == {"Email", "Mobile"}
 
 
@@ -299,27 +299,20 @@ def test_ai_reads_nothing_of_printed_details():
     assert "Printed" not in text and "PRINTED" not in text
 
 
-def test_a_test_in_the_drawer_reads_printed_details_as_a_run_does(tmp_path, monkeypatch):
-    """The drawer's Test reads printed values as a run does: the label left out and none of the offline reader's
-    doubts about print (owner, 12 November 2026: a printed code "possibly crossed out" in the Test, not in the run).
-    Another offline value keeps its flag."""
+def test_a_test_in_the_drawer_reads_no_printed_value(tmp_path, monkeypatch):
+    """ADR-064: the drawer's Test reads what a run reads: the other offline values, no printed value."""
     from src.generic import handwriting_local, review
     from src.generic.fields import local_text_targets
 
     meta = normalize_crator({"zones": [_zone(), OFFLINE]}, PAGE)
-    answers = {
-        "Participant_Name_Printed": {"text": "NEVA KALOTE", "low": True, "crossed": True},
-        "Section_Printed": {"text": "-B", "low": True, "crossed": False},
-        "Parent_name_Printed": {"text": "Parent: TRIDEV MALKANI", "low": False, "crossed": True},
-        "School": {"text": "ORVALE SCHOOL", "low": True, "crossed": True},
-    }
     _ai, offline, _skipped = plan_zones(meta, "local")
     order = [name for zone in offline for name, _rect, _kind in local_text_targets(zone)]
+    assert order == ["School"]
 
     class Reader:
         def read(self, crops, charsets, scales):
-            assert len(crops) == len(order)
-            return [dict(answers[name]) for name in order]
+            assert len(crops) == 1
+            return [{"text": "ORVALE SCHOOL", "low": True, "crossed": True}]
 
     monkeypatch.setattr(handwriting_local, "available", lambda: True)
     monkeypatch.setattr(review, "_TEST_READER", Reader())
@@ -327,45 +320,35 @@ def test_a_test_in_the_drawer_reads_printed_details_as_a_run_does(tmp_path, monk
     cv2.imwrite(str(scan), np.full((PAGE[1], PAGE[0]), 250, np.uint8))
     record = {"path": str(scan), "M": [1, 0, 0, 0, 1, 0, 0, 0, 1], "status": "ok", "issues": [], "values": {}}
     info = review.read_test_handwriting([record], meta, PAGE, "local")
-    assert info["offline"] == ["Printed details", "School"]
-    assert record["values"] == {"Participant_Name_Printed": "NEVA KALOTE", "Section_Printed": "B",
-                                "Parent_name_Printed": "TRIDEV MALKANI", "School": "ORVALE SCHOOL"}
+    assert info["offline"] == ["School"]
+    assert record["values"] == {"School": "ORVALE SCHOOL"}
     assert [(item["col"], item["code"]) for item in record["issues"]] == [("School", "hw_crossed")]
-    assert record["status"] == "review"
 
 
 def test_a_test_in_the_drawer_shows_a_sheet_written_on_as_a_run_does(tmp_path, monkeypatch):
-    """The drawer's Test makes the run's check: a sample sheet a student wrote on in the printed details gets the run's
-    note, the sheet still OK (owner, 12 November 2026: the Test said nothing about a name written beside the print);
-    a sheet not written on, none. Without the template's picture there is no check (its print would count)."""
-    from src.generic import review
+    """The drawer's Test makes the run's check (ADR-064: the bubble reading's, whatever the handwriting choice): a
+    sample sheet a student wrote on gets the run's note, the sheet still OK; a sheet not written on, none."""
+    from src.generic import review, runner
 
-    meta = normalize_crator({"zones": [_zone()]}, PAGE)
+    verdicts = {"S0.png": "clean", "S1.png": "marked", "S2.png": "unchecked"}
 
-    def offline(records, zones, quiet, *args):
-        for record in records:
-            review._set_values(record, {"Participant_Name_Printed": "NEVA KALOTE"}, [], quiet)
+    class Processor:
+        def __init__(self, *args, **kwargs):
+            self.columns = ["Q1"]
 
-    monkeypatch.setattr(review, "_read_offline_handwriting", offline)
-    folder = tmp_path / "template"
-    folder.mkdir()
-    page = np.full((PAGE[1], PAGE[0], 3), 250, np.uint8)
-    cv2.imwrite(str(folder / "reference.jpg"), page)
-    written = page.copy()
-    cv2.line(written, (300, 325), (420, 330), (200, 80, 30), 3)  # blue pen below the name, outside every box
-    scans = []
-    for name, picture in (("S0.png", page), ("S1.png", written)):
-        cv2.imwrite(str(tmp_path / name), picture)
-        scans.append(str(tmp_path / name))
+        def process(self, index, path):
+            return {"i": index, "file": Path(path).name, "path": str(path), "status": "ok", "issues": [], "values": {"Q1": "A"},
+                    "M": [1, 0, 0, 0, 1, 0, 0, 0, 1], "printedCheck": verdicts[Path(path).name]}
 
-    def test(template_dir):
-        records = [{"path": scan, "M": [1, 0, 0, 0, 1, 0, 0, 0, 1], "status": "ok", "issues": [], "values": {}} for scan in scans]
-        review.read_test_handwriting(records, meta, PAGE, "local", template_dir=template_dir)
-        return [([(item["col"], item["code"]) for item in record["issues"]], record["status"]) for record in records]
-
-    assert test(folder) == [([], "ok"), ([("", "pr_marked")], "ok")]
-    assert test(None) == [([], "ok"), ([], "ok")]
-    assert test(tmp_path / "no picture") == [([], "ok"), ([], "ok")]
+    monkeypatch.setattr(runner, "SheetProcessor", Processor)
+    document = {"pageDimensions": PAGE, "crator": {"name": "Window", "fields": [], "zones": [_zone()]}}
+    scans = [tmp_path / name for name in verdicts]
+    for scan in scans:
+        cv2.imwrite(str(scan), np.full((40, 40), 250, np.uint8))
+    for engine in ("local", "off"):
+        result = review.test_template_on_sheets(document, scans, include_images=False, handwriting_engine=engine)
+        assert [([(item["col"], item["code"]) for item in sheet["issues"]], sheet["status"]) for sheet in result["sheets"]] == [
+            ([], "ok"), ([("", "pr_marked")], "ok"), ([], "ok")]
 
 
 def test_the_sheet_picture_knows_the_printed_details_zone():
@@ -449,9 +432,10 @@ def test_correction_is_blank_in_excel_on_a_sheet_not_checked(tmp_path):
 
 
 def test_correction_is_blank_on_a_sheet_the_check_did_not_look_at(client, tmp_path):
-    """Handwriting Off (nothing read), a sheet that could not be aligned (no printed values in its row) or one the check
-    failed on: Correction blank, not 0, which would say nothing was written (owner, 12 November 2026). The Results
-    screen gets it too (printedUnchecked, for "In the result files")."""
+    """A batch read before ADR-064 (its check made by the handwriting reading): Handwriting Off (nothing read), a sheet
+    that could not be aligned (no printed values in its row) or one the check failed on: Correction blank, not 0,
+    which would say nothing was written (owner, 12 November 2026). The Results screen gets it too (printedUnchecked,
+    for "In the result files"). A batch read since ADR-064: tests/test_correction_window.py."""
     from src.generic.export import table_rows
     from src.generic.printed_check import CHECK_FAILED
     from src.generic.runstore import load_run, printed_checked
@@ -553,6 +537,9 @@ def _seed(root: Path) -> Path:
     inputs = root / "inputs"
     inputs.mkdir()
     meta = normalize_crator({"zones": [_zone(), CONTACT]}, PAGE)
+    # A batch read before ADR-064: its run snapshot holds the printed-details zone as that version compiled it.
+    old = dict(_zone(), required=False, charset="text", outputs=[dict(output, hint="") for output in _zone()["outputs"]])
+    meta["zones"] = [old if zone["id"] == "z_printed" else zone for zone in meta["zones"]]
     columns = ["Participant_Name_Printed", "Section_Printed", "Parent_name_Printed", "Mobile", "Email"]
     summary = {"format": 1, "app": "CRATOR", "templateName": "Printed", "templateId": "printed", "inputDir": str(inputs),
                "outputDir": str(out), "columns": columns, "pageDimensions": PAGE, "counts": {"total": 3},

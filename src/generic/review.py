@@ -126,13 +126,13 @@ def overlay_model(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 "items": items,
             }
         )
-    from src.generic.handwriting_plan import printed_zone
+    from src.generic.correction import is_window
 
-    # ``printed``: a printed-details zone, drawn as a problem on a sheet a student wrote on (its note, pr_marked, is the
-    # sheet's, not one of its values').
+    # ``printed``: a correction window (ADR-064; a printed-details zone before), drawn as a problem on a sheet a
+    # student wrote on (its note, pr_marked, is the sheet's, not one of its values').
     zones = [
         {"id": zone["id"], "kind": zone["kind"], "name": zone["name"], "rect": zone["rect"], "columns": zone_columns(zone),
-         **({"printed": True} if printed_zone(zone) else {})}
+         **({"printed": True} if is_window(zone) else {})}
         for zone in meta.get("zones", [])
     ]
     return {"fields": fields, "zones": zones}
@@ -439,6 +439,13 @@ def test_template_on_sheets(
             record["issues"] = list(layer.get("issues") or [])
             record["status"] = layer.get("status", record.get("status"))
             record["light"] = layer.get("light", record.get("light"))
+    for record in records:
+        # The correction window (ADR-064): checked by the bubble reading, whatever the handwriting choice; a sheet
+        # written on gets the run's note (1 in the Correction column of a run).
+        if record.get("printedCheck") == "marked":
+            from src.generic.assemble import issue
+
+            record.setdefault("issues", []).append(issue("", "pr_marked"))
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
     handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset,
