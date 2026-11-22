@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "files": {
-    "assets/index-C7y_ioZt.css": {
-      "sha256": "6c6cc4f662889ceade7e1a72323102cf20feebd5cf5f5eb5de3b097599d39171",
+    "assets/index-DPyMtmL3.css": {
+      "sha256": "13b71e1dd7c356dddc3963d18956fa50e870fd49162f36eed9a4c30915e705ba",
       "packages": {
         "node_modules/@fontsource-variable/geist": "5.3.0",
         "node_modules/@fontsource-variable/geist-mono": "5.3.0"
       }
     },
-    "assets/index-CCKmkuVx.js": {
-      "sha256": "60d06018ff7ad00a586f74d44427cbab5543a4ad7d9d9581ddbbc85a26693ff1",
+    "assets/index-C9rIJljZ.js": {
+      "sha256": "ddec18db8a777356e1523a31bbe71db4e6f73fce57e7843b48cab0a0b4fac0f2",
       "packages": {
         "node_modules/@fontsource-variable/geist": "5.3.0",
         "node_modules/@fontsource-variable/geist-mono": "5.3.0",
@@ -21,8 +21,8 @@
         "node_modules/vite": "5.4.21"
       }
     },
-    "assets/GuidePage-BFRV9z2q.js": {
-      "sha256": "96504b2756a10f6006062aea187f243d69e5c432fba6aa10d9c924db3946e19c",
+    "assets/GuidePage-CeiojB1Y.js": {
+      "sha256": "ca4073384af070eb69af858096a2a282124efd44361638d59736686663cf6487",
       "packages": {
         "node_modules/@phosphor-icons/react": "2.1.10"
       }
