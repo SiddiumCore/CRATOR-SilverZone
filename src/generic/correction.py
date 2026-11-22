@@ -25,10 +25,10 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 
-import cv2
-import numpy as np
+if TYPE_CHECKING:  # numpy and OpenCV are loaded where a sheet is checked: the template model (fields) imports this module
+    import numpy as np
 
 KIND = "correction"
 MARKED, CLEAN, UNCHECKED = "marked", "clean", "unchecked"
@@ -134,6 +134,8 @@ class CorrectionCheck:
         return cls(meta, *folders) if has_window(meta) else None
 
     def _picture(self, name: str) -> Optional[np.ndarray]:
+        import cv2
+
         if name not in self._pictures:
             image = None
             for folder in self.folders:
@@ -152,6 +154,8 @@ class CorrectionCheck:
         top right of the owner's sheets, is then print, not writing)."""
         if index in self._references:
             return self._references[index]
+        import numpy as np
+
         from src.generic.printed_check import page_crop
 
         window = self.windows[index]
@@ -174,6 +178,8 @@ class CorrectionCheck:
 
     def marked(self, image: np.ndarray, page_to_original: np.ndarray) -> List[str]:
         """The names of the windows written on, on one sheet (``image``: the scan in colour)."""
+        import numpy as np
+
         from src.generic.printed_check import page_crop
 
         found: List[str] = []
@@ -195,6 +201,9 @@ class CorrectionCheck:
         bubble reading reads it grey). Never raises: a sheet the check fails on is ``unchecked``."""
         if page_to_original is None:
             return {ROW_KEY: UNCHECKED}
+        import cv2
+        import numpy as np
+
         try:
             image = cv2.imread(str(scan), cv2.IMREAD_COLOR)
             if image is None:

@@ -16,13 +16,13 @@ from src.generic import print_reuse
 from tests.test_generic_api import _wait_done, client  # noqa: F401  (fixture)
 from tests.test_handwriting_choice import LOCAL_ONE, _mixed_template, _run, _run_json, no_ai_key  # noqa: F401
 
+pytestmark = pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
+
 RECORD = {"version": 1, "readOnce": {"Subject_Printed": {"reused": 7, "read": 5, "prints": 1}}, "sheetsAuditedOnProcessor": 2,
           "refused": {"Code_Printed": "Its print is too small."}}
 
 READ_ONCE_WORKER = r"""
 import json, pathlib, sys
-
-pytestmark = pytest.mark.skip(reason="ADR-064: printed values are not read any more, so nothing is read once; the read-once layer is unreachable and is deleted with this test in a later cleanup")
 out = pathlib.Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 row = {"path": str(out / "not-a-sheet.jpg"), "rel": "not-a-sheet.jpg", "values": {}, "uncertain": [], "error": ""}
