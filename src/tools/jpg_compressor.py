@@ -193,7 +193,14 @@ def compress_image_file(
     source_file: str,
     dest_file: str,
     cancel_event: Optional[threading.Event] = None,
+    turn: bool = False,
 ) -> None:
+    """The JPG copy of one scan. ``turn``: the copy of a sheet scanned upside down, turned 180 degrees so it is upright
+    (ADR-063; the scan itself is never changed). The copy is written whole under a temporary name and put in place in
+    one step (``patient_io.replace_patiently``: tried again while a reader holds the old copy), so a copy made again
+    over an earlier one is never seen half written."""
+    from src.generic.patient_io import replace_patiently
+
     source_path = Path(source_file)
     dest_path = Path(dest_file)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -209,6 +216,8 @@ def compress_image_file(
             dpi = image.info.get("dpi", (200, 200))
             image.thumbnail((1440, 810))
             image = image.convert("RGB")
+            if turn:
+                image = image.transpose(Image.Transpose.ROTATE_180)
             image.save(
                 temp_path,
                 "JPEG",
@@ -220,7 +229,7 @@ def compress_image_file(
 
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("JPG compression was cancelled")
-        os.replace(temp_path, dest_path)
+        replace_patiently(temp_path, dest_path)
     finally:
         # A failed encoder or a stop arriving while the encoder is running must
         # never expose or retain a partial JPEG.  ``os.replace`` is atomic and

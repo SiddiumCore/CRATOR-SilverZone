@@ -64,7 +64,11 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
    `src/engine`, ADR-024): the template's steps (CropOnMarkers / CropPage /
    FeatureBasedAlignment / filters) give the page, the scan→page matrix and the
    marker centres (`Straightened`). One template per process, shared by its
-   threads.
+   threads. `runner.straighten_checked` then checks the frame (ADR-035, ADR-041) and
+   compares the page with the template's picture as it is and turned 180 degrees: a
+   sheet scanned upside down is straightened again from the scan turned, and the
+   turn is folded into the matrix, so every later cut from the scan is upright
+   (`src/generic/orientation.py`, ADR-063; `"turned": 1` in its record).
 2. Bubble reading by `SheetTemplate.read` (`src/engine/marks.py`, per-field
    stats). With Second mark **Decide** (in-house edition default) rows the ordinary reader does not settle are
    answered by `src/engine/decide.py` ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); their stats carry a seventh value, `decided`.

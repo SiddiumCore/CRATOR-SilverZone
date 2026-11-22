@@ -617,7 +617,7 @@ When **Compress scans to JPG** is ticked, a **JPG copies** panel appears at the 
 - No TIFF or JPEG scans: "No TIFF or JPEG scans were found in that folder, so no JPG copies were made."
 - An image that could not be copied (for example a damaged file): the last error is shown in red; the other images are still copied.
 
-The copies may finish before or after the reading; each panel shows its own state. You can leave the screen or reload the page: when you come back to Process, the panel shows the copies again.
+The copies may finish before or after the reading; each panel shows its own state. Copies made with a run are done only once the sheets are read: the copy of a sheet scanned upside down is then made again, upright, in place of the first one (see [Sheets scanned upside down](guide:process-upside-down)). JPG copies made without reading the sheets keep each scan the way it was scanned. You can leave the screen or reload the page: when you come back to Process, the panel shows the copies again.
 
 ### Leaving the screen during a run {#process-leave}
 <!-- keywords: leave screen, switch screen, close browser, background, come back, reload page -->
@@ -657,6 +657,15 @@ With **Move the scans out when the batch is done** on, a **Scans after reading**
 | **Errors** | CRATOR could not read the sheet properly: the corner markers were not found, or the image could not be read. You can still check and type its values on the Results screen. |
 
 The counts include handwriting: a sheet whose handwriting is unclear counts under **Need review**. The same numbers appear in the Results list and the CSV `Status` column, and the Results badge in the sidebar shows **Need review** plus **Errors**.
+
+### Sheets scanned upside down {#process-upside-down}
+<!-- keywords: upside down, turned, rotated, 180 degrees, wrong way up, read upright, orientation, jpg copy upright -->
+
+A sheet scanned upside down (turned half a turn) is read as if it had been scanned upright: its bubbles, codes, handwriting and printed details. After the corner markers are found, CRATOR compares the sheet with the template's picture of its sheet, the right way up and turned. Only when the turned way clearly matches does it read the scan turned, and only when that reading clearly matches the right way up does it keep it. A sheet that is upright is never turned. A sheet that does not clearly match either way (for example a sheet of another design) is read as it was scanned, as before.
+
+When some sheets were turned, the finished panel says so under the speed line, for example "3 sheets scanned upside down: read and shown upright." In Results such a sheet is shown upright and says *Scanned upside down: read and shown upright*. Its JPG copy, made with the run, is saved upright too (see [JPG copies](guide:process-copies)). The scan file itself is never changed; the move to Processed_files moves it as it is.
+
+The test needs the template's picture of its sheet (every template made in the drawer or the designer has one). Sheets turned a quarter turn are not turned: they are refused as before (the frame has the wrong shape).
 
 ### Warnings after a run {#process-warnings}
 <!-- keywords: warning, handwriting could not be read, Access database was not created, handwriting did not finish, file is open in another program, previous results, excel open -->

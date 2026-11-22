@@ -1770,7 +1770,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		workers: Optional[int] = None,
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
+		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
 	) -> None:
+		"""``upright``: the run's copies (ADR-063): after the last copy, ``upright(stop_event)`` waits for the reading and
+		names the sheets it read upside down; their copies are made again, upright, before the job ends."""
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
 			if not job:
@@ -1873,6 +1876,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					continue
 				if future.done():
 					record_completed_future(future)
+			if upright is not None and not stop_event.is_set():
+				turn_copies_upright(session_id, tasks, stop_event, upright)
 
 			with compress_jobs_lock:
 				job = compress_jobs.get(session_id)
@@ -1892,6 +1897,25 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if job:
 					job["state"] = "error"
 					job["errors"].append(str(e))
+
+	def turn_copies_upright(session_id: str, tasks: List[Any], stop_event: threading.Event,
+	                        upright: Callable[[threading.Event], Optional[List[str]]]) -> None:
+		"""The copies of the sheets the run read upside down, made again upright (ADR-063, src/generic/turned_copies.py)."""
+		from src.generic.turned_copies import copies_to_turn, remake
+
+		with compress_jobs_lock:
+			job = compress_jobs.get(session_id)
+			if job:
+				job["messages"].append("Copies made. Waiting for the sheets to be read, to turn the copy of any sheet scanned upside down.")
+		pairs = copies_to_turn(tasks, upright(stop_event) or [])
+		if not pairs:
+			return
+		made, errors = remake(pairs, stop_event)
+		with compress_jobs_lock:
+			job = compress_jobs.get(session_id)
+			if job:
+				job["messages"].append(f"Made {made} {'copy' if made == 1 else 'copies'} again, upright: scanned upside down.")
+				job["errors"].extend(errors)
 
 	# Serve UI files if they exist (for offline/local use)
 	ui_dir = None
@@ -2383,6 +2407,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		under: Optional[str] = None,
 		start: bool = True,
 		done_marker: Optional[Path] = None,
+		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
 	) -> Dict[str, Any]:
 		"""Start this session's JPG compression job (409 while one is going); ``start=False``: made (queued), started later
 		with its ``thread`` (a run starts it once its sheets are listed, ADR-056). ``loose_into`` / ``under``: where the
@@ -2418,7 +2443,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		thread = threading.Thread(
 			target=compress_then_mark,
-			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under),
+			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under, upright),
 			daemon=True,
 		)
 		job["thread"] = thread
@@ -2648,6 +2673,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			"rate": summary.get("sheetsPerMinute"),
 			"seconds": summary.get("seconds"),
 			"workers": summary.get("workers"),
+			"turned": int(summary.get("turned") or 0),  # sheets scanned upside down, read upright (ADR-063)
 		}
 
 	@app.post("/session/{session_id}/run")
@@ -3193,6 +3219,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			return env
 
 		compression_job: Dict[str, Any] = {}
+		reading_ended = threading.Event()  # the bubble reading has ended, however it ended (ADR-063)
+
+		def turned_after_reading(stop: threading.Event) -> Optional[List[str]]:
+			"""For the run's JPG copies (ADR-063): the sheets this run read upside down, once its reading has ended."""
+			while not reading_ended.wait(0.5):
+				if stop.is_set():
+					return None
+			from src.generic.turned_copies import turned_scans
+
+			return turned_scans(outputs_dir / ".crator", run_id)
 
 		def prepare() -> Optional[Dict[str, Any]]:
 			"""The run's first part, in its own thread (ADR-056): list the sheets once (said as it goes, "Finding sheets:
@@ -3457,6 +3493,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
+			reading_ended.set()  # its record is in place: the copies of upside-down sheets can be turned (ADR-063)
 			with processes_lock:
 				current_info = processes.get(session_id, {})
 				if current_info is run_entry:
@@ -3735,6 +3772,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					if combined_mode:
 						handwriting_counts(handwriting_stage)
 				cancel_unstarted_copies()  # a run that ended before its sheets were listed (also after an error)
+				reading_ended.set()  # however the run ended, its JPG copies never wait for it (ADR-063)
 				put_stage_away()
 				# The one call at the very end (agent/run_end.py): the scans move starts after this, never before.
 				outcome = "done" if final_state.get("state") == "done" and not final_state.get("finishError") else (
@@ -3764,6 +3802,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
 					start=False,  # started once the sheets are listed (prepare)
 					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
+					upright=turned_after_reading,  # the copies of sheets read upside down, made again upright (ADR-063)
 				)
 				compression_job["job"] = job
 				compression = public_compress_status(job, include_logs=False)
@@ -3785,6 +3824,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			watcher_thread.start()
 		except Exception as exc:
 			finalizer_cancel_event.set()
+			reading_ended.set()
 			terminate_child(proc, wait_for_exit=False)
 			terminate_child(contact_proc, wait_for_exit=False)
 			with processes_lock:

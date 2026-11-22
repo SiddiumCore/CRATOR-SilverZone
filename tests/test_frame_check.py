@@ -164,10 +164,14 @@ def _wrong_frame(image):
     return image
 
 
-def test_runner_straight_sheet_and_usual_batch_never_load_reference(designer, tmp_path, monkeypatch):
+def test_runner_straight_sheet_and_usual_batch_load_reference_once(designer, tmp_path, monkeypatch):
+    # The upside-down test (ADR-063) compares every sheet with the picture: it is loaded once per reader and kept,
+    # never once a sheet (before ADR-063 ordinary sheets never loaded it); the frame check itself is unchanged.
     real = cv2.imread
+    loads = []
     def guard(name, *args, **kwargs):
-        assert Path(name).name != 'reference.jpg', 'ordinary sheets must never load the reference'
+        if Path(name).name == 'reference.jpg':
+            loads.append(name)
         return real(name, *args, **kwargs)
     monkeypatch.setattr(cv2, 'imread', guard)
     processor = _processor(designer, tmp_path)
@@ -175,6 +179,8 @@ def test_runner_straight_sheet_and_usual_batch_never_load_reference(designer, tm
         record = _read(processor, tmp_path, designer[2], f'straight-{index}.png')
         assert record['status'] != 'error'
         assert not any(i['code'] == 'frame_check' for i in record['issues'])
+        assert 'turned' not in record and 'orient' not in record
+    assert len(loads) == 1
     aligned = processor.template().straighten(designer[2])
     assert frame.frame_geometry(aligned.marker_centres_original)[0] < .1
 
