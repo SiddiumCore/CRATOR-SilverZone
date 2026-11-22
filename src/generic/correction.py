@@ -37,6 +37,12 @@ MARKED, CLEAN, UNCHECKED = "marked", "clean", "unchecked"
 STATES = (MARKED, CLEAN, UNCHECKED)
 # The record row's key (runner.SheetProcessor): the check's verdict on this sheet.
 ROW_KEY = "printedCheck"
+# The record row's key for the finder's own verdict (ADR-066): a mark of the size floor anywhere in a window (policy
+# "P1", no second stage). Only such a sheet is sent to AI for its verdict; set whenever the check ran.
+FLAG_KEY = "printedFlag"
+# The handwriting row's key for AI's verdict on the sheet's window (ADR-066, ``ai_correction``): ``{"state": marked |
+# clean, "kind": ...}``. Where it is, AI decided the sheet's Correction.
+AI_KEY = "aiCorrection"
 
 
 # ------------------------------------------------------------------------------------------------ the detector
@@ -69,6 +75,34 @@ def correction_marks(
     from src.generic import correction_marks as detector
 
     return detector.marks(crop, value_rects, ignore_rects, reference, prepared, policy=POLICY)
+
+
+def correction_verdicts(
+    crop: np.ndarray,
+    value_rects: Sequence[Sequence[float]],
+    ignore_rects: Sequence[Sequence[float]] = (),
+    reference: Optional[np.ndarray] = None,
+    prepared: Any = None,
+) -> Tuple[bool, bool]:
+    """(marked, flagged) of one window from ONE pass of the finder (ADR-066): ``marked`` is ``correction_marks``'s
+    verdict (``POLICY``), ``flagged`` the same marks under "P1" (any mark of the size floor, no second stage), the
+    finder's own verdict that sends the sheet to AI. The detector module's own pieces, in ``marks``' order (a test holds
+    both equal to ``marks`` under either policy)."""
+    from src.generic import correction_marks as detector
+
+    shape = tuple(crop.shape[:2])
+    if prepared is None or tuple(prepared.get("shape") or ()) != shape:
+        prepared = detector.prepare(reference, shape, value_rects)
+    if hasattr(detector, "candidates"):
+        found, chance, ink = detector.candidates(crop, ignore_rects, prepared)
+    else:
+        chance, ink = detector.cell_chances(crop, ignore_rects, prepared)
+        found = detector.found_marks(chance, ink, ignore_rects) + detector.colour_marks(crop, ignore_rects, prepared)
+    flagged = any(detector.counts(mark, value_rects, "P1") for mark in found)
+    if detector.POLICIES[POLICY].get("second_stage"):
+        detector.score_marks(found, crop, ink, chance, value_rects)
+    marked = any(detector.counts(mark, value_rects, POLICY) for mark in found)
+    return marked, flagged
 
 
 # ------------------------------------------------------------------------------------------------ the windows
@@ -185,11 +219,15 @@ class CorrectionCheck:
 
     def marked(self, image: np.ndarray, page_to_original: np.ndarray) -> List[str]:
         """The names of the windows written on, on one sheet (``image``: the scan in colour)."""
-        import numpy as np
+        return self.verdicts(image, page_to_original)[0]
 
+    def verdicts(self, image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[str], bool]:
+        """(the names of the windows written on, whether the finder found a mark of the size floor in any window: the
+        sheet goes to AI, ADR-066) for one sheet, one finder pass a window (``correction_verdicts``)."""
         from src.generic.printed_check import page_crop
 
         found: List[str] = []
+        flagged = False
         for index, window in enumerate(self.windows):
             x, y, _w, _h = window["rect"]
             crop = page_crop(image, page_to_original, window["rect"])
@@ -199,13 +237,16 @@ class CorrectionCheck:
             key = (index, tuple(crop.shape[:2]))
             if key not in self._parts:
                 self._parts[key] = correction_prepare(self.reference(index), crop.shape[:2], rects)
-            if correction_marks(crop, rects, ignore, None, self._parts[key])["marked"]:
+            marked, any_mark = correction_verdicts(crop, rects, ignore, None, self._parts[key])
+            flagged = flagged or any_mark
+            if marked:
                 found.append(str(window.get("name") or window.get("id") or ""))
-        return found
+        return found, flagged
 
-    def state(self, scan: Path, page_to_original: Optional[np.ndarray]) -> Dict[str, str]:
-        """``{ROW_KEY: marked | clean | unchecked}`` for one straightened sheet (the scan opened again, in colour: the
-        bubble reading reads it grey). Never raises: a sheet the check fails on is ``unchecked``."""
+    def state(self, scan: Path, page_to_original: Optional[np.ndarray]) -> Dict[str, Any]:
+        """``{ROW_KEY: marked | clean | unchecked, FLAG_KEY: bool}`` for one straightened sheet (the scan opened again,
+        in colour: the bubble reading reads it grey); ``FLAG_KEY`` only when the check ran (ADR-066). Never raises: a
+        sheet the check fails on is ``unchecked``."""
         if page_to_original is None:
             return {ROW_KEY: UNCHECKED}
         import cv2
@@ -215,7 +256,8 @@ class CorrectionCheck:
             image = cv2.imread(str(scan), cv2.IMREAD_COLOR)
             if image is None:
                 return {ROW_KEY: UNCHECKED}
-            return {ROW_KEY: MARKED if self.marked(image, np.asarray(page_to_original, dtype=np.float64)) else CLEAN}
+            marked, flagged = self.verdicts(image, np.asarray(page_to_original, dtype=np.float64))
+            return {ROW_KEY: MARKED if marked else CLEAN, FLAG_KEY: bool(flagged)}
         except Exception:
             return {ROW_KEY: UNCHECKED}
 
@@ -230,7 +272,8 @@ def sheet_state(row: Dict[str, Any], written: Optional[Dict[str, Any]], legacy_p
     that batch's template; ``written``: the sheet's handwriting row; ``values``: the sheet's values)."""
     state = row.get(ROW_KEY)
     if state in STATES:
-        return state
+        decided = ai_state(row, written)  # ADR-066: AI's verdict on a sheet the finder sent to it, where it answered
+        return decided if decided is not None else state
     if legacy_printed:
         from src.generic.runstore import printed_checked
 
@@ -238,3 +281,14 @@ def sheet_state(row: Dict[str, Any], written: Optional[Dict[str, Any]], legacy_p
             return UNCHECKED
         return MARKED if any(column in values for column in (written or {}).get("marked") or []) else CLEAN
     return UNCHECKED if window else None
+
+
+def ai_state(row: Dict[str, Any], written: Optional[Dict[str, Any]]) -> Optional[str]:
+    """AI's verdict on a sheet's window (``marked`` or ``clean``, ADR-066), or None when AI did not decide it: the sheet
+    was not checked, the finder did not send it, or no answer of AI was laid over (no AI in the run, Google gave none).
+    ``row``: its record row; ``written``: its handwriting row (``AI_KEY``, laid over by ``ai_batch.merge_answers``)."""
+    if row.get(ROW_KEY) not in (MARKED, CLEAN) or row.get(FLAG_KEY) is not True:
+        return None
+    answer = (written or {}).get(AI_KEY)
+    state = answer.get("state") if isinstance(answer, dict) else None
+    return state if state in (MARKED, CLEAN) else None

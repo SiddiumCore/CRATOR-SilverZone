@@ -120,8 +120,9 @@ def test_the_check_says_marked_clean_or_unchecked(tmp_path):
     cv2.imwrite(str(clean), _page())
     cv2.imwrite(str(written), _page(blue_pen=True))
     identity = np.eye(3)
-    assert check.state(clean, identity) == {"printedCheck": "clean"}
-    assert check.state(written, identity) == {"printedCheck": "marked"}
+    # ADR-066: the finder's own verdict (a mark of the size floor: the sheet goes to AI) whenever the check ran.
+    assert check.state(clean, identity) == {"printedCheck": "clean", "printedFlag": False}
+    assert check.state(written, identity) == {"printedCheck": "marked", "printedFlag": True}
     assert check.state(written, None) == {"printedCheck": "unchecked"}  # not straightened
     assert check.state(tmp_path / "missing.png", identity) == {"printedCheck": "unchecked"}
     assert correction.CorrectionCheck.for_template({"zones": [CONTACT]}, tmp_path) is None  # no window: nothing to check
@@ -129,17 +130,20 @@ def test_the_check_says_marked_clean_or_unchecked(tmp_path):
 
 def test_every_check_goes_through_the_one_detector_entry_point(tmp_path, monkeypatch):
     """ADR-064: the accurate detector replaces ``correction_marks`` (and ``correction_prepare``) and nothing else; they
-    are ADR-065's ``correction_marks.marks`` (policy "corrections") and ``correction_marks.prepare``."""
+    are ADR-065's ``correction_marks.marks`` (policy "corrections") and ``correction_marks.prepare``. Since ADR-066 the
+    run's check takes the verdict and the finder's own one (policy "P1") from one pass, ``correction_verdicts``: equal to
+    ``correction_marks`` and to ``marks`` under "P1" (below, and on many windows in test_ai_correction.py)."""
     from src.generic import correction_marks as finder
 
     calls = []
     real = correction.correction_marks
+    real_verdicts = correction.correction_verdicts
 
     def spy(crop, value_rects, ignore_rects=(), reference=None, prepared=None):
         calls.append((crop.shape, [list(rect) for rect in value_rects], [list(rect) for rect in ignore_rects]))
-        return real(crop, value_rects, ignore_rects, reference, prepared)
+        return real_verdicts(crop, value_rects, ignore_rects, reference, prepared)
 
-    monkeypatch.setattr(correction, "correction_marks", spy)
+    monkeypatch.setattr(correction, "correction_verdicts", spy)
     check = _check(tmp_path, [WINDOW, CONTACT, BARCODE])
     scan = tmp_path / "s.png"
     cv2.imwrite(str(scan), _page(blue_pen=True))
@@ -153,6 +157,9 @@ def test_every_check_goes_through_the_one_detector_entry_point(tmp_path, monkeyp
     prepared = correction.correction_prepare(reference, crop.shape[:2], rects)
     assert prepared.keys() == finder.prepare(reference, crop.shape[:2], rects).keys()
     assert real(crop, rects, [], None, prepared) == finder.marks(crop, rects, [], reference, None, policy="corrections")
+    assert real_verdicts(crop, rects, [], None, prepared) == (
+        finder.marks(crop, rects, [], reference, None, policy="corrections")["marked"],
+        finder.marks(crop, rects, [], reference, None, policy="P1")["marked"])
 
 
 def test_a_legacy_window_is_checked_against_the_page_picture_as_before(tmp_path):
