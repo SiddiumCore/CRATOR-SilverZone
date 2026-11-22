@@ -249,6 +249,24 @@ MARKER_REPAIRS = 4  # one per corner (MarkerCrop.repairs)
 
 def straighten_checked(template, image: np.ndarray, source: object, *, uses_markers: bool, legacy: bool,
                        page_dimensions: Sequence[int], reference: LazyReference):
+    """Straighten a sheet as every reader does: ``(sheet or None, frame action, detail)``: the frame
+    (``_straighten_frame``), then the upside-down test against the template's picture (src/generic/orientation.py,
+    ADR-063): a sheet scanned turned 180 degrees is straightened again from the scan turned, and its matrix takes
+    the turn (``sheet.turned``), so it is read exactly as if it had been scanned upright."""
+    from src.generic import orientation
+
+    def frame(picture: np.ndarray, first: Optional[list] = None):
+        return _straighten_frame(template, picture, source, uses_markers=uses_markers, legacy=legacy,
+                                 page_dimensions=page_dimensions, reference=reference, first=first)
+
+    prepared = reference.orientation() if hasattr(reference, "orientation") else None
+    first: list = []
+    found = frame(image, first)
+    return orientation.settle(found, image, frame, prepared, first[0] if first else None)
+
+
+def _straighten_frame(template, image: np.ndarray, source: object, *, uses_markers: bool, legacy: bool,
+                      page_dimensions: Sequence[int], reference: LazyReference, first: Optional[list] = None):
     """Straighten a sheet as every reader does: ``(sheet or None, frame action, detail)``.
 
     A marker frame must pass the crop check (``is_valid_crop`` for a legacy template, else
@@ -273,6 +291,8 @@ def straighten_checked(template, image: np.ndarray, source: object, *, uses_mark
     # One marker search per sheet: the repairs below reuse it (MarkerCrop.apply ``memo``).
     memo: Dict[int, Dict[str, Any]] = {}
     straightened = template.straighten(image, source, memo=memo)
+    if first is not None and straightened is not None:
+        first.append(straightened)  # the frame found, even when refused below (the upside-down test, ADR-063)
     if straightened is None or not uses_markers:
         return straightened, "ok", ""
     action, detail = "ok", ""
@@ -574,6 +594,10 @@ class SheetProcessor:
         )
         if smart is not None:
             record["ai"] = smart
+        if straightened.turned:
+            record["turned"] = 1  # scanned upside down, read upright (ADR-063)
+        elif straightened.orient is not None:
+            record["orient"] = straightened.orient  # the upside-down test was not clear: read as scanned
         if self.profile:
             timings["total"] = time.perf_counter() - started
             record["t"] = {key: round(value * 1000, 2) for key, value in timings.items()}
@@ -1032,6 +1056,7 @@ class GenericRun:
         elapsed = time.perf_counter() - work_started
 
         counts = dict(sink.counts)
+        turned, unsure = sink.orientation_counts()
         written = sink.write_ordered(self.run_dir / "sheets.jsonl")
         sink.close(remove=True)
 
@@ -1056,6 +1081,10 @@ class GenericRun:
             "sheetsPerMinute": round(written * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
+        if turned:
+            summary["turned"] = turned  # sheets scanned upside down and read upright (ADR-063)
+        if unsure:
+            summary["orientUnsure"] = unsure  # sheets the upside-down test could not decide: read as scanned
         layout = (processor.meta or {}).get("resultLayout")
         if layout:
             # The result files' columns, CRATOR's own among the template's, as saved on the Results

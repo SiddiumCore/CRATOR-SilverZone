@@ -77,6 +77,7 @@ class LazyReference:
         self._lock = threading.Lock()
         self._loaded = False
         self._ink: Optional[np.ndarray] = None
+        self._orientation = None
 
     def get(self) -> Optional[np.ndarray]:
         with self._lock:
@@ -86,9 +87,17 @@ class LazyReference:
                         image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
                         if image is not None:
                             self._ink = prepare_reference(image)
+                            from src.generic.orientation import prepare
+
+                            self._orientation = prepare(image)  # the upside-down test's print (ADR-063)
                             break
                 self._loaded = True
             return self._ink
+
+    def orientation(self):
+        """The picture's print for the upside-down test (``orientation.prepare``), or None without a usable picture."""
+        self.get()
+        return self._orientation
 
 
 def confirms(sheet: Straightened, reference: LazyReference) -> bool:

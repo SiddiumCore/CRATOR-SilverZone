@@ -34,6 +34,7 @@ class RecordSink:
         self._handle = self.path.open("wb")
         self._where: Dict[int, Tuple[int, int, str]] = {}  # i -> (offset, length, counted status)
         self.counts: Dict[str, int] = {"ok": 0, "review": 0, "error": 0}
+        self._oriented: Dict[int, str] = {}  # i -> "turned" or "unsure" (ADR-063): only those sheets
 
     def __len__(self) -> int:
         return len(self._where)
@@ -59,6 +60,17 @@ class RecordSink:
         status = self.status_of(record)
         self._where[index] = (offset, len(line), status)
         self.counts[status] = self.counts.get(status, 0) + 1
+        oriented = "turned" if record.get("turned") else ("unsure" if record.get("orient") is not None else None)
+        if oriented:
+            self._oriented[index] = oriented
+        else:
+            self._oriented.pop(index, None)
+
+    def orientation_counts(self) -> Tuple[int, int]:
+        """``(turned, unsure)``: sheets read upright from a scan turned 180 degrees, and sheets the upside-down test
+        could not decide (ADR-063)."""
+        values = list(self._oriented.values())
+        return values.count("turned"), values.count("unsure")
 
     def read(self, index: int) -> Optional[Dict[str, Any]]:
         """The record of sheet ``index`` as written (None when it has none yet)."""

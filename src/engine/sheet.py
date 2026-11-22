@@ -53,6 +53,8 @@ class Straightened:
     source_shape: Tuple[int, int]  # (rows, cols) of the original scan
     marker_centres: Optional[List[List[float]]] = None  # corner markers found, page pixels
     marker_centres_original: Optional[List[List[float]]] = None  # same markers, original scan pixels
+    turned: bool = False  # scanned upside down: read from the scan turned, the turn folded into ``matrix`` (ADR-063)
+    orient: Optional[List[float]] = None  # [upright, turned] scores when the upside-down test was not clear (ADR-063)
 
     @property
     def shape(self) -> Tuple[int, int]:
