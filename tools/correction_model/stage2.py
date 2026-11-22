@@ -40,7 +40,7 @@ def overlap(a, b, pad=4):
 
 def synthetic(which, tag):
     """(X, y, file index, files) for a synthetic set's candidates; plus per-file truth."""
-    cands = json.loads((HERE / f"feat_{which}_{tag}.json").read_text(encoding="utf-8"))
+    cands = json.loads((q.WORK / f"feat_{which}_{tag}.json").read_text(encoding="utf-8"))
     rows = report.manifest(which)
     touch = json.loads((q.WORK / "data" / f"{which}_touch.json").read_text(encoding="utf-8")) if (q.WORK / "data" / f"{which}_touch.json").exists() else {}
     X, y, fi, files, truth = [], [], [], [], {}
@@ -66,12 +66,12 @@ def real_labels(tag, labels_modules):
     (handwriting, circles) are corrections except where the module marks a doodle; S, M, F are not."""
     import importlib
 
-    cands = json.loads((HERE / f"feat_real_{tag}.json").read_text(encoding="utf-8"))
+    cands = json.loads((q.WORK / f"feat_real_{tag}.json").read_text(encoding="utf-8"))
     X, y, names = [], [], []
     for spec in labels_modules:
         rtag, mod = spec.split(":")
         labels = importlib.import_module(mod).L
-        rec = json.loads((HERE / "review" / f"marks_{rtag}.json").read_text(encoding="utf-8"))
+        rec = json.loads((q.WORK / "review" / f"marks_{rtag}.json").read_text(encoding="utf-8"))
         for k, (name, marks) in enumerate(rec.items()):
             lab = labels.get(k, "")
             if not lab or name not in cands:
@@ -107,7 +107,7 @@ def score(model, X):
 
 
 def sheet_scores(which, tag, model):
-    cands = json.loads((HERE / f"feat_{which}_{tag}.json").read_text(encoding="utf-8"))
+    cands = json.loads((q.WORK / f"feat_{which}_{tag}.json").read_text(encoding="utf-8"))
     out = {}
     for f, marks in cands.items():
         X = np.asarray([m[4] for m in marks], np.float32)
@@ -120,7 +120,7 @@ def main():
     if cmd == "fit":
         parts = []
         for which in ("val", "s2", "s3"):
-            if (HERE / f"feat_{which}_{tag}.json").exists():
+            if (q.WORK / f"feat_{which}_{tag}.json").exists():
                 X, y, _fi, _files, _t = synthetic(which, tag)
                 parts.append((X, y))
                 print(f"{which}: {len(y)} candidates, {int(y.sum())} corrections")
@@ -132,12 +132,12 @@ def main():
         y = np.concatenate([p[1] for p in parts])
         model = gbm.fit(X, y, trees=int(__import__('os').environ.get('CORRECTION_TREES', '200')), depth=3)
         model["threshold"] = 0.5
-        (HERE / f"stage2_{tag}.json").write_bytes(json.dumps(model).encode())
+        (q.WORK / f"stage2_{tag}.json").write_bytes(json.dumps(model).encode())
         p = score(model, X)
         print(f"fit on {len(y)}: train accuracy {np.mean((p >= 0.5) == (y > 0.5)):.3f}")
         return
     which = sys.argv[3]
-    model = json.loads((HERE / f"stage2_{tag}.json").read_text(encoding="utf-8"))
+    model = json.loads((q.WORK / f"stage2_{tag}.json").read_text(encoding="utf-8"))
     thr = float(sys.argv[4]) if len(sys.argv) > 4 else model["threshold"]
     s = sheet_scores(which, tag, model)
     rows = [r for r in report.manifest(which) if r["file"] in s]

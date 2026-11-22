@@ -18,10 +18,10 @@ def main():
     marked = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     name = sys.argv[3] if len(sys.argv) > 3 else ""
     aligned = q.split()["aligned"]
-    A = {l.split("\\")[-1] for l in (HERE / "p1_v4_marked.txt").read_text().split()}
+    A = {l.split("\\")[-1] for l in (q.WORK / "p1_v4_marked.txt").read_text().split()}
     today = {}
     for b in q.BATCHES:
-        today.update(json.loads((HERE / "data" / f"check_{b}.json").read_text(encoding="utf-8")))
+        today.update(json.loads((q.WORK / "data" / f"check_{b}.json").read_text(encoding="utf-8")))
     B = {s for s in aligned if today.get(s, {}).get("marked")} - A
     C = set(aligned) - A - B
     print(f"{name}: strata A {len(A)}, B {len(B)}, C {len(C)}; labelled here A {len(A & set(labels))}, B {len(B & set(labels))}, C {len(C & set(labels))}")

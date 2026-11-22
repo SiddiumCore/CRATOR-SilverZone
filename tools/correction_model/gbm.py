@@ -66,13 +66,21 @@ def fit(X, y, w=None, trees=200, depth=3, lr=0.1, min_leaf=8, lam=1.0):
 
 
 def predict_raw_tree(nodes, X):
-    out = np.zeros(len(X))
-    for i, x in enumerate(X):
-        k = 0
-        while nodes[k][0] >= 0:
-            k = nodes[k][2] if x[nodes[k][0]] <= nodes[k][1] else nodes[k][3]
-        out[i] = nodes[k][4]
-    return out
+    """The tree's leaf values for every row of X (vectorised walk; the same answers as walking one row at a time)."""
+    arr = np.asarray(nodes, np.float64)
+    feat, thr = arr[:, 0].astype(int), arr[:, 1]
+    left, right, value = arr[:, 2].astype(int), arr[:, 3].astype(int), arr[:, 4]
+    k = np.zeros(len(X), int)
+    rows = np.arange(len(X))
+    for _ in range(64):
+        f = feat[k]
+        inner = f >= 0
+        if not inner.any():
+            break
+        go_left = np.zeros(len(X), bool)
+        go_left[inner] = X[rows[inner], f[inner]] <= thr[k[inner]]
+        k = np.where(inner, np.where(go_left, left[k], right[k]), k)
+    return value[k]
 
 
 def predict(model, X):

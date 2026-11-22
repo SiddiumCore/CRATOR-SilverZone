@@ -15,6 +15,7 @@ from torch.utils.data import DataLoader, IterableDataset
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 
 PATCH = 224
 BORDER = 6  # cells at the patch's edge left out of the loss (their context is cut)
@@ -110,6 +111,96 @@ def streaks(crop, rng):
     return np.clip(crop, 0, 255).astype(np.uint8)
 
 
+def margin_artefacts(crop, rng):
+    """v6: what a scan can show at the window's edges and is not writing: a dark scanner border or the scanner lid
+    beyond the paper's edge (a band along a whole edge, slightly slanted, soft or ragged), a punch hole (cut by the
+    edge or not), a paper edge shadow (a grey band with a dark line). 1-2 edges. Returns (crop, mask of the pixels
+    changed)."""
+    out = crop.astype(np.float32)
+    h, w = out.shape[:2]
+    changed = np.zeros((h, w), bool)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    for side in rng.choice(4, size=int(rng.integers(1, 3)), replace=False, p=[0.4, 0.15, 0.2, 0.25]):  # right, left, top, bottom
+        along = yy if side in (0, 1) else xx
+        size_along = h if side in (0, 1) else w
+        if side == 0:  # distance from the chosen edge
+            dist = (w - 1) - xx
+        elif side == 1:
+            dist = xx.copy()
+        elif side == 2:
+            dist = yy.copy()
+        else:
+            dist = (h - 1) - yy
+        kind = rng.choice(["band", "lid", "hole", "shadow"], p=[0.35, 0.2, 0.25, 0.2])
+        if kind in ("band", "lid", "shadow"):
+            width = rng.uniform(3, 45)
+            slope = rng.uniform(-4, 4) / max(1, size_along)
+            edge = width + slope * (along - size_along / 2)
+            if kind == "lid":  # ragged paper edge
+                edge = edge + np.interp(along, np.linspace(0, size_along, 12), rng.normal(0, 1.5, 12))
+            inside = np.clip((edge - dist) / rng.uniform(0.6, 3.0), 0, 1)  # 1 in the band, soft border
+            if kind == "band":
+                factor = 1.0 - inside * rng.uniform(0.35, 0.9)
+                out *= factor[..., None]
+            elif kind == "lid":
+                value = rng.uniform(0, 70)
+                out = out * (1 - inside[..., None]) + value * inside[..., None]
+            else:
+                grey = rng.uniform(150, 215) / 255.0
+                out *= (1.0 - inside * (1.0 - grey))[..., None]
+                line = np.clip(1.0 - np.abs(dist - edge) / rng.uniform(0.7, 2.0), 0, 1)
+                out *= (1.0 - line * rng.uniform(0.4, 0.8))[..., None]
+                inside = np.maximum(inside, line)
+            changed |= inside > 0.05
+        else:
+            r = rng.uniform(9, 22)
+            off = rng.uniform(-r * 0.6, 30)  # the centre's distance from the edge (negative: cut by it)
+            pos = rng.uniform(r, size_along - r)
+            if side == 0:
+                cx, cy = w - 1 - off, pos
+            elif side == 1:
+                cx, cy = off, pos
+            elif side == 2:
+                cx, cy = pos, off
+            else:
+                cx, cy = pos, h - 1 - off
+            d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+            disc = np.clip(r - d + 0.5, 0, 1)
+            value = rng.uniform(15, 90) if rng.random() < 0.8 else rng.uniform(200, 250)
+            ring = np.clip(1.0 - np.abs(d - r) / 1.5, 0, 1) * rng.uniform(0.2, 0.6)
+            out = out * (1 - disc[..., None]) + value * disc[..., None]
+            out *= (1.0 - ring * (1 - disc))[..., None]
+            changed |= (disc > 0.05) | (ring > 0.05)
+    return np.clip(out, 0, 255).astype(np.uint8), changed
+
+
+def jpeg_again(crop, rng):
+    """v6: the scan saved again by another encoder: standard tables, quality 45-95, 4:2:0 or 4:4:4."""
+    import cv2
+
+    params = [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(45, 96))]
+    if rng.random() < 0.6:
+        params += [cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_420]
+    ok, buf = cv2.imencode(".jpg", crop, params)
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR) if ok else crop
+
+
+def resampled(crop, rng):
+    """v6: a scan of another resolution brought to the template's: down by 0.6-0.95 and up again, or up x2 and down."""
+    import cv2
+
+    h, w = crop.shape[:2]
+    if rng.random() < 0.8:
+        s = rng.uniform(0.6, 0.95)
+        small = cv2.resize(crop, (max(2, int(round(w * s))), max(2, int(round(h * s)))), interpolation=cv2.INTER_AREA)
+        return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR if rng.random() < 0.5 else cv2.INTER_CUBIC)
+    big = cv2.resize(crop, (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)
+    return cv2.resize(big, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+V6 = os.environ.get("CORRECTION_V6", "") == "1"
+
+
 def sample_inputs(crop, rng, barcodes_visible=None, ref=None):
     """The model's input for one crop with the training's variations: which areas are not looked at (the barcodes
     or not), the template picture shifted a few pixels, the print boxes' edges moved, sometimes no picture."""
@@ -185,16 +276,38 @@ class Stream(IterableDataset):
                     n = 0 if r < 0.2 else int(rng.choice([1, 1, 2, 2, 3, 4]))
                     dots = int(rng.integers(1, 4)) if rng.random() < 0.2 else 0
                     crop, _clean, label, _d = gen.make(sheet, rng, donors, fonts, n, n_dots=dots)
-                if rng.random() < 0.35:
+                if rng.random() < (0.45 if V6 else 0.35):
                     crop = streaks(crop, rng)
                 if rng.random() < 0.08:  # a little blur / sharpening variety of scanners
                     crop = cv2.GaussianBlur(crop, (0, 0), rng.uniform(0.4, 0.7))
                 ref = None
                 if rng.random() < 0.4:
                     crop, ref = fixed_print_items(crop, q.check_reference(), rng, donors)
+                art = None
+                if V6:
+                    if rng.random() < 0.3:
+                        crop, art = margin_artefacts(crop, rng)
+                    if rng.random() < 0.3:
+                        crop = jpeg_again(crop, rng)
+                    if rng.random() < 0.3:
+                        crop = resampled(crop, rng)
                 x, ignore = sample_inputs(crop, rng, ref=ref)
                 h4, w4 = x.shape[0] // 4, x.shape[1] // 4
                 y = cell_labels(label, ignore, (h4, w4))
+                if art is not None and label.any():  # drawn ink under an artefact: neither writing nor not
+                    hid = np.zeros((h4 * 4, w4 * 4), bool)
+                    both = art & label
+                    hid[:both.shape[0], :both.shape[1]] = both[:h4 * 4, :w4 * 4]
+                    y[hid.reshape(h4, 4, w4, 4).any(axis=(1, 3))] = 255
+                if art is not None and rng.random() < 0.7:  # look at the edges more often
+                    ys, xs = np.nonzero(art[::8, ::8])
+                    if len(xs):
+                        i = int(rng.integers(len(xs)))
+                        label_corner = (xs[i] * 8 - PATCH / 2 + rng.uniform(-40, 40), ys[i] * 8 - PATCH / 2 + rng.uniform(-40, 40))
+                    else:
+                        label_corner = None
+                else:
+                    label_corner = None
                 # patch corners: around the marks, and anywhere
                 corners = []
                 if label.any():
@@ -208,6 +321,8 @@ class Stream(IterableDataset):
                     corners.append((hx + hw / 2 - PATCH / 2 + rng.uniform(-50, 50), hy + hh / 2 - PATCH / 2 + rng.uniform(-50, 50)))
                 if rng.random() < 0.2:  # a corner of the window
                     corners.append((float(rng.choice([0, x.shape[1]])), float(rng.choice([0, x.shape[0]]))))
+                if label_corner is not None:
+                    corners.append(label_corner)
                 for _k in range(2):
                     corners.append((rng.uniform(-40, x.shape[1] - PATCH + 40), rng.uniform(-40, x.shape[0] - PATCH + 40)))
                 for cx, cy in corners:

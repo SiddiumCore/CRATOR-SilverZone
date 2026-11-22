@@ -11,6 +11,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 SET = sys.argv[1] if len(sys.argv) > 1 else "val"
 
 

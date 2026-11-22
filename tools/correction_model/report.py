@@ -8,6 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 
 
 def manifest(which):

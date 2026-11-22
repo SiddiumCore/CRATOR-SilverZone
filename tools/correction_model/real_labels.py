@@ -43,7 +43,7 @@ def positive(label, variant):
 
 
 def candidates():
-    return json.loads((HERE / f"feat_real_{FEAT}.json").read_text(encoding="utf-8"))
+    return json.loads((q.WORK / f"feat_real_{FEAT}.json").read_text(encoding="utf-8"))
 
 
 def sheet_score(model, cands, sheet):
@@ -79,7 +79,7 @@ def base_rows():
     for which in ("val", "s2", "s3"):
         X, y, _fi, _files, _t = stage2.synthetic(which, FEAT)
         parts.append((X, y))
-    if (HERE / "labels_r4.py").exists():  # marks looked at by eye (review/marks_r4.json + labels_r4.py), if any
+    if (q.WORK / "labels_r4.py").exists():  # marks looked at by eye (review/marks_r4.json + labels_r4.py), if any
         X, y, _names = stage2.real_labels(FEAT, ["r4:labels_r4"])
         parts.append((X, y))
     return np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
@@ -103,7 +103,7 @@ def fit(path, tag, variant=1, real_weight=None):
     synthetic_weight = 0.0 if os.environ.get("CORRECTION_NOSYN") else 1.0
     labels = {k: v for k, v in load_labels(path).items() if v != "unsure"}
     cands = candidates()
-    current = json.loads((HERE / f"stage2_{FEAT}.json").read_text(encoding="utf-8"))
+    current = json.loads((q.WORK / f"stage2_{FEAT}.json").read_text(encoding="utf-8"))
     BX, By = base_rows()
     sheets = sorted(labels)
     rng = np.random.default_rng(7)
@@ -119,7 +119,7 @@ def fit(path, tag, variant=1, real_weight=None):
                 cv_scores[s] = sheet_score(model, cands, s)
     scores = [cv_scores[s] for s in sheets]
     labs = [labels[s] for s in sheets]
-    (HERE / f"cv_{tag}.json").write_bytes(json.dumps(cv_scores).encode())
+    (q.WORK / f"cv_{tag}.json").write_bytes(json.dumps(cv_scores).encode())
     print(f"half 1: {len(sheets)} sheets labelled: {Counter(l.split('-')[0] if l != 'unsure' else l for l in labs)}")
     best = None
     for thr in np.arange(0.05, 0.96, 0.05):
@@ -135,7 +135,7 @@ def fit(path, tag, variant=1, real_weight=None):
                     w=np.concatenate([np.full(len(By), synthetic_weight), np.full(len(Ry), real_weight)]), trees=200, depth=3)
     model["threshold"] = best[0] if best else 0.5
     model["cv"] = {"threshold": model["threshold"], "precision": best[1] if best else None, "recall": best[2] if best else None}
-    (HERE / f"stage2_{tag}.json").write_bytes(json.dumps(model).encode())
+    (q.WORK / f"stage2_{tag}.json").write_bytes(json.dumps(model).encode())
     print(f"chosen threshold {model['threshold']} (CV precision / recall {model['cv']}) -> stage2_{tag}.json")
 
 
@@ -168,9 +168,9 @@ def others(path, exclude=()):
     labels = {k: v for k, v in load_labels(path).items() if v != "unsure" and k not in exclude}
     today = {}
     for b in q.BATCHES:
-        today.update(json.loads((HERE / "data" / f"check_{b}.json").read_text(encoding="utf-8")))
-    res4 = json.loads((HERE / "res_real_v4.json").read_text(encoding="utf-8"))
-    res5 = json.loads((HERE / "res_real_v5.json").read_text(encoding="utf-8"))
+        today.update(json.loads((q.WORK / "data" / f"check_{b}.json").read_text(encoding="utf-8")))
+    res4 = json.loads((q.WORK / "res_real_v4.json").read_text(encoding="utf-8"))
+    res5 = json.loads((q.WORK / "res_real_v5.json").read_text(encoding="utf-8"))
     sheets = sorted(labels)
     labs = [labels[s] for s in sheets]
     for name, marked in (("today's check", lambda s: bool(today.get(s, {}).get("marked"))),

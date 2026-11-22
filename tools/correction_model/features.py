@@ -50,7 +50,7 @@ def _one(item):
         text = cm.text_mask(ink, chance, q.VALUE_RECTS)
         coloured = cm.coloured_mask(crop)
         for m in found:
-            m["features"] = cm.mark_features(m, ink, text, coloured)
+            m["features"] = cm.mark_features(m, ink, text, coloured, q.VALUE_RECTS)
     out = [[m["rect"], m["ink"], m["extent"], int(bool(m.get("colour"))), [round(float(v), 4) for v in m["features"]]] for m in found]
     return key, out
 

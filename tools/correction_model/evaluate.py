@@ -14,6 +14,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 THRESHOLDS = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
 _S = {}
 
@@ -88,6 +89,12 @@ def items_for(which, limit):
     elif which in ("h2", "val", "s2", "s3"):
         manifest = json.loads((q.WORK / which / "manifest.json").read_text(encoding="utf-8"))
         out = [(r["file"], str(q.WORK / which / r["file"]), r["batch"], r["source"]) for r in manifest if r["twin"] or not twins_only]
+    elif which == "lab":  # the 1,385 sheets WP-L labelled
+        import csv
+
+        path = os.environ.get("CORRECTION_LABELS") or str(q.WORK / "data" / "wpl_v3.csv")  # the sheet labels (CSV: file, label)
+        lab = {r["file"] for r in csv.DictReader(open(path, newline="", encoding="utf-8-sig"))}
+        out = [(n, str(q.BATCH_DIR[q.batch_of(n)] / n), q.batch_of(n), n) for n in q.split()["aligned"] if n in lab]
     else:
         out = [(n, str(q.BATCH_DIR[q.batch_of(n)] / n), q.batch_of(n), n) for n in q.split()["aligned"]]
     return out[:limit] if limit else out

@@ -18,6 +18,7 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import sheets as q  # noqa: E402  (the work folder: data never sits in the repository)
 SET = os.environ.get("CORRECTION_SET", "h2")  # "val": the calibration set (training pool's val sheets, training fonts/donors)
 OUT = None  # set in main / _init: q.WORK / SET
 KINDS = ["strike", "underline", "circle", "tick", "cross", "scribble", "overwrite_font", "overwrite_real", "word_font",
