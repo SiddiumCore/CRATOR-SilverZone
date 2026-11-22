@@ -13,7 +13,7 @@ import pytest
 
 from licensing.tools.encrypt_models import encrypt_models
 from src import build_info
-from src.generic import handwriting_local as hw, icr, model_assets as assets
+from src.generic import correction_marks, handwriting_local as hw, icr, model_assets as assets
 from tools.write_build_info import main as write_build_info
 
 REPO = Path(__file__).resolve().parents[1]
@@ -37,7 +37,7 @@ def encrypted_models(staged_models, monkeypatch):
     return models
 
 
-@pytest.mark.parametrize("name", list(icr.MODEL_FILES.values()) + ["ppocr/PP-OCRv6_small_rec.onnx"])
+@pytest.mark.parametrize("name", list(icr.MODEL_FILES.values()) + ["ppocr/PP-OCRv6_small_rec.onnx", correction_marks.MODEL_NAME])
 def test_every_model_round_trips(encrypted_models, name):
     original = MODEL_ROOT / name
     path = encrypted_models / name
@@ -78,6 +78,20 @@ def test_encrypted_ppocr_identical_outputs_on_repository_samples(encrypted_model
         b = encrypted.session.run(None, {encrypted.input_name: batch})[0]
         np.testing.assert_array_equal(a, b)
     assert hw.available(encrypted_models / "ppocr") and icr.BoxedIcr.available(encrypted_models)
+
+
+def test_encrypted_correction_model_identical_outputs(encrypted_models):
+    """The correction check's segmenter (ADR-065): the same answer from the plain and the encrypted file."""
+    rng = np.random.default_rng(7)
+    crop = np.full((120, 400, 3), 236, np.uint8)
+    cv2.polylines(crop, [np.array([(40, 30), (60, 70), (80, 30), (100, 70)], np.int32)], False, (150, 40, 30), 3, cv2.LINE_AA)
+    crop = np.clip(crop.astype(np.int16) + rng.integers(-3, 4, crop.shape), 0, 255).astype(np.uint8)
+    prepared = correction_marks.prepare(None, crop.shape[:2], [])
+    x, _ink = correction_marks.model_input(crop, [], prepared)
+    plain = correction_marks.load_session(MODEL_ROOT)
+    encrypted = correction_marks.load_session(encrypted_models)
+    np.testing.assert_array_equal(plain.run(None, {"x": x})[0], encrypted.run(None, {"x": x})[0])
+    assert correction_marks.available(encrypted_models)
 
 
 @pytest.mark.parametrize("attack", ["wrong_key", "flipped_byte", "missing_key", "wrong_build", "renamed"])
@@ -229,3 +243,6 @@ def test_workers_decrypt_only_their_required_model_group(encrypted_models, monke
     seen.clear()
     assets.validate_encrypted_models(group="ppocr")
     assert seen == ["ppocr/PP-OCRv6_small_rec.onnx"]
+    seen.clear()
+    assets.validate_encrypted_models(group="correction")
+    assert seen == [correction_marks.MODEL_NAME]

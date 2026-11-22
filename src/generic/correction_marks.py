@@ -1,0 +1,516 @@
+"""Has anybody written on the printed details of a sheet? The correction check (SilverZone, ADR-065).
+
+The ERP prints each sheet's details (school, names, class, section, serial, subject, paper type, codes). They are not
+read; the owner wants one answer per sheet, Correction 1 or 0: was anything written on them (owner, 22 November
+2026: "if there are any correction on the names or school name or anything for that matter, our program should be
+able to inform in the Excel in the correction column").
+
+**What counts** (owner, 22 November 2026): any pen or pencil mark, in any colour, of about 1.5 mm or more on the
+printed details: a struck or rewritten word, a note, a circle, a tick or cross, an underline, a stray line. Dots and
+specks smaller than that do not. A mark counts when its longest side is at least ``MIN_EXTENT`` pixels and it holds
+at least ``MIN_INK`` ink pixels. Red ink is never ignored (teachers correct in red; the sheet's own red labels are
+print, known from the template's picture).
+
+**How it is found.** Telling handwriting from the print it sits on is a question of shape (a pen's cross on a bold
+letter, an underline touching the letters, a letter written over), so a small learned segmenter
+(``models/correction_marks.onnx``, about 13,000 weights, onnxruntime on the CPU, one thread) looks at the window and
+gives every 4 x 4 pixel cell the chance that it holds writing. Its inputs: the window's crop (colour, one pixel per
+template unit), each channel as ink against the sheet's own paper, and the template picture's fixed print (its red
+labels, "Parent:", the dot at the top right) where the template's own sheet has no variable print: inside the print
+boxes the picture shows another sheet's names, so it is left out there. Areas not looked at (``ignore_rects``: the
+barcodes, other zones) are blanked and never counted. The cells it calls writing are then grouped into marks and
+measured on the crop's own ink pixels (the size rule above).
+
+The segmenter was trained on the owner's own scans (clean windows, with synthetic and transplanted pen and pencil
+marks), which stay on his PC: nothing of them is in this repository (ADR-065). The answer depends on the sheet alone:
+no state is kept between sheets, and the same sheet gives the same answer in any batch, in any order.
+"""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import cv2
+import numpy as np
+
+Rect = Sequence[float]
+
+MODEL_NAME = "correction_marks.onnx"
+# The segmenter's cell: one logit per CELL x CELL pixels of the crop (two stride-2 steps).
+CELL = 4
+# The policy (owner, 22 November 2026): a mark of about 1.5 mm or more counts. The scans are 150 dpi, so 1.5 mm is
+# 8.9 pixels: a mark's longest side must be at least MIN_EXTENT pixels, and it must hold at least MIN_INK ink pixels
+# (a pen stroke 1.5 mm long and about 3 px wide; the "25 px" of the old check's smallest dark piece, printed_check).
+MIN_EXTENT = 9
+MIN_INK = 25
+# WHAT COUNTS, as one setting (ADR-065). "corrections" (the owner, 22 November 2026, late: "if there are any
+# corrections either in name, class, section or anything, our program should catch it ... I don't want to give the
+# team so many sheets just to check and find nothing"): a mark counts when it is of the policy's size AND the second
+# stage takes it for a correction (handwritten letters or digits, a line or cross through printed text, letters over
+# printed ones, a circle or box round a printed detail; not a tick, an underline alone, a stray line or dot off the
+# text, a smudge, a fold, a streak, faint traces). "P1": any mark of 1.5 mm or more (the policy of the afternoon).
+POLICIES: Dict[str, Dict[str, Any]] = {
+    "corrections": {"min_extent": MIN_EXTENT, "min_ink": MIN_INK, "second_stage": True},
+    "P1": {"min_extent": MIN_EXTENT, "min_ink": MIN_INK, "second_stage": False},
+}
+POLICY = "corrections"
+# A crop pixel is ink when some channel is at least this much darker than the sheet's paper (share of the paper's
+# level): faint pencil (grey ~200 on paper ~240) is 0.17.
+INK_SHARE = 0.12
+# A cell is writing when the segmenter's chance is at least this (calibrated on the training marks, ADR-065).
+CELL_CHANCE = 0.5
+# Cells of one mark: writing cells at most JOIN_CELLS apart up or down and JOIN_ALONG apart sideways (a pencil stroke
+# breaks up; a black line through black print is seen only between the letters, its pieces along the line are one mark).
+JOIN_CELLS = 1
+JOIN_ALONG = 3
+# Coloured ink the segmenter is backed up by (never ignore red: owner, 12 November 2026): red ink where the template's
+# picture has no print of any colour (its red labels widened by PRINT_GROW px: sheets sit a few pixels apart), and
+# blue, violet or green ink, anywhere away from this sheet's black ink (whose edges scan with a coloured fringe);
+# today's limits (printed_check). A coloured mark counts by the same size rule, measured on its coloured pixels
+# (at least COLOUR_MIN_INK of them: a pen line's core is coloured, its edges are not).
+RED_EXCESS = 40
+BLUE_EXCESS, BLUE_OVER_GREEN, GREEN_EXCESS, GREEN_OVER_BLUE = 30, 10, 25, 10
+PEN_SATURATION = 35
+BLACK_MAX, BLACK_SATURATION, NEAR_BLACK = 95, 40, 2
+PRINT_GROW = 6
+PRINT_MAX = 200
+COLOUR_MIN_INK = 20
+# The paper's level: this percentile of each channel over every fourth row and column of the crop.
+PAPER_PERCENTILE = 90
+# This sheet's printed text (for the second stage): ink at least TEXT_INK / 255 darker than the paper inside the print
+# boxes, outside the cells taken for writing.
+TEXT_INK = 128
+PAPER_FLOOR = 120.0
+
+
+def _box(rect: Rect, shape: Tuple[int, int]) -> Tuple[int, int, int, int]:
+    x, y, w, h = [float(v) for v in rect]
+    x0, y0 = max(0, int(round(x))), max(0, int(round(y)))
+    x1, y1 = min(shape[1], int(round(x + w))), min(shape[0], int(round(y + h)))
+    return x0, y0, max(x0, x1), max(y0, y1)
+
+
+def _padded(shape: Tuple[int, int]) -> Tuple[int, int]:
+    return -(-shape[0] // CELL) * CELL, -(-shape[1] // CELL) * CELL
+
+
+# ------------------------------------------------------------------------------------------------ the model
+
+_SESSION: Dict[str, Any] = {}
+_SESSION_LOCK = threading.Lock()
+
+
+def model_path(model_dir=None):
+    from src.generic.model_assets import models_root
+
+    return (Path(model_dir) if model_dir else models_root()) / MODEL_NAME
+
+
+def available(model_dir=None) -> bool:
+    """The segmenter's file is there (plain from the source, encrypted in a release)."""
+    from src.generic.model_assets import model_present
+
+    return model_present(model_path(model_dir))
+
+
+def load_session(model_dir=None):
+    """A new onnxruntime session of the segmenter (one intra-op thread), decrypted in memory in a release."""
+    import onnxruntime as ort
+
+    from src.generic.model_assets import encrypted_path, load_model_bytes
+
+    path = model_path(model_dir)
+    source = load_model_bytes(path, relative_name=MODEL_NAME) if encrypted_path(path).is_file() else str(path)
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    options.log_severity_level = 3
+    return ort.InferenceSession(source, options, providers=["CPUExecutionProvider"])
+
+
+def session():
+    """The segmenter's session, made once per process (``run`` is thread-safe: the bubble worker's threads share it)."""
+    found = _SESSION.get("session")
+    if found is not None:
+        return found
+    with _SESSION_LOCK:
+        if "session" not in _SESSION:
+            _SESSION["session"] = load_session()
+        return _SESSION["session"]
+
+
+# ------------------------------------------------------------------------------------------------ the inputs
+
+def _paper(image: np.ndarray) -> np.ndarray:
+    """The paper's level of each channel: its PAPER_PERCENTILE over every fourth row and column (at least
+    PAPER_FLOOR)."""
+    sub = image[::4, ::4]
+    levels = []
+    for channel in range(image.shape[2]):
+        cumulative = np.cumsum(np.bincount(sub[:, :, channel].ravel(), minlength=256))
+        levels.append(int(np.searchsorted(cumulative, PAPER_PERCENTILE / 100.0 * cumulative[-1])))
+    return np.maximum(np.asarray(levels, np.float32), PAPER_FLOOR)
+
+
+def _ink_table(paper: np.ndarray) -> np.ndarray:
+    """For each channel, a pixel's value -> its ink (0..255: 255 x the share it is darker than the paper)."""
+    values = np.arange(256, dtype=np.float32)[:, None]
+    table = np.clip(1.0 - values / paper[None, :], 0.0, 1.0) * 255.0
+    return np.round(table).astype(np.uint8).reshape(256, 1, len(paper))
+
+
+def prepare(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects: Sequence[Rect]) -> Dict[str, Any]:
+    """What the check takes from the template alone (made once per window and crop size): the template picture's
+    fixed print as ink (``fixed``: 0..255, padded to whole cells), left out inside the print boxes (there the picture
+    shows its own sheet's values, not this sheet's), and its blank paper (``paper``: where it has no print of any
+    colour, widened; None without a picture)."""
+    rows, cols = int(shape[0]), int(shape[1])
+    fixed = np.zeros(_padded((rows, cols)), np.uint8)
+    if reference is not None and getattr(reference, "size", 0):
+        ref = reference if reference.ndim == 3 else cv2.cvtColor(reference, cv2.COLOR_GRAY2BGR)
+        ref = np.ascontiguousarray(ref[:, :, :3])
+        if ref.shape[:2] != (rows, cols):
+            ref = cv2.resize(ref, (cols, rows), interpolation=cv2.INTER_AREA)
+        b, g, r = cv2.split(ref)
+        low = cv2.min(cv2.min(b, g), r)
+        paper = float(max(PAPER_FLOOR, _paper(ref).max()))
+        table = _ink_table(np.asarray([paper], np.float32)).reshape(256)
+        fixed[:rows, :cols] = table[low]
+        for rect in value_rects:
+            x0, y0, x1, y1 = _box(rect, (rows, cols))
+            fixed[y0:y1, x0:x1] = 0.0
+        hi = cv2.max(cv2.max(b, g), r)
+        red_print = (r.astype(np.int16) - cv2.max(g, b).astype(np.int16)) > RED_EXCESS
+        any_print = ((hi < PRINT_MAX) | red_print).astype(np.uint8)
+        grown = cv2.dilate(any_print, np.ones((2 * PRINT_GROW + 1,) * 2, np.uint8)) > 0
+        return {"shape": (rows, cols), "fixed": fixed, "paper": ~grown}
+    return {"shape": (rows, cols), "fixed": fixed, "paper": None}
+
+
+def model_input(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """(the segmenter's input ``1 x H x W x 4`` uint8: the crop's ink per channel (B, G, R), then the fixed print;
+    the crop's ink ``H x W`` uint8: its darkest channel's). Ink: 255 x the share a pixel is darker than the sheet's
+    own paper, channel by channel. Areas not looked at are paper. H and W are padded to whole cells."""
+    image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
+    image = np.ascontiguousarray(image[:, :, :3])
+    rows, cols = image.shape[:2]
+    ink = cv2.LUT(image, _ink_table(_paper(image)))
+    for rect in ignore_rects:
+        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        ink[y0:y1, x0:x1] = 0
+    hgt, wid = _padded((rows, cols))
+    x = np.zeros((1, hgt, wid, 4), np.uint8)
+    x[0, :rows, :cols, :3] = ink
+    x[0, :, :, 3] = prepared["fixed"]
+    for rect in ignore_rects:
+        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        x[0, y0:y1, x0:x1, 3] = 0
+    b, g, r = cv2.split(ink)
+    return x, cv2.max(cv2.max(b, g), r)
+
+
+# ------------------------------------------------------------------------------------------------ the check
+
+def cell_chances(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """(each cell's chance of writing, the crop's ink): the segmenter's answer for one crop."""
+    x, ink = model_input(crop, ignore_rects, prepared)
+    logit = session().run(None, {"x": x})[0][0, 0]
+    return 1.0 / (1.0 + np.exp(-logit)), ink
+
+
+def found_marks(chance: np.ndarray, ink: np.ndarray, ignore_rects: Sequence[Rect] = (), threshold: float = CELL_CHANCE) -> List[Dict[str, Any]]:
+    """The marks in a crop: writing cells grouped (JOIN_CELLS / JOIN_ALONG), each measured on the crop's ink:
+    ``{"rect": [x, y, w, h], "ink": pixels, "extent": longest side, "counts": bool}``."""
+    rows, cols = ink.shape
+    writing = chance >= threshold
+    for rect in ignore_rects:
+        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        writing[y0 // CELL:-(-y1 // CELL), x0 // CELL:-(-x1 // CELL)] = False
+    if not writing.any():
+        return []
+    joined = cv2.dilate(writing.astype(np.uint8), np.ones((2 * JOIN_CELLS + 1, 2 * JOIN_ALONG + 1), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
+    labels = np.where(writing, labels, 0)
+    inked = ink >= int(round(255 * INK_SHARE))
+    hgt, wid = _padded((rows, cols))
+    padded_ink = np.zeros((hgt, wid), bool)
+    padded_ink[:rows, :cols] = inked
+    # each cell's ink, and which mark it belongs to
+    marks: List[Dict[str, Any]] = []
+    for index in range(1, count):
+        x, y, w, h = [int(v) for v in stats[index, :4]]
+        cells = labels[y:y + h, x:x + w] == index
+        if not cells.any():
+            continue
+        block = padded_ink[y * CELL:(y + h) * CELL, x * CELL:(x + w) * CELL] & np.repeat(np.repeat(cells, CELL, axis=0), CELL, axis=1)
+        total = int(block.sum())
+        if not total:
+            continue
+        ys, xs = np.nonzero(block)
+        bx0, by0 = x * CELL + int(xs.min()), y * CELL + int(ys.min())
+        bw, bh = int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+        extent = max(bw, bh)
+        chances = chance[y:y + h, x:x + w][cells]
+        marks.append({"rect": [bx0, by0, bw, bh], "ink": total, "extent": extent,
+                      "counts": total >= MIN_INK and extent >= MIN_EXTENT,
+                      "pixels": (x * CELL, y * CELL, block), "peak": float(chances.max()), "mean": float(chances.mean())})
+    return marks
+
+
+def colour_marks(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Coloured writing the segmenter is backed up by: red where the template's picture has no print (only with a
+    picture: without it the sheet's red labels cannot be told from a red pen), blue / violet / green anywhere, both
+    away from this sheet's black ink. Each mark: ``{"rect", "ink", "extent", "counts"}`` as ``found_marks``."""
+    image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
+    b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+    hi = cv2.max(cv2.max(b, g), r)
+    saturated = cv2.subtract(hi, cv2.min(cv2.min(b, g), r)) > PEN_SATURATION
+    # (uint8 differences saturate at 0: "b - r > 30" is "subtract(b, r) > 30")
+    pen = (cv2.subtract(b, r) > BLUE_EXCESS) & (cv2.subtract(b, g) > BLUE_OVER_GREEN) & saturated
+    pen |= (cv2.subtract(g, r) > GREEN_EXCESS) & (cv2.subtract(g, b) > GREEN_OVER_BLUE) & saturated
+    if prepared.get("paper") is not None:
+        pen |= (cv2.subtract(r, cv2.max(g, b)) > RED_EXCESS) & prepared["paper"]
+    if not pen.any():
+        return []
+    black = ((hi < BLACK_MAX) & ~(cv2.subtract(hi, cv2.min(cv2.min(b, g), r)) >= BLACK_SATURATION)).astype(np.uint8)
+    pen &= ~(cv2.dilate(black, np.ones((2 * NEAR_BLACK + 1,) * 2, np.uint8)) > 0)
+    for rect in ignore_rects:
+        x0, y0, x1, y1 = _box(rect, pen.shape)
+        pen[y0:y1, x0:x1] = False
+    if not pen.any():
+        return []
+    joined = cv2.dilate(pen.astype(np.uint8), np.ones((2 * JOIN_CELLS + 1,) * 2, np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(joined, connectivity=8)
+    found: List[Dict[str, Any]] = []
+    for index in range(1, count):
+        x, y, w, h = [int(v) for v in stats[index, :4]]
+        part = (labels[y:y + h, x:x + w] == index) & pen[y:y + h, x:x + w]
+        total = int(part.sum())
+        if total < COLOUR_MIN_INK:
+            continue
+        ys, xs = np.nonzero(part)
+        bw, bh = int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
+        found.append({"rect": [x + int(xs.min()), y + int(ys.min()), bw, bh], "ink": total, "extent": max(bw, bh),
+                      "counts": max(bw, bh) >= MIN_EXTENT, "colour": True, "pixels": (x, y, part), "peak": 1.0, "mean": 1.0})
+    return found
+
+
+def counts(mark: Dict[str, Any], value_rects: Sequence[Rect] = (), policy: Optional[str] = None) -> bool:
+    """Does ``mark`` (``found_marks`` / ``colour_marks``) count under ``policy`` (default POLICY)? Its size, and for
+    the "corrections" policy the second stage's verdict (``mark["score"]``, from ``score_marks``)."""
+    rule = POLICIES[policy or POLICY]
+    if not mark.get("counts") or mark["extent"] < rule["min_extent"]:
+        return False
+    if not mark.get("colour") and mark["ink"] < rule["min_ink"]:
+        return False
+    if rule.get("second_stage"):
+        return mark.get("score", 0.0) >= second_stage()["threshold"]
+    return True
+
+
+# ------------------------------------------------------------------------------------------------ the second stage
+
+FEATURES = ("log_extent", "log_ink", "log_width", "log_height", "stroke", "spread", "log_turn", "pieces", "holes",
+            "fill", "darkness", "coloured", "on_text", "text_core", "text_below", "text_above", "text_near",
+            "text_inside", "peak", "mean", "angle", "elongation", "rel_height", "text_gap", "strong", "corners",
+            "hu1", "hu2", "hu3", "hu4", "hu5", "hu6", "hu7", "letters_touched", "contact", "letters_both_sides")
+# The second stage: two small gradient-boosted tree models over the mark's features (FEATURES order) whose chances are
+# averaged, fitted on synthetic marks labelled by the owner's definition, marks of his scans looked at by eye and
+# WP-L's blind labels of his sheets (tools/correction_model, ADR-065); their data is the generated module
+# correction_stage2, with the threshold (a mark is a correction at that averaged chance or more).
+SECOND_STAGE: Dict[str, Any] = {}
+
+
+def second_stage() -> Dict[str, Any]:
+    if not SECOND_STAGE:
+        from src.generic import correction_stage2 as data
+
+        if tuple(data.FEATURES) != FEATURES:
+            raise RuntimeError("correction_stage2 was fitted on other features")
+        SECOND_STAGE.update(models=data.MODELS, threshold=data.THRESHOLD)
+    return SECOND_STAGE
+
+
+def text_mask(ink: np.ndarray, chance: np.ndarray, value_rects: Sequence[Rect], threshold: float = CELL_CHANCE) -> np.ndarray:
+    """This sheet's printed text: strong ink (TEXT_INK) inside the print boxes, outside the cells taken for writing."""
+    rows, cols = ink.shape
+    text = np.zeros((rows, cols), bool)
+    for rect in value_rects:
+        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        text[y0:y1, x0:x1] = ink[y0:y1, x0:x1] >= TEXT_INK
+    writing = np.repeat(np.repeat(chance >= threshold, CELL, axis=0), CELL, axis=1)[:rows, :cols]
+    return text & ~writing
+
+
+def mark_features(mark: Dict[str, Any], ink: np.ndarray, text: np.ndarray, coloured: np.ndarray) -> np.ndarray:
+    """The second stage's features of one mark (FEATURES): its size and shape (stroke width, spread across its main
+    direction, path length over extent, pieces, enclosed holes, fill), its ink (darkness, colour), and where it lies
+    against this sheet's printed text (on it, through the middle of its line, below, above, near, enclosing it)."""
+    ox, oy, block = mark["pixels"]
+    ys, xs = np.nonzero(block)
+    n = len(xs)
+    f = dict.fromkeys(FEATURES, 0.0)
+    if n < 3:
+        return np.zeros(len(FEATURES), np.float32)
+    ys = ys + oy
+    xs = xs + ox
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    w, h = x1 - x0, y1 - y0
+    m = np.zeros((h + 2, w + 2), np.uint8)
+    m[ys - y0 + 1, xs - x0 + 1] = 1
+    dist = cv2.distanceTransform(m, cv2.DIST_L2, 3)
+    stroke = max(1.0, 2.0 * float(np.median(dist[m > 0])))
+    coords = np.stack([xs, ys], axis=1).astype(np.float32)
+    coords -= coords.mean(axis=0)
+    eig = np.linalg.eigvalsh(np.cov(coords.T) + np.eye(2) * 1e-3)
+    pieces, _ = cv2.connectedComponents(m, connectivity=8)
+    contours, hierarchy = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    holes = 0
+    if hierarchy is not None:
+        holes = sum(1 for c, hr in zip(contours, hierarchy[0]) if hr[3] >= 0 and cv2.contourArea(c) >= 4)
+    rows, cols = ink.shape
+    f["log_extent"] = np.log1p(max(w, h))
+    f["log_ink"] = np.log1p(n)
+    f["log_width"] = np.log1p(w)
+    f["log_height"] = np.log1p(h)
+    f["stroke"] = stroke
+    f["spread"] = float(np.sqrt(max(0.0, eig[0])))
+    f["log_turn"] = np.log((n / stroke) / max(w, h))
+    f["pieces"] = float(min(pieces - 1, 8))
+    f["holes"] = float(min(holes, 6))
+    f["fill"] = n / float(w * h)
+    f["darkness"] = float(ink[ys, xs].mean()) / 255.0
+    f["coloured"] = float(coloured[ys, xs].mean())
+    # against the printed text
+    near = text[max(0, y0 - 2):y1 + 2, max(0, x0 - 2):x1 + 2]
+    f["on_text"] = float(near.mean()) if near.size else 0.0
+    zx0, zy0, zx1, zy1 = max(0, x0 - 12), max(0, y0 - 24), min(cols, x1 + 12), min(rows, y1 + 24)
+    ty, tx = np.nonzero(text[zy0:zy1, zx0:zx1])
+    if len(ty) >= 8:
+        top, bottom = np.percentile(ty + zy0, 10), np.percentile(ty + zy0, 90)
+        band = max(2.0, bottom - top)
+        f["text_core"] = float(((ys >= top + 0.2 * band) & (ys <= bottom - 0.2 * band)).mean())
+        f["text_below"] = float((ys > bottom + 1).mean())
+        f["text_above"] = float((ys < top - 1).mean())
+        f["text_near"] = 1.0
+        inner = text[y0 + h // 5:y1 - h // 5, x0 + w // 5:x1 - w // 5]
+        f["text_inside"] = float(inner.mean()) if inner.size else 0.0
+        band_h = max(2.0, bottom - top)
+        f["rel_height"] = h / band_h
+        free = np.ones((zy1 - zy0, zx1 - zx0), np.uint8)
+        free[ty, tx] = 0
+        gap = cv2.distanceTransform(free, cv2.DIST_L2, 3)
+        inside = (ys >= zy0) & (ys < zy1) & (xs >= zx0) & (xs < zx1)
+        f["text_gap"] = float(min(30.0, gap[ys[inside] - zy0, xs[inside] - zx0].min())) if inside.any() else 30.0
+    else:
+        f["text_gap"] = 30.0
+    f["peak"] = float(mark.get("peak", 1.0))
+    f["mean"] = float(mark.get("mean", 1.0))
+    vals, vecs = np.linalg.eigh(np.cov(coords.T) + np.eye(2) * 1e-3)
+    major = vecs[:, 1]
+    f["angle"] = float(np.degrees(np.arctan2(abs(major[1]), abs(major[0]) + 1e-9)))
+    f["elongation"] = float(np.sqrt(vals[1] / max(vals[0], 1e-3)))
+    f["strong"] = float((ink[ys, xs] >= TEXT_INK).mean())
+    # shape: corners of its outlines per 20 px of outline, and the seven Hu moments (log scale)
+    outline = sum(cv2.arcLength(c, True) for c in contours)
+    corners = sum(len(cv2.approxPolyDP(c, 2.0, True)) for c in contours)
+    f["corners"] = corners / max(1.0, outline / 20.0)
+    hu = cv2.HuMoments(cv2.moments(m, binaryImage=True)).ravel()
+    for i in range(7):
+        f[f"hu{i + 1}"] = float(-np.sign(hu[i]) * np.log10(abs(hu[i]) + 1e-12))
+    # crossing printed characters: the printed letters (pieces of this sheet's text) the mark touches (its pixels
+    # widened 2 px), its pixels next to print per pixel of its length, and letters touched on both its ends' sides
+    gx0, gy0, gx1, gy1 = max(0, x0 - 3), max(0, y0 - 3), min(cols, x1 + 3), min(rows, y1 + 3)
+    near_text = text[gy0:gy1, gx0:gx1].astype(np.uint8)
+    if near_text.any():
+        own = np.zeros(near_text.shape, np.uint8)
+        own[ys - gy0, xs - gx0] = 1
+        grown = cv2.dilate(own, np.ones((5, 5), np.uint8))
+        count, labels = cv2.connectedComponents(near_text, connectivity=8)
+        touched = np.unique(labels[(grown > 0) & (near_text > 0)])
+        touched = touched[touched > 0]
+        f["letters_touched"] = float(min(len(touched), 12))
+        f["contact"] = float(((grown > 0) & (near_text > 0)).sum()) / max(1.0, n / stroke)
+        if len(touched):
+            mid = (x0 + x1) / 2.0 - gx0
+            cx = [np.nonzero(labels == t)[1].mean() for t in touched[:12]]
+            f["letters_both_sides"] = float(min(sum(c < mid for c in cx), sum(c >= mid for c in cx)))
+    return np.asarray([f[k] for k in FEATURES], np.float32)
+
+
+def correction_score(features: np.ndarray) -> float:
+    """The second stage's chance that a mark is a correction: each model's trees summed, a logistic of the sum,
+    the models' chances averaged."""
+    models = second_stage()["models"]
+    total = 0.0
+    for model in models:
+        logit = float(model["base"])
+        for nodes in model["trees"]:
+            k = 0
+            while nodes[k][0] >= 0:
+                k = nodes[k][2] if features[nodes[k][0]] <= nodes[k][1] else nodes[k][3]
+            logit += model["rate"] * nodes[k][4]
+        total += 1.0 / (1.0 + float(np.exp(-logit)))
+    return total / len(models)
+
+
+def coloured_mask(crop: np.ndarray) -> np.ndarray:
+    """Pixels with colour (saturation over PEN_SATURATION): blue, red, green, violet ink."""
+    image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
+    b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+    hi = cv2.max(cv2.max(b, g), r)
+    return cv2.subtract(hi, cv2.min(cv2.min(b, g), r)) > PEN_SATURATION
+
+
+def score_marks(found: List[Dict[str, Any]], crop: np.ndarray, ink: np.ndarray, chance: np.ndarray,
+                value_rects: Sequence[Rect]) -> None:
+    """Give every mark of the policy's size its second-stage features and score (in place)."""
+    sized = [mark for mark in found if mark.get("counts")]
+    if not sized:
+        return
+    text = text_mask(ink, chance, value_rects)
+    coloured = coloured_mask(crop)
+    for mark in sized:
+        mark["features"] = mark_features(mark, ink, text, coloured)
+        mark["score"] = correction_score(mark["features"])
+
+
+def marks(
+    crop: np.ndarray,
+    value_rects: Sequence[Rect],
+    ignore_rects: Sequence[Rect] = (),
+    reference: Optional[np.ndarray] = None,
+    prepared: Optional[Dict[str, Any]] = None,
+    policy: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Writing on a correction window of one sheet: ``{"marked": bool, "pen": pixels, "dark": pixels, "where":
+    [[x, y, w, h], ...]}`` (the marks that count, relative to the crop; ``pen``: their coloured or grey ink pixels,
+    ``dark``: their black ones).
+
+    ``crop``: the window (colour, one pixel per template unit); ``value_rects``: the print boxes and
+    ``ignore_rects``: the areas not looked at, both relative to the crop; ``reference``: the template picture's crop
+    of the window; ``prepared``: ``prepare(reference, crop's shape, value_rects)``, made once by the caller (the
+    reference is then not needed); ``policy``: what counts (POLICIES; default POLICY)."""
+    shape = tuple(crop.shape[:2])
+    if prepared is None or tuple(prepared.get("shape") or ()) != shape:
+        prepared = prepare(reference, shape, value_rects)
+    chance, ink = cell_chances(crop, ignore_rects, prepared)
+    found = found_marks(chance, ink, ignore_rects) + colour_marks(crop, ignore_rects, prepared)
+    if POLICIES[policy or POLICY].get("second_stage"):
+        score_marks(found, crop, ink, chance, value_rects)
+    counted = [mark for mark in found if counts(mark, value_rects, policy)]
+    pen = dark = 0
+    if counted:
+        image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
+        b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+        hi = cv2.max(cv2.max(b, g), r)
+        for mark in counted:
+            x, y, w, h = mark["rect"]
+            part = ink[y:y + h, x:x + w] >= int(round(255 * INK_SHARE))
+            black = part & (hi[y:y + h, x:x + w] < 110)
+            dark += int(black.sum())
+            pen += int(part.sum() - black.sum())
+    return {"marked": bool(counted), "pen": pen, "dark": dark, "where": [mark["rect"] for mark in counted]}

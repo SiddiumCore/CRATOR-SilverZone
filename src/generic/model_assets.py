@@ -74,7 +74,9 @@ def validate_encrypted_models(*, group=None) -> None:
         return
     root = models_root()
     if group == "icr":
-        candidates = sorted(root.glob("*.onnx.enc"))
+        candidates = sorted(root.glob("icr_*.onnx.enc"))
+    elif group == "correction":  # the correction check's model (ADR-065)
+        candidates = sorted(root.glob("correction_marks.onnx.enc"))
     elif group == "ppocr":
         candidates = sorted((root / "ppocr").glob("*.onnx.enc"))
     else:
