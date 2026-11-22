@@ -91,7 +91,7 @@ This is verified by an automated test that reads a real sample sheet both ways: 
 
 **To work through the flags quickly:** click the **Unclear handwriting** chip. Each sheet opens zoomed to its handwriting box; type the right text if needed, press [[Enter]], or press [[V]] if the reading is right (click the scan or the table first: in the value box [[V]] types a letter).
 
-**Printed details** (a name, class or section printed on the sheet, inside a correction window): they are never read; a sheet a student wrote on has `1` in the `Correction` column and is listed under **Printed details written on**; it is not in `Handwriting To Check` and is never sent to AI (see [The correction window](guide:drawer-printed-details)). A note such as "Absent" or a teacher's mark near the details counts too: the team finds nothing to correct.
+**Printed details** (a name, class or section printed on the sheet, inside a correction window): they are never read; a sheet a student wrote on has `1` in the `Correction` column and is listed under **Printed details written on**; it is not in `Handwriting To Check` and is never sent to AI (see [The correction window](guide:drawer-printed-details)). A note such as "Absent" counts too (it is handwriting): the team finds nothing to correct. A tick or a stray mark does not count.
 
 **If a box does not need checking at all** (for example a "remarks" line you never use), open the template, select the zone and turn off **Flag unclear handwriting for review** (see [Flag unclear handwriting](guide:drawer-flag-unclear)). *Off: the text is still read and saved, but an unsure reading does not send the sheet to review.* The setting applies to batches processed after you save the template.
 

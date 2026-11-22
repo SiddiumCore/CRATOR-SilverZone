@@ -42,9 +42,9 @@ export function CorrectionWindowPanel({
 	return (
 		<div className="inspector-section correction-window">
 			<p className="xsmall muted">
-				The details printed on each sheet (names, school, class, codes) are never read and have no column. A sheet with writing anywhere in this window (pen, pencil or red ink, beside, above, below or over a printed detail) gets 1 in the Correction column of the result files, 0 otherwise, and a blank when it could not be checked.
+				The details printed on each sheet (names, school, class, codes) are never read and have no column. A sheet with a correction in this window (handwriting beside, above, below or over a printed detail, a line through printed text, a circle round a detail; not a tick or a stray mark) gets 1 in the Correction column of the result files, 0 otherwise, and a blank when it could not be checked.
 			</p>
-			<Field label="Print boxes" help="Where each detail is printed. Print inside a box is the sheet's own; ink that does not look like it is writing. Everywhere else in the window, anything the template's picture does not show is writing.">
+			<Field label="Print boxes" help="Where each detail is printed. Print inside a box is the sheet's own; ink that does not look like it is writing. Everywhere else in the window, what the template's picture shows is print.">
 				<div className="col gap-2">
 					{boxes.map((box, index) => (
 						<div key={index} className="print-box" data-print-box={box.name}>
