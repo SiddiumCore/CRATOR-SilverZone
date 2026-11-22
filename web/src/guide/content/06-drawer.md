@@ -523,7 +523,7 @@ Some sheets come with the student's details printed on them: the school, the stu
 1. Choose **Correction window** in the tools (key `P`; its tip says "Where the details are printed on the sheet (names, school, class, codes). Never read: a sheet a student wrote on there gets 1 in the Correction column.") and draw one box over all the printed details, from above the first one to below the last.
 2. In the side panel, under **Print boxes**, click **Add print box** for each printed detail, name it (`Student's name`, `Class`) and drag over the part of the window where it is printed (**Redraw box** draws it again; the trash button removes it). Print inside a print box is that sheet's own; ink that does not look like it is writing. Everywhere else in the window, what the template's own picture shows is print.
 
-The window has no column and is never read, on this computer or with AI. Barcodes and other boxes inside it are left out of the check. Areas inside it that should not be looked at can be set in the template file (`ignore`); the side panel counts them.
+The window has no column and nothing printed in it is read, on this computer or with AI (with **Check with AI**, below, AI only says whether a correction was made). Barcodes and other boxes inside it are left out of the check. Areas inside it that should not be looked at can be set in the template file (`ignore`); the side panel counts them.
 
 How the sheets are checked:
 
@@ -535,6 +535,13 @@ How the sheets are checked:
 - A note such as "Absent" counts too (it is handwriting): the team sees nothing to correct on that sheet.
 - A sheet that could not be checked has `Correction` *blank*, not `0` (which would say nothing was written): a sheet whose corner markers were not found (it has `1` in `Error` and goes to a person anyway), or one the check failed on.
 - **Test on sample sheets** makes the same check: a sheet a student wrote on says **Written on** in the list of sample sheets and *Printed details written on, check for a correction* above its values, and the line above the sheets counts them.
+
+**Check with AI** (in the side panel; on for a new window) lets AI decide. The check on this computer finds every mark in the window; AI then says which of those sheets hold a correction:
+
+- A sheet where the check finds a mark of about 1.5 mm or more (on the owner's batches about 15 sheets in 100) is sent to Google with the batch's **Google batch**: one more request, with the picture of this window (the printed details on it) and always the same question, whether someone marked a correction by hand on the printed details. AI's yes or no is the sheet's `Correction`. The other sheets keep `0`.
+- When no AI is used for the batch (**Offline only**, **Off**, no AI key), when the boxes set to AI are read at once instead of in a Google batch, or when Google gives no answer for a sheet, the check on this computer decides, as above.
+- Measured on the owner's clean test set (8,734 sheets, November 2026): with AI, 91% of the sheets with a correction got `1` and 97% of the `1`s were real corrections; the check on this computer alone found 88% with 73% real.
+- It costs about 2 paise for each sheet sent, in the Google batch (about ₹5,000 for 15 lakh sheets with 15 in 100 sent; see [What is sent, and what it costs](guide:settings-gemini-cost)). The contact box's own request is the same as without it.
 
 Draw the window higher than the first printed detail: students often write the right value above it. Give each print box room around its print, about 10 pixels: the print sits a few pixels higher or lower from sheet to sheet. If the Test lists sheets nobody wrote on as **Written on**, a print box that cuts its print, or a mark printed on every sheet that the template's picture lacks, is the usual reason.
 

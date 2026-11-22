@@ -66,3 +66,32 @@ test("Settings no longer has Printed values read once; Do not read this value st
 	assert.match(notRead, /blank and marked not read/);
 	assert.doesNotMatch(renderToStaticMarkup(<NotReadChoice output={{ name: "Mobile" }} onChange={() => {}} />), /marked not read/);
 });
+
+test("Check with AI (ADR-066): shown with what it sends, on for the owner's window, off when not stored", () => {
+	const on = renderToStaticMarkup(
+		<CorrectionWindowPanel zone={{ ...window, ai: true }} onChange={() => {}} drawing={null} onDraw={() => {}} nameInput={(value) => <span>{value}</span>} />,
+	);
+	assert.match(on, /Check with AI/);
+	assert.match(on, /role="switch" checked=""/);
+	assert.match(on, /the picture of this window \(with the printed details\) goes to Google/);
+	assert.match(on, /the check on this computer decides/);
+	const off = renderToStaticMarkup(
+		<CorrectionWindowPanel zone={window} onChange={() => {}} drawing={null} onDraw={() => {}} nameInput={(value) => <span>{value}</span>} />,
+	);
+	assert.doesNotMatch(off, /role="switch" checked=""/);
+	const changes: Array<Partial<Zone>> = [];
+	const element = CorrectionWindowPanel({ zone: window, onChange: (patch) => changes.push(patch), drawing: null, nameInput: (value) => value });
+	const findSwitch = (node: unknown): { props: { onChange: (value: boolean) => void; label?: string } } | null => {
+		if (!node || typeof node !== "object") return null;
+		const item = node as { props?: { label?: string; children?: unknown } };
+		if (item.props?.label === "Check with AI") return item as never;
+		const children = item.props?.children;
+		for (const child of Array.isArray(children) ? children : [children]) {
+			const found = findSwitch(child);
+			if (found) return found;
+		}
+		return null;
+	};
+	findSwitch(element)?.props.onChange(true);
+	assert.deepEqual(changes, [{ ai: true }]);
+});

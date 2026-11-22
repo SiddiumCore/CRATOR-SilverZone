@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, aiBatchLine, batchProgress, batchSteps, costText, doneText, inTime } from "../src/lib/aiBatch";
+import { ago, aiBatchLine, batchProgress, batchSteps, checksText, costText, doneText, inTime } from "../src/lib/aiBatch";
 import { DEFAULT_PREFS, migratePreferences } from "../src/lib/store";
 import type { AiBatch } from "../src/api/platform";
 
@@ -87,4 +87,21 @@ test("how far a batch is: its steps and one bar for the whole of it", () => {
 	assert.deepEqual(batchProgress(batch({ state: "packing", packed: { done: 340, total: 1000 } })), { value: 340, max: 1000, label: "Packing the sheets" });
 	const done = batchSteps(batch({ state: "done", filesWritten: true, stages: { ...stages, sent: 1000, read: 1000, in: 1000 } }));
 	assert.ok(done.every((step) => step.state === "done"));
+});
+
+test("the correction windows sent to AI are counted apart from the sheets (ADR-066)", () => {
+	const result = { sheets: 913, values: 3652, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0.2234, tokens: { batchIn: 1, batchOut: 1, nowIn: 0, nowOut: 0 }, notes: [] };
+	const finished = batch({ state: "done", checks: 140, checksNotSent: 1, result: { ...result, checks: 138, checksMarked: 41, checksNow: 2, checksFailed: 1 } });
+	const text = doneText(finished);
+	assert.match(text, /^AI read 913 sheets \(3,652 values from AI\)\. AI checked the correction window of 138 sheets the check found a mark on: 41 with a correction\./);
+	assert.match(text, /2 windows Google did not answer were read at once, at the full price\./);
+	assert.match(text, /2 sheets without AI's answer keep the check's own Correction\./);
+	assert.match(text, /Cost about ₹21\.00/);
+	// a batch without windows says nothing of them
+	assert.deepEqual(checksText(batch({ state: "done", result })), []);
+	assert.doesNotMatch(doneText(batch({ state: "done", result })), /correction window/);
+	const stages = { total: 1000, sent: 1000, read: 340, in: 250, partsSent: 5, partsAtGoogle: 4, partsIn: 1, partsToSend: 0, checks: { total: 140, sent: 140, read: 70, in: 0 } };
+	const line = aiBatchLine(batch({ stages, checks: 140 }), NOW);
+	assert.equal(line.text, "At Google · 340/1,000 read");
+	assert.match(line.detail, /Correction windows: 70\/140 read, 0 in\./);
 });

@@ -1091,7 +1091,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			// Read as Use defaults sets it (offline when this computer has the reader).
 			...(kind === "handwriting" ? { ...zoneDefaultsPatch({ id: "", kind, name: kind, rect }, handwritingEngine), outputs: [] } : {}),
 			...(kind === "barcode" ? { symbology: "any" } : {}),
-			...(kind === "correction" ? { printBoxes: [] } : {}),
+			...(kind === "correction" ? { printBoxes: [], ai: true } : {}), // a new window is checked with AI (ADR-066)
 		};
 		if (!update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }), { guard: true })) return;
 		setSelection([{ type: "zone", id: zone.id }]);

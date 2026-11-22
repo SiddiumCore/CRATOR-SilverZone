@@ -106,7 +106,9 @@ export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 			return {
 				tone: "neutral",
 				text: `At Google · ${formatNumber(stages.read)}/${formatNumber(stages.total)} read`,
-				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}; ${formatNumber(stages.in)} are in. Checked ${ago(batch.lastChecked, now)}.`,
+				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}; ${formatNumber(stages.in)} are in.${
+					stages.checks?.total ? ` Correction windows: ${formatNumber(stages.checks.read)}/${formatNumber(stages.checks.total)} read, ${formatNumber(stages.checks.in)} in.` : ""
+				} Checked ${ago(batch.lastChecked, now)}.`,
 			};
 		}
 		case "error":
@@ -125,6 +127,18 @@ export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 	}
 }
 
+/** The correction windows of a finished batch (ADR-066), counted apart from the sheets: none when it sent none. */
+export function checksText(batch: AiBatch): string[] {
+	const result = batch.result;
+	if (!result || (result.checks === undefined && !batch.checks)) return [];
+	const checked = result.checks ?? 0;
+	const lines = [`AI checked the correction window of ${plural(checked, "sheet")} the check found a mark on: ${formatNumber(result.checksMarked ?? 0)} with a correction.`];
+	if (result.checksNow) lines.push(`${plural(result.checksNow, "window")} Google did not answer ${result.checksNow === 1 ? "was" : "were"} read at once, at the full price.`);
+	const kept = (result.checksFailed ?? 0) + (batch.checksNotSent ?? 0) + (result.checksSkipped ?? 0);
+	if (kept) lines.push(`${plural(kept, "sheet")} without AI's answer ${kept === 1 ? "keeps" : "keep"} the check's own Correction.`);
+	return lines;
+}
+
 /** What a finished batch did, in a few sentences. */
 export function doneText(batch: AiBatch): string {
 	const result = batch.result;
@@ -134,6 +148,7 @@ export function doneText(batch: AiBatch): string {
 	if (result.failed) parts.push(`${plural(result.failed, "sheet")} could not be read with AI and ${result.failed === 1 ? "keeps its" : "keep their"} offline readings.`);
 	if (result.skipped) parts.push(`${plural(result.skipped, "sheet")} corrected, verified or rescanned meanwhile ${result.skipped === 1 ? "was" : "were"} left as ${result.skipped === 1 ? "it was" : "they were"}.`);
 	if (result.notSent) parts.push(`${plural(result.notSent, "sheet")} could not be packed and ${result.notSent === 1 ? "keeps its" : "keep their"} offline readings.`);
+	parts.push(...checksText(batch));
 	if (result.costUsd) parts.push(`Cost about ${costText(result.costUsd)}.`);
 	return parts.join(" ");
 }
