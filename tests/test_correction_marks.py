@@ -254,3 +254,40 @@ def test_same_answer_after_saving_again_and_resampling():
     assert check(cv2.imdecode(buf, cv2.IMREAD_COLOR))["marked"] is True
     small = cv2.resize(image, (int(W * 0.8), int(H * 0.8)), interpolation=cv2.INTER_AREA)
     assert check(cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR))["marked"] is True
+
+
+# ------------------------------------------------------------------------- round 3: areas not looked at, ticks, the rule
+
+def test_a_mark_reaching_into_an_area_not_looked_at_is_measured_whole():
+    """A pen loop round a value that runs into an area not looked at (a circle round the paper type running into its
+    barcode) is one mark, measured with its part inside; the same loop wholly inside the area does not count."""
+    image = pen(paper(), [(560, 40), (660, 40), (660, 120), (560, 120), (560, 40)], BLUE, 3)
+    result = check(image, policy="P1")
+    assert result["marked"] is True
+    assert any(x + w > 625 for x, _y, w, _h in result["where"])  # it reaches into the area at x 620
+    inside = pen(paper(), [(640, 40), (700, 40), (700, 120), (640, 120), (640, 40)], BLUE, 3)
+    assert check(inside, policy="P1")["marked"] is False
+
+
+def test_tick_features_see_a_v():
+    """A tick (a short arm down to a low point near the left, a long arm up to the right) has the V the second stage
+    uses: its lowest point in the left part, the left arm going down, the right arm going up; a straight stroke not."""
+    ink = np.zeros((H, W), np.uint8)
+    text = np.zeros((H, W), bool)
+    coloured = np.zeros((H, W), bool)
+    tick = np.zeros((H, W), np.uint8)
+    cv2.polylines(tick, [np.asarray([(300, 90), (315, 110), (360, 50)], np.int32)], False, 1, 3)
+    ink[tick > 0] = 200
+    f = dict(zip(cm.FEATURES, cm.mark_features(_mark(tick > 0), ink, text, coloured, [BOX])))
+    assert f["low_x"] < 0.5 and f["slope_left"] > 0.3 and f["slope_right"] < -0.3
+    line = np.zeros((H, W), np.uint8)
+    cv2.line(line, (300, 60), (380, 100), 1, 3)
+    f = dict(zip(cm.FEATURES, cm.mark_features(_mark(line > 0), ink, text, coloured, [BOX])))
+    assert f["low_x"] > 0.8
+
+
+def test_the_operating_rule_is_written_with_its_threshold():
+    from src.generic import correction_stage2 as data
+
+    assert 0.5 <= data.TARGET_PRECISION < 1.0
+    assert 0.0 < data.THRESHOLD < 1.0

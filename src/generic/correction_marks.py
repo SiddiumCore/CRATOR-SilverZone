@@ -19,16 +19,19 @@ is never ignored (teachers correct in red; the sheet's own red labels are print,
 the CPU, one thread) gives every 4 x 4 pixel cell of the window the chance that it holds writing rather than print,
 paper or scanner noise. Its inputs: the window's crop (colour, one pixel per template unit), each channel as ink
 against the sheet's own paper, and the template picture's fixed print (its red labels, "Parent:", the dot at the top
-right) where the template's own sheet has no variable print. Areas not looked at (``ignore_rects``) are blanked and
-never counted. The cells it calls writing are grouped into marks, a coloured-ink backstop adds red, blue, violet and
-green ink, and each mark of the size floor is measured (size, stroke, shape, ink against the print beside it, where
-it lies against this sheet's printed text, the print boxes and the window's edges: ``mark_features``). Under
-"corrections" a second stage (boosted trees, the generated module ``correction_stage2``) decides from those features
-whether the mark is a correction.
+right) where the template's own sheet has no variable print. The cells it calls writing are grouped into marks, a
+coloured-ink backstop adds red, blue, violet and green ink. Areas not looked at (``ignore_rects``: other zones of the
+template, such as barcodes) are seen too (``ZONES_SEEN``), but a mark counts only by its part outside them: writing
+lying wholly in them never counts, a circle round a value running into one is measured whole. Each mark of the size
+floor is measured (size, stroke, shape, a tick's V, ink against the print beside it, where it lies against this
+sheet's printed text, the print boxes and the window's edges: ``mark_features``). Under "corrections" a second stage
+(boosted trees, the generated module ``correction_stage2``, with its operating rule and threshold) decides from those
+features whether the mark is a correction.
 
 The finder and the second stage were fitted on the owner's own scans (clean windows with synthetic marks; his sheets
-labelled mark by mark), which stay on his PC: nothing of them is in this repository (ADR-065). The answer depends on
-the sheet alone: no state is kept between sheets, and the same sheet gives the same answer in any batch, in any order.
+labelled mark by mark, of three batches and a fresh set of eight), which stay on his PC: nothing of them is in this
+repository (ADR-065). The answer depends on the sheet alone: no state is kept between sheets, and the same sheet
+gives the same answer in any batch, in any order.
 """
 
 from __future__ import annotations
@@ -43,8 +46,12 @@ import numpy as np
 Rect = Sequence[float]
 
 MODEL_NAME = "correction_marks.onnx"
-# The segmenter's cell: one logit per CELL x CELL pixels of the crop (two stride-2 steps).
+# The segmenter's cell: one logit per CELL x CELL pixels of its input (two stride-2 steps). It looks at the window at
+# 1 / FINDER_SCALE of its resolution (a cell is FINDER_SCALE x CELL pixels of the crop: four times less to compute,
+# ADR-065 round 3); its chances are spread back over CELL x CELL cells of the crop, where marks are grouped and
+# measured on the crop's own pixels.
 CELL = 4
+FINDER_SCALE = 2
 # The policy (owner, 22 November 2026): a mark of about 1.5 mm or more counts. The scans are 150 dpi, so 1.5 mm is
 # 8.9 pixels: a mark's longest side must be at least MIN_EXTENT pixels, and it must hold at least MIN_INK ink pixels
 # (a pen stroke 1.5 mm long and about 3 px wide; the "25 px" of the old check's smallest dark piece, printed_check).
@@ -64,6 +71,10 @@ POLICY = "corrections"
 # A crop pixel is ink when some channel is at least this much darker than the sheet's paper (share of the paper's
 # level): faint pencil (grey ~200 on paper ~240) is 0.17.
 INK_SHARE = 0.12
+# The areas not looked at (``ignore_rects``: other zones of the template inside the window, e.g. its barcodes):
+# with ZONES_SEEN the finder sees them too and a mark counts by its part outside them (``candidates``), so that a
+# circle round a value running into a barcode is measured whole; writing lying wholly in them never counts.
+ZONES_SEEN = True
 # A cell is writing when the segmenter's chance is at least this (calibrated on the training marks, ADR-065).
 CELL_CHANCE = 0.5
 # Cells of one mark: writing cells at most JOIN_CELLS apart up or down and JOIN_ALONG apart sideways (a pencil stroke
@@ -101,6 +112,22 @@ def _padded(shape: Tuple[int, int]) -> Tuple[int, int]:
     return -(-shape[0] // CELL) * CELL, -(-shape[1] // CELL) * CELL
 
 
+def _channels(image: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The first three channels (B, G, R) as separate images (``cv2.extractChannel``: cheaper than ``cv2.split``)."""
+    return cv2.extractChannel(image, 0), cv2.extractChannel(image, 1), cv2.extractChannel(image, 2)
+
+
+def _small(shape: Tuple[int, int]) -> Tuple[int, int]:
+    """The finder's input size (rows, columns) for a crop of ``shape``, before padding to whole cells."""
+    return -(-int(shape[0]) // FINDER_SCALE), -(-int(shape[1]) // FINDER_SCALE)
+
+
+def _scaled_box(rect: Rect, shape: Tuple[int, int]) -> Tuple[int, int, int, int]:
+    """``_box`` of a crop rectangle at the finder's scale (``shape``: the finder's input size), widened to whole pixels."""
+    x0, y0, x1, y1 = _box(rect, (shape[0] * FINDER_SCALE, shape[1] * FINDER_SCALE))
+    return x0 // FINDER_SCALE, y0 // FINDER_SCALE, -(-x1 // FINDER_SCALE), -(-y1 // FINDER_SCALE)
+
+
 # ------------------------------------------------------------------------------------------------ the model
 
 _SESSION: Dict[str, Any] = {}
@@ -129,9 +156,12 @@ def load_session(model_dir=None):
     path = model_path(model_dir)
     source = load_model_bytes(path, relative_name=MODEL_NAME) if encrypted_path(path).is_file() else str(path)
     options = ort.SessionOptions()
-    options.intra_op_num_threads = 1
+    options.intra_op_num_threads = 1  # one thread, no waiting threads spinning: the run has many workers side by side
     options.inter_op_num_threads = 1
     options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL  # (twice as fast as "basic")
+    options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    options.add_session_config_entry("session.inter_op.allow_spinning", "0")
     options.log_severity_level = 3
     return ort.InferenceSession(source, options, providers=["CPUExecutionProvider"])
 
@@ -169,11 +199,12 @@ def _ink_table(paper: np.ndarray) -> np.ndarray:
 
 def prepare(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects: Sequence[Rect]) -> Dict[str, Any]:
     """What the check takes from the template alone (made once per window and crop size): the template picture's
-    fixed print as ink (``fixed``: 0..255, padded to whole cells), left out inside the print boxes (there the picture
+    fixed print as ink at the finder's scale (``fixed``: 0..255, padded to whole cells), left out inside the print boxes (there the picture
     shows its own sheet's values, not this sheet's), and its blank paper (``paper``: where it has no print of any
     colour, widened; None without a picture)."""
     rows, cols = int(shape[0]), int(shape[1])
-    fixed = np.zeros(_padded((rows, cols)), np.uint8)
+    small = _small((rows, cols))
+    fixed = np.zeros(_padded(small), np.uint8)
     if reference is not None and getattr(reference, "size", 0):
         ref = reference if reference.ndim == 3 else cv2.cvtColor(reference, cv2.COLOR_GRAY2BGR)
         ref = np.ascontiguousarray(ref[:, :, :3])
@@ -183,10 +214,11 @@ def prepare(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects
         low = cv2.min(cv2.min(b, g), r)
         paper = float(max(PAPER_FLOOR, _paper(ref).max()))
         table = _ink_table(np.asarray([paper], np.float32)).reshape(256)
-        fixed[:rows, :cols] = table[low]
+        full = table[low]
         for rect in value_rects:
             x0, y0, x1, y1 = _box(rect, (rows, cols))
-            fixed[y0:y1, x0:x1] = 0.0
+            full[y0:y1, x0:x1] = 0
+        fixed[:small[0], :small[1]] = cv2.resize(full, (small[1], small[0]), interpolation=cv2.INTER_AREA)
         hi = cv2.max(cv2.max(b, g), r)
         red_print = (r.astype(np.int16) - cv2.max(g, b).astype(np.int16)) > RED_EXCESS
         any_print = ((hi < PRINT_MAX) | red_print).astype(np.uint8)
@@ -196,24 +228,26 @@ def prepare(reference: Optional[np.ndarray], shape: Tuple[int, int], value_rects
 
 
 def model_input(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
-    """(the segmenter's input ``1 x H x W x 4`` uint8: the crop's ink per channel (B, G, R), then the fixed print;
-    the crop's ink ``H x W`` uint8: its darkest channel's). Ink: 255 x the share a pixel is darker than the sheet's
-    own paper, channel by channel. Areas not looked at are paper. H and W are padded to whole cells."""
+    """(the segmenter's input ``1 x H x W x 4`` uint8 at 1 / FINDER_SCALE of the crop: the crop's ink per channel
+    (B, G, R), then the fixed print; the crop's ink ``rows x cols`` uint8 at full resolution: its darkest channel's).
+    Ink: 255 x the share a pixel is darker than the sheet's own paper, channel by channel. Areas not looked at are
+    paper. H and W are padded to whole cells."""
     image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
     image = np.ascontiguousarray(image[:, :, :3])
     rows, cols = image.shape[:2]
-    ink = cv2.LUT(image, _ink_table(_paper(image)))
+    ink3 = cv2.LUT(image, _ink_table(_paper(image)))
     for rect in ignore_rects:
         x0, y0, x1, y1 = _box(rect, (rows, cols))
-        ink[y0:y1, x0:x1] = 0
-    hgt, wid = _padded((rows, cols))
+        ink3[y0:y1, x0:x1] = 0
+    small = _small((rows, cols))
+    hgt, wid = _padded(small)
     x = np.zeros((1, hgt, wid, 4), np.uint8)
-    x[0, :rows, :cols, :3] = ink
+    x[0, :small[0], :small[1], :3] = cv2.resize(ink3, (small[1], small[0]), interpolation=cv2.INTER_AREA)
     x[0, :, :, 3] = prepared["fixed"]
     for rect in ignore_rects:
-        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        x0, y0, x1, y1 = _scaled_box(rect, small)
         x[0, y0:y1, x0:x1, 3] = 0
-    b, g, r = cv2.split(ink)
+    b, g, r = _channels(ink3)
     return x, cv2.max(cv2.max(b, g), r)
 
 
@@ -223,7 +257,13 @@ def cell_chances(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[
     """(each cell's chance of writing, the crop's ink): the segmenter's answer for one crop."""
     x, ink = model_input(crop, ignore_rects, prepared)
     logit = session().run(None, {"x": x})[0][0, 0]
-    return 1.0 / (1.0 + np.exp(-logit)), ink
+    chance = 1.0 / (1.0 + np.exp(-logit))
+    if FINDER_SCALE > 1:  # the finder's cells spread over the crop's cells, smoothly (linear: a mark's edge is finer)
+        rows, cols = _padded(ink.shape)
+        hgt, wid = chance.shape
+        chance = cv2.resize(chance.astype(np.float32), (wid * FINDER_SCALE, hgt * FINDER_SCALE), interpolation=cv2.INTER_LINEAR)
+        chance = chance[:rows // CELL, :cols // CELL]
+    return chance, ink
 
 
 def found_marks(chance: np.ndarray, ink: np.ndarray, ignore_rects: Sequence[Rect] = (), threshold: float = CELL_CHANCE) -> List[Dict[str, Any]]:
@@ -270,7 +310,7 @@ def colour_marks(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[
     picture: without it the sheet's red labels cannot be told from a red pen), blue / violet / green anywhere, both
     away from this sheet's black ink. Each mark: ``{"rect", "ink", "extent", "counts"}`` as ``found_marks``."""
     image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
-    b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+    b, g, r = _channels(image)
     hi = cv2.max(cv2.max(b, g), r)
     saturated = cv2.subtract(hi, cv2.min(cv2.min(b, g), r)) > PEN_SATURATION
     # (uint8 differences saturate at 0: "b - r > 30" is "subtract(b, r) > 30")
@@ -303,6 +343,47 @@ def colour_marks(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[
     return found
 
 
+def _outside_part(mark: Dict[str, Any], ignore: np.ndarray) -> Tuple[int, int]:
+    """(ink pixels, longest side) of the part of ``mark`` outside the areas not looked at (``ignore``: a mask)."""
+    ox, oy, block = mark["pixels"]
+    rows, cols = ignore.shape
+    bh, bw = min(block.shape[0], rows - oy), min(block.shape[1], cols - ox)
+    part = block[:bh, :bw] & ~ignore[oy:oy + bh, ox:ox + bw]
+    if not part.any():
+        return 0, 0
+    ys, xs = np.nonzero(part)
+    return int(len(xs)), int(max(xs.max() - xs.min() + 1, ys.max() - ys.min() + 1))
+
+
+def candidates(crop: np.ndarray, ignore_rects: Sequence[Rect], prepared: Dict[str, Any],
+               threshold: float = CELL_CHANCE) -> Tuple[List[Dict[str, Any]], np.ndarray, np.ndarray]:
+    """(the marks of a crop: ``found_marks`` and ``colour_marks``; each cell's chance; the crop's ink). With
+    ``ZONES_SEEN`` the finder looks into the areas not looked at too (a barcode's bars are print to it), and a mark
+    counts by its part outside them: a mark lying in them is dropped, a mark reaching into one from outside (a circle
+    round the paper type running into its barcode) is measured whole when its outside part alone is of the size
+    floor."""
+    if not ZONES_SEEN or not ignore_rects:
+        chance, ink = cell_chances(crop, ignore_rects, prepared)
+        return found_marks(chance, ink, ignore_rects, threshold) + colour_marks(crop, ignore_rects, prepared), chance, ink
+    chance, ink = cell_chances(crop, (), prepared)
+    found = found_marks(chance, ink, (), threshold) + colour_marks(crop, (), prepared)
+    rows, cols = ink.shape
+    ignore = np.zeros((rows, cols), bool)
+    for rect in ignore_rects:
+        x0, y0, x1, y1 = _box(rect, (rows, cols))
+        ignore[y0:y1, x0:x1] = True
+    kept = []
+    for mark in found:
+        x, y, w, h = mark["rect"]
+        if not ignore[y:y + h, x:x + w].any():
+            kept.append(mark)
+            continue
+        n, extent = _outside_part(mark, ignore)
+        if extent >= MIN_EXTENT and n >= (COLOUR_MIN_INK if mark.get("colour") else MIN_INK):
+            kept.append(mark)
+    return kept, chance, ink
+
+
 def counts(mark: Dict[str, Any], value_rects: Sequence[Rect] = (), policy: Optional[str] = None) -> bool:
     """Does ``mark`` (``found_marks`` / ``colour_marks``) count under ``policy`` (default POLICY)? Its size, and for
     the "corrections" policy the second stage's verdict (``mark["score"]``, from ``score_marks``)."""
@@ -323,7 +404,7 @@ FEATURES = ("log_extent", "log_ink", "log_width", "log_height", "stroke", "sprea
             "text_inside", "peak", "mean", "angle", "elongation", "rel_height", "text_gap", "strong", "corners",
             "hu1", "hu2", "hu3", "hu4", "hu5", "hu6", "hu7", "letters_touched", "contact", "letters_both_sides",
             "chars_through", "ends_at_text", "row_cover", "row_chars", "edge_gap", "edge_run", "box_gap",
-            "ink_vs_text", "stroke_vs_text")
+            "ink_vs_text", "stroke_vs_text", "low_x", "slope_left", "slope_right", "v_fit")
 # Window edges and print boxes in the features: gaps are capped (px), a mark within EDGE_NEAR px of an edge is "at" it.
 EDGE_GAP_MAX, EDGE_NEAR, BOX_GAP_MAX = 40.0, 6, 60.0
 # The second stage: small gradient-boosted tree models over the mark's features (FEATURES order) whose chances are
@@ -493,6 +574,25 @@ def mark_features(mark: Dict[str, Any], ink: np.ndarray, text: np.ndarray, colou
                 rx0, rx1 = lefts[g].min(), rights[g].max()
                 f["row_cover"] = float(max(0, min(x1, rx1) - max(x0, rx0))) / max(1.0, float(rx1 - rx0))
                 f["row_chars"] = float(min(len(g), 20))
+    # a tick's V: the mark's centre line (each column's mean height) falls to its lowest point and rises again,
+    # steeper on the right; where that point lies across the mark, the two arms' slopes (rise per run; positive is
+    # downwards), and how well two straight arms fit it (mean distance per height of the mark)
+    cols_x = np.arange(x0, x1)
+    counts_c = np.bincount(xs - x0, minlength=w).astype(np.float64)
+    sums_c = np.bincount(xs - x0, weights=ys.astype(np.float64), minlength=w)
+    have = counts_c > 0
+    if have.sum() >= 6:
+        cx = cols_x[have].astype(np.float64)
+        cy = sums_c[have] / counts_c[have]
+        k = int(np.argmax(cy))
+        f["low_x"] = (cx[k] - x0) / max(1.0, float(w))
+        resid = 0.0
+        for part_x, part_y, key in ((cx[:k + 1], cy[:k + 1], "slope_left"), (cx[k:], cy[k:], "slope_right")):
+            if len(part_x) >= 3:
+                a, c = np.polyfit(part_x, part_y, 1)
+                f[key] = float(np.clip(a, -8.0, 8.0))
+                resid += float(np.abs(part_y - (a * part_x + c)).sum())
+        f["v_fit"] = resid / len(cx) / max(1.0, float(h))
     # the window's edges: the gap to the nearest one and, at an edge, the share of that edge the mark runs along
     # (a scanner border, the paper's edge or its shadow runs along a whole edge; writing rarely does)
     gaps = (x0, y0, cols - x1, rows - y1)
@@ -541,7 +641,7 @@ def correction_score(features: np.ndarray) -> float:
 def coloured_mask(crop: np.ndarray) -> np.ndarray:
     """Pixels with colour (saturation over PEN_SATURATION): blue, red, green, violet ink."""
     image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
-    b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+    b, g, r = _channels(image)
     hi = cv2.max(cv2.max(b, g), r)
     return cv2.subtract(hi, cv2.min(cv2.min(b, g), r)) > PEN_SATURATION
 
@@ -578,15 +678,14 @@ def marks(
     shape = tuple(crop.shape[:2])
     if prepared is None or tuple(prepared.get("shape") or ()) != shape:
         prepared = prepare(reference, shape, value_rects)
-    chance, ink = cell_chances(crop, ignore_rects, prepared)
-    found = found_marks(chance, ink, ignore_rects) + colour_marks(crop, ignore_rects, prepared)
+    found, chance, ink = candidates(crop, ignore_rects, prepared)
     if POLICIES[policy or POLICY].get("second_stage"):
         score_marks(found, crop, ink, chance, value_rects)
     counted = [mark for mark in found if counts(mark, value_rects, policy)]
     pen = dark = 0
     if counted:
         image = crop if crop.ndim == 3 else cv2.cvtColor(crop, cv2.COLOR_GRAY2BGR)
-        b, g, r = cv2.split(np.ascontiguousarray(image[:, :, :3]))
+        b, g, r = _channels(image)
         hi = cv2.max(cv2.max(b, g), r)
         for mark in counted:
             x, y, w, h = mark["rect"]

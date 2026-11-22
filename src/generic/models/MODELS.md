@@ -16,7 +16,7 @@ The test `tests/test_icr_boxed.py::test_model_files_match_models_md` checks ever
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `correction_marks.onnx` | 56,547 | `25c436baa907163061658d31f60e5c7c7d7f44e0d3d1da42c3155d8c30106120` |
+| `correction_marks.onnx` | 56,547 | `a24130da97464a4e98058ea947df3147e0dd66f4ddd92e202ab72458e7b0459c` |
 | `icr_alnum.onnx` | 1,372,058 | `4f8e4397f7cf4291540a8e05db117a9f0fd55b5d5a4c8b550668e200cd9c636a` |
 | `icr_class.onnx` | 875,072 | `e618d3698c00963b9aed68f3678b12141d014c564d24014712ed30b78499481f` |
 | `icr_digits.onnx` | 1,358,638 | `2d5df1a410e79be2b5435a2224c19ae6ede1b54adef7c1e8870b38543788feb4` |
@@ -203,18 +203,19 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
   a correction (ADR-065).
 * **Provenance:** trained for CRATOR (SilverZone) on 22-23 November 2026 by `tools/correction_model/train.py`
   (README there: inputs, steps, seed 20261122, versions; round 2, v6: from v4 with scans changed at the window's
-  edges, saved again and resampled); the second stage by `tools/correction_model/cross_validate.py` and
-  `final_stage.py`. Weights are original to this project. **Training data: the owner's own scanned sheets** (clean windows
-  of three of his batches with synthetic pen and pencil marks drawn on them, handwriting cut from other sheets of
-  his, and for the second stage 1,385 of his sheets labelled mark by mark), which stay on his PC; none of it is in
-  the repository.
+  edges, saved again and resampled; round 3, v7: black print shifted against the labels, a fresh set's clean sheets;
+  v9, shipped: v7 retrained to look at the window at half its resolution); the second stage by
+  `tools/correction_model/pooled_cross_validate.py` and `pooled_final_stage.py`. Weights are original to this project. **Training data: the owner's own scanned sheets** (clean windows
+  of his batches with synthetic pen and pencil marks drawn on them, handwriting cut from other sheets of his, and
+  for the second stage 3,826 of his sheets of eleven batches labelled by eye, mark by mark where they hold a mark),
+  which stay on his PC; none of it is in the repository.
   Fonts used to draw marks are Windows' own. No third-party dataset is used.
-* **Architecture:** input `1 x H x W x 4` uint8 (the crop's ink per channel against its paper, B, G, R, and the
-  template picture's fixed print); 2 x 2 stride-2 conv (24) -> depthwise 3 x 3 + 1 x 1 (24) -> 2 x 2 stride-2 conv
+* **Architecture:** input `1 x H x W x 4` uint8 at half the window's resolution (the crop's ink per channel against
+  its paper, B, G, R, and the template picture's fixed print); 2 x 2 stride-2 conv (24) -> depthwise 3 x 3 + 1 x 1 (24) -> 2 x 2 stride-2 conv
   (32) -> six depthwise-separable residual blocks (32, dilations 1, 2, 4, 8, 1, 2) -> 1 x 1 conv -> one logit per
   cell. 12,697 weights; exported with `torch.onnx.export(opset_version=13, dynamo=False)`.
 * **Accuracy and speed:** ADR-065 (hold-out sets by kind, field and ink; the owner's 7,117 sheets against WP-L's
-  blind labels; about 19 ms a sheet on a P-core with one thread).
+  blind labels; with the cut, about 10 ms a sheet on a P-core with one thread).
 
 ## Free-text recogniser (`ppocr/PP-OCRv6_small_rec.*`)
 
