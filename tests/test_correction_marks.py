@@ -205,6 +205,52 @@ def test_second_stage_data_matches_the_features():
     from src.generic import correction_stage2 as data
 
     assert tuple(data.FEATURES) == cm.FEATURES
-    assert 0.0 < data.THRESHOLD < 1.0 and len(data.MODELS) == 2
+    assert 0.0 < data.THRESHOLD < 1.0 and len(data.MODELS) >= 1
     features = np.zeros(len(cm.FEATURES), np.float32)
     assert 0.0 <= cm.correction_score(features) <= 1.0
+
+
+# ------------------------------------------------------------------------------- round 2: edges, boxes, the scan itself
+
+def _mark(block, ox=0, oy=0):
+    ys, xs = np.nonzero(block)
+    return {"pixels": (ox, oy, block), "rect": [ox + int(xs.min()), oy + int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]}
+
+
+def test_edge_and_box_features():
+    """A line along the window's right edge is at the edge and runs along most of it; a word inside a print box is at
+    gap 0 from it and far from every edge."""
+    ink = np.zeros((H, W), np.uint8)
+    text = np.zeros((H, W), bool)
+    coloured = np.zeros((H, W), bool)
+    edge = np.zeros((H, 4), bool)
+    edge[5:H - 5, 1:3] = True
+    ink[5:H - 5, W - 3:W - 1] = 200
+    f = dict(zip(cm.FEATURES, cm.mark_features(_mark(edge, W - 4, 0), ink, text, coloured, [BOX])))
+    assert f["edge_gap"] <= cm.EDGE_NEAR and f["edge_run"] > 0.9 and f["box_gap"] > 0
+    word = np.zeros((20, 80), bool)
+    word[5:15, 5:75] = True
+    ink[70:90, 100:180] = 200
+    f = dict(zip(cm.FEATURES, cm.mark_features(_mark(word, 100, 70), ink, text, coloured, [BOX])))
+    assert f["box_gap"] == 0.0 and f["edge_run"] == 0.0 and f["edge_gap"] == cm.EDGE_GAP_MAX
+
+
+@pytest.mark.parametrize("side", ["right", "left", "bottom"])
+def test_a_dark_scanner_border_is_not_a_correction(side):
+    image = paper().astype(np.int16)
+    if side == "right":
+        image[:, W - 18:] //= 4
+    elif side == "left":
+        image[:, :14] //= 4
+    else:
+        image[H - 12:, :] //= 4
+    assert check(image.astype(np.uint8))["marked"] is False
+
+
+def test_same_answer_after_saving_again_and_resampling():
+    """A written word stays a correction when the scan is saved again by another JPEG encoder or comes at 80 %."""
+    image = handwritten(paper(), "Zelvorin", 60, 45, BLUE)
+    ok, buf = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    assert check(cv2.imdecode(buf, cv2.IMREAD_COLOR))["marked"] is True
+    small = cv2.resize(image, (int(W * 0.8), int(H * 0.8)), interpolation=cv2.INTER_AREA)
+    assert check(cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR))["marked"] is True

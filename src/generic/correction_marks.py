@@ -1,29 +1,34 @@
-"""Has anybody written on the printed details of a sheet? The correction check (SilverZone, ADR-065).
+"""Has anybody corrected the printed details of a sheet? The correction check (SilverZone, ADR-065).
 
 The ERP prints each sheet's details (school, names, class, section, serial, subject, paper type, codes). They are not
-read; the owner wants one answer per sheet, Correction 1 or 0: was anything written on them (owner, 22 November
-2026: "if there are any correction on the names or school name or anything for that matter, our program should be
-able to inform in the Excel in the correction column").
+read; the owner wants one answer per sheet, Correction 1 or 0 (owner, 22 November 2026: "if there are any correction
+on the names or school name or anything for that matter, our program should be able to inform in the Excel in the
+correction column"; later: "I don't want to give the team so many sheets just to check and find nothing").
 
-**What counts** (owner, 22 November 2026): any pen or pencil mark, in any colour, of about 1.5 mm or more on the
-printed details: a struck or rewritten word, a note, a circle, a tick or cross, an underline, a stray line. Dots and
-specks smaller than that do not. A mark counts when its longest side is at least ``MIN_EXTENT`` pixels and it holds
-at least ``MIN_INK`` ink pixels. Red ink is never ignored (teachers correct in red; the sheet's own red labels are
-print, known from the template's picture).
+**What counts** (``POLICY`` = "corrections", the default): handwritten letters or digits anywhere in the window (a
+value written beside, above, below or in place of a printed detail, or a note); a line drawn through printed text
+roughly along its line that crosses at least two characters or most of a short value, or an X over a value; letters
+written over printed ones or a printed character inked out; a circle or box round a printed detail. Not a
+correction: a tick, an underline alone, a stray line, dot or scratch (also one touching a single letter steeply, or
+starting or ending at a letter), smudges, folds, bleed-through, scanner streaks and borders, faint traces that are
+not letters, print taken for writing. "P1" (kept): any pen or pencil mark of the size floor. Both policies keep only
+marks whose longest side is at least ``MIN_EXTENT`` pixels (1.5 mm) holding at least ``MIN_INK`` ink pixels. Red ink
+is never ignored (teachers correct in red; the sheet's own red labels are print, known from the template's picture).
 
-**How it is found.** Telling handwriting from the print it sits on is a question of shape (a pen's cross on a bold
-letter, an underline touching the letters, a letter written over), so a small learned segmenter
-(``models/correction_marks.onnx``, about 13,000 weights, onnxruntime on the CPU, one thread) looks at the window and
-gives every 4 x 4 pixel cell the chance that it holds writing. Its inputs: the window's crop (colour, one pixel per
-template unit), each channel as ink against the sheet's own paper, and the template picture's fixed print (its red
-labels, "Parent:", the dot at the top right) where the template's own sheet has no variable print: inside the print
-boxes the picture shows another sheet's names, so it is left out there. Areas not looked at (``ignore_rects``: the
-barcodes, other zones) are blanked and never counted. The cells it calls writing are then grouped into marks and
-measured on the crop's own ink pixels (the size rule above).
+**How it is found.** A small learned finder (``models/correction_marks.onnx``, about 13,000 weights, onnxruntime on
+the CPU, one thread) gives every 4 x 4 pixel cell of the window the chance that it holds writing rather than print,
+paper or scanner noise. Its inputs: the window's crop (colour, one pixel per template unit), each channel as ink
+against the sheet's own paper, and the template picture's fixed print (its red labels, "Parent:", the dot at the top
+right) where the template's own sheet has no variable print. Areas not looked at (``ignore_rects``) are blanked and
+never counted. The cells it calls writing are grouped into marks, a coloured-ink backstop adds red, blue, violet and
+green ink, and each mark of the size floor is measured (size, stroke, shape, ink against the print beside it, where
+it lies against this sheet's printed text, the print boxes and the window's edges: ``mark_features``). Under
+"corrections" a second stage (boosted trees, the generated module ``correction_stage2``) decides from those features
+whether the mark is a correction.
 
-The segmenter was trained on the owner's own scans (clean windows, with synthetic and transplanted pen and pencil
-marks), which stay on his PC: nothing of them is in this repository (ADR-065). The answer depends on the sheet alone:
-no state is kept between sheets, and the same sheet gives the same answer in any batch, in any order.
+The finder and the second stage were fitted on the owner's own scans (clean windows with synthetic marks; his sheets
+labelled mark by mark), which stay on his PC: nothing of them is in this repository (ADR-065). The answer depends on
+the sheet alone: no state is kept between sheets, and the same sheet gives the same answer in any batch, in any order.
 """
 
 from __future__ import annotations
@@ -48,9 +53,9 @@ MIN_INK = 25
 # WHAT COUNTS, as one setting (ADR-065). "corrections" (the owner, 22 November 2026, late: "if there are any
 # corrections either in name, class, section or anything, our program should catch it ... I don't want to give the
 # team so many sheets just to check and find nothing"): a mark counts when it is of the policy's size AND the second
-# stage takes it for a correction (handwritten letters or digits, a line or cross through printed text, letters over
-# printed ones, a circle or box round a printed detail; not a tick, an underline alone, a stray line or dot off the
-# text, a smudge, a fold, a streak, faint traces). "P1": any mark of 1.5 mm or more (the policy of the afternoon).
+# stage takes it for a correction (see the module's docstring: handwriting, a line along printed text through two or
+# more characters, letters over printed ones, a circle round a detail; not a tick, an underline alone, a stray stroke
+# even touching a letter, a smudge, a streak, faint traces). "P1": any mark of 1.5 mm or more (the afternoon's policy).
 POLICIES: Dict[str, Dict[str, Any]] = {
     "corrections": {"min_extent": MIN_EXTENT, "min_ink": MIN_INK, "second_stage": True},
     "P1": {"min_extent": MIN_EXTENT, "min_ink": MIN_INK, "second_stage": False},
@@ -316,8 +321,12 @@ def counts(mark: Dict[str, Any], value_rects: Sequence[Rect] = (), policy: Optio
 FEATURES = ("log_extent", "log_ink", "log_width", "log_height", "stroke", "spread", "log_turn", "pieces", "holes",
             "fill", "darkness", "coloured", "on_text", "text_core", "text_below", "text_above", "text_near",
             "text_inside", "peak", "mean", "angle", "elongation", "rel_height", "text_gap", "strong", "corners",
-            "hu1", "hu2", "hu3", "hu4", "hu5", "hu6", "hu7", "letters_touched", "contact", "letters_both_sides")
-# The second stage: two small gradient-boosted tree models over the mark's features (FEATURES order) whose chances are
+            "hu1", "hu2", "hu3", "hu4", "hu5", "hu6", "hu7", "letters_touched", "contact", "letters_both_sides",
+            "chars_through", "ends_at_text", "row_cover", "row_chars", "edge_gap", "edge_run", "box_gap",
+            "ink_vs_text", "stroke_vs_text")
+# Window edges and print boxes in the features: gaps are capped (px), a mark within EDGE_NEAR px of an edge is "at" it.
+EDGE_GAP_MAX, EDGE_NEAR, BOX_GAP_MAX = 40.0, 6, 60.0
+# The second stage: small gradient-boosted tree models over the mark's features (FEATURES order) whose chances are
 # averaged, fitted on synthetic marks labelled by the owner's definition, marks of his scans looked at by eye and
 # WP-L's blind labels of his sheets (tools/correction_model, ADR-065); their data is the generated module
 # correction_stage2, with the threshold (a mark is a correction at that averaged chance or more).
@@ -345,10 +354,12 @@ def text_mask(ink: np.ndarray, chance: np.ndarray, value_rects: Sequence[Rect], 
     return text & ~writing
 
 
-def mark_features(mark: Dict[str, Any], ink: np.ndarray, text: np.ndarray, coloured: np.ndarray) -> np.ndarray:
+def mark_features(mark: Dict[str, Any], ink: np.ndarray, text: np.ndarray, coloured: np.ndarray,
+                  value_rects: Sequence[Rect] = ()) -> np.ndarray:
     """The second stage's features of one mark (FEATURES): its size and shape (stroke width, spread across its main
-    direction, path length over extent, pieces, enclosed holes, fill), its ink (darkness, colour), and where it lies
-    against this sheet's printed text (on it, through the middle of its line, below, above, near, enclosing it)."""
+    direction, path length over extent, pieces, enclosed holes, fill), its ink (darkness, colour, against the print
+    next to it), where it lies against this sheet's printed text (on it, through the middle of its line, below, above,
+    near, enclosing it), against the print boxes (``value_rects``) and against the window's edges."""
     ox, oy, block = mark["pixels"]
     ys, xs = np.nonzero(block)
     n = len(xs)
@@ -438,6 +449,76 @@ def mark_features(mark: Dict[str, Any], ink: np.ndarray, text: np.ndarray, colou
             mid = (x0 + x1) / 2.0 - gx0
             cx = [np.nonzero(labels == t)[1].mean() for t in touched[:12]]
             f["letters_both_sides"] = float(min(sum(c < mid for c in cx), sum(c >= mid for c in cx)))
+        # through a character: the mark has ink beyond the character on both sides at the character's height (a
+        # line passing through it), not only reaching it
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(near_text, connectivity=8)
+        lx, ly = xs - gx0, ys - gy0
+        through = 0
+        for t in touched[:12]:
+            cx0, cy0, cw, ch = [int(v) for v in stats[t, :4]]
+            band = (ly >= cy0 - 3) & (ly <= cy0 + ch + 3)
+            if band.any() and (lx[band] < cx0 - 1).any() and (lx[band] > cx0 + cw).any():
+                through += 1
+        f["chars_through"] = float(through)
+        # the mark's two ends along its main direction: next to print (a stroke starting or ending at a letter)
+        proj = (xs - xs.mean()) * major[0] + (ys - ys.mean()) * major[1]
+        ends = 0
+        for i in (int(np.argmin(proj)), int(np.argmax(proj))):
+            ex, ey = xs[i] - gx0, ys[i] - gy0
+            if near_text[max(0, ey - 3):ey + 4, max(0, ex - 3):ex + 4].any():
+                ends += 1
+        f["ends_at_text"] = float(ends)
+        # the printed row it lies on: its characters at the mark's height and the share of their width the mark spans
+        wx0, wx1 = max(0, x0 - 240), min(cols, x1 + 240)
+        wide = text[max(0, y0 - 3):min(rows, y1 + 3), wx0:wx1].astype(np.uint8)
+        wcount, _wl, wstats, _ = cv2.connectedComponentsWithStats(wide, connectivity=8)
+        tall = np.nonzero(wstats[1:, cv2.CC_STAT_HEIGHT] >= 6)[0] + 1
+        if len(tall):
+            # the row: characters chained to the ones under the mark by gaps under 20 px
+            lefts = wstats[tall, cv2.CC_STAT_LEFT] + wx0
+            rights = lefts + wstats[tall, cv2.CC_STAT_WIDTH]
+            order = np.argsort(lefts)
+            lefts, rights = lefts[order], rights[order]
+            groups, cur = [], [0]
+            for i in range(1, len(lefts)):
+                if lefts[i] - rights[cur[-1]] <= 20:
+                    cur.append(i)
+                else:
+                    groups.append(cur)
+                    cur = [i]
+            groups.append(cur)
+            hit = [g for g in groups if rights[g].max() >= x0 and lefts[g].min() <= x1]
+            if hit:
+                g = max(hit, key=lambda g: min(x1, rights[g].max()) - max(x0, lefts[g].min()))
+                rx0, rx1 = lefts[g].min(), rights[g].max()
+                f["row_cover"] = float(max(0, min(x1, rx1) - max(x0, rx0))) / max(1.0, float(rx1 - rx0))
+                f["row_chars"] = float(min(len(g), 20))
+    # the window's edges: the gap to the nearest one and, at an edge, the share of that edge the mark runs along
+    # (a scanner border, the paper's edge or its shadow runs along a whole edge; writing rarely does)
+    gaps = (x0, y0, cols - x1, rows - y1)
+    side = int(np.argmin(gaps))
+    f["edge_gap"] = float(min(EDGE_GAP_MAX, gaps[side]))
+    if gaps[side] <= EDGE_NEAR:
+        f["edge_run"] = (h / float(rows)) if side in (0, 2) else (w / float(cols))
+    # the print boxes: the gap to the nearest (0 when it overlaps one)
+    if value_rects:
+        best = BOX_GAP_MAX
+        for rect in value_rects:
+            bx0, by0, bx1, by1 = _box(rect, (rows, cols))
+            dx = max(bx0 - x1, x0 - bx1, 0)
+            dy = max(by0 - y1, y0 - by1, 0)
+            best = min(best, float(np.hypot(dx, dy)))
+        f["box_gap"] = best
+    else:
+        f["box_gap"] = BOX_GAP_MAX
+    # its ink and stroke against the print next to it (pen against a laser printer's toner)
+    zx0, zy0, zx1, zy1 = max(0, x0 - 40), max(0, y0 - 20), min(cols, x1 + 40), min(rows, y1 + 20)
+    zone = text[zy0:zy1, zx0:zx1]
+    if int(zone.sum()) >= 20:
+        f["ink_vs_text"] = f["darkness"] / max(1e-3, float(ink[zy0:zy1, zx0:zx1][zone].mean()) / 255.0)
+        zt = np.pad(zone.astype(np.uint8), 1)
+        td = cv2.distanceTransform(zt, cv2.DIST_L2, 3)
+        f["stroke_vs_text"] = stroke / max(1.0, 2.0 * float(np.median(td[zt > 0])))
     return np.asarray([f[k] for k in FEATURES], np.float32)
 
 
@@ -474,7 +555,7 @@ def score_marks(found: List[Dict[str, Any]], crop: np.ndarray, ink: np.ndarray, 
     text = text_mask(ink, chance, value_rects)
     coloured = coloured_mask(crop)
     for mark in sized:
-        mark["features"] = mark_features(mark, ink, text, coloured)
+        mark["features"] = mark_features(mark, ink, text, coloured, value_rects)
         mark["score"] = correction_score(mark["features"])
 
 

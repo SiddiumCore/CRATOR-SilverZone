@@ -16,7 +16,7 @@ The test `tests/test_icr_boxed.py::test_model_files_match_models_md` checks ever
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `correction_marks.onnx` | 56,547 | `4f6df82dfec374bc8bf1c8a1f8e592859af4e933063354ab6672156526b06470` |
+| `correction_marks.onnx` | 56,547 | `25c436baa907163061658d31f60e5c7c7d7f44e0d3d1da42c3155d8c30106120` |
 | `icr_alnum.onnx` | 1,372,058 | `4f8e4397f7cf4291540a8e05db117a9f0fd55b5d5a4c8b550668e200cd9c636a` |
 | `icr_class.onnx` | 875,072 | `e618d3698c00963b9aed68f3678b12141d014c564d24014712ed30b78499481f` |
 | `icr_digits.onnx` | 1,358,638 | `2d5df1a410e79be2b5435a2224c19ae6ede1b54adef7c1e8870b38543788feb4` |
@@ -199,13 +199,15 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
 * **What:** for each 4 x 4 pixel cell of a correction window (the printed details of a sheet, one pixel per template
   unit), the chance that it holds handwriting (pen or pencil, any colour) rather than print, paper or scanner noise.
   `src/generic/correction_marks.py` groups the cells into marks; the policy `"corrections"` then asks its second
-  stage, two boosted-tree models in the generated module `src/generic/correction_stage2.py` (no model file), whether
-  a mark is a correction (ADR-065).
-* **Provenance:** trained for CRATOR (SilverZone) on 22 November 2026 by `tools/correction_model/train.py`
-  (README there: inputs, steps, seed 20261122, versions); the second stage by `tools/correction_model/stage2.py` and
-  `wpl.py`. Weights are original to this project. **Training data: the owner's own scanned sheets** (clean windows
+  stage, boosted trees in the generated module `src/generic/correction_stage2.py` (no model file), whether a mark is
+  a correction (ADR-065).
+* **Provenance:** trained for CRATOR (SilverZone) on 22-23 November 2026 by `tools/correction_model/train.py`
+  (README there: inputs, steps, seed 20261122, versions; round 2, v6: from v4 with scans changed at the window's
+  edges, saved again and resampled); the second stage by `tools/correction_model/cross_validate.py` and
+  `final_stage.py`. Weights are original to this project. **Training data: the owner's own scanned sheets** (clean windows
   of three of his batches with synthetic pen and pencil marks drawn on them, handwriting cut from other sheets of
-  his, and for the second stage his sheets labelled by eye), which stay on his PC; none of it is in the repository.
+  his, and for the second stage 1,385 of his sheets labelled mark by mark), which stay on his PC; none of it is in
+  the repository.
   Fonts used to draw marks are Windows' own. No third-party dataset is used.
 * **Architecture:** input `1 x H x W x 4` uint8 (the crop's ink per channel against its paper, B, G, R, and the
   template picture's fixed print); 2 x 2 stride-2 conv (24) -> depthwise 3 x 3 + 1 x 1 (24) -> 2 x 2 stride-2 conv
