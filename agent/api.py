@@ -1973,8 +1973,6 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "--hwRecord", str(folder / ".crator" / "sheets.jsonl"),
             # ADR-059: offline handwriting on the graphics card unless Settings turned it off.
             "--hwDevice", "off" if str(body.get("handwritingDevice") or "").lower() == "off" else "auto",
-            # ADR-061: printed values set "read it once" are, unless Settings turned it off.
-            "--hwReadOnce", "off" if str(body.get("printedReadOnce") or "").lower() == "off" else "on",
         ]
 
         record = folder / ".crator"

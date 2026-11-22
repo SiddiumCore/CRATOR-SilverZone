@@ -13,7 +13,6 @@ import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } 
 import { handwritingOptions } from "../lib/handwriting";
 import { CARD_OPTIONS } from "../lib/handwritingCard";
 import { GraphicsCardPanel } from "../components/GraphicsCard";
-import { READ_ONCE_OPTIONS } from "../lib/printedReadOnce";
 import { formatNumber, useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
@@ -97,11 +96,11 @@ export function SettingsPage() {
 	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
 	const handwriting = prefs.handwriting;
-	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard && prefs.printedReadOnce === PROCESSING_DEFAULTS.printedReadOnce;
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard;
 	const restoreProcessing = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, printedReadOnce: prefs.printedReadOnce, workersMode: prefs.workersMode, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, printedReadOnce: PROCESSING_DEFAULTS.printedReadOnce, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
 			() => setPrefs(previous),
 		);
 	};
@@ -175,12 +174,6 @@ export function SettingsPage() {
 							<Segmented ariaLabel="Read handwriting on the graphics card" value={prefs.handwritingCard} onChange={(value) => setPrefs({ handwritingCard: value })} options={CARD_OPTIONS} />
 						</Field>
 						<GraphicsCardPanel choice={prefs.handwritingCard} />
-						<Field
-							label="Printed values read once"
-							help="For printed details ticked “The same print on many sheets: read it once” in their template (a subject, a class): reading once is faster. The value given to a sheet is the reading of that print, learned from several sheets, used wherever the box shows exactly that print with nothing written on it; so now and then a sheet gets back a space or a letter its own reading would have missed. Anything written on the print is read from that sheet itself. Off reads every value on every sheet."
-						>
-							<Segmented ariaLabel="Printed values read once" value={prefs.printedReadOnce} onChange={(value) => setPrefs({ printedReadOnce: value })} options={READ_ONCE_OPTIONS} />
-						</Field>
 						<Field
 							label="Processing performance"
 							help={performanceHelp(prefs.workersMode, workers, maxWorkers, { settings: true })}

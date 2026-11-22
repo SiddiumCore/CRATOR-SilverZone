@@ -128,7 +128,6 @@ _OPTIONS = [
     (("--hwProcessesFinal",), dict(dest="hw_processes_final", type=int, default=None, help="With --hwCropsFrom: offline reader processes in all once the bubble reading and --hwWaitFor are done (ADR-059).")),
     (("--hwWaitFor",), dict(dest="hw_wait_for", default=None, help="With --hwProcessesFinal: a file whose appearance says the JPG copies are done.")),
     (("--hwDevice",), dict(dest="hw_device", default=None, choices=("auto", "off"), help="Offline handwriting on the graphics card: auto (when it can read; ADR-059) or off.")),
-    (("--hwReadOnce",), dict(dest="hw_read_once", default=None, choices=("on", "off"), help="Printed values set \"read it once\" in the template are (on, the default; ADR-061) or every value is read (off).")),
     (("--contactInfoOnly",), dict(
         dest="contact_info_only", action="store_true",
         help="(olympiad template) Read only the contact band of each sheet with AI, without bubbles.")),
@@ -283,7 +282,6 @@ def _run_for_args(args):
                 local_processes_final=max(0, min(16, int(args["hw_processes_final"]))) if args.get("hw_processes_final") is not None else None,
                 wait_for=Path(args["hw_wait_for"]) if args.get("hw_wait_for") else None,
                 device=args.get("hw_device"),
-                read_once=args.get("hw_read_once") != "off",
                 batch_dir=Path(args["ai_batch_dir"]) if args.get("ai_batch_dir") else None,
                 **({"sheet_list": Path(args["sheet_list"])} if args.get("sheet_list") else {}),
             )

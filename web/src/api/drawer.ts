@@ -39,9 +39,6 @@ export const autodetectPage = (body: SourceRef & { startLabel?: number }) => sen
 export const getDrawerCapabilities = () => getJson<{ offlineHandwriting: boolean }>("/api/drawer/capabilities");
 export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string; symbology?: string }) =>
 	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null; found?: boolean; message?: string | null }>("/api/drawer/snap", body);
-/** CRATOR's verdict on each printed value of a zone: may it be read once per print (ADR-061), and why not. */
-export const checkReadOnce = (body: SourceRef & { values: Array<{ name: string; rect?: [number, number, number, number]; charset?: string }> }) =>
-	sendJson<{ values: Array<{ name: string; ok: boolean; reason: string }> }>("/api/drawer/read-once", body);
 export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>
 	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/drawer/save", { document, draftId });
 
