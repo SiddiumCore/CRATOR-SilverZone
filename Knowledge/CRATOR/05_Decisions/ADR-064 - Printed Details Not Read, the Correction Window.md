@@ -10,6 +10,8 @@ tags: [crator, decision/adr, silverzone, printed-details, correction, results, e
 
 - Status: built and tested in source on 22 November 2026 (branch `wp-p`, on `launch` = `bb079b4`, the published 2.4.0).
   The check's detector is today's (ADR-055) behind one entry point; the accurate detector (WP-Q) replaces it there.
+  Since 23 November 2026 (branch `int-250`, for 2.5.0) the entry point calls ADR-065's correction check (policy
+  "corrections", threshold 0.7); a legacy window goes through it too, with its page picture as before.
   **SilverZone only**: not in `Update_this.md`.
 - Supersedes in part ADR-055 (the printed values are no longer read; the check, its result and the Correction column
   stay) and ADR-061 steps 2 to 5 (nothing printed is read, so nothing is read once; "Do not read this value", step 1,
@@ -167,7 +169,7 @@ ms a sheet in a worker with today's detector); the accurate detector's cost is m
 ## Next steps
 
 - **The accurate detector** (WP-Q): replace the bodies of `correction_marks` and `correction_prepare`; nothing else
-  changes. Then run the owner's three batches and the synthetic set (WP-P phase 1) through it.
+  changes. Done on `int-250` on 23 November 2026 (ADR-065, "Integrated for 2.5.0"). Then run the owner's three batches and the synthetic set (WP-P phase 1) through it.
 - **Migrate the owner's template** with the script, after the release is signed; export it; office PCs updated first.
 - **Delete the read-once layer** (unreachable): `src/generic/print_reuse.py`, `print_library.py`, `print_compare.py`,
   `handwriting.PrintReuse` wiring (`_reads_once`, `READ_ONCE_THREADS_PER_READER`, the `early` check and `reuse.*`

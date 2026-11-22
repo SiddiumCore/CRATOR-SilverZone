@@ -386,7 +386,8 @@ Read this file first when continuing the project. It contains the current design
     (drawer tool **Correction window**, print boxes inside it) is checked by the bubble reading on every sheet, also
     with Handwriting Off (`printedCheck` in the record; Correction 1 / 0, blank only when it could not run). A
     printed-details zone saved before is read as a window. One detector entry point (`correction.correction_marks`),
-    today ADR-055's check, replaced by WP-Q's detector. Read once (ADR-061 steps 2-5) is unreachable; its UI, Settings
+    today ADR-055's check, replaced by WP-Q's detector (done on `int-250`, 23 November 2026: ADR-065's check, policy
+    "corrections", threshold 0.7 for now; the next round is a file swap; MBDL001 marks 53 of 2,726 sheets). Read once (ADR-061 steps 2-5) is unreachable; its UI, Settings
     switch, agent flag and worker flag are removed. 2.4.0 refuses a template with a window. The owner's template is
     migrated by a script after the release (70 columns). Measured: the same verdicts as ADR-055 on 7,117 sheets;
     whole runs old against new: bubbles, barcodes and Error the same on every sheet, 671 contact values of 28,552

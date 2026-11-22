@@ -528,9 +528,11 @@ The window has no column and is never read, on this computer or with AI. Barcode
 How the sheets are checked:
 
 - Every sheet is checked while its bubbles are read, whatever **Handwriting** is set to on the Process screen (also **Off**).
-- A sheet with writing anywhere in the window (pen, pencil or red ink, beside, above, below or over a printed detail) has `1` in the `Correction` column of the result files (orange in Excel; `0` for every other sheet that was checked; see [Result files](guide:process-formats)), and is listed under **Printed details written on** on the Results screen. Your team opens those sheets and corrects their records.
+- A sheet with a correction in the window has `1` in the `Correction` column of the result files (orange in Excel; `0` for every other sheet that was checked; see [Result files](guide:process-formats)), and is listed under **Printed details written on** on the Results screen. Your team opens those sheets and corrects their records.
 - It is a note, not a problem: it does not make the sheet **Needs review**, it is not listed in `Handwriting To Check`, and verifying the sheet or typing a value on the Results screen keeps the `1`.
-- A note such as "Absent", or a teacher's mark near the details, counts too: the team sees nothing to correct on that sheet.
+- What counts as a correction, in pen, pencil or red ink: handwriting anywhere in the window (a value written beside, above, below or over a printed detail, or a note), a line drawn through printed text along it, an X over a value, letters written over printed ones or a printed letter inked out, and a circle or box round a printed detail.
+- What does not count: a tick, an underline alone, a stray line, dot or scratch (also one that touches a letter), a smudge, a fold, ink showing through from the other side, a scanner streak or border, and faint traces that are not letters.
+- A note such as "Absent" counts too (it is handwriting): the team sees nothing to correct on that sheet.
 - A sheet that could not be checked has `Correction` *blank*, not `0` (which would say nothing was written): a sheet whose corner markers were not found (it has `1` in `Error` and goes to a person anyway), or one the check failed on.
 - **Test on sample sheets** makes the same check: a sheet a student wrote on says **Written on** in the list of sample sheets and *Printed details written on, check for a correction* above its values, and the line above the sheets counts them.
 

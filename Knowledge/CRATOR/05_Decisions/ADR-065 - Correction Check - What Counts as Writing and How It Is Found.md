@@ -126,12 +126,12 @@ and gives the share of all 7,117 sheets that would be marked, and that share of 
 | --- | --- | --- | --- | --- |
 | 0.02 | 45.5 % / 98.6 % | 42.5 %, 9.12 %, 136,800 | 39.7 % / 98.8 % | 37.1 %, 9.06 %, 135,900 |
 | 0.04 | 52.8 % / 97.5 % | 48.8 %, 7.87 %, 118,000 | | |
-| **0.06 (shipped)** | **57.0 % / 97.1 %** | **52.3 %, 7.31 %, 109,600** | | |
+| **0.06 (round 2's rule)** | **57.0 % / 97.1 %** | **52.3 %, 7.31 %, 109,600** | | |
 | 0.10 | 65.0 % / 95.7 % | 65.0 %, 5.79 %, 86,800 | 58.5 % / 96.3 % | 56.5 %, 5.79 %, 86,900 |
 | 0.20 | 75.1 % / 95.0 % | 75.1 %, 4.97 %, 74,600 | 67.8 % / 95.0 % | 67.8 %, 4.76 %, 71,400 |
 | 0.30 | 80.4 % / 93.6 % | 80.4 %, 4.58 %, 68,700 | 73.3 % / 93.0 % | 73.3 %, 4.31 %, 64,700 |
 | 0.50 | 85.9 % / 89.3 % | 85.9 %, 4.09 %, 61,300 | 80.0 % / 86.0 % | 80.0 %, 3.65 %, 54,800 |
-| 0.70 | 90.2 % / 85.7 % | 90.2 %, 3.74 %, 56,100 | 84.7 % / 82.6 % | 84.7 %, 3.32 %, 49,700 |
+| **0.70 (2.5.0, for now)** | 90.2 % / 85.7 % | 90.2 %, 3.74 %, 56,100 | 84.7 % / 82.6 % | 84.7 %, 3.32 %, 49,700 |
 | 0.90 | 95.8 % / 81.8 % | 95.8 %, 3.36 %, 50,400 | 89.1 % / 70.7 % | 89.1 %, 2.70 %, 40,500 |
 
 (V1 is a second model fitted on V1's labels, measured the same way; at 0.05 it is 49.7 % / 97.5 %.) With the
@@ -252,6 +252,25 @@ top right of the owner's sheets is print only if the picture has it), and the pr
 worker's may differ by a few pixels (the finder was trained with the picture shifted up to 4 px). Changing the
 operating point is one number, `THRESHOLD` in `correction_stage2.py` (the curve above gives its cost); write it
 through `tools/correction_model/write_stage2.py`, not by hand, and measure again.
+
+**Integrated for 2.5.0** (23 November 2026, branch `int-250`: `wp-q` 5e47a60 merged; not built). The two bodies of
+`correction.py` call `correction_marks.prepare` and `correction_marks.marks(..., policy="corrections")`;
+`SheetProcessor` calls `validate_encrypted_models(group="correction")` for a template with a window. `THRESHOLD` is
+**0.7** for now, the owner's balanced point of the curve above (90 % precision at 86 % recall, V2), written through
+`write_stage2.py`'s own formatting from the round-2 models (only that line changes); the next round brings its own
+threshold with its three files (`correction_marks.py`, `correction_stage2.py`, `models/correction_marks.onnx`), so
+it is a file swap. Checked through a private agent with the owner's migrated template (Handwriting Off):
+- MBDL001 (2,727 JPG sheets, 2,726 straightened): `Correction` 1 on 53 sheets (152 with the rules before), and on
+  every straightened sheet it equals the module's own verdict at 0.7 recomputed outside the run (a frozen copy of the
+  three files, the run's own matrices); the sheet not straightened is blank. Every other column equals the run before
+  the switch; two runs give the same files.
+- 300 sheets of MBDL001, EBDL002 and EBDL004 as lossless twins, 60 of them turned upside down: the 60 are read
+  turned, and every column (`Correction` included) equals the upright twins'.
+- The bubble worker's time a sheet (MBDL001, `CRATOR_PROFILE`, 3 processes x 2 threads, the PC busy with another
+  job): 115-119 ms before, 145-147 ms after (the record and the check: 33 -> 59-61 ms); the run 48-50 s -> 61-62 s.
+  The check alone, paired sheet by sheet in one thread (the scan opened in colour, the window cut, the detector): on
+  a P-core 22.8 -> 31.6 ms, on an E-core 38.1 -> 68.8 ms. The finder is slower on the small cores; office PCs
+  should be timed before the release.
 
 ## Alternatives tried and not taken
 
