@@ -305,6 +305,25 @@ def check_icr(kind: str) -> str:
     return f"{len(MODEL_FILES)} models"
 
 
+def check_correction_marks(kind: str) -> str:
+    """The correction check's segmenter (ADR-065): its model opens (decrypted in a release) and answers a blank
+    window and a scribbled one."""
+    import numpy as np
+    from src.generic import correction_marks
+
+    if not correction_marks.available():
+        raise RuntimeError("correction model missing")
+    crop = np.full((96, 200, 3), 238, np.uint8)
+    if correction_marks.marks(crop, [])["marked"]:
+        raise RuntimeError("blank window marked")
+    for k in range(6):
+        crop[30 + (k % 2) * 30:34 + (k % 2) * 30, 40 + 12 * k:60 + 12 * k] = (150, 40, 30)
+    if not correction_marks.marks(crop, [], policy="P1")["marked"]:
+        raise RuntimeError("scribble not marked")
+    correction_marks.marks(crop, [])  # the second stage runs (its trees load)
+    return "model answers"
+
+
 def check_offline_handwriting(kind: str) -> str:
     import numpy as np
     from src.generic.handwriting_local import LocalTextReader
@@ -402,8 +421,8 @@ def check_crypto_windows(kind: str) -> str:
 CHECKS: Dict[str, List[Callable[[str], str]]] = {
     "agent": [check_imports, check_processors, check_reportlab_barcodes, check_pdf_fonts, check_designs,
               check_report_graphics, check_checked_sheets, check_excel, check_zxing, check_pdfium, check_icr,
-              check_offline_handwriting, check_graphics_card_part, check_handwriting_plan, check_crypto_windows],
-    "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr,
+              check_correction_marks, check_offline_handwriting, check_graphics_card_part, check_handwriting_plan, check_crypto_windows],
+    "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr, check_correction_marks,
                check_offline_handwriting, check_graphics_card_part, check_handwriting_plan, check_crypto_windows],
 }
 

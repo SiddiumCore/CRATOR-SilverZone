@@ -495,8 +495,8 @@ def check_payload(payload: Path):
         if (payload / top).exists():
             raise ValueError(f"Forbidden test or build package in the payload: {top}")
     models = list((payload / "CRATOR_Files/src/generic/models").rglob("*.onnx.enc"))
-    if len(models) != 6:
-        raise ValueError(f"Six encrypted models are required, found {len(models)}")
+    if len(models) != 7:  # 5 ICR, PP-OCR, the correction check (ADR-065)
+        raise ValueError(f"Seven encrypted models are required, found {len(models)}")
     for name in ("CRATOR", "CRATORRunner", "CRATOR_Files/ui/index.html", "CRATOR_Files/access/runtime/bin/java",
                  "CRATOR_Files/access/crator-access-export.jar", "CRATOR_Files/legal/THIRD_PARTY_NOTICES.txt"):
         if not (payload / name).is_file():
