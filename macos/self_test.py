@@ -45,9 +45,9 @@ def check_packaged_layout() -> str:
             raise RuntimeError(f"missing {required.relative_to(payload.parents[1])}")
     models = list((resource_root() / "src/generic/models").rglob("*.onnx.enc"))
     plain = list((resource_root() / "src/generic/models").rglob("*.onnx"))
-    if len(models) != 6 or plain:
-        raise RuntimeError(f"expected 6 encrypted models and no plain ones, found {len(models)} / {len(plain)}")
-    return "payload, runner, UI, signed inventory, 6 encrypted models"
+    if len(models) != 7 or plain:
+        raise RuntimeError(f"expected 7 encrypted models and no plain ones, found {len(models)} / {len(plain)}")
+    return "payload, runner, UI, signed inventory, 7 encrypted models"
 
 
 def check_build_info() -> str:

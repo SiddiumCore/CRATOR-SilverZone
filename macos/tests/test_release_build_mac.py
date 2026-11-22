@@ -70,7 +70,7 @@ def test_payload_check_refuses_gpl_video_libraries_and_test_packages(tmp_path):
     payload = tmp_path / "payload"
     models = payload / "CRATOR_Files/src/generic/models"
     models.mkdir(parents=True)
-    for index in range(6):
+    for index in range(7):
         (models / f"m{index}.onnx.enc").write_bytes(b"x")
     for name in ("CRATOR", "CRATORRunner"):
         (payload / name).write_bytes(b"same")

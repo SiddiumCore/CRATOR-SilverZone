@@ -214,8 +214,8 @@ def check_payload(payload):
                 or "zbar" in name or "opencv_videoio_ffmpeg" in name):
             raise ValueError(f"Forbidden release asset: {path.relative_to(payload)}")
     models = list((payload / "CRATOR_Files/src/generic/models").rglob("*.onnx.enc"))
-    if len(models) != 6 or not (payload / "ffi-8.dll").is_file():
-        raise ValueError("Six encrypted models and conda's ffi-8.dll are required")
+    if len(models) != 7 or not (payload / "ffi-8.dll").is_file():  # 5 ICR, PP-OCR, the correction check (ADR-065)
+        raise ValueError("Seven encrypted models and conda's ffi-8.dll are required")
     check_directml(payload)
 
 

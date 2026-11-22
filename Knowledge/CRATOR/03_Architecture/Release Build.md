@@ -952,8 +952,8 @@ attack remains possible. It is not a replacement for signed licence/ticket check
 
 ## Encrypted AI models and built-in templates
 
-Encrypt the six ONNX assets in a staged data tree: five ICR models plus
-`ppocr/PP-OCRv6_small_rec.onnx`. Source runs retain plain files and existing override behavior.
+Encrypt the ONNX assets in a staged data tree: five ICR models plus
+`ppocr/PP-OCRv6_small_rec.onnx` (six), and since ADR-065 `correction_marks.onnx` (seven; `release_build.check_payload` counts them). Source runs retain plain files and existing override behavior.
 The PP-OCR dictionary is ordinary text and remains a signed shipped asset. Preserve model licences
 and notices; encryption changes distribution form, not redistribution obligations.
 

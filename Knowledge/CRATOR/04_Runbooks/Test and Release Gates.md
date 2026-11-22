@@ -222,7 +222,7 @@ Run `tools/check_readability.py`, preserve tracked CRLF, and run the shipped UI 
 Do not mirror UI assets into `docs/` during this unattended phase.
 
 1. Audit the actual ZIP and signed payload: v2 three-root layout, no live config,
-   plain ONNX, pyzbar or OpenCV FFmpeg; six encrypted models and `ffi-8.dll` present.
+   plain ONNX, pyzbar or OpenCV FFmpeg; seven encrypted models (six before ADR-065) and `ffi-8.dll` present.
    The static gate also rejects ZIP file paths over 128 characters and directory paths
    over 116, including implicit directories; report the longest of each.
 2. Run both payload executables' `--self-test` with isolated user data and clean PATH.
