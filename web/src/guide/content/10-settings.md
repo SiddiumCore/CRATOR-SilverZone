@@ -75,7 +75,6 @@ Where handwriting read **offline** is read: **Automatic** (the default) or **Off
 - If the graphics card stops working during a run (its driver resets, it runs out of memory, it becomes much slower, or CRATOR measures that the run is slower with it than without it), CRATOR reads the rest on the processor. No sheet is lost: the sheets the card had not finished are read on the processor.
 - One reading at a time uses the card: a second reading started at the same time reads on the processor.
 - It applies to handwriting read during processing and to **Read handwriting** on the Results screen. Handwriting read with AI does not use it.
-- With printed values ticked **read it once**, every value is read on every sheet while the graphics card is in use (that is faster there); they are read once only when the processor reads alone (no card, or after the card is stopped). When CRATOR measures whether the card is faster, it counts the time reading once would save.
 
 ### This computer's graphics card, and Check now {#settings-graphics-check}
 <!-- keywords: check now, graphics card check, which graphics card, graphics driver, update driver, driver version, GPU, video card, NVIDIA, AMD, Intel, graphics built into the processor, card not used, card not found -->
@@ -98,20 +97,7 @@ Under **Read handwriting on the graphics card**, **This computer's graphics card
 | "This copy of CRATOR reads handwriting on the processor only: its graphics-card part is not installed." | This installation reads on the processor; only the speed differs. Nothing to do. |
 | "...: in use by another reading; check again after it ends." | Another reading had the card at that moment. |
 
-The speed is that of CRATOR's test sheets at that moment: programs running beside CRATOR change it, and a run's own sheets may differ. A template with printed values read once (below) narrows the gap, because the processor then skips values the card reads (about 13% on the computers measured). A run measures its own speed as it goes and switches the card off when the run is slower with it.
-
-### Printed values read once {#settings-read-once}
-<!-- keywords: read once, same print, printed subject, printed class, reuse, faster handwriting, printed details -->
-
-Whether printed details ticked **The same print on many sheets: read it once** in their template are read once per print: **As set in the template** (the default) or **Off**.
-
-| Option | What it does |
-|---|---|
-| **As set in the template** | A printed value ticked in its template (a subject, a class) is learned from several sheets of each print and its reading given to every other sheet with exactly the same print and nothing written on its printed details. |
-| **Off** | Every printed value is read on every sheet, whatever the template says. |
-
-- Reading once is faster where the processor reads the handwriting: about a quarter faster on computers with 4 to 8 processors (9.4 against about 7.6 sheets a second on four, 15.6 against about 12.4 on six) and about 15% on a large computer (28 processors). While a graphics card is in use, CRATOR reads every printed value on every sheet instead, because that is 12 to 24% faster there than reading once. Without a card, or once the card is stopped, printed values are read once. The value given to a sheet is the reading of that print, learned from several sheets, and is used wherever the box shows exactly that print with nothing written on it; so now and then a sheet gets back a space or a letter its own reading would have missed. Anything written on the print is read from that sheet itself. How a print is compared, checked and given is in [A value not read, and printed values read once](guide:drawer-read-once).
-- It applies to handwriting read during processing and to **Read handwriting** on the Results screen.
+The speed is that of CRATOR's test sheets at that moment: programs running beside CRATOR change it, and a run's own sheets may differ. A run measures its own speed as it goes and switches the card off when the run is slower with it.
 
 ### Processing performance {#settings-workers}
 <!-- keywords: workers, threads, CPU, logical processors, speed, cores, balanced, maximum, custom, processing performance -->
@@ -130,7 +116,7 @@ How many sheets are read at the same time (workers):
 ### Use defaults for processing {#settings-processing-defaults}
 <!-- keywords: use defaults, reset processing -->
 
-**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template**, **Read handwriting on the graphics card** to **Automatic**, **Printed values read once** to **As set in the template** and **Processing performance** to **Balanced**, with **Undo**.
+**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template**, **Read handwriting on the graphics card** to **Automatic** and **Processing performance** to **Balanced**, with **Undo**.
 
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->

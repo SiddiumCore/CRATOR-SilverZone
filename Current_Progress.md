@@ -381,6 +381,18 @@ Read this file first when continuing the project. It contains the current design
     the probe compares the card with the plain processor stretch x 1.13 when values are ticked).
   - **E-mail** (ADR-062): AI's addresses tidied, AI's own reading kept beside; one doubtful letter settled by the
     parent's name where the two look alike, never added, left out or swayed.
+  - **Printed details not read; the correction window** (ADR-064, 22 November 2026, branch `wp-p`; owner: "we only
+    need the correction window"): the printed values are never read and have no column; a zone `kind: "correction"`
+    (drawer tool **Correction window**, print boxes inside it) is checked by the bubble reading on every sheet, also
+    with Handwriting Off (`printedCheck` in the record; Correction 1 / 0, blank only when it could not run). A
+    printed-details zone saved before is read as a window. One detector entry point (`correction.correction_marks`),
+    today ADR-055's check, replaced by WP-Q's detector. Read once (ADR-061 steps 2-5) is unreachable; its UI, Settings
+    switch, agent flag and worker flag are removed. 2.4.0 refuses a template with a window. The owner's template is
+    migrated by a script after the release (70 columns). Measured: the same verdicts as ADR-055 on 7,117 sheets;
+    whole runs old against new: bubbles, barcodes and Error the same on every sheet, 671 contact values of 28,552
+    differ (batching; looked at one by one: better 253, worse 209, both wrong 130, the same 79); an old batch
+    re-exported byte for byte. A whole MBDL001 run about twice as fast: 79.7 -> 41.3 s with the graphics card, 103.1 ->
+    50.1 s without (medians of 4-5 clean runs each).
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

@@ -8,6 +8,11 @@ tags: [crator, decision/adr, silverzone, handwriting, printed-details, results, 
 
 # ADR-055: Printed details a student wrote on: checked offline, flagged in a Correction column for the team
 
+> **Superseded in part by ADR-064 (22 November 2026):** the printed values are not read any more (no column); the zone is a
+> correction window (`kind: "correction"`; a printed-details zone saved before is read as one), checked by the bubble
+> reading on every sheet, also with Handwriting Off. The check's rules, the note `pr_marked` and the Correction column below
+> stay; a batch processed before keeps what its own check wrote.
+
 - Status: built and tested in source on 11 November 2026. First built with AI reading the sheets written on; the same
   evening, after a real AI test, the owner chose **no AI**: the check flags the sheet (1 in the Correction column) and
   the team corrects it. **SilverZone only**: not in `Update_this.md`. Of this day's work only the drawer's rename fix
