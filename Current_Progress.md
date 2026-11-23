@@ -460,6 +460,19 @@ Read this file first when continuing the project. It contains the current design
     (a 5700G should be about 1.5): power plan, memory and clocks asked of the owner. 2.4.0 on the same emulated PC:
     63 s against 2.5.0's 34.5 s (the correction check made the bubble stage 47 % costlier). The generic part (the
     reader's share, Maximum) is `Update_this.md` item 48.
+  - **The Process tab made plain** (23-24 November 2026, branch `wp-u` from `wp-s` `b16ea39`, for 2.5.1; owner's list of
+    23 November 2026, design approved from the mock-ups; [[Knowledge/CRATOR/05_Decisions/ADR-067 - The Process Tab Made Plain|ADR-067]]):
+    Handwriting is one choice, With AI check / Without AI / Don't read (one line each), the same requests as before
+    but "Unsure sheets now" (now the half-price batch, said once) and two corners of AI-only templates; the request
+    and the worker split from one plan (the old screen asked for an AI reading's split in his mode: 6 processors 1
+    bubble worker instead of 3); Settings > AI: When AI checks the handwriting (After / During the reading);
+    Processing performance only in Settings. One run panel: reading, handwriting, JPG copies, AI check, result
+    files and the scans moved as rows with speed and time left and what each waits for; one clock until the last
+    part, Google's answers included. The JPG copies stuck at 100 % (17.7 s of 25 on 300 sheets: waiting for the
+    reading to turn upside-down copies, never said) and the frozen count during the handwriting's tail now say
+    what happens. Save JPG copies in: a folder of the owner's choice (default Compressed Files). The words of the
+    drawer, designer and test window follow; a box set to Offline was wrongly said to be never sent to AI. The
+    generic part is `Update_this.md` item 49; the Guide is WP-GD's.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

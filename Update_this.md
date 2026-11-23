@@ -3253,6 +3253,50 @@ Maximum taken as Balanced). In the main CRATOR drop the copies' columns from the
 
 ---
 
+## 49. The Process screen made plain: one handwriting choice, the run in one panel with one clock
+
+### What the owner asked
+
+23 November 2026 (SilverZone ADR-067, work package WP-U): "after selecting offline only, I can still select Read
+offline first, then send to AI too. Then what's the meaning of offline only ... these options are very confusing and
+overlapping"; "the explanations ... are too long"; "only one time elapsed ... the timer should run till all processes
+are done"; "each process ... should have its own speed and time left"; "when the processing for one thing is complete
+... it takes a lot of time to tell its complete, it feels stuck there".
+
+### Behaviour
+
+- **One choice** instead of Handwriting (As set in the template / Offline only / Off) plus the switch and its
+  checkbox: **With AI check** (read on this computer, then AI: in the main CRATOR the unsure pass after the reading, or
+  AI during the reading), **Without AI**, **Don't read**, one short line under each; the main has the same
+  contradiction (Offline only with "Send unsure sheets to AI" on sends sheets to AI). Saved choices become the one
+  choice once with the same request (keep the earlier fields in step for an older build).
+- **A bug to fix there too**: the screen asks `GET /system/paths` for the worker split of a reading with AI
+  (`handwritingOffer(template, "template", ...)`) while the switch makes the request read offline: build the request
+  and the budget question from one plan (`runPlan`), so they never disagree. In SilverZone, with JPG copies, 6
+  processors got 1 bubble worker instead of 3, 8 got 2 instead of 4, 12 got 5 instead of 7.
+- **The run in one panel**: rows Reading sheets, Handwriting, Result files (the main has no JPG copies, Google batch or
+  moves rows), each with its count, speed over the last 30 s, rounded time left, what it does or waits for, "Done in
+  ..."; one clock from Start to the last part; the agent's status `times`; the reader's "Saving the readings" line
+  between its last sheet and its record (the bubble count stood at 100 % with nothing said).
+- Shorter words everywhere on the screen; Processing performance only in Settings.
+
+### Code to port
+
+`web/src/lib/handwriting.ts` (`runPlan`, `handwritingRows`; drop the `aiBatch` branch or map it to the unsure pass),
+`web/src/lib/handwritingMode.ts` (map the main's switch and checkbox instead of `aiAfter`), `web/src/components/ChoiceList.tsx`,
+`web/src/components/RunPanel.tsx` and `web/src/lib/runParts.ts` (without the copies, AI batch and moves rows),
+`web/src/pages/ProcessPage.tsx` / `SettingsPage.tsx` hunks, `web/src/styles/pages.css` (the choice list and run panel
+section), `agent/app.py` (`run_times` in status.json), `src/generic/runner.py` (the stage line). Not to port: Save JPG
+copies in (`copies_folder_problem`, `copiesDir`), the JPG stage, the `--noFiles` words, `correctionAi` (SilverZone only).
+
+### Verified
+
+`web/tests/ProcessPlain.test.ts` (requests old against new for every saved choice; the split; the run panel's parts,
+clock and words), `tests/test_process_tab.py` (times, stage line, the offline split from the agent). In the main CRATOR
+rebuild the request table from its own earlier screen.
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
