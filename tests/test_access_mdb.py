@@ -218,6 +218,24 @@ def test_replace_removes_the_replaced_batchs_accdb_and_nothing_of_another_name(c
     assert any("E2_1.accdb: not CRATOR's files for this batch, left in place." in line for line in status.get("warnings") or []), status
 
 
+def test_replace_with_the_same_count_removes_the_replaced_batchs_accdb(client, tmp_path):  # noqa: F811
+    """The same bundles and the same sheets again with Replace it (CSV and Excel only): E2_2.accdb is no longer the
+    batch's Access file's name (that is E2_2.mdb), so it goes with the replaced batch's files instead of staying behind
+    with the previous results."""
+    scans = _bundles(tmp_path / "Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    root = tmp_path / "Output"
+    first = _session(client)
+    assert _start(client, first, scans, root).status_code == 200
+    assert _wait_done(client, first)["state"] == "done"
+    (root / "Access").mkdir()
+    (root / "Access" / "E2_2.accdb").write_bytes(ACE)
+    again = _session(client)
+    assert _start(client, again, scans, root, batchName="E2").status_code == 200  # Replace it
+    assert _wait_done(client, again)["state"] == "done"
+    assert not list((root / "Access").iterdir())
+    assert sorted(path.name for path in (root / "CSV").iterdir()) == ["E2_2.csv"]
+
+
 # ------------------------------------------------------------------ the format check
 
 
