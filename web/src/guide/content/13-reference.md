@@ -14,7 +14,7 @@ The words used across CRATOR and this guide.
 | Term | Meaning |
 |---|---|
 | **Agent** | The CRATOR program running on your computer. The screens you see talk to it; it reads the scans and writes the files. The sidebar shows **Agent connected** while it answers. |
-| **AI** | An optional second reader for the handwriting boxes set to AI in the template, over the internet with your own key: more accurate on messy writing, and it reads boxes that hold several values. Used only once it is set up; see [Set up AI (optional)](guide:settings-gemini). |
+| **AI** | An optional second reader for the handwriting boxes set to AI in the template, over the internet with your own key: more accurate on messy writing, and it reads boxes that hold several values. Used only once it is set up, with **With AI check** on the Process screen or from the Results screen; see [Set up AI (optional)](guide:settings-gemini). |
 | **Answer key** | The correct answers used for grading, entered on the Evaluate screen. |
 | **Batch** | One folder of scans processed together, and the results it produced. |
 | **Bubble** | One circle (or box) a student fills in. |
@@ -29,10 +29,10 @@ The words used across CRATOR and this guide.
 | **ICR** | Reading of handwritten characters written one per printed box (a mobile number in boxes), done offline. |
 | **Light marks** | A template setting: what counts as a mark, that is how faint a mark may be and still be read (**Standard**, **Sensitive** or **Very sensitive**). Default **Standard**. Answers read only because of a higher level are flagged *Light mark*. With Second mark **Decide** it reads roll numbers and other codes, and the standard reading (Intelligence off). |
 | **Needs attention** | The Results filter that lists every sheet that needs review or has an error. |
-| **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default for a new handwriting box; **Offline only** on the Process screen reads every box this way. It reads one value per box. |
+| **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default for a new handwriting box; **Without AI** on the Process screen reads every box this way. It reads one value per box. |
 | **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
 | **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
-| **Output folder** | The folder every batch is processed into: its **CSV**, **Excel** and **Access** folders hold the result files, **Compressed Files** the JPG copies, **Batches** each batch's own folder. |
+| **Output folder** | The folder every batch is processed into: its **CSV**, **Excel** and **Access** folders hold the result files, **Compressed Files** the JPG copies (unless **Save JPG copies in** names another folder), **Batches** each batch's own folder. |
 | **Batch name** | A batch's name after its bundle folders, for example `E2-E4_M3`: subject letter and bundle number, consecutive bundles as a range. It names the batch's files and its folder in **Batches**. |
 | **Results folder** | A batch's own folder, with its `.crator` folder: `Batches\<batch name>` in the output folder (for a batch processed before 11 November 2026, the folder with all its result files). |
 | **Results list** | The list of batches on the Results screen. |
@@ -44,7 +44,8 @@ The words used across CRATOR and this guide.
 | **Template** | The description of a sheet: where every field and zone sits, what each bubble means, and how the sheet is lined up. |
 | **Unclear-mark sensitivity** | Which marks are sent to you for checking: how close to the line between marked and empty a bubble must be to be flagged as an unclear mark. Default 8. A question read blank whose bubbles all look alike is never unclear. It never changes what is read (Light marks and Second mark decide that). |
 | **Verify** | Mark a sheet as checked by a person: its remaining flags are cleared. |
-| **Workers** | How many sheets CRATOR reads at the same time (**Processing performance**: **Balanced**, **Maximum** or **Custom**). |
+| **With AI check** | The default **Handwriting** choice on the Process screen: the handwriting is read on this computer, then Google AI checks it at half price, and the result files come a few minutes after the reading. See [Handwriting](guide:process-handwriting). |
+| **Workers** | How many sheets CRATOR reads at the same time (**Processing performance** in Settings: **Balanced**, **Maximum** or **Custom**). |
 | **Zone** | A rectangle on the template read by something other than bubble reading: barcode, QR code, ICR boxes, handwriting, or an image crop. |
 
 ## Sheet status {#reference-status}
@@ -192,7 +193,7 @@ Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`); the resu
 | `Excel\<batch>_<sheets> - Intelligent - 2026-11-04 15.30.12.xlsx` and `CSV\... .csv`, `<batch>_<sheets> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
 | `<scans folder>\Processed_files\…`, `<scans folder>\Error_files\…` (or the folders chosen) | Processing with **Move the scans out when the batch is done** | The scans moved after the batch: read ones to **Processed_files**, not read ones to **Error_files**, each in its folder (see [Scans after reading](guide:process-scans-after)). A hidden `.crator-folder` file marks each. |
 | `Batches\<batch>\.crator\moves\` | Moving the scans | Where each scan went, written before anything moves, so a move cut short goes on when CRATOR starts again. |
-| `Compressed Files\<bundle folder>\…jpg` | Processing with **Compress scans to JPG** | JPG copies of the TIFF and JPEG scans. |
+| `Compressed Files\<bundle folder>\…jpg` (or `<the folder chosen>\<bundle folder>\…jpg`) | Processing with **Compress scans to JPG** | JPG copies of the TIFF and JPEG scans, in the folder chosen in **Save JPG copies in** when one is. |
 | `<folder>_Results.xlsx` | Grading | When **Excel results** is ticked (on by default). |
 | `<folder>_Results.csv` | Grading | When **CSV** is ticked in the grading files. |
 | `<folder>_Analysis.pdf` | Grading | When **Analysis PDF** is ticked (on by default). |
@@ -220,7 +221,7 @@ The CSV, Excel and Access files have the same columns, rows and values. In this 
 | `Folder` | The name of the sub-folder the scan was in. |
 | `File Path` | The full path of the scan. |
 | `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last by default: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
-| `Correction` | Only for a template with a correction window ([The correction window](guide:drawer-printed-details)), after `Handwriting To Check` by default: `1` for a sheet a student wrote on in the printed details, for the team to check; `0` for a sheet checked and not written on, whatever **Handwriting** is set to (with **Check with AI**, AI's answer decides for the sheets the check found a mark on, when a Google batch read them); blank for a sheet that could not be checked (corner markers not found, or the check failed on it). A number in Excel, like `Error` (an empty cell when blank). A batch processed before this version keeps what its own check wrote (blank with **Handwriting** **Off**). |
+| `Correction` | Only for a template with a correction window ([The correction window](guide:drawer-printed-details)), after `Handwriting To Check` by default: `1` for a sheet a student wrote on in the printed details, for the team to check; `0` for a sheet checked and not written on, whatever **Handwriting** is set to (with **Check with AI**, AI's answer decides for the sheets the check found a mark on, when **With AI check** sent them to Google); blank for a sheet that could not be checked (corner markers not found, or the check failed on it). A number in Excel, like `Error` (an empty cell when blank). A batch processed before this version keeps what its own check wrote (blank with **Handwriting** **Off**). |
 
 Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
 
@@ -356,8 +357,9 @@ Every batch's own folder (`Batches\<batch>` in the output folder) contains a `.c
 | **Unclear-mark sensitivity** | Default 8 (0 to 40) |
 | Offline handwriting and ICR: flagged below | 90% sure of a character |
 | **AI requests at once** | Default 8 (1 to 268; each reading sends at most 7,000 requests a minute; shown once AI is set up) |
-| **Handwriting** (Process screen) | Default **As set in the template** (As set in the template, Offline only, Off; only one reading option when no box is set to AI) |
-| **Processing performance** | Default **Balanced** (Balanced, Maximum, Custom: 1 up to the computer's maximum) |
+| **Handwriting** (Process screen) | Default **With AI check** (With AI check, Without AI, Don’t read) |
+| **When AI checks the handwriting** (Settings) | Default **After the reading** (After the reading, During the reading) |
+| **Processing performance** (Settings) | Default **Balanced** (Balanced, Maximum, Custom: 1 up to the computer's maximum) |
 | **Test on samples** | 1 to 12 sheets |
 | Template upload | 80 MB, 80 megapixels per page |
 | Zones outside the marker frame | Up to half a page on each side |
@@ -365,4 +367,4 @@ Every batch's own folder (`Batches\<batch>` in the output folder) contains a `.c
 | Grading files by default | Excel results and Analysis PDF |
 | Default output folder | Downloads > CRATOR Results |
 | A batch's files | (output folder) > CSV, Excel, Access > (batch name).csv, .xlsx, .mdb (.accdb before 23 November 2026); its own folder (output folder) > Batches > (batch name); " (2)" for a copy kept with **Keep both** |
-| JPG copies | (output folder) > Compressed Files > (bundle folder); 4 images at a time beside the reading (on most computers), every processor but one (at most 8) alone |
+| JPG copies | (output folder) > Compressed Files > (bundle folder), or (the folder chosen) > (bundle folder); beside the reading 4 images at a time on most computers (up to 16 logical processors with handwriting read on this computer: one per 4 processors, at a lower priority), every processor but one (at most 8) alone |

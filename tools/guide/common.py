@@ -89,10 +89,19 @@ UPDATER_OK = {
 }
 
 
+# The earlier screens' handwriting choice (As set in the template / Offline only / Off) as the one choice of the
+# Process screen since ADR-067 (With AI check / Without AI / Don't read), for the scripts that still pass it.
+HANDWRITING_MODES = {"template": "ai", "local": "computer", "off": "off"}
+
+
 def prefs(**patch):
+    """Stored preferences of the current screens (handwritingRules 6: no once-only change and no notice)."""
+    if "handwriting" in patch:
+        legacy = patch.pop("handwriting")
+        patch.setdefault("handwritingMode", HANDWRITING_MODES[legacy])
     base = {"templateId": "final-exam-2026", "inputDir": None, "outputDir": None, "formats": ["csv", "xlsx"],
-            "handwriting": "template", "workersMode": "balanced", "workers": None, "outputMode": "replace",
-            "infoThreads": 8, "sidebarCollapsed": False, "handwritingRules": 5}
+            "handwritingMode": "ai", "aiWhen": "batch", "workersMode": "balanced", "workers": None, "outputMode": "replace",
+            "infoThreads": 8, "sidebarCollapsed": False, "handwritingRules": 6}
     base.update(patch)
     return base
 

@@ -2,30 +2,29 @@
 id: process
 title: Process sheets
 icon: Play
-summary: Every control of the Process screen - template, test on samples, calibration, folders, batch names from the bundle folders, the output folder's CSV, Excel and Access folders, JPG copies of the scans, result files, handwriting (As set in the template, Offline only or Off), processing performance, live progress, the finished panel and errors.
-keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, bundle, bundle folder, batch name, MBDL, compress, jpg copies, compressed files, workers, processing performance, handwriting, as set in the template, offline only, offline, ai, progress]
+summary: Every control of the Process screen - template, test on samples, calibration, folders, batch names from the bundle folders, the output folder's CSV, Excel and Access folders, JPG copies of the scans and where they are saved, result files, handwriting (With AI check, Without AI or Don’t read), the run panel with one clock and a row for each part, the finished panel and errors.
+keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, bundle, bundle folder, batch name, MBDL, compress, jpg copies, compressed files, save jpg copies in, handwriting, with ai check, without ai, don't read, ai, google, progress, clock, time left]
 ---
 
 ## What the Process screen is for {#process-overview}
 <!-- keywords: process screen, run a batch, read scans, process sheets -->
 
-**Process** turns a folder of scanned bundles into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box, and the handwriting boxes (each the way it is set in the template: on this computer, or with AI), then writes the CSV, Excel and Access files, named after the batch's bundles (for example `E2-E4_M3`), into the output folder's **CSV**, **Excel** and **Access** folders, and tells you how many sheets need a human look. It can also make JPG copies of the scans at the same time, or only the copies (see [What to do](guide:process-what-to-do)).
+**Process** turns a folder of scanned bundles into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box, and the handwriting (on this computer, with a check by Google AI if you choose it), then writes the CSV, Excel and Access files, named after the batch's bundles (for example `E2-E4_M3`), into the output folder's **CSV**, **Excel** and **Access** folders, and tells you how many sheets need a human look. It can also make JPG copies of the scans at the same time, or only the copies (see [What to do](guide:process-what-to-do)).
 
-Process is the screen CRATOR opens on. Your choices (template, folders, file types, handwriting, processing performance) are remembered for next time.
+Process is the screen CRATOR opens on. Your choices (template, folders, file types, handwriting) are remembered for next time. How many sheets are read at the same time is set in [Settings](guide:settings-workers).
 
 ## A quick tour {#process-tour}
 <!-- keywords: layout, panels, overview, screen parts -->
 
-![The Process screen: the Template panel and the Sheets panel (What to do with both ticks, the batch name E2_E4_M3_M5, Name and Output folder) on the left with the start bar below; the Ready checklist with the batch name, and Recent results, on the right](shot:process-tour)
+![The Process screen: the Template panel and the Sheets panel (What to do with both ticks, Save JPG copies in, the batch name E2_E4_M3_M5 and Scans after reading) on the left with the start bar below; the Ready checklist with the batch name and the JPG copies folder, and Recent results, on the right](shot:process-tour)
 
 | Part | Where | What it does |
 |---|---|---|
 | **Template** panel | Left, top | Shows the template in use and what it reads. **Test on samples** and **Change** are in its header. |
-| **Sheets** panel | Left | **Scanned sheets folder**, **What to do** (read the sheets, compress scans to JPG, or both), the batch name, **Name (optional)** and **Output folder**. |
-| **Output** panel | Left | Result files (CSV, Excel, Access), **Handwriting** (when the template has handwriting boxes), **Processing performance**, and **Use defaults**. Shown when the sheets are read. |
+| **Sheets** panel | Left | **Scanned sheets folder**, **What to do** (read the sheets, compress scans to JPG, or both), **Save JPG copies in** (when JPG copies are made), the batch name, **Name (optional)** and **Output folder**. |
+| **Output** panel | Left | Result files (CSV, Excel, Access), **Handwriting** (when the template has handwriting boxes), and **Use defaults**. Shown when the sheets are read. |
 | Start bar | Left, bottom | The template name, "scans folder → batch name", and **Start processing** (**Start compression** when only JPG copies are made; **Stop** while running). |
-| **JPG copies** | Right, top | When JPG copies are made: their progress, then how many were made, with **Open**. |
-| Run panel | Right, top | **Ready** with a checklist before a run, live progress during a run, then **Finished**, **Stopped** or **Stopped with an error**. |
+| Run panel | Right, top | **Ready** with a checklist before a run. From Start, the run: one clock for the whole run and a row for each part (reading, handwriting, JPG copies, AI check, result files, moving the scans), then **Done**, **Stopped** or **Stopped with an error** (for a while after the run, see [Leaving the screen during a run](guide:process-leave)). |
 | **Recent results** | Right | The last five batches; click one to open it in Results. |
 
 The small **?** next to the title **Process sheets** opens this chapter of the guide.
@@ -59,12 +58,12 @@ Both are unavailable while a run is going ("Wait for the current run to finish")
 
 Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices: **Light marks: Standard · Second mark: Decide (every answer by the marking rules)** with the defaults, or for example **Light marks: Standard · Second mark: Flag if strong** with another choice. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
 
-![How marks are read opened: Light marks and Second mark with word captions under each example](shot:process-reading)
+![How marks are read opened: Light marks with the line for Decide, and Second mark on Decide with its one line, with word captions under each example](shot:process-reading)
 
 The section has two settings with pictures from a test scan:
 
-- **Light marks**: "How faint a mark can be and still count. It only fills in blank answers." Choose **Standard**, **Sensitive** or **Very sensitive**. With **Decide** a line under the levels says "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off). The marking rules read faint marks in questions themselves." See [Light marks](guide:drawer-light-marks).
-- **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. See [Second mark](guide:drawer-second-mark).
+- **Light marks**: "How faint a mark can be and still count. It only fills in blank answers." Choose **Standard**, **Sensitive** or **Very sensitive**. With **Decide** a line under the levels says "With Decide: used for roll numbers and other codes only; the marking rules read the questions." See [Light marks](guide:drawer-light-marks).
+- **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. With **Decide** the line under it says "Answers every question by the team's marking rules, and never stops to ask. The Guide lists the rules.": the rules are in [Second mark](guide:drawer-second-mark).
 
 A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
 
@@ -145,15 +144,15 @@ After **Run test**:
 
 Click a value in the list, or a field on the scan, to select it: the scan zooms to that field. If a sheet's corner markers were not found, the scan says "Alignment markers were not found on this sheet, so it is shown unaligned."
 
-Handwriting in a test is read box by box, as a run with the **Handwriting** choice of the Output panel would read it, and a line under the badges says how:
+Handwriting in a test is read with the **Handwriting** choice of the Output panel, so the test shows what the result files will hold. A line under the badges says how it was read:
 
 | Choice | The test | The line says |
 |---|---|---|
-| **As set in the template** | Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sample sheet. Testing the same sheets again (for example after a calibration change) reuses the answers, so it costs nothing more. Until AI is set up, the boxes set to AI are read as a run without AI reads them: offline when they hold one value, left blank when they hold several. | "The boxes set to AI were read with AI, as set in the template: one request per sample sheet (testing the same sheets again reuses the answers)." and, when the template also has boxes set to Offline, "The boxes set to Offline were read offline." If AI cannot answer for some sheets, it adds why. Without AI: "AI is not set up on this computer, so the boxes set to AI were read offline, as a run reads them." (a box that holds several values: "AI is not set up on this computer, so “Contact details” stays blank: it holds several values, which only AI can read."). With no box set to AI: "Handwriting read offline, as set in the template." |
-| **Offline only** | Reads on this computer every box that holds one value or has a box for each value, boxes set to AI too; a box that holds several values without a box for each stays blank. | "Handwriting read offline: Offline only is chosen on the Process screen." (and, for example, "“Contact details” holds several values, which only AI can read: it stays blank.") |
-| **Off** | Reads no handwriting. | "Handwriting is not read: Off is chosen on the Process screen." |
+| **With AI check** | The boxes set to AI are read with AI at once: one request per sample sheet. Testing the same sheets again (for example after a calibration change) uses the same answers, so it costs nothing more. The boxes set to Offline are read on this computer. | "The boxes set to AI were read with AI: one request per sample sheet (testing the same sheets again reuses the answers).", and "The boxes set to Offline were read on this computer." when the template has some. With no box set to AI: "Handwriting read on this computer, as set in the template." Without an AI key, the test reads as a run without a key reads: "AI is not set up on this computer, so the boxes set to AI were read on this computer, as a run reads them." |
+| **Without AI** | Every box is read on this computer, the boxes set to AI too. A box that holds several values stays empty, unless each value has a box of its own. | "Handwriting read on this computer: Without AI is chosen on the Process screen." |
+| **Don’t read** | No handwriting is read. | "Handwriting is not read: Don’t read is chosen on the Process screen." |
 
-So a test sends a box to AI only when that box is set to AI, **As set in the template** is chosen and AI is set up. Then a note under **Run test** says so before you start ("The boxes set to AI are read with AI, as set in the template: one request per sample sheet. Choose Offline only on the Process screen to test without AI."). A box set to Offline is never sent to AI. Moving the boxes while calibrating reuses the AI answers of the same sheets; moving a zone itself (in the drawer) reads it again.
+So a test sends a box to AI only when that box is set to AI, **With AI check** is chosen and this computer has an AI key. A note under **Run test** then says so before you start: "The boxes set to AI are read with AI: one request per sample sheet. Choose Without AI on the Process screen to test without AI." A box set to Offline is never sent to AI by a test. Moving the boxes while calibrating uses the AI answers of the same sheets again; moving a zone itself (in the drawer) reads it again.
 
 What to look for:
 
@@ -259,9 +258,14 @@ Two ticks under the scans folder say what **Start** does with it:
 | Tick | What it does |
 |---|---|
 | **Read the sheets** (on by default) | Reads every sheet and writes the result files, as described in this chapter. |
-| **Compress scans to JPG** (off by default) | Makes a small JPG copy of every TIFF and JPEG scan in the output folder's **Compressed Files** folder, one folder per bundle, for example `Compressed Files\EBDL002\EBDL002_0001.jpg`. The scans are not changed. |
+| **Compress scans to JPG** (off by default) | Makes a small JPG copy of every TIFF and JPEG scan, one folder per bundle, for example `Compressed Files\EBDL002\EBDL0020001.jpg`. They go to the output folder's **Compressed Files** folder, or to the folder chosen in **Save JPG copies in** (see [Where the JPG copies are saved](guide:process-copies-folder)). The scans are not changed. |
 
-Tick both to read the sheets and make the copies at the same time: "The sheets are read, and JPG copies of the TIFF and JPEG scans are made at the same time (4 images at a time, beside the bubble workers) ...". CRATOR gives the copies workers of their own (4 on most computers) and reads the sheets with that many fewer bubble workers, so both go on together; you do not choose the number. Tick only **Compress scans to JPG** to make only the copies ("Only JPG copies of the TIFF and JPEG scans are made (8 images at a time) ... The sheets are not read"): then the copies use every processor but one, at most 8, the **Output** panel is hidden, the template is not needed, and the button says **Start compression**. One tick always stays on: the last one ticked cannot be taken off.
+Tick both to read the sheets and make the copies at the same time. CRATOR shares the computer between the two by itself; you do not choose the number:
+
+- Beside a reading that reads handwriting on this computer, on a computer with up to 16 logical processors: one image at a time for every 4 processors (at most 4), at a lower priority, so the copies use only the time the reading leaves.
+- Otherwise: the copies get workers of their own (4 on most computers), and the sheets are read with that many fewer workers.
+
+Tick only **Compress scans to JPG** to make only the copies: then the copies use every processor but one (at most 8 images at a time), the **Output** panel is hidden, the template is not needed, and the button says **Start compression**. One tick always stays on: the last one ticked cannot be taken off.
 
 What each copy is:
 
@@ -273,6 +277,33 @@ What each copy is:
 
 > [!WARNING]
 > The copies are much smaller than the scans. Keep the original scans: barcodes, QR codes, ICR boxes and handwriting need full-size images, so CRATOR always reads the originals.
+
+### Where the JPG copies are saved {#process-copies-folder}
+<!-- keywords: save jpg copies in, jpg folder, copies folder, compressed files, another folder, another drive, network folder, where are the jpg copies, default -->
+
+When **Compress scans to JPG** is ticked, **Save JPG copies in** appears under it:
+
+- Empty, it shows "Compressed Files in the output folder (default)": the copies go to the output folder's **Compressed Files** folder.
+- **Browse** opens the folder window "Choose where the JPG copies are saved": choose another folder, on another drive or a network folder too. CRATOR remembers it on this computer.
+- The cross (**Clear**) next to a chosen folder goes back to the default.
+
+The line under it says "One folder per bundle. The scans themselves are not changed." A chosen folder holds the bundle folders directly, for example `D:\JPG copies\EBDL002\EBDL0020001.jpg`. Making only the copies (**Compress scans to JPG** alone) uses the same folder.
+
+Some folders cannot hold the copies. A warning under the box, **Choose another folder for the JPG copies**, then says why, and **Start** waits until you choose another:
+
+| Folder | The warning says |
+|---|---|
+| The scans folder, or a folder inside it | "The JPG copies cannot be saved in the scanned sheets folder or a folder inside it: they would be read as scans next time. Choose another folder." |
+| A folder that holds the scans folder | "The scanned sheets folder is inside “…”: choose a folder for the JPG copies outside it." |
+| The output folder itself | "“…” is the output folder: it holds the CSV, Excel, Access and Batches folders. Choose a folder inside it, such as Compressed Files, or another folder." |
+| A folder the scans are moved to after reading (**Processed_files**, **Error_files**, the chosen ones too), or a folder inside one | "“…” is where the scans are moved after reading: choose another folder for the JPG copies." |
+| CRATOR's own record of a batch (`.crator`) | "“…” is CRATOR's own record of a batch: choose another folder for the JPG copies." |
+| A **Batches**, **CSV**, **Excel** or **Access** folder of an output folder | "“…” is a folder CRATOR makes for the result files: choose another folder for the JPG copies." |
+| A path that is not complete | "Choose a full folder path for the JPG copies (for example D:\JPG copies)." |
+
+A **Compressed Files** folder, of this output folder or another, can be chosen.
+
+If the folder goes away during a run (a USB drive is pulled out, a network folder is lost), the error of the copies that could not be saved is shown under the **JPG copies** row; the reading goes on. The **Ready** panel lists the folder as **JPG copies**. Nothing else in CRATOR uses the copies: Results, handwriting, AI and grading always read the original scans.
 
 ### Batch names {#process-batch-name}
 <!-- keywords: batch name, bundle, bundle folder, MBDL001, EBDL002, BDL, subject letter, bundle number, range, which bundles were scanned, file name, E2-E4_M3, naming -->
@@ -348,7 +379,7 @@ One folder for every batch, for example `D:\OMR_Crator_Process\2. Output`. Leave
 ```
 
 - **CSV**, **Excel** and **Access** hold the result files, one per batch, named after its bundles and its number of sheets. Each folder is made when it is first needed: **Excel** when Excel files are ticked, **Access** when Access is (see [Result files](guide:process-formats)).
-- **Compressed Files** holds the JPG copies, when **Compress scans to JPG** is ticked.
+- **Compressed Files** holds the JPG copies, when **Compress scans to JPG** is ticked and **Save JPG copies in** is left empty (see [Where the JPG copies are saved](guide:process-copies-folder)).
 - **Batches** holds CRATOR's record of each batch (its `.crator` folder and the pictures of image crops): what the Results screen opens to show, correct and save the batch again. Leave it there; the result files are written again from it.
 
 Rules:
@@ -360,24 +391,24 @@ Rules:
 > [!TIP]
 > In the folder window, **Select Folder** takes the folder highlighted in the list, if one is, not the folder you are in. To choose the folder you are in, click an empty spot in the list first (nothing highlighted), then **Select Folder**.
 
-The help line under it says "Each batch's files go to the CSV, Excel and Access folders here, named after its bundles; CRATOR keeps its record of the batch in Batches." When the same bundles were processed into it before, CRATOR asks first: see [When the batch is already in the output folder](guide:process-replace-warning).
+The line under it says "The CSV, Excel, Access and Batches folders are made here." When only JPG copies are made, it says "The JPG copies go to its Compressed Files folder, unless you choose another folder above." When the same bundles were processed into it before, CRATOR asks first: see [When the batch is already in the output folder](guide:process-replace-warning).
 
 Batches processed before 11 November 2026 (CRATOR 2.3.2 and earlier) keep their result files in their own results folder, beside their record; the Results screen opens and saves them there, as before.
 
 ### The default output folder {#process-output-default}
 <!-- keywords: default output, Downloads, CRATOR Results, default folder -->
 
-With **Output folder** empty, every batch goes to **Downloads > CRATOR Results** (the help line ends with "Default: Downloads > CRATOR Results."). The grey text in the box shows the full path.
+With **Output folder** empty, every batch goes to **Downloads > CRATOR Results** (the line under it ends with "Default: Downloads › CRATOR Results."). The grey text in the box shows the full path.
 
-**Name (optional)**, under the batch name: a name for this batch, for example *Delhi schools, day 2*. The Results screen lists the batch by this name, with its folder under it, so you can tell your batches apart. The folder and the result files keep the bundle name. You can change the name later on the Results screen (see [Name a batch](guide:results-batch-name)). It is shown when the sheets are read.
+**Name (optional)**, under the batch name: a name for this batch, for example *Delhi schools, day 2*. The line under it says "Shown on Results, to tell your batches apart.": the Results screen lists the batch by this name, with its folder under it. The folder and the result files keep the bundle name. You can change the name later on the Results screen (see [Name a batch](guide:results-batch-name)). It is shown when the sheets are read.
 
 > [!TIP]
 > To keep an earlier batch's results when you process the same bundles again, choose **Keep both** when CRATOR asks: the new one is saved as `E2_E4_M3_M5 (2)`, its files `E2_E4_M3_M5 (2)_12.csv` (12 sheets).
 
 ## Output panel {#process-output}
-<!-- keywords: output panel, output settings, formats, handwriting, workers -->
+<!-- keywords: output panel, output settings, formats, handwriting -->
 
-The Output panel decides which files are written, how handwriting is read, and how many workers read the sheets. All its controls are locked while a run is going ("Settings are locked while sheets are being processed"). The same result files, handwriting choice and processing performance are also in [Settings > Processing defaults](guide:settings-processing); both places change the same setting.
+The Output panel decides which files are written and how handwriting is read. All its controls are locked while a run is going ("Settings are locked while sheets are being processed"). The same result files and handwriting choice are also in [Settings > Processing defaults](guide:settings-processing); both places change the same setting. How many sheets are read at the same time is set only in Settings (see [Processing performance](guide:process-workers)).
 
 ### Result files: CSV, Excel, Access {#process-formats}
 <!-- keywords: CSV, Excel, xlsx, Access, mdb, accdb, Access 2002-2003, ERP, formats, file types, output files -->
@@ -388,7 +419,7 @@ The Output panel decides which files are written, how handwriting is read, and h
 | **Excel (.xlsx)** | On | `Excel\<batch>.xlsx`: the same table with coloured cells (yellow needs review, red error, blue edited, orange a `Correction` of 1) and a **Run info** sheet. |
 | **Access (.mdb)** | Off | `Access\<batch>.mdb`: the same table as an Access database, in the Access 2002-2003 format (`.mdb`) that the ERP reads. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
-The line under the ticks says where they go: "Each type goes to its own folder in the output folder: CSV, Excel, made when it is first needed." (Access too, when it is ticked).
+Each type goes to its own folder in the output folder (**CSV**, **Excel**, **Access**), made when it is first needed.
 
 Columns, unless the template sets another order or other titles (**Column order** on the Results screen or **Columns** in the drawer: every column can be moved, renamed and left out of the files, see [Column order](guide:results-column-order)): `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved for the template), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, each question holds one answer, from the reading the Results screen's **Intelligence** switch shows (on for a new batch: the marking rules' answers), and `Status` and `Review Notes` are of that reading too (see [Intelligence](guide:results-intelligence)). `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet. For a template with handwriting or ICR boxes, the last column is `Handwriting To Check`: the box values of the sheet that are still flagged after reading (and after AI, when it was used), for example `Email_ID, Mobile_Number`, blank when there are none; no other column moves for it. A template whose printed details are checked for corrections (see [Printed details](guide:drawer-printed-details)) has `Correction` after it: `1` for a sheet a student wrote on in the printed details, for your team to check, and `0` for every other sheet, like `Error`; the sheet does not need review for it.
 
@@ -396,69 +427,74 @@ If Access cannot be created, CSV and Excel are still written, a file ending in `
 
 Batches processed before 23 November 2026 have an `.accdb` file instead (for example `Access\E2_E4_M3_M5_1928.accdb`). The Results screen still lists and opens it (**Open Access database**). The next time that batch's files are written with Access ticked (**Save result files**, a new column order, a handwriting reading), CRATOR writes the `.mdb` and removes that `.accdb`, which held the same batch's earlier results; processing the same bundles again with **Replace it** removes it too, as it removes the rest of the replaced batch's files. A file of another name is never touched. If the `.accdb` is open in Access, it is left in place and the notes say so: close it and click **Save result files** again.
 
-### Handwriting: As set in the template, Offline only or Off {#process-handwriting}
-<!-- keywords: handwriting, read handwriting, as set in the template, offline only, offline, ai, off, per box, read with, box setting, side panel, contact details, name, email, mobile, free text, several values, left blank -->
+### Handwriting: With AI check, Without AI or Don’t read {#process-handwriting}
+<!-- keywords: handwriting, read handwriting, with ai check, without ai, don't read, recommended, ai, google, paid, free, on this computer, read with, box setting, contact details, name, email, mobile, several values, unclear, ai key, as set in the template, offline only, read offline first, when the batch is done, google batch, unsure sheets now -->
 
-![The Output panel of a template whose handwriting boxes are all set to Offline, with AI set up: the result files and the folders they go to, Handwriting with As set in the template chosen and its explanation, Read offline first, then send to AI with When the batch is done on Google batch, half price, and Use defaults; the start bar below](shot:process-output-panel)
+![The Output panel of a template with handwriting boxes, with an AI key on this computer: Result files, and Handwriting with its three choices, With AI check (Recommended) chosen, Without AI and Don’t read, each with its line; Use defaults at the top right](shot:process-output-panel)
 
-**Handwriting** appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). Each box is read the way it is set in the template; Offline only stops a run from using AI.
+**Handwriting** appears when the template has handwriting boxes (free handwriting such as a name, a mobile number or an e-mail address). It has three choices, each with one line under it:
 
-Every handwriting box has its own **Read with** setting in the template, **Offline** or **AI**: in the side panel of the [drawer](guide:drawer-zone-handwriting) or on the Data tab of the [designer](guide:designer-handwriting). The choice here decides what this run does with it:
-
-| Choice | Boxes set to Offline | Boxes set to AI |
+| Choice | The line under it | What the run does |
 |---|---|---|
-| **As set in the template** (default) | Read on this computer. Free; nothing leaves the computer. | Read with AI: one request per sheet, using your AI key. Until AI is set up: read offline when the box holds one value or has a box for each value, left blank otherwise. |
-| **Offline only** | Read on this computer. | No AI this run: read offline when the box holds one value or has a box for each value, left blank otherwise. |
-| **Off** | Not read: the column stays blank. | Not read: the columns stay blank. |
+| **With AI check** (marked **Recommended**; the default) | "Google AI checks every sheet. Paid; files a few minutes later." | The handwriting is read on this computer first. When the reading is done, Google AI checks it, at half price. The result files are written when Google's answers are in, usually a few minutes later. |
+| **Without AI** | "Free. Nothing is sent from this computer." | The handwriting is read on this computer only. Nothing is sent and nothing is paid. The result files are written at once. |
+| **Don’t read** | "Handwriting columns stay empty." | No handwriting is read. You can read it later on the Results screen (see [Skipped handwriting? Read it later in Results](guide:process-handwriting-later)). |
 
-A box set to Offline is never sent to AI, whatever you choose here. When no box of the template is set to AI, **As set in the template** and **Offline only** read exactly the same, so only **As set in the template** and **Off** are shown.
+Bubbles, barcodes, QR codes, ICR boxes (one character per box), image crops and the check of the printed details are read in every case.
 
-Point at a choice for a short explanation. The line under the choice says what will happen, for example:
+What **With AI check** sends:
 
-- Every box set to Offline: "Every handwriting box on this template is set to Offline: read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer." (the number depends on your computer).
-- Boxes set to Offline and boxes set to AI, with AI set up: "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key." (every box set to AI: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key.")
-- Boxes set to AI while AI is not set up: "AI is not set up, so the boxes set to AI are read offline. Add an AI key to read them with AI." The link opens a pop-up with the key box (see [Set up AI (optional)](guide:settings-gemini)); you stay on the Process screen. When a box set to AI holds several values, the line names it: "AI is not set up: boxes set to AI that hold one value are read offline, and “Contact details” (several values) stays blank."
-- **Offline only**: "No AI this run: boxes set to Offline, and boxes set to AI that hold one value or have a box for each value, are read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer."
-- **Off**: "Handwriting columns stay blank. You can read them later on the Results screen."
+- Each handwriting box has its own **Read with** setting in the template, **Offline** or **AI** (in the side panel of the [drawer](guide:drawer-zone-handwriting), or on the Data tab of the [designer](guide:designer-handwriting)). Google reads every value of the boxes set to AI, the clear ones too, and only the unclear values of the boxes set to Offline. On a template with no box set to AI only unclear values are sent, and the line under the choice says "Google AI checks the unclear values. Paid; files a few minutes later."
+- With a correction window set to **Check with AI**, the window of each sheet where the check found a mark goes too, and Google's answer becomes the sheet's `Correction` (see [The correction window](guide:drawer-printed-details)).
+- It costs about 2.3 paise a sheet with one contact box (see [What is sent, and what it costs](guide:settings-gemini-cost)).
+- While Google reads, the **AI check (Google)** row of the run panel shows how far it is (see [AI check (Google)](guide:process-progress-ai)). You can start the next batch meanwhile: this one finishes by itself, and Results shows it.
+- In Settings, **When AI checks the handwriting** can be set to **During the reading**: AI then reads the boxes set to AI while the sheets are read, at full price, and the files are written when the reading ends. The line under **With AI check** then says "Google AI reads every sheet during the reading. Paid." (on a template with no box set to AI: "No box on this template is set to AI: nothing is sent during the reading."). See [When AI checks the handwriting](guide:settings-ai-when).
 
-**Read offline first, then send to AI** (a switch under the choice, on by default; shown when a box can be read offline and Handwriting is not **Off**): "Every handwriting box is read offline first, free. Then AI reads the sheets, as chosen below." With it on, the run reads like **Offline only** (the line under the choice starts "First, no AI: ..."; a box that holds several values stays blank unless each value has its own box). Under it, **When the batch is done** chooses what happens next, even if you leave the Process screen:
+Without an AI key on this computer, **With AI check** is greyed out and its line says "Needs an AI key on this computer." with the link **Add an AI key**. The link opens a small window with the key box: "With AI check needs an AI key on this computer. Until one is added, handwriting is read on this computer only." (see [Set up AI (optional)](guide:settings-gemini)); you stay on the Process screen. Until a key is added, **Without AI** is shown chosen and a run reads that way. Your choice is kept: once a key is added, **With AI check** is chosen again by itself.
 
-- **Google batch, half price** (the default): every sheet's boxes set to AI go to Google in one batch, at half the price of reading them now (boxes set to Offline send only their unsure values). Google answers within minutes to hours (at most a day; 2,726 sheets took about 7 minutes in November 2026); CRATOR asks every 30 seconds while Google reads, lays AI's answers over the offline readings as each part comes in, and only then writes the result files, so no half-read file reaches anyone. You can process the next batch meanwhile and follow them all on the Results screen (see [Google batch: AI at half price](guide:results-google-batch)). The finished panel says "Sent to AI in a Google batch, at half price. CRATOR asks Google every 30 seconds while it reads; Results shows how far it is, and the result files are written when the answers are in." If nothing could be sent (for example no AI key), it says why, and the result files are written at once with the offline readings.
-- **Unsure sheets now**: only the sheets with unsure handwriting go to AI, at once and at the full price (see [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai)). The finished panel says "The unsure handwriting is being read with AI now; Results shows its progress.", or why nothing was sent (for example "This batch has no unsure or crossed-out handwriting boxes to read with AI.").
-- **Later, from Results**: nothing goes to AI by itself; the Results screen offers both.
+Notes under the choices, one line each, appear only when they apply:
 
-Without an AI key the switch still reads offline and says "This computer has no AI key yet: the batch is read offline, and nothing goes to AI until a key is added." with **Add an AI key**. "Unsure" includes an e-mail address or a mobile number that is not in its form, when the template checks it (see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)); AI is sent the picture of the whole handwriting box, so it also reads writing that ran past a value's own box, and it reads every value of a sheet's boxes set to AI, the sure ones too. What AI cannot read either stays flagged, and the result files list it in their last column, `Handwriting To Check`. CRATOR remembers the switch and the choice; **Use defaults** puts back **Read offline first** with **Google batch, half price**.
+- "“Contact details” stays empty: only AI can read it." when **Without AI** would leave a box empty (see [Boxes that hold several values](guide:process-handwriting-several)).
+- "Corrections are checked without AI." when the template's correction window is set to **Check with AI** but this run does not send the windows to Google: **Without AI**, **Don’t read**, or **During the reading** in Settings. The check on this computer then decides the `Correction` (see [The correction window](guide:drawer-printed-details)).
 
-Bubbles, barcodes, QR codes, ICR boxes (one character per box) and image crops are always read, whatever you choose.
+Handwriting that CRATOR is not sure about is flagged "Handwriting unclear", so the sheet shows up for review (unless the box's **Flag unclear handwriting for review** option is turned off in the template). The reader on this computer flags a value only when it is not sure of letters or digits, not because of spaces, dots, apostrophes, commas or hyphens in a name or free-text box. An e-mail address or a mobile number that is not in its form counts as unclear too, when the template checks it (see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)). Google is sent the picture of the whole handwriting box, so it also reads writing that ran past a value's own box. What Google cannot read either stays flagged, and the result files list it in their last column, `Handwriting To Check`.
 
-Handwriting that CRATOR is not sure about is flagged "Handwriting unclear" so the sheet shows up for review (unless the box's **Flag unclear handwriting for review** option is turned off in the template). The offline reader flags a value only when it is unsure of letters or digits, not because of spaces, dots, apostrophes, commas or hyphens in a name or free-text box.
+CRATOR remembers your choice; **Use defaults** puts back **With AI check**.
+
+> [!NOTE]
+> A choice saved by CRATOR 2.5.0 or earlier is changed once, when this version's Process screen first opens (see [Where preferences are kept](guide:settings-storage)); every run reads as before. Only **Unsure sheets now** is no longer offered: it became **With AI check**, and the Process screen says so once, "Your handwriting setting changed": "“Unsure sheets now” is no longer offered here: the sheets now go to Google AI after the reading, at half price. Results still offers Read with AI." **Got it** closes the note.
 
 ### Boxes that hold several values {#process-handwriting-several}
-<!-- keywords: several values, contact band, only ai can read, left blank, set up ai, offline unavailable -->
+<!-- keywords: several values, contact band, only ai can read, stays empty, left blank, set up ai, value boxes, every box here needs ai -->
 
-The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Olympiad, 50 questions** template: parent's name, mobile number, e-mail and WhatsApp name in one box) is always set to AI, and only AI can read it, unless each value has its own box inside it: then the offline reader reads each value from its own box (see [Several values: a box for each value](guide:drawer-value-boxes)), and the rest of this section does not apply to it. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
+The reader on this computer reads one value per box. A box that holds several values (for example the contact band of the built-in **Olympiad, 50 questions** template: parent's name, mobile number, e-mail and WhatsApp name in one box) is always set to AI. Only AI can read it, unless each value has its own box inside it: then the reader on this computer reads each value from its own box (see [Several values: a box for each value](guide:drawer-value-boxes)), and the rest of this section does not apply to it. The template is never changed for this.
 
-- With **Offline only**, such a box is left blank, and a line under the choice names it: "“Contact details” holds several values, which only AI can read: it stays blank." (two boxes: "“A” and “B” hold …"; more: "3 boxes (“A”, “B”, “C”) hold …"). When AI is set up it adds "Choose As set in the template to read it with AI." The finished panel repeats it: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
-- With **As set in the template** while AI is not set up, it is left blank too (see the line above), and the finished panel says, for example, "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)."
-- When every handwriting box of the template holds several values and AI is set up, **Offline only** is greyed out (pointing at it says "No handwriting box on this template can be read offline: it holds several values."); if it was chosen before, **Off** is selected instead.
-- When every box holds several values and AI is not set up, there is nothing to choose: the panel says, for example, "“Contact details” holds several values, which only AI can read, so its columns are left blank. Add an AI key to read it." The link opens the key pop-up.
+- **With AI check**: Google reads the box. Its columns are filled when Google's answers are in.
+- **Without AI**: the box stays empty, and a note under the choices names it: "“Contact details” stays empty: only AI can read it." (two boxes: "“A” and “B” stay empty: only AI can read them."; three or more: "3 boxes (“A”, “B”, “C”) stay empty: only AI can read them."). The finished panel says it again: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
+- No AI key on this computer: the run reads as **Without AI**, so the box stays empty too. The finished panel says, for example, "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)."
+- When every handwriting box of the template holds several values, nothing can be read on this computer: **Without AI** is greyed out, with the line "Every box here needs AI: nothing is read on this computer." (if it was your choice, **Don’t read** is shown chosen), and **With AI check** says "Google AI reads every sheet during the reading. Paid.": AI reads the boxes while the sheets are read.
 
-### Why As set in the template is the default {#process-handwriting-why}
-<!-- keywords: as set in the template default, why, default handwriting, offline only, cost, privacy, no internet -->
+### Which choice to use {#process-handwriting-why}
+<!-- keywords: which handwriting choice, recommended, default, cost, privacy, no internet, free, paid, why -->
 
-Whoever makes the template decides, box by box, which reader suits it: **Offline** is free, needs no internet and sends nothing anywhere, and it reads names, classes, dates and numbers in their own boxes well; **AI** is for writing that is hard to read and for a box that holds several values. **As set in the template** follows that. Choose **Offline only** for a batch that must not use AI (no internet, or no cost): the boxes set to AI that hold one value are then read offline. Choose **Off** when you only need the answers and the roll number (the Results screen can read the handwriting later, without reading the bubbles again). CRATOR remembers your choice; **Use defaults** sets it back to **As set in the template**. (A choice saved by an earlier version of CRATOR became **As set in the template** once.)
+- **With AI check** (the default) for everyday batches. The handwriting is read on this computer and then checked by Google at half price: Google corrects many values the reader on this computer got wrong, and it reads boxes that hold several values.
+- **Without AI** for a batch that must not leave this computer (no internet, or no cost).
+- **Don’t read** when you only need the answers and the roll numbers now. The Results screen can read the handwriting later, without reading the bubbles again.
+
+None of these changes the template. Whoever makes the template decides, box by box, which boxes may go to AI (**Read with**); the choice here decides whether AI is used in this run.
 
 ### Speed with handwriting {#process-handwriting-speed}
-<!-- keywords: handwriting speed, slow handwriting, how long, AI speed, offline speed -->
+<!-- keywords: handwriting speed, slow handwriting, how long, AI speed, google speed, reader processes -->
 
-- Bubble reading never waits for handwriting: the two run side by side in separate processes, and the run finishes when both are done.
-- **Boxes read offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so **Balanced** uses a few fewer workers for bubbles.
-- **Boxes read with AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Reading handwriting** while the handwriting bar catches up.
+- Bubble reading never waits for handwriting: the two run side by side, each with its own row in the run panel, and the run is done when both are.
+- **Read on this computer**: CRATOR keeps part of the processors for the handwriting readers (3 in 8 on a computer with up to 16 logical processors, at least 2; on a larger computer a quarter, from 2 to 8), so the bubbles are read with a few fewer workers. When the bubbles and the JPG copies are done, the handwriting readers take over the free processors. On a graphics card CRATOR can use, the handwriting is read there (see [Read handwriting on the graphics card](guide:settings-handwriting-card)).
+- **Checked by Google** (**With AI check**): Google usually answers within a few minutes (2,726 sheets took about 7 minutes in November 2026), at most within a day.
+- **Read with AI during the reading** (**During the reading** in Settings): the speed depends on your internet connection, on Google, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the **Reading sheets** row finishes first and the **Handwriting** row catches up.
 
 ### Skipped handwriting? Read it later in Results {#process-handwriting-later}
-<!-- keywords: read handwriting later, after processing, forgot handwriting, results read handwriting -->
+<!-- keywords: read handwriting later, after processing, forgot handwriting, results read handwriting, don't read -->
 
-If you processed with **Off**, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, offline, without reading the bubbles again, and updates the result files. Boxes that hold several values are not read this way (only AI can read them: the line under the Results top bar offers **Read with AI**).
+If you processed with **Don’t read**, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, on this computer, without reading the bubbles again, and updates the result files. Boxes that hold several values are not read this way (only AI can read them: the line under the Results top bar offers **Read with AI**).
 
 Other states of the same button:
 
@@ -466,38 +502,16 @@ Other states of the same button:
 - **Continue reading handwriting (n left)**: a reading stopped part-way, for example after **Stop handwriting only** during processing or **Stop reading** on the Results screen. It reads only the sheets not read yet, including any that failed. Sheets already read are kept and are not read again (with AI, not paid for again).
 - No button: every sheet was read.
 
-Retry and Continue use the reader the batch was processed with: each box as set in the template for a batch processed with **As set in the template** while AI was set up, offline for a batch processed with **Offline only**, **Off**, or without AI set up. So a reading on the Results screen never sends a box to AI you did not choose (batches processed with an earlier CRATOR version are read as their template says). Once a reading has finished, the top bar's **More actions** menu (the three dots) has **Read handwriting again offline…** and **Read the boxes set to AI with AI…**, which read every sheet again; with AI that means a new request for every sheet.
+Retry and Continue use the reader the batch was processed with: AI for the boxes set to AI only for a batch processed with **With AI check** and **During the reading** (in Settings) while this computer had an AI key; the reader on this computer for every other batch, also one checked by Google after its reading. So a reading on the Results screen never sends a box to AI you did not choose (batches processed with an earlier CRATOR version are read as their template says). Once a reading has finished, the top bar's **More actions** menu (the three dots) has **Read handwriting again offline…** and **Read the boxes set to AI with AI…**, which read every sheet again; with AI that means a new request for every sheet.
 
 See [Read handwriting after processing](guide:results-read-handwriting).
 
 It always uses the template saved with the batch. Boxes you add to the template afterwards are not read this way; process the batch again for that.
 
-### Processing performance {#process-workers}
-<!-- keywords: workers, threads, cores, CPU, speed, parallel, how many workers, recommended, balanced, maximum, custom, processing performance -->
+### Processing performance is in Settings {#process-workers}
+<!-- keywords: workers, threads, cores, CPU, speed, parallel, how many workers, balanced, maximum, custom, processing performance, where is processing performance -->
 
-**Processing performance** sets how many sheets CRATOR reads at the same time (workers):
-
-| Option | What it does |
-|---|---|
-| **Balanced** (default) | The number of workers CRATOR recommends for this computer and template: fast, and the computer stays responsive. The line under it shows the number, for example "Uses 18 workers." |
-| **Maximum** | Every worker this computer can run, for example "Uses 27 workers, the most this computer supports." Fastest on a computer that does nothing else; other programs may feel slow during the run. |
-| **Custom** | Choose the number yourself: a box with **−** / **+** appears beside the choice, from 1 up to the maximum ("Up to 27 workers on this computer."). It starts from the number that was in use. Type a number and press [[Enter]]; [[↑]] and [[↓]] in the box step by one ([[Shift]] with an arrow steps by ten). |
-
-Point at an option for a short explanation.
-
-- **The maximum** is the number of logical processors minus one for the system, minus what handwriting reading needs: offline reader processes when boxes are read offline, a little headroom when boxes are read with AI. The line then says so, for example (offline, 28 logical processors) "Uses 13 workers (some processors are kept for reading handwriting offline).", "Uses 20 workers, the most while also reading handwriting offline." and "Up to 20 workers on this computer while it is also reading handwriting offline."
-- **Balanced** is about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). It follows the template and the handwriting choice: switching handwriting to **Offline only** can lower it.
-- CRATOR never uses more than the maximum, even if a higher **Custom** number was saved earlier.
-- When handwriting is read offline, the reader takes over the processors the bubble reading leaves behind once the bubbles are done, and once the JPG copies are done too (**Compress scans to JPG**), every processor but two (**Balanced**, **Custom**) or but one (**Maximum**), at most 16 reader processes. On a computer with few processors this is most of the handwriting's speed.
-
-| Computer | Maximum | Balanced |
-|---|---|---|
-| 8 logical processors | 7 | 7 |
-| 16 logical processors | 15 | 10 |
-| 16 logical processors, handwriting read offline | 11 | 8 |
-| 28 logical processors | 27 | 18 |
-
-When to change it: keep **Balanced** for everyday batches; choose **Maximum** on a computer that does nothing else during the run; use **Custom** with a lower number if the computer becomes slow to use during a run (for example while you work in other programs).
+**Processing performance** (how many sheets CRATOR reads at the same time: **Balanced**, **Maximum** or **Custom**) is set in **Settings > Processing defaults**. The Process screen does not show it; every run uses the setting. See [Processing performance](guide:settings-workers).
 
 ### Use defaults {#process-use-defaults}
 <!-- keywords: use defaults, reset output, restore output settings -->
@@ -505,26 +519,25 @@ When to change it: keep **Balanced** for everyday batches; choose **Maximum** on
 **Use defaults** at the top right of the Output panel ("Puts the output settings back to their default values.") sets:
 
 - result files: **CSV** and **Excel (.xlsx)** on, **Access (.mdb)** off;
-- **Handwriting**: **As set in the template** (only considered when the template has handwriting boxes);
-- **Processing performance**: **Balanced**.
+- **Handwriting**: **With AI check** (only considered when the template has handwriting boxes).
 
-It does not change the template, the folders or the ticks under **What to do**. "Defaults restored" appears with **Undo**. The link is greyed out when everything already uses the defaults ("Already using the defaults") and while a run is going.
+It does not change the template, the folders, the ticks under **What to do** or **Save JPG copies in**. "Defaults restored" appears with **Undo**. The link is greyed out when everything already uses the defaults ("Already using the defaults") and while a run is going.
 
 ## Start processing {#process-start}
 <!-- keywords: start, start processing, run, begin, go -->
 
-The start bar at the bottom left shows the template name and "scans folder → batch name" (or "Choose the scanned sheets folder to begin"; "not ready" after the arrow when the folder cannot be processed yet). When only JPG copies are made it says **JPG copies of the scans** and "scans folder → Compressed Files".
+The start bar at the bottom left shows the template name and "scans folder → batch name" (or "Choose the scanned sheets folder to begin"; "not ready" after the arrow when the folder cannot be processed yet). When only JPG copies are made it says **JPG copies of the scans** and "scans folder → Compressed Files" (or the name of the folder chosen in **Save JPG copies in**).
 
 **Start processing** is available when a template without problems, a scans folder that makes a batch name, and an output folder are set, and nothing is running. When you click it, CRATOR:
 
 1. looks at the scans folder again (a folder may have changed meanwhile), and asks first when the output folder already has this batch (see below);
-2. looks for the AI key when a box set to AI is to be read with AI (without one, those boxes are read offline, or left blank when they hold several values without a box for each: a run never fails for lack of a key), and checks that the offline reader is installed when a box is read offline;
-3. starts the run at once: the run panel shows **Preparing** while CRATOR finds every sheet in the folder ("Finding sheets: 34,000 found"; a few seconds for a lakh of sheets on this computer's disk, longer on a network folder), then starts reading, and the JPG copies when **Compress scans to JPG** is ticked. **Stop** works from the first moment: a run stopped while it is preparing leaves nothing in the output folder.
+2. looks for the AI key when the handwriting is to be checked or read with AI (without one, the handwriting is read on this computer only: a run never fails for lack of a key), and checks that the reader on this computer is installed;
+3. starts the run at once: the run panel shows **Preparing** while CRATOR finds every sheet in the folder ("Finding sheets: 34,000 found"; a few seconds for a lakh of sheets on this computer's disk, longer on a network folder), then starts reading, and the JPG copies when **Compress scans to JPG** is ticked. Its clock starts at your click. **Stop** works from the first moment: a run stopped while it is preparing leaves nothing in the output folder.
 
-**Start compression** (only **Compress scans to JPG** ticked) needs a scans folder and an output folder, and starts the copies at once.
+**Start compression** (only **Compress scans to JPG** ticked) needs a scans folder and a place for the copies (the output folder, or the folder chosen in **Save JPG copies in**), and starts the copies at once.
 
 ### The Ready panel {#process-ready}
-<!-- keywords: ready, checklist, before you start, nothing is running, template chosen, folder chosen -->
+<!-- keywords: ready, checklist, before you start, nothing is running, template chosen, folder chosen, jpg copies folder -->
 
 Before a run, the run panel is **Ready** ("Nothing is running") with a short checklist of what the run needs:
 
@@ -535,6 +548,7 @@ Before a run, the run panel is **Ready** ("Nothing is running") with a short che
 | **Batch name** | The scans folder makes a batch name (when the sheets are read). | The name, for example `E2_E4_M3_M5`, or a red sign and "Not ready: see the scanned sheets folder above." |
 | **Scans after reading** | The scans can be moved as chosen (shown when the sheets are read). | "Moved to Processed_files and Error_files", "Left where they are", or a red sign: "Choose other folders", "Waiting: the last batch's scans are being moved". |
 | **Output folder** | An output folder is known, and (on Windows) the path of the batch's record is short enough. | The folder's name, "(default)" when it is the default folder. When the path of `Batches\<batch name>` would be longer than 180 characters, a red sign and, for example, "Path too long for Windows with this batch's name: shorten it by 12 characters.". |
+| **JPG copies** | The copies' folder can be used (shown when **Compress scans to JPG** is ticked). | "Compressed Files (default)", or the chosen folder's name, or a red sign and "Choose another folder: see Save JPG copies in." (see [Where the JPG copies are saved](guide:process-copies-folder)). |
 
 **Template** is listed only when the sheets are read. When every line is ticked, **Start processing** is available.
 
@@ -555,32 +569,55 @@ When the output folder already has a batch of the same name (the same bundles pr
 
 When only result files are there (its folder in **Batches** was removed), the message says "“E2_E4_M3_M5” already has result files in the output folder’s CSV, Excel or Access folder." The earlier results are kept once, in `.crator.prev` in its **Batches** folder, until the next run of the same batch; a run that is stopped or fails never replaces them.
 
-## Live progress {#process-progress}
-<!-- keywords: progress, sheets per minute, rate, time left, ETA, elapsed, speed, remaining -->
+## The run panel: one clock, a row for each part {#process-progress}
+<!-- keywords: progress, processing panel, run panel, clock, elapsed, in all, time left, speed, sheets a minute, images a minute, rate, ETA, remaining, parts, rows, stuck, waiting, working out the speed -->
 
-![The run panel during processing: sheets done, the progress bar, Sheets / min, Time left and Elapsed, and the handwriting bar](shot:process-running)
+![The run panel during a run: Processing with the batch, the number of sheets and the template, the clock at the top right; Reading sheets and Handwriting with their counts, bars, speeds and time left; JPG copies all made, waiting for the reading to end; below them AI check (Google), Result files and Moving the scans, each saying what it waits for](shot:process-running)
 
-While a run is going, the run panel shows:
+From your click on **Start processing** (or **Start compression**) the run panel at the top right shows the run, to its end and for a while after it (see [Leaving the screen during a run](guide:process-leave)). Its title says what is happening:
 
-| Item | Meaning |
+| Title | When |
 |---|---|
-| Title | **Preparing** while the sheets are found, **Processing** while they are read, **Reading handwriting** when the bubbles are read and handwriting is still being read, **Finishing** while the result files are written, or **Stopping** after you click **Stop**. The template name is under it. |
-| "128 of 400 sheets" | Sheets read so far, out of all sheets found in the folder. |
-| Progress bar | The same as a bar. It moves back and forth until the total is known. |
-| **Sheets / min** | The current speed, measured over the last few seconds. Shows "-" while the result files are written. |
-| **Time left** | The remaining sheets divided by the current speed. Shows "-" until the speed is known and while results are written. |
-| **Elapsed** | Time since you clicked start. |
-| Status line | What happens now, for example "Finding sheets: 34,000 found", "Starting 4 reading processes", "Checking the batch: 54,000 of 1,09,080 sheets (step 2 of 4)" or "Writing the CSV and Excel files: 54,000 of 1,09,080 sheets (step 3 of 4)". |
-| Finishing steps | While the result files are written: the step ("Keeping the handwriting read", "Checking the batch", "Writing the result files", "Writing the Access database"), "Step 3 of 4" and a bar of the sheets written. |
+| **Preparing** | The sheets are being found. |
+| **Processing** | The sheets are being read. |
+| **Finishing** | Every sheet is read; the last parts are being done (JPG copies, packing for Google, the result files). |
+| **Sending to Google** | The reading is done; only the AI check is left, and the sheets are being packed and sent to Google (see [AI check (Google)](guide:process-progress-ai)). |
+| **Waiting for Google** | Google is reading the sheets, or its answers are being put in. |
+| **Making JPG copies** | Only JPG copies are made (**Compress scans to JPG** alone). |
+| **Done** | Every part is done (with a green tick; see [The finished panel](guide:process-finished)). |
+| **Stopping**, **Stopped**, **Stopped with an error** | See [Stop](guide:process-stop) and [Stopped, or stopped with an error](guide:process-stopped). |
 
-The whole screen is locked during the run: the template, folders and output settings cannot change until it ends.
+Under the title: the batch's name, the number of sheets and the template, for example "M1 · 2,727 sheets · Final_Template".
 
-### Handwriting progress and Stop handwriting only {#process-progress-handwriting}
-<!-- keywords: handwriting progress, stop handwriting only, AI progress, offline progress, failed handwriting, what was read is kept, continue reading handwriting -->
+**The clock** at the top right ("1:52", or "1:04:10" past an hour) runs from your click on Start until the last part is done, with the label "elapsed". Then it stops and its label says "in all": the time from Start to the end of the last part. With **With AI check** that includes Google's answers and the result files written with them.
 
-When handwriting is read in the same run, a **Handwriting (offline)**, **Handwriting (AI)** or **Handwriting (AI and offline)** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
+Under it there is one row for each part of the run, in the order they run, and only the parts this run has: **Reading sheets**, **Handwriting**, **JPG copies**, **AI check (Google)**, **Result files**, **Moving the scans**. Each row has:
 
-When handwriting is read offline, a line under the bar says where (see [Read handwriting on the graphics card](guide:settings-handwriting-card)):
+- an icon: a dashed ring while it waits, a turning ring while it runs, a green tick when it is done, a square when it was stopped, a warning sign when something went wrong;
+- its count at the right, for example "1,840 / 2,727" (a row that is done shows the total);
+- while it runs, a thin bar, its speed at the left ("**1,020** sheets a minute"; "images a minute" for the JPG copies, "scans a minute" for moving the scans) and the time left at the right ("about 45 s left", "about 2 min 10 s left", "about 14 min left"). Until the speed is known it says "Working out the speed…";
+- when it is done, the time it took ("Done in 2 min 41 s", "Done in 12 s", "Done in 1 h 4 min") and, at the right, a note or its average speed ("1,016 a minute");
+- a line of words: what it does now, or, in grey, what it waits for.
+
+The speed is measured over the last 30 seconds. When you open the screen during a run, each row starts from its own average since it started, until it has 30 seconds of its own. The time left is rounded: to 5 seconds under a minute, to 10 seconds under 10 minutes, then to whole minutes.
+
+| Row | What its line says |
+|---|---|
+| **Reading sheets** | While the sheets are found, the agent's line ("Finding sheets: 34,000 found", "Found 300 sheets; preparing the output folder"), or "Finding the sheets". At the last sheet, "Saving the readings". When done, the note says how many sheets were scanned upside down: "3 upside down, read upright" (see [Sheets scanned upside down](guide:process-upside-down)). |
+| **Handwriting** | "Starts with the reading" while it waits; then where it is read (see [The Handwriting row and Stop handwriting only](guide:process-progress-handwriting)). When done, how many sheets could not be read: "3 could not be read". |
+| **JPG copies** | See [JPG copies](guide:process-copies). |
+| **AI check (Google)** | See [AI check (Google)](guide:process-progress-ai). |
+| **Result files** | "After the reading and handwriting" while it waits (with the AI check: "Written when AI's answers are in"). Then the finishing steps ("Keeping the handwriting read", "Checking the batch", "Writing the result files", "Writing the Access database") with the sheets written; with the AI check, "Checking the batch. Then written when AI's answers are in", and "Writing the result files" once the answers are in. When done, the files written: "CSV, Excel, Access". If they could not be written: "The result files were not written: …" (see [Warnings after a run](guide:process-warnings)). |
+| **Moving the scans** | "At the end" while it waits, or "Starts when the JPG copies are done"; then how many scans are moved, with "scans a minute". When done: "2,727 to Processed_files" (", 13 to Error_files"), with the buttons **Processed_files** and **Error_files**, which open those folders. See [Scans after reading](guide:process-scans-after). |
+
+So the panel never looks stuck: when a part is done, the other rows show which part is running, how far it is and what the next one waits for. **Stop** in the start bar stops the whole run (see [Stop](guide:process-stop)); the buttons on a row stop only that part.
+
+The whole screen is locked during the run: the template, folders and output settings cannot change until the reading is done. While only the AI check is left, you can already start the next batch.
+
+### The Handwriting row and Stop handwriting only {#process-progress-handwriting}
+<!-- keywords: handwriting progress, handwriting row, stop handwriting only, AI progress, failed handwriting, what was read is kept, continue reading handwriting, graphics card, processor -->
+
+When handwriting is read in the same run, the **Handwriting** row shows its count ("1,610 / 2,727"), its own bar, its speed and the time left. A line on the row says where it is read (see [Read handwriting on the graphics card](guide:settings-handwriting-card)):
 
 | Line | Meaning |
 |---|---|
@@ -594,48 +631,75 @@ When handwriting is read offline, a line under the bar says where (see [Read han
 
 On the graphics card the readings are checked against the processor's all the time; what the checks guarantee, and the one case they cannot rule out, is in [Read handwriting on the graphics card](guide:settings-handwriting-card).
 
-**Stop handwriting only** (under the handwriting bar while it is reading) stops handwriting reading but lets bubble reading finish. The handwriting read before the stop is kept: those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay blank. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
+**Stop handwriting only** (on the Handwriting row while it is reading) stops the handwriting reading but lets the bubble reading finish. The row then says "Stopped: what was read is kept". Those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay empty. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
 
 On the Results screen the batch then offers **Continue reading handwriting (n left)**, which reads only the sheets that were not read: the sheets already read are not read again, so with AI they are not paid for twice. If the stop came before any sheet was read, the panel says "Handwriting reading did not finish; its columns were left blank." and Results offers **Read handwriting** instead. A handwriting process that ends early by itself (for example after an error) is treated the same way as a stop. See [Skipped handwriting? Read it later in Results](guide:process-handwriting-later).
 
-### Stop {#process-stop}
-<!-- keywords: stop, cancel run, abort, interrupt -->
+### AI check (Google) {#process-progress-ai}
+<!-- keywords: ai check, google, waiting for google, packing, sending, google is reading, putting ai's answers in, half price, start the next batch, corrections found, files later, queue is full, nothing was sent -->
 
-**Stop** (red, in place of **Start processing**) stops the whole run: bubble reading and handwriting. The panel shows **Stopping**, then **Stopped**: "Processing was stopped. Start again to process the folder from the beginning."
+With **With AI check** (and **When AI checks the handwriting** on **After the reading** in Settings), the run has an **AI check (Google)** row. It says "Starts when the reading and handwriting are done", then:
+
+| The row says | What happens |
+|---|---|
+| "Packing the sheets for Google" | CRATOR cuts each sheet's handwriting boxes (and correction windows) from the scans and packs them; the count shows the sheets packed. |
+| "Sending to Google: 18 MB of 46 MB" | The packed sheets go up to Google. If Google cannot be reached, or its queue is full, the row says so ("Google could not be reached; CRATOR tries again at the next check", "Google's queue is full: sent when there is room"); nothing is lost and nothing is paid twice. |
+| "Google is reading. Usually a few minutes" | Google reads the sheets; the count is Google's own count of the sheets read. CRATOR asks every 30 seconds. |
+| "Putting AI's answers in" | Google's answers are laid over the readings of this computer; the count shows the sheets done. Then the **Result files** row writes the files. |
+
+When it is done, the row says how long it took and, when correction windows were sent, how many corrections Google found ("64 corrections found"); or "Nothing to send".
+
+When the reading is done and only the AI check is left, the title is **Sending to Google**, then **Waiting for Google**, and a note says: "The reading is done. You can start the next batch; this one finishes by itself, and Results shows it." **Start** can be used again. The batch is already on the Results screen, where you can review it while Google reads; the Results list shows how far Google is, and so does **Recent results** ("AI 45%"); see [Google batch: AI at half price](guide:results-google-batch). The result files are written when Google's answers are in, so no half-checked file reaches anyone; the clock runs until then.
+
+If the batch is cancelled on the Results screen, the row says "Cancelled on the Results screen". If the AI batch stops (for example the AI key was removed), the row says why, or "The AI batch stopped: the Results screen offers Try again.". If nothing could be sent at all, the row shows a warning, "Nothing was sent to Google: …" with the reason and "The result files were written with this computer's readings.", and the run is still **Done**.
+
+### Stop {#process-stop}
+<!-- keywords: stop, cancel run, abort, interrupt, stop jpg copies, stop handwriting only -->
+
+**Stop** (red, in place of **Start processing**) stops the whole run: the bubble reading, the handwriting and the JPG copies. The panel shows **Stopping**, then **Stopped**: "Processing was stopped. Start again to process the folder from the beginning."
 
 - A stopped run does not continue later: starting again processes the whole folder from the first sheet.
-- Results that were already in the output folder stay exactly as they were, and no scan is moved.
-- **Stop** also stops the JPG copies made with the run. To stop only the copies, use **Stop** in the **JPG copies** panel.
+- Results that were already in the output folder stay exactly as they were, and no scan is moved: the **Moving the scans** row says "Nothing was moved", the **Result files** row "Not written".
+- To stop only one part, use the button on its row: **Stop JPG copies** or **Stop handwriting only**.
 - When every sheet is already read and the run only waits to put its results in place (the line says *Waiting: every sheet is read; the result files of this batch are being written by Save result files ...*), **Stop** first asks: stopping then throws this reading away, and every sheet would have to be read again. Click **Keep waiting** to let it finish.
+- While the title is **Sending to Google** or **Waiting for Google**, the reading is done and there is no Stop for it on Process. To stop Google, use **Cancel** on the batch's strip on the Results screen (see [Google batch: AI at half price](guide:results-google-batch)): the answers already in are used, and the result files are written with what there is.
 
 ## JPG copies {#process-copies}
-<!-- keywords: jpg copies panel, compressed files, compression progress, stop copies, open compressed files, compression finished -->
+<!-- keywords: jpg copies row, compressed files, compression progress, stop jpg copies, open compressed files, compression finished, turned upright, making jpg copies -->
 
-When **Compress scans to JPG** is ticked, a **JPG copies** panel appears at the top right when you start:
+When **Compress scans to JPG** is ticked, the run panel has a **JPG copies** row. Its line says:
 
-- While they are made: a bar, "120 of 1,289 images · 4 at a time" ("Finding the TIFF and JPEG scans…" first), "Made while the sheets are read" (or "Being made" when only copies are made), and **Stop**, which stops only the copies.
-- When done: "1,289 JPG copies in Compressed Files, one folder per bundle." with **Open**, which opens the **Compressed Files** folder.
-- Stopped: "Stopped: 120 of 1,289 images were copied. The scans are not changed." The copies made so far stay; images being copied at that moment are not kept.
-- No TIFF or JPEG scans: "No TIFF or JPEG scans were found in that folder, so no JPG copies were made."
-- An image that could not be copied (for example a damaged file): the last error is shown in red; the other images are still copied.
+- "Starts when the sheets are found", then "Finding the TIFF and JPEG scans";
+- while they are made: the count ("2,105 / 2,727"), "images a minute" and the time left, with **Stop JPG copies**, which stops only the copies ("Stopping"). The button is there only while images are being copied;
+- when all are made while the sheets are still read: "All made. Waiting for the reading to end, to turn any copy of a sheet scanned upside down", then, if there are such sheets, "Turning 1 copy upright (scanned upside down)" (see [Sheets scanned upside down](guide:process-upside-down));
+- when done: "Done in 3 min 08 s" (the time until the row ended, the wait for the reading included), the note "1 turned upright" when that happened, or else the copies made a minute (counted to the last copy made), and **Open**, which opens the folder of the copies;
+- "No TIFF or JPEG scans in that folder" when there is nothing to copy.
 
-The copies may finish before or after the reading; each panel shows its own state. Copies made with a run are done only once the sheets are read: the copy of a sheet scanned upside down is then made again, upright, in place of the first one (see [Sheets scanned upside down](guide:process-upside-down)). JPG copies made without reading the sheets keep each scan the way it was scanned. You can leave the screen or reload the page: when you come back to Process, the panel shows the copies again.
+An image that could not be copied (for example a damaged file) shows the last error under the row in warning colour; the other images are still copied. When the copies are stopped, the copies made so far stay; images being copied at that moment are not kept. The scans are never changed.
+
+When only JPG copies are made (**Compress scans to JPG** alone), the panel's title is **Making JPG copies**, then **Done**, and it has only this row. Those copies keep each scan the way it was scanned.
 
 ### Leaving the screen during a run {#process-leave}
 <!-- keywords: leave screen, switch screen, close browser, background, come back, reload page -->
 
-The run continues if you open another screen, reload the page or close the browser tab. When you come back to Process while it is still going, the run panel picks it up again. **Elapsed** keeps counting from the real start of the run, and **Sheets / min** reappears after a few seconds. If it finished meanwhile, the run panel shows **Ready** and the batch is listed under **Recent results** (and the Results badge shows its flagged sheets).
+The run continues if you open another screen, reload the page or close the browser tab. When you come back to Process while it is still going, the run panel picks it up again: the clock keeps counting from the real start of the run, and each row shows its count, its speed and its time left again. When it is done, the batch is also listed under **Recent results** (and the Results badge shows its flagged sheets).
 
-**Exit CRATOR** in the sidebar does stop the run.
+A run started in this window is shown again when you come back to Process after it ended, for 30 minutes after its end, so that you can follow it to the end; for a day when it sent the handwriting to Google, which may still be reading it. After that the **Ready** list comes back, so that an old run does not hide it. After the page is reloaded, or CRATOR is started again, a finished run is not shown again: **Recent results** and the Results screen have it. A new Start always shows the new run.
+
+**Exit CRATOR** in the sidebar does stop the run. A batch that Google is reading goes on: CRATOR checks on it again when it is opened (see [Google batch: AI at half price](guide:results-google-batch)).
 
 ## The finished panel {#process-finished}
-<!-- keywords: finished, done, complete, results ready, counts, review flagged sheets, browse results, grade, open folder, open Excel -->
+<!-- keywords: finished, done, complete, results ready, counts, review flagged sheets, browse results, grade, open folder, open Excel, in all, each part's time, read with workers -->
 
-![The finished panel: OK, Need review and Errors, the speed line, and the buttons to review, grade and open the files](shot:process-finished)
+![The run panel when the run is done: Done with the time in all; OK, Need review and Errors; Reading sheets, JPG copies with Open, Result files with the files written, and Moving the scans with the Processed_files and Error_files buttons, each with its time; the workers line; and the buttons to review, grade and open the files](shot:process-finished)
 
-When the run ends, the panel shows **Finished** with the template name, three counts, a summary line and buttons:
+When the last part is done, the title says **Done** and the clock shows the time "in all". Under it:
 
-- "400 sheets in 6s at about 3,900 sheets per minute (5 × 2 workers)." (a run shorter than a second says "in under a second"). The workers part shows how CRATOR split the workers into processes × threads per process (batches of fewer than 48 sheets, or fewer than 4 workers, run in one process). When the workers do not divide evenly it says, for example, "(9 workers in 4 processes)": every worker is used, and some processes read with one thread more.
+- the three counts, **OK**, **Need review** and **Errors** (see [What the counts mean](guide:process-counts));
+- every row with the time it took and its note or average speed;
+- a small line with how the sheets were read, for example "Read with 5 × 2 workers." (processes × threads per process; batches of fewer than 48 sheets, or fewer than 4 workers, run in one process). When the workers do not divide evenly it says, for example, "Read with 9 workers in 4 processes.": every worker is used, and some processes read with one thread more;
+- any warnings (see [Warnings after a run](guide:process-warnings));
+- the buttons:
 
 | Button | What it does |
 |---|---|
@@ -645,9 +709,11 @@ When the run ends, the panel shows **Finished** with the template name, three co
 | **Open folder** | Opens the results folder in your file manager. |
 | **Open Excel** | Opens the Excel file (when Excel was written). |
 
-If the counts cannot be read at that moment (for example another program holds the batch's files open), the panel still says **Finished**, with "Processing finished. The sheet counts could not be read here; open the results to see them." and **Browse results**.
+If the counts cannot be read at that moment (for example another program holds the batch's files open), the panel says "The sheet counts could not be read here; open the results to see them.", with **Browse results**.
 
-With **Move the scans out when the batch is done** on, a **Scans after reading** panel follows: "Moving the scans: 40,312 of 100,000" with a bar (first "The scans are moved when the JPG copies are made." when copies are made with the run), then "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files." with buttons that open each folder. It adds "2 other files went with their folders." and "1 file got a number (“name (2)”): the name was taken there." when that happened, with **List**, which opens the list of those files. Scans that stayed are listed with their reasons ("12 scans stayed in the scanned sheets folder: 12 open in another program."), with **Try again** when it can still move them. A move that was cut short (CRATOR stopped, the computer went off, a drive was full) says so, as "Not every scan was moved", with **Try again**; it never holds up a run of that folder. The Results screen shows the same line for the batch.
+With **Move the scans out when the batch is done** on, a move that went well is only the **Moving the scans** row. A **Scans after reading** panel appears under the run panel only when something needs doing: scans that stayed in the scanned sheets folder, a move cut short, a move's record that cannot be read just now, or a scans folder inside **Processed_files**. It lists the scans that stayed with their reasons ("12 scans stayed in the scanned sheets folder: 12 open in another program."), with **Try again** when it can still move them. A move that was cut short (CRATOR stopped, the computer went off, a drive was full) says so, as "Not every scan was moved", with **Try again**; it never holds up a run of that folder. It also says when other files went with their folders ("2 other files went with their folders.") or a file got a number ("1 file got a number (“name (2)”): the name was taken there."), with **List**, which opens the list of those files.
+
+The Results screen shows the whole line for the batch, also after a move that went well.
 
 ### What the counts mean {#process-counts}
 <!-- keywords: OK, need review, errors, counts meaning, flagged, status -->
@@ -665,20 +731,20 @@ The counts include handwriting: a sheet whose handwriting is unclear counts unde
 
 A sheet scanned upside down (turned half a turn) is read as if it had been scanned upright: its bubbles, codes, handwriting and printed details. After the corner markers are found, CRATOR compares the sheet with the template's picture of its sheet, the right way up and turned. Only when the turned way clearly matches does it read the scan turned, and only when that reading clearly matches the right way up does it keep it. A sheet that is upright is never turned. A sheet that does not clearly match either way (for example a sheet of another design) is read as it was scanned, as before.
 
-When some sheets were turned, the finished panel says so under the speed line, for example "3 sheets scanned upside down: read and shown upright." In Results such a sheet is shown upright and says *Scanned upside down: read and shown upright*. Its JPG copy, made with the run, is saved upright too (see [JPG copies](guide:process-copies)). The scan file itself is never changed; the move to Processed_files moves it as it is.
+When some sheets were turned, the **Reading sheets** row says so when it is done, for example "3 upside down, read upright", and the **JPG copies** row counts the copies turned upright ("3 turned upright"). In Results such a sheet is shown upright and says *Scanned upside down: read and shown upright*. Its JPG copy, made with the run, is saved upright too (see [JPG copies](guide:process-copies)). The scan file itself is never changed; the move to Processed_files moves it as it is.
 
 The test needs the template's picture of its sheet (every template made in the drawer or the designer has one). Sheets turned a quarter turn are not turned: they are refused as before (the frame has the wrong shape).
 
 ### Warnings after a run {#process-warnings}
 <!-- keywords: warning, handwriting could not be read, Access database was not created, handwriting did not finish, file is open in another program, previous results, excel open -->
 
-Yellow notes under the summary line point out partial problems. The results are still complete otherwise.
+Yellow notes in the finished panel point out partial problems. The results are still complete otherwise.
 
 | Warning | What to do |
 |---|---|
 | "Handwriting could not be read on 3 sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again." | Use **Retry handwriting (n)** on the Results screen, or type the values while reviewing. With AI, check the internet connection first. |
-| "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read." | The run used **Offline only**, and this box holds several values. Process with **As set in the template** (AI set up), use **Read the boxes set to AI with AI** on the Results screen, or type the values while reviewing. See [Boxes that hold several values](guide:process-handwriting-several). |
-| "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)." | **As set in the template** was chosen, but no AI key is set up, so the boxes set to AI were read as **Offline only** reads them. Set up AI (see [Set up AI (optional)](guide:settings-gemini)), then use **Read the boxes set to AI with AI** on the Results screen. |
+| "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read." | The run used **Without AI**, and this box holds several values. Process with **With AI check**, use **Read the boxes set to AI with AI** on the Results screen, or type the values while reviewing. See [Boxes that hold several values](guide:process-handwriting-several). |
+| "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)." | **With AI check** was your choice, but this computer has no AI key, so the handwriting was read as **Without AI** reads it. Set up AI (see [Set up AI (optional)](guide:settings-gemini)), then use **Read the boxes set to AI with AI** on the Results screen. |
 | "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest." | You clicked **Stop handwriting only**, or the handwriting process ended early. The values read so far are in the results. Use **Continue reading handwriting (n left)** on the Results screen to read the other sheets. |
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
@@ -709,7 +775,7 @@ When nothing is running, **Recent results** lists the five newest batches: name,
 
 1. **Change** → choose the template that matches the printed sheet.
 2. **Browse** next to **Scanned sheets folder** → choose the scans.
-3. Check the batch name under the ticks (the bundles you scanned), **Compress scans to JPG** if you want JPG copies, and **Output folder** (empty = the default folder).
+3. Check the batch name under the ticks (the bundles you scanned), **Compress scans to JPG** if you want JPG copies (and **Save JPG copies in**: empty = Compressed Files in the output folder), and **Output folder** (empty = the default folder).
 4. **Test on samples** → **Run test**. Calibrate if needed.
 5. **Looks right - process all**.
 6. When it finishes, **Review N flagged sheets**.
@@ -726,8 +792,8 @@ CRATOR asks first, because the output folder already has this batch: **Replace i
 <!-- keywords: large batch, overnight, thousands, many sheets -->
 
 1. Test on 12 sample sheets first (**Sheets** 12).
-2. Choose **Processing performance** **Maximum**, if nobody uses the computer.
-3. Choose **Handwriting** **Off** if you do not need it now; read it later from Results.
+2. In **Settings**, choose **Processing performance** **Maximum**, if nobody uses the computer.
+3. Choose **Handwriting** **Don’t read** if you do not need it now; read it later from Results.
 4. Start. You can close the browser; the run continues. Do not click **Exit CRATOR**, and keep the computer from sleeping.
 
 ## Troubleshooting {#process-troubleshooting}
@@ -748,11 +814,11 @@ Messages that can appear above the start bar or in the run panel:
 | "12 scans of batch E2 could not be moved and are still in this folder: a run now reads them again. Use Try again on the Results screen first." | Some scans of the last batch were open in another program (or read-only) when it was moved. | Close them and use **Try again** on the Results screen (or the finished panel), then start. |
 | "The scans folder now holds the bundles E2_E5, not E2_E4. Check it and start again." | The scans folder changed after CRATOR asked about the batch. | Check the folder, then click **Start processing** again. |
 | "“.crator.prev” is CRATOR's own record of a batch (or its backup), not an output folder. Choose the folder above it, “Output”." (or "“CSV” is a folder CRATOR makes inside the output folder ...") | The folder chosen in **Browse** is one of CRATOR's own folders, often because it was highlighted in the folder window. | **Browse** again and choose the folder the message names; click an empty spot in the list before **Select Folder**. |
-| "JPG compression is already running." | JPG copies are still being made. | Wait for them, or stop them in the **JPG copies** panel. |
+| "JPG compression is already running." | JPG copies are still being made. | Wait for them, or stop them with **Stop JPG copies** on their row. |
 | "The scans folder is inside “Compressed Files”, where the JPGs are saved: choose the folder with the original scans." | The scans folder is a folder of copies. | Choose the folder with the original scans. |
 | "Choose a full output folder path (for example D:\Results\Exam)." | The results folder is not a full path. | Choose it with **Browse**. |
 | "Given input directory does not exist: '...'" | The scans folder was moved, renamed or is on a drive that is not connected. | Reconnect the drive or choose the folder again. |
-| "This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR." | Parts of CRATOR are missing. | Choose **Off** for **Handwriting** for now, and reinstall CRATOR. |
+| "This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR." | Parts of CRATOR are missing. | Choose **Don’t read** for **Handwriting** for now, and reinstall CRATOR. |
 | "This template has no fields or zones yet. Add them in the Templates screen first." | The template is empty. | Open it on the Templates screen and add bubble blocks or zones. |
 | "Template '...' was not found. Choose a template first." | The template was deleted. | Click **Change** and choose another. |
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
@@ -766,7 +832,7 @@ Other situations:
 - **Many sheets flagged "Unclear mark" on the same fields.** The boxes sit slightly off: [calibrate](guide:process-calibrate) on sample sheets, then process again.
 - **Many Errors ("Alignment markers not found").** Check that all four corner markers are on the scans and not cut off, that the right template is chosen, and that the sheets were printed at 100 %. See [Tips for good scans](guide:getting-started-scan-tips).
 - **Wrong template chosen.** Process the batch again with the right template: **Replace it** when CRATOR asks.
-- **The computer is slow during a run.** Choose **Balanced**, or **Custom** with a lower number, for the next run.
+- **The computer is slow during a run.** In **Settings > Processing defaults**, choose **Balanced**, or **Custom** with a lower number, for the next run (see [Processing performance](guide:settings-workers)).
 - **Start processing stays grey.** A scans folder is missing, it cannot be processed yet (see [When the scans folder cannot be processed yet](guide:process-batch-problems)), the template has a problem, or a run is still going.
-- **The run seems stuck at the last sheets.** The panel says **Reading handwriting** while the handwriting bar catches up, then **Finishing** with the step and how many sheets are written. The batch is in **Results** from the moment its sheets are read, before its files are written.
-- **Handwriting columns are blank.** **Handwriting** was **Off**, the box holds several values without a box for each (only AI can read it; see [Boxes that hold several values](guide:process-handwriting-several)), or the reading failed on those sheets (see the finished panel's warnings).
+- **The run seems stuck.** Look at the rows of the run panel: when the sheets are read, the **Handwriting**, **JPG copies**, **AI check (Google)** or **Result files** row is still going, with its own count and time left, and a part that waits says what for. The clock runs until the last part is done. The batch is in **Results** from the moment its sheets are read, before its files are written.
+- **Handwriting columns are blank.** **Handwriting** was **Don’t read**, the box holds several values without a box for each (only AI can read it; see [Boxes that hold several values](guide:process-handwriting-several)), or the reading failed on those sheets (see the finished panel's warnings).
