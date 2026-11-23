@@ -228,6 +228,9 @@ test("the clock runs until Google's answers are in, and stops at the last part's
 	const moves = { state: "done", total: 2727, moved: { processed: 2727, errors: 0 }, running: false, started: new Date((NOW - 214) * 1000).toISOString(), finished: new Date((NOW - 200) * 1000).toISOString() } as never;
 	const parts = runParts({ status: done, compress: null, moves, ai: atGoogle, expect: { copies: false, moves: true, ai: true, reading: true }, clickedAt: null });
 	assert.equal(runTitle(parts, done), "Waiting for Google");
+	const packing = runParts({ status: done, compress: null, moves, ai: { ...(atGoogle as object), state: "packing", packed: { done: 0, total: 0 } } as never, expect: { copies: false, moves: true, ai: true, reading: true }, clickedAt: null });
+	assert.equal(runTitle(packing, done), "Sending to Google");
+	assert.equal(packing.find((part) => part.key === "ai")?.done, null, "no count before the packing has one");
 	assert.equal(onlyGoogleLeft(parts, done), true);
 	assert.deepEqual(runClock(parts, done, null, NOW), { seconds: 400, running: true });
 	const answered = { ...(atGoogle as object), state: "done", finished: new Date((NOW - 30) * 1000).toISOString(), filesWritten: true, result: { sheets: 2727, values: 10000, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0, tokens: { batchIn: 0, batchOut: 0, nowIn: 0, nowOut: 0 }, notes: [], checks: 300, checksMarked: 64 } } as never;

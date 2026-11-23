@@ -111,7 +111,7 @@ export function RunPanel({
 	const actionFor = (part: Part): ReactNode => {
 		if (part.key === "handwriting" && part.state === "run" && status?.contactState === "running")
 			return <Button size="sm" variant="ghost" onClick={onStopHandwriting}>Stop handwriting only</Button>;
-		if (part.key === "copies" && part.state === "run" && compress?.state !== "stopping" && status && status.state !== "stopping")
+		if (part.key === "copies" && part.state === "run" && compress?.state !== "stopping" && compress?.stage !== "waiting" && compress?.stage !== "turning" && (!status || status.state !== "stopping"))
 			return <Button size="sm" variant="ghost" onClick={onStopCopies}>Stop JPG copies</Button>;
 		if (part.key === "copies" && part.state === "done" && (compress?.progress?.total ?? 0) > 0 && sessionId)
 			return (
@@ -158,7 +158,7 @@ export function RunPanel({
 					</div>
 				)}
 				{onlyGoogleLeft(parts, status) && (
-					<p className="run-banner">Everything on this computer is done. You can start the next batch; this one finishes by itself, and Results shows it.</p>
+					<p className="run-banner">The reading is done. You can start the next batch; this one finishes by itself, and Results shows it.</p>
 				)}
 				<ol className="run-parts">
 					{parts.map((part) => (
@@ -212,8 +212,9 @@ function PartRow({ part, samples, now, action }: { part: Part; samples: Sample[]
 	const rate = running && part.timed ? partRate(samples, part, now) : null;
 	const left = rate && part.total !== null && part.done !== null ? timeLeftWords(((part.total - part.done) / rate) * 60) : null;
 	const took = part.started !== null && part.ended !== null ? tookWords(part.ended - part.started) : null;
-	const average = part.state === "done" && took && part.done && part.started !== null && part.ended !== null && part.ended - part.started >= 2 && part.unit !== "scans"
-		? `${formatNumber(Math.round((part.done / (part.ended - part.started)) * 60))} a minute`
+	const workEnd = part.workEnded ?? part.ended;
+	const average = part.state === "done" && took && part.done && part.started !== null && workEnd !== null && workEnd - part.started >= 2 && part.unit !== "scans"
+		? `${formatNumber(Math.round((part.done / (workEnd - part.started)) * 60))} a minute`
 		: null;
 	const count = part.done === null ? "" : part.total ? `${formatNumber(part.done)} / ${formatNumber(part.total)}` : formatNumber(part.done);
 	return (

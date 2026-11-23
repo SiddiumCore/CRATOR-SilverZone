@@ -39,14 +39,14 @@ export function ScanMovesField({ plan, disabled }: { plan: ScanPlan | null; disa
 				onChange={(on) => setPrefs({ moveScans: on })}
 				disabled={disabled}
 				label="Move the scans out when the batch is done"
-				description="Sheets read go to Processed_files. Sheets that could not be read (corner marks not found, sheet not straight, picture unreadable) go to Error_files. Each keeps its folder. A sheet without a barcode counts as read."
+				description="Read sheets go to Processed_files, unreadable ones to Error_files."
 			/>
 			{prefs.moveScans && (
 				<>
 					<Field label="Processed_files folder">
 						<PathPicker value={prefs.processedDir} placeholder="In the scanned sheets folder" onPick={() => void choose("processedDir")} onClear={prefs.processedDir ? () => setPrefs({ processedDir: null }) : undefined} disabled={disabled} />
 					</Field>
-					<Field label="Error_files folder" help="CRATOR remembers these folders. The result files keep showing where each sheet was scanned.">
+					<Field label="Error_files folder">
 						<PathPicker value={prefs.errorDir} placeholder="In the scanned sheets folder" onPick={() => void choose("errorDir")} onClear={prefs.errorDir ? () => setPrefs({ errorDir: null }) : undefined} disabled={disabled} />
 					</Field>
 					{plan?.moveProblem && <Notice tone="warning" title="Choose other folders">{plan.moveProblem}</Notice>}

@@ -170,7 +170,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					setSessionId(last.sessionId);
 					setClickedAt(last.clickedAt);
 					setExpect(last.expect);
-					getStatus(last.sessionId).then((next) => setStatus(next.state === "idle" ? null : next)).catch(() => void 0);
+					// Only while something of it goes on, or for half an hour after it ended (then the Ready list again).
+					getStatus(last.sessionId)
+						.then((next) => {
+							const ended = next.times?.end;
+							const recent = !ended || Date.now() / 1000 - ended < 1800 || Boolean(next.aiBatch?.started && Date.now() / 1000 - ended < 86400);
+							setStatus(next.state === "idle" || !recent ? null : next);
+						})
+						.catch(() => void 0);
 				}
 				// JPG copies still being made (with a batch, or alone): the same session; shown again.
 				const copying = response.sessions.find((item) => ACTIVE.has(item.compressState ?? ""));

@@ -26,6 +26,8 @@ export type Part = {
 	/** Seconds since 1970 (the agent's clock, on this computer). */
 	started: number | null;
 	ended: number | null;
+	/** When its own work ended, for its average (the JPG copies: the last copy made, before the wait for the reading). */
+	workEnded?: number | null;
 	/** What it does now, in words (a running part), or what it waits for (a waiting part). */
 	words: string | null;
 	/** A short fact for a part that is done ("1 turned upright", "64 corrections found"). */
@@ -123,7 +125,7 @@ export function runParts(input: RunInputs): Part[] {
 		}
 		parts.push({
 			key: "copies", name: "JPG copies", state, done: state === "wait" ? null : done, total: state === "wait" ? null : total, unit: "images",
-			started: compress.started ?? null, ended: compress.ended ?? null, words,
+			started: compress.started ?? null, ended: compress.ended ?? null, workEnded: compress.made ?? null, words,
 			note: compress.turning ? `${formatNumber(compress.turning)} turned upright` : null,
 			timed: state === "run" && total > 0 && done < total && !compress.stage?.startsWith("w"),
 			problem: compress.errors?.length ? compress.errors[compress.errors.length - 1] : null,
@@ -150,8 +152,8 @@ export function runParts(input: RunInputs): Part[] {
 			if (ai.state === "packing") {
 				state = "run";
 				words = "Packing the sheets for Google";
-				done = ai.packed?.done ?? null;
-				total = ai.packed?.total ?? null;
+				done = ai.packed?.total ? ai.packed.done : null;
+				total = ai.packed?.total || null;
 				timed = Boolean(total);
 			} else if (ai.state === "sending") {
 				state = "run";
@@ -304,11 +306,14 @@ export function runTitle(parts: Part[], status: Status | null): string {
 	if (status.state === "running" || status.state === "queued") return "Processing";
 	if (status.state === "finalizing") return "Finishing";
 	if (!left.length) return "Done";
-	if (left.every((part) => part.key === "ai" || part.key === "files")) return "Waiting for Google";
+	if (left.every((part) => part.key === "ai" || part.key === "files")) {
+		const ai = parts.find((part) => part.key === "ai");
+		return /^(Packing|Sending|Google's queue)/.test(ai?.words ?? "") ? "Sending to Google" : "Waiting for Google";
+	}
 	return "Finishing";
 }
 
-/** Everything on this computer is done and only Google's answers are awaited: the next batch can be started. */
+/** The reading is done and only the AI check (packing, sending, Google's answers) is left: the next batch can be started. */
 export function onlyGoogleLeft(parts: Part[], status: Status | null): boolean {
 	if (status?.state !== "done") return false;
 	const left = parts.filter((part) => part.state === "run" || part.state === "wait");
