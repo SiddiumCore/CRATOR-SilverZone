@@ -8,7 +8,8 @@ tags: [crator, decision/adr, silverzone, printed-details, correction, ai, google
 
 # ADR-066: The Correction of a sheet the finder flags is decided by AI (Gemini, in the Google batch)
 
-- Status: built and tested in source on 23 November 2026 (branch `wp-aic`, on `int-250` = `dede340`, for 2.5.0).
+- Status: built and tested in source on 23 November 2026 (branch `wp-aic`, built on `int-250` = `dede340`, rebased on
+  `00c6a8a` with round 3's local check, for 2.5.0).
   **SilverZone only**: the correction window is SilverZone's (ADR-064), so this is not in `Update_this.md`.
 - Builds on ADR-064 (the correction window, the check in the bubble worker, the Correction column) and ADR-065 (the
   local correction check: a finder of marks and a second stage). Uses ADR-051's Google batch unchanged for the contact
@@ -138,7 +139,13 @@ the batch path and its fallback for unanswered sheets.
   script, `int-250`'s code (the packing found no window to send): with the same record and real AI, its contact values
   and flags are identical to this branch's on 100 of 100 sheets and every cell of the CSV is the same but `Correction`,
   which differs on 6 sheets (the local check's 1 and AI's 0 on 4, 0 and 1 on 2). Its cost (₹2.34) is in the same cap.
-- The full suite: see the report of the package (WP-AIC).
+- **The full suite** on the rebased branch (4 shards, dummy key, dead proxy): 12,891 tests, 12,851 passed, 29 skipped,
+  2 xfailed, 9 failed: the 8 updater redirect tests that fail under a dead proxy (pass alone without it) and
+  `test_upside_down::test_a_copy_made_again_while_the_folder_is_read_is_never_seen_broken`, a timing test under the
+  4-shard load (its file passes alone, 19 of 19). Web 9 + 139, `tsc`, the Guide check clean. A headless check on a
+  private agent (Edge, port 5932, AI blocked): the drawer shows **Check with AI** on for the migrated template and it
+  switches; the Results strip of the end-to-end run says *AI checked the correction window of 64 sheets the check found a
+  mark on: 12 with a correction.*
 
 ## Next steps
 
