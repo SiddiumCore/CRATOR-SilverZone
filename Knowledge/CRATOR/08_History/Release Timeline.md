@@ -199,7 +199,8 @@ tags: [crator, history/releases]
   against off, the read-once differences ADR-061 lists for MBDL001; Settings' Check now ready (about 4 times the
   processor); Results, the move switch, the counted file names and the large-runs check passed; healthy `/health` in
   3.7 s after extraction. Setup over an installed copy proved by the installer's code and the October TEST gate only.
-- **23 November 2026: CRATOR 2.5.0 compiled and checked, waiting for the owner's signing.** `launch` `51c053a`
+- **23 November 2026 (morning): CRATOR 2.5.0 compiled and checked; superseded the same day, never signed (next
+  entry).** `launch` `51c053a`
   (`int-250`: sheets scanned upside down read upright, ADR-063; printed details not read, the correction window,
   ADR-064; the correction check, round 3 at half resolution, threshold 0.60, ADR-065; the Correction of the sheets its
   finder flags decided by AI in the Google batch, ADR-066). Full suite on `51c053a`'s tree: 12,891 tests, 12,851
@@ -222,5 +223,23 @@ tags: [crator, history/releases]
   that start's environment): done in 133 s for Rs 3.46; the record's finder flags (50) equal the frozen round-3
   copy's; Correction is AI's answer on all 50 flagged sheets (12 marked) and 0 on the 50 others; AI's answers equal
   WP-AI's frozen ones on all 49 sheets it has; the contact values equal WP-AI's source run's on 100 of 100.
+- **23 November 2026 (afternoon): CRATOR 2.5.0 rebuilt with the Access file as a Jet 4 `.mdb`, checked, waiting for
+  the owner's signing.** `launch` `4c93cb9` (`f893cf7` and `wp-x`: the Access result file an Access 2002-2003 `.mdb`
+  for the ERP, an older batch's `.accdb` listed and replaced when its files are written again, the Access text
+  import's encoding fix; ADR-054 addendum, `Update_this.md` item 47). Full suite 12,912 tests: 12,873 passed and the
+  8 updater redirect tests that fail under the dead proxy passed alone, 29 skipped, 2 expected failures; web tests
+  9 + 139, `tsc` and the Guide check clean; Process and Settings show "Access (.mdb)". The morning's build's
+  `pending-signature.json` renamed `pending-signature.superseded.json`. Build `2.5.0-4c93cb9-20261123T090708Z`,
+  unsigned (the same command; Nuitka 8 min 34 s), 1,908 files, 620 MB, seven encrypted models, the frozen launcher, no
+  Defender detection. Pre-signing check (`presign_check_250.py`, adapted to the `.mdb`), every row passed: the same
+  rows as the morning's (the owner's template, migrated by then, copied as it is: one window, Check with AI on, 70
+  columns, Correction last), and `M1_2727.mdb` a Jet 4 database ("Standard Jet DB", version byte 1) equal cell for cell
+  to the CSV and the Excel file in the package's and the source's runs (rows matched by the scan's path: an Access
+  table has no order); an older batch's `.accdb` in the output folder untouched by a plain run. Settings' Check now:
+  the package answered 200 and its check ran and ended ready (0 of 1,536 values different), but in both runs of the
+  check that day the connection was dropped while the check script read that answer (`WinError 10053`); the script
+  then read the check's state and followed its job (the source agent, asked three times, never dropped it; not seen
+  on the morning's build). The real AI check (the same 100 EBDL006 sheets): Rs 3.46, 204 s, the same results as the
+  morning's (50 flagged, 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

@@ -27,8 +27,9 @@ Read this file first when continuing the project. It contains the current design
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
   (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
   installed on the owner's office PC (ADR-056); 2.4.0 published on 16 November 2026 (build
-  `2.4.0-5894717-20261115T222334Z`); 2.5.0 compiled on 23 November 2026 (build `2.5.0-51c053a-20261123T002610Z`),
-  checked, waiting for the owner's signing; to be rebuilt with the Access file as `.mdb` (owner, 23 November 2026).
+  `2.4.0-5894717-20261115T222334Z`); 2.5.0 compiled on 23 November 2026 (build `2.5.0-4c93cb9-20261123T090708Z`, the
+  Access file as a Jet 4 `.mdb`; the morning's `2.5.0-51c053a-20261123T002610Z` superseded, never signed), checked,
+  waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -425,7 +426,14 @@ Read this file first when continuing the project. It contains the current design
     bootstrap the installed launcher, the asset names as for 2.3.3; healthy `/health` 3.2 / 1.5 / 1.5 s. The real AI
     check through the package's Google batch, 100 EBDL006 sheets of New_Input2: Rs 3.46, 133 s; Correction AI's answer
     on the 50 flagged sheets and 0 on the others; AI's answers equal WP-AI's frozen ones on the 49 it has; contact
-    values equal to WP-AI's source run's on all 100. Waiting for the owner's signing.
+    values equal to WP-AI's source run's on all 100. Superseded the same afternoon (never signed): WP-X's `.mdb`
+    (`launch` `4c93cb9`, full suite 12,873 passed and the 8 load failures alone, web 9 + 139, `tsc`, the Guide) rebuilt
+    as `2.5.0-4c93cb9-20261123T090708Z` (the morning's `pending-signature.json` renamed `.superseded.json`); its
+    pre-signing check passed every row again, with `M1_2727.mdb` a Jet 4 database equal to CSV and Excel cell for cell
+    (package and source) and an older batch's `.accdb` untouched by a plain run; Settings' Check now ran and was ready
+    but its answer was dropped on the way to the check script in both runs that day (`WinError 10053`; the script
+    followed the check's job; the source agent never dropped it); the real AI check again Rs 3.46. Waiting for the
+    owner's signing.
   - **Access file as a Jet 4 `.mdb`** (23 November 2026, branch `wp-x`; owner: "Our ERP wants mdb file for Access and
     not accdb"; for a rebuilt 2.5.0; SilverZone only, not in `Update_this.md`; [[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]'s
     addendum). Always `.mdb` (Access 2002-2003), no setting: `Access/M1_2727.mdb`; all three Windows ways make Jet 4
