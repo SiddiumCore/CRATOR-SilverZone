@@ -44,7 +44,7 @@ A zone is a rectangle on the sheet that is read in another way:
 
 - **Barcode** and **QR code**: the code is decoded on every sheet.
 - **ICR boxes**: a row of boxes with one handwritten character each (a mobile number, a date). Read offline on this computer.
-- **Handwriting**: free handwriting such as a name or e-mail, each box set to be read offline on this computer or with AI (once AI is set up). Each box is read the way it is set in the template; Offline only stops a run from using AI (see [Handwriting: As set in the template, Offline only or Off](guide:process-handwriting)).
+- **Handwriting**: free handwriting such as a name or e-mail, each box set to be read offline on this computer or with AI (once AI is set up). **Handwriting** on the Process screen decides whether AI is used in a run (see [Handwriting: With AI check, Without AI or Don't read](guide:process-handwriting)).
 - **Image crop**: the area is saved as a picture for every sheet (a photo or a signature).
 
 Zones are explained in detail in [Zones](guide:drawer-zones).
@@ -296,7 +296,7 @@ CRATOR picks sheets spread through the folder (start, middle and end of the batc
 - In the middle: the sheet with the template drawn over it. Check that the boxes sit on the bubbles and that marked bubbles are highlighted.
 - On the right: every column and the value read. Rows with a problem show the reason (for example "Multiple marks" or "Unclear mark"). Click a row to zoom to that field on the sheet.
 
-What a test reads: bubbles, barcodes, QR codes, ICR boxes, image crops, and the handwriting zones as the Process screen's **Handwriting** choice reads them: each as set in the template with **As set in the template** (the zones set to AI with AI once AI is set up, one request per sample sheet), offline with **Offline only** (a zone that holds several values stays empty), or not at all with **Off**. A line under the badges says which (see [Read the test result](guide:process-test-result)).
+What a test reads: bubbles, barcodes, QR codes, ICR boxes, image crops, and the handwriting zones as the Process screen's **Handwriting** choice reads them: with **With AI check**, the zones set to AI with AI (with an AI key on this computer; one request per sample sheet) and the others on this computer; with **Without AI**, every zone on this computer (a zone that holds several values stays empty); with **Don't read**, none. A line under the badges says which (see [Read the test result](guide:process-test-result)).
 
 > [!TIP]
 > If one sheet shows "Alignment markers not found", look at the scan: a folded corner or a mark covered by a staple is the usual cause. If every sheet shows it, the template's alignment does not suit these scans; see [Troubleshooting](guide:templates-troubleshooting).

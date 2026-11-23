@@ -14,7 +14,7 @@ keywords: [tools, file name check, file match, folder check, prefix, compress, c
 ## JPG compression is on the Process screen {#tools-compress}
 <!-- keywords: compress scans, convert TIFF to JPG, smaller files, shrink images, archive, upload size, jpg compression moved, where is compression -->
 
-JPG copies of the scans are made on the **Process** screen: tick **Compress scans to JPG** under the scans folder, with **Read the sheets** to make them while the sheets are read, or alone to make only the copies. They go to the output folder's **Compressed Files** folder, one folder per bundle. See [What to do: read the sheets, compress scans to JPG](guide:process-what-to-do) and [JPG copies](guide:process-copies).
+JPG copies of the scans are made on the **Process** screen: tick **Compress scans to JPG** under the scans folder, with **Read the sheets** to make them while the sheets are read, or alone to make only the copies. They go to the output folder's **Compressed Files** folder, or to the folder chosen in **Save JPG copies in**, one folder per bundle. See [What to do: read the sheets, compress scans to JPG](guide:process-what-to-do) and [JPG copies](guide:process-copies).
 
 (With an older CRATOR agent, Tools still shows **JPG compression** with its own folders.)
 

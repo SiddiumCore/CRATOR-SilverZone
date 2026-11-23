@@ -91,7 +91,7 @@ This is verified by an automated test that reads a real sample sheet both ways: 
 
 **To work through the flags quickly:** click the **Unclear handwriting** chip. Each sheet opens zoomed to its handwriting box; type the right text if needed, press [[Enter]], or press [[V]] if the reading is right (click the scan or the table first: in the value box [[V]] types a letter).
 
-**Printed details** (a name, class or section printed on the sheet, inside a correction window): they are never read; a sheet a student wrote on has `1` in the `Correction` column and is listed under **Printed details written on**; it is not in `Handwriting To Check`; with **Check with AI** its window goes to AI in the Google batch only for a yes or no (see [The correction window](guide:drawer-printed-details)). A note such as "Absent" counts too (it is handwriting): the team finds nothing to correct. A tick or a stray mark does not count.
+**Printed details** (a name, class or section printed on the sheet, inside a correction window): they are never read; a sheet a student wrote on has `1` in the `Correction` column and is listed under **Printed details written on**; it is not in `Handwriting To Check`; with **Check with AI** its window goes to AI, with **With AI check**, only for a yes or no (see [The correction window](guide:drawer-printed-details)). A note such as "Absent" counts too (it is handwriting): the team finds nothing to correct. A tick or a stray mark does not count.
 
 **If a box does not need checking at all** (for example a "remarks" line you never use), open the template, select the zone and turn off **Flag unclear handwriting for review** (see [Flag unclear handwriting](guide:drawer-flag-unclear)). *Off: the text is still read and saved, but an unsure reading does not send the sheet to review.* The setting applies to batches processed after you save the template.
 
@@ -301,9 +301,9 @@ When the notes say *The older Access file ... .accdb could not be removed (it is
 ### The handwriting columns are blank {#troubleshooting-handwriting-blank}
 <!-- keywords: handwriting blank, names empty, mobile empty, contact columns empty, stop handwriting only, continue reading handwriting -->
 
-If the batch was processed with **Handwriting** set to **Off**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch offline without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
+If the batch was processed with **Handwriting** set to **Don't read**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch on this computer without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
 
-If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline only**, or **As set in the template** without AI set up, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or give each value its own box inside the zone in the template (see [Several values: a box for each value](guide:drawer-value-boxes)), or draw one zone per value, so the offline reader can read them.
+If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Without AI**, or **With AI check** without an AI key on this computer, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or give each value its own box inside the zone in the template (see [Several values: a box for each value](guide:drawer-value-boxes)), or draw one zone per value, so the offline reader can read them.
 
 If only some sheets are blank, their reading failed (the finished panel says *Handwriting could not be read on N sheet(s)*). Click **Retry handwriting (n)** in Results. If a reading stopped part-way, the button is **Continue reading handwriting (n left)**: it reads only the sheets not read yet.
 
@@ -312,7 +312,7 @@ If you clicked **Stop handwriting only** during processing (or the handwriting p
 ### Handwriting is read on the processor although the computer has a graphics card {#troubleshooting-handwriting-card}
 <!-- keywords: graphics card not used, GPU not used, handwriting slow, reading on the processor, graphics card stopped -->
 
-The line under the handwriting bar on the Process screen says why, in brackets. **Settings > Read handwriting on the graphics card** says which card CRATOR found, whether it can use it and why not; after updating the graphics driver, press **Check now** there to test the card in about a minute without starting a run (see [This computer's graphics card, and Check now](guide:settings-graphics-check)).
+The line on the **Handwriting** row of the Process screen says why, in brackets. **Settings > Read handwriting on the graphics card** says which card CRATOR found, whether it can use it and why not; after updating the graphics driver, press **Check now** there to test the card in about a minute without starting a run (see [This computer's graphics card, and Check now](guide:settings-graphics-check)).
 
 | Line | What to do |
 |---|---|
@@ -333,7 +333,7 @@ On the processor a reading only takes longer. What the graphics card's checks gu
 
 | Message | What to do |
 |---|---|
-| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **As set in the template** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
+| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **With AI check** and **While reading** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
 | *No handwriting box of this run can be read offline: each holds several values, which only AI can read.* | Read it with AI (**Read with AI**, once AI is set up), or type the values while reviewing. |
 | *The offline handwriting reader is not installed (onnxruntime).* | Parts of CRATOR are missing: reinstall CRATOR. |
 | *The scans of this batch are no longer where they were read or moved to: ...* | Put the scans back where they were processed from, or where CRATOR moved them (**Processed_files**, **Error_files**). |
@@ -378,14 +378,14 @@ Sheets with the status **Error** (markers not found, image unreadable) have no a
 ### Processing is slow {#troubleshooting-slow}
 <!-- keywords: slow processing, speed up, faster, workers, sheets per minute, takes long -->
 
-- **Processing performance**: on the Process screen (and in **Settings > Processing defaults**), **Balanced** uses the number of workers chosen for your computer, **Maximum** every worker it can run (fastest when nothing else runs), and **Custom** a number of your own. See [Processing performance](guide:process-workers).
+- **Processing performance** in **Settings > Processing defaults**: **Balanced** uses the number of workers chosen for your computer, **Maximum** every worker it can run (fastest when nothing else runs), and **Custom** a number of your own. See [Processing performance](guide:settings-workers).
 - **Close other heavy programs** while a large batch runs.
 - **Copy the scans to this computer** first. Reading thousands of files from a network share or a slow USB stick can be the slowest part.
 - **Shrink very large scans**: big TIFF files take longer to open. **Compress scans to JPG** on Process makes compact copies, one folder per bundle (see [What to do](guide:process-what-to-do)); test the copies on a few sheets before reading them instead of the originals.
-- **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read offline, it uses a few reader processes, so **Balanced** uses slightly fewer workers; read with AI, it waits on the internet. For the fastest answers, process with **Handwriting** set to **Off** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
+- **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read on this computer, it uses a few reader processes, so fewer workers read the bubbles; checked by Google, the result files come a few minutes after the reading. For the fastest answers, process with **Handwriting** set to **Don't read** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** (on the Handwriting row) stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
 - **Test on samples** shows *About N ms per sheet on one thread*, a quick way to compare templates.
 
-The Process screen shows the live speed (**Sheets / min**), **Time left** and **Elapsed**. The first seconds of a large batch are slower while the worker processes start.
+The Processing panel shows one clock for the whole run, and each part's speed and time left. The first seconds of a large batch are slower while the worker processes start.
 
 ### The agent connection was lost {#troubleshooting-connection}
 <!-- keywords: reconnecting, connection lost, agent stopped, connecting, agent not running, offline -->

@@ -53,7 +53,7 @@ The start screen, **Design a new template**, offers a blank page and four polish
 
 Click **Use this starter** (anywhere on the card) to open it. The arrow button at the top left (**Back to templates**) returns to the Templates screen.
 
-The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to **AI (most accurate)**. Each holds one value: they are read with AI once AI is set up, and until then (or with **Offline only** on the Process screen) on this computer, as any text. To give a box a **Kind of text** for offline reading (for example digits for a date), select it and switch **Read with** to **Offline (on this computer)** on its Data tab before you save.
+The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to **AI (most accurate)**. Each holds one value: they are read with AI once AI is set up, and until then (or with **Without AI** on the Process screen) on this computer, as any text. To give a box a **Kind of text** for offline reading (for example digits for a date), select it and switch **Read with** to **Offline (on this computer)** on its Data tab before you save.
 
 > [!TIP]
 > Starting from the starter closest to your paper is usually faster than starting blank: the spacing and sizes are already tuned for reliable reading.
@@ -593,14 +593,14 @@ A box for free handwriting, such as a name, a class or comments. Default 90 × 1
 | **W**, **H** | Layout | | 90 × 12 mm |
 | **Column name** | Data | | `Handwriting` |
 | **Read with** | Data | **Offline (on this computer)** or **AI (most accurate)**. | **Offline (on this computer)** |
-| **Kind of text** | Data | **Name (letters)**, **Mobile number**, **Number (digits)**, **E-mail address**, **Letters and digits (username, code)** or **Any text**. Offline: "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading." AI: "How the offline reader reads this box (Offline only, or unsure sheets sent to AI), and what the check below expects of every reading, AI's too." | **Any text**, or a guess from the column name when you switch to Offline |
+| **Kind of text** | Data | **Name (letters)**, **Mobile number**, **Number (digits)**, **E-mail address**, **Letters and digits (username, code)** or **Any text**. Offline: "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading." AI: "How the reader on this computer reads this box (before AI checks it, or with Without AI), and what the check below expects of every reading, AI's too." | **Any text**, or a guess from the column name when you switch to Offline |
 | **Flag a value that is not an e-mail address** / **…not a mobile number** | Data | Shown for **E-mail address** and **Mobile number**, ticked when you choose one: a reading not in that form is flagged (see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)). | ticked with the kind |
 | **Hint** (AI) | Data | "Tells the reader what to expect, e.g. “the candidate's full name”." Up to 200 characters. | none |
 
-Each box is read the way it is set in the template; Offline only stops a run from using AI (see [Handwriting: As set in the template, Offline only or Off](guide:process-handwriting)):
+**Handwriting** on the Process screen decides whether AI is used in a run (see [Handwriting: With AI check, Without AI or Don't read](guide:process-handwriting)):
 
-- **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text**, with no internet and no cost, and it is never sent to AI. Under the choice: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
-- **AI (most accurate)**: the box carries a **Hint** for the AI reader and is read with AI. With **Offline only** on the Process screen, it is read offline (with its **Kind of text**), because it holds one value. Under the choice: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
+- **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text** on this computer, with no internet and no cost; with **With AI check**, only its unclear values go to AI. Under the choice: "Read on this computer when sheets are processed. With AI check on the Process screen sends only its unclear values to AI."
+- **AI (most accurate)**: the box carries a **Hint** for the AI reader and is read with AI. With **Without AI** on the Process screen, it is read on this computer (with its **Kind of text**), because it holds one value. Under the choice: "Read with AI when sheets are processed. With Without AI on the Process screen, it is read on this computer."
 - Without an AI key on this computer, **AI (most accurate)** can still be chosen: the box is set to AI and a pop-up asks for the key (**Add an AI key to read this box with AI**; **Not now** keeps the box set to AI). A box set to AI says "Set to AI, but this computer has no AI key yet: until one is added, processing reads this box offline." with **Add AI key**, which opens the same pop-up.
 
 Point at an option for a short explanation. When you switch a box from AI to **Offline** and its **Kind of text** is still **Any text**, CRATOR picks a kind of text from the column name (`Mobile_No` becomes digits, `Email` an e-mail address, `Name` a name).
