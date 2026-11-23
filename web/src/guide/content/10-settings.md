@@ -118,11 +118,14 @@ Point at an option for a short explanation.
 - CRATOR never uses more than the maximum, even if a higher **Custom** number was saved earlier.
 - When the bubbles and the JPG copies are done, the handwriting readers take over: every processor but two, at most 16 readers. On a computer with few processors this is most of the handwriting's speed.
 
-| Computer | No handwriting: Maximum | No handwriting: Balanced | Handwriting read on this computer: workers | Handwriting readers |
+Workers at the start of a run (Balanced / Maximum; with handwriting read on this computer the two are the same, plus the handwriting readers; with JPG copies made beside the reading, plus the copies' workers):
+
+| Computer | No handwriting read here | The same, with JPG copies | Handwriting read on this computer: workers + readers | The same, with JPG copies: workers + readers + copies |
 |---|---|---|---|---|
-| 8 logical processors | 7 | 7 | 4 | 3 |
-| 16 logical processors | 15 | 10 | 8 | 6 |
-| 28 logical processors | 27 | 18 | 13 | 7 |
+| 8 logical processors | 7 / 7 | 3 / 3 | 4 + 3 | 4 + 3 + 2 (at a lower priority) |
+| 16 logical processors | 10 / 15 | 8 / 11 | 8 + 6 | 8 + 6 + 4 (at a lower priority) |
+| 28 logical processors | 18 / 27 | 15 / 23 | 13 + 7 | 10 + 7 + 4 |
+| 32 logical processors | 20 / 31 | 18 / 27 | 15 + 8 | 12 + 8 + 4 |
 
 When to change it: keep **Balanced** for everyday batches; choose **Maximum** on a computer that does nothing else during the run; use **Custom** with a lower number if the computer becomes slow to use during a run (for example while you work in other programs).
 
