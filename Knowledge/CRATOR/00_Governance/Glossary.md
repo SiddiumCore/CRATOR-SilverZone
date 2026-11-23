@@ -27,7 +27,8 @@ tags: [crator, reference/glossary]
   `%APPDATA%\CRATOR\settings\gemini_config.json` once, else creates it blank.
 - **Application Support** — writable Mac state under `~/Library/Application Support/CRATOR`.
 - **Keychain**: macOS credential store used for the Gemini key and, since 2.0, the licence key (`CRATOR/Licence`).
-- **ACE** — Windows Access Database Engine used for `.accdb` creation.
+- **ACE** — Windows Access Database Engine used for the Access file's creation (`.accdb`; in the SilverZone edition a
+  Jet 4 `.mdb` since 23 November 2026).
 - **Jackcess** — Java library used by the Mac Access exporter.
 - **Pages UI** — GitHub Pages copy of the production React build in `docs/`.
 - **Parity queue** — [[mac_updates]], listing shared/Windows changes still requiring Mac replication or verification.
