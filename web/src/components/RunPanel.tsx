@@ -144,7 +144,7 @@ export function RunPanel({
 			subtitle={subtitle || undefined}
 			actions={
 				<div className="run-clock" role="timer" aria-live="off" aria-label={active ? "Time since Start" : "Time in all"}>
-					<span className="num">{clockWords(clock.seconds)}</span>
+					<span className="num">{clockWords(clock.seconds !== null && !active ? Math.round(clock.seconds) : clock.seconds)}</span>
 					<span className="label">{active ? "elapsed" : "in all"}</span>
 				</div>
 			}

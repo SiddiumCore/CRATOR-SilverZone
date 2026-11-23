@@ -28,6 +28,8 @@ export type Part = {
 	ended: number | null;
 	/** When its own work ended, for its average (the JPG copies: the last copy made, before the wait for the reading). */
 	workEnded?: number | null;
+	/** The AI check: the Google batch's state (packing, sending, waiting, ...), for the panel's title. */
+	stage?: string | null;
 	/** What it does now, in words (a running part), or what it waits for (a waiting part). */
 	words: string | null;
 	/** A short fact for a part that is done ("1 turned upright", "64 corrections found"). */
@@ -198,7 +200,7 @@ export function runParts(input: RunInputs): Part[] {
 			words = "Not started";
 		}
 		parts.push({
-			key: "ai", name: "AI check (Google)", state, done, total, unit: "sheets", started: times.aiStart ?? null,
+			key: "ai", name: "AI check (Google)", state, done, total, unit: "sheets", started: times.aiStart ?? null, stage: ai?.state ?? (sentToAi?.started ? "packing" : null),
 			ended: ai?.state === "done" || ai?.state === "nothing" ? iso(ai.finished) : null, words, note, timed, problem,
 		});
 	}
@@ -244,10 +246,11 @@ export function runParts(input: RunInputs): Part[] {
 			state = "stopped";
 			words = "Not written";
 		}
-		const kinds = (status?.outputs ?? []).map((item) => ({ csv: "CSV", xlsx: "Excel", mdb: "Access", accdb: "Access" } as Record<string, string>)[item.type]).filter(Boolean);
+		const named = new Set((status?.outputs ?? []).map((item) => ({ csv: "CSV", xlsx: "Excel", mdb: "Access", accdb: "Access" } as Record<string, string>)[item.type]));
+		const kinds = ["CSV", "Excel", "Access"].filter((kind) => named.has(kind));
 		parts.push({
 			key: "files", name: "Result files", state, done, total, unit: "sheets", started, ended, words,
-			note: state === "done" && kinds.length ? Array.from(new Set(kinds)).join(", ") : null, timed: state === "run" && Boolean(total), problem,
+			note: state === "done" && kinds.length ? kinds.join(", ") : null, timed: state === "run" && Boolean(total), problem,
 		});
 	}
 	if (reading && (expect.moves || moves)) {
@@ -308,7 +311,7 @@ export function runTitle(parts: Part[], status: Status | null): string {
 	if (!left.length) return "Done";
 	if (left.every((part) => part.key === "ai" || part.key === "files")) {
 		const ai = parts.find((part) => part.key === "ai");
-		return /^(Packing|Sending|Google's queue)/.test(ai?.words ?? "") ? "Sending to Google" : "Waiting for Google";
+		return ai?.stage === "packing" || ai?.stage === "sending" ? "Sending to Google" : "Waiting for Google";
 	}
 	return "Finishing";
 }
