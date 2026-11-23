@@ -303,6 +303,9 @@ class TemplateLibrary:
             },
             # What the Process screen's handwriting choice can read (handwriting_plan).
             "handwritingReaders": readers_summary(meta_compiled),
+            # A correction window set to Check with AI (ADR-066): the Process screen says when a run's choice leaves the
+            # corrections to the check on this computer (ADR-067).
+            "correctionAi": any(zone.get("kind") == "correction" and zone.get("ai") is True for zone in zones),
             # Character boxes of the ICR zones (one handwritten character each).
             "icrBoxes": sum(int(zone.get("boxes") or 1) for zone in zones if zone.get("kind") == "icr"),
             "columns": len(columns),

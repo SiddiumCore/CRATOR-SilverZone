@@ -1063,6 +1063,9 @@ class GenericRun:
             self._run_threads(processor, sheets, threads, kept or None, sink=sink)
         self.plan = (processes, threads)
         elapsed = time.perf_counter() - work_started
+        # Every sheet is read; the record is written and put in place (a few seconds at a lakh): said, so the Process
+        # screen's reading row does not look stuck at its last sheet (ADR-067).
+        emit("CRATOR_STAGE status=saving_readings message=Saving the readings")
 
         counts = dict(sink.counts)
         turned, unsure = sink.orientation_counts()
