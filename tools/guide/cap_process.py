@@ -1,7 +1,7 @@
 """Getting started + Process screenshots."""
 import json
-import re
 import shutil
+from contextlib import contextmanager
 
 from common import *
 
@@ -52,6 +52,58 @@ def bundle_prefs(**patch):
 
 def wait_batch_line(page):
 	page.wait_for_selector(".batch-line", timeout=15000)
+
+
+RUN_PANEL = ".sticky-col section.run-panel"
+# The class test of the demo with its Name box set to AI (Class and Date stay Offline), so that With AI check shows
+# its usual line. A copy, removed afterwards. No AI request is ever made: the dev agent runs with a dummy
+# GEMINI_API_KEY and a dead HTTPS_PROXY, and a run with it is stopped while it reads (before Google's part).
+AI_TEMPLATE_ID = "class-test-ai"
+
+
+@contextmanager
+def ai_box_template():
+	source = USERDATA / "templates" / "class-test-50-questions"
+	target = USERDATA / "templates" / AI_TEMPLATE_ID
+	if target.exists():
+		shutil.rmtree(target)
+	shutil.copytree(source, target)
+	path = target / "template.json"
+	data = json.loads(path.read_text(encoding="utf-8"))
+	data["crator"]["id"] = AI_TEMPLATE_ID
+	for zone in data["crator"]["zones"]:
+		if zone.get("id") == "name":
+			zone["engine"] = "gemini"
+	path.write_bytes(json.dumps(data, indent=1).encode("utf-8"))
+	try:
+		yield AI_TEMPLATE_ID
+	finally:
+		shutil.rmtree(target, ignore_errors=True)
+
+
+def run_state(page):
+	"""The run panel: its title and, for each part, its name, state (wait/run/done/...) and words."""
+	return page.evaluate("""(sel) => {
+		const p = document.querySelector(sel);
+		if (!p) return null;
+		const title = p.querySelector('.panel-title h2')?.textContent?.trim() || '';
+		const parts = Array.from(p.querySelectorAll('.run-part')).map((li) => ({
+			name: li.querySelector('.run-part-name')?.textContent || '',
+			state: (li.className.split(' ').find((c) => c !== 'run-part') || ''),
+			text: li.innerText.replace(/\\n/g, ' | '),
+			rate: !!li.querySelector('.run-part-meta b'),
+		}));
+		return {title, parts};
+	}""", RUN_PANEL)
+
+
+def wait_run_end(page, timeout=180000):
+	"""The run panel says Done (or Stopped, or Stopped with an error)."""
+	page.wait_for_function("""(sel) => {
+		const t = document.querySelector(sel + ' .panel-title h2')?.textContent?.trim();
+		return t === 'Done' || t === 'Stopped' || t === 'Stopped with an error';
+	}""", arg=RUN_PANEL, timeout=timeout)
+	return run_state(page)["title"]
 
 
 def getting_started_window():
@@ -207,16 +259,19 @@ def process_calibrate():
 
 
 def process_output_panel():
-	# AI set up, so Read offline first, then send to AI and When the batch is done show as a teacher with a key sees them.
-	p = bundle_prefs()
-	p["templateId"] = "class-test-50-questions"
-	with session(scale=2, height=1700, storage={"crator-prefs-v2": p}, ai=True) as page:
-		goto(page, "#/process", 1200)
-		wait_process_ready(page)
-		page.wait_for_function("() => document.body.innerText.includes('reader processes')", timeout=10000)
-		park_mouse(page, 1430, 1690)
-		panel = page.locator("section.panel", has=page.locator("h2", has_text="Output")).first
-		shot(page, "process-output-panel", settle=600, element=panel, pad=6)
+	# AI set up, and a template with a box set to AI: the Handwriting choice as a teacher with a key sees it.
+	with ai_box_template() as template_id:
+		p = bundle_prefs()
+		p["templateId"] = template_id
+		# Tall enough for the whole page: the start bar then sits below the panel instead of over it.
+		with session(scale=2, height=2300, storage={"crator-prefs-v2": p}, ai=True) as page:
+			goto(page, "#/process", 1200)
+			wait_process_ready(page)
+			page.wait_for_function("() => document.body.innerText.includes('Google AI checks every sheet')", timeout=10000)
+			print("  main scrollHeight", page.evaluate("document.querySelector('.main').scrollHeight"))
+			park_mouse(page, 1430, 2290)
+			panel = page.locator("section.panel", has=page.locator("h2", has_text="Output")).first
+			shot(page, "process-output-panel", settle=600, element=panel, pad=6)
 
 
 def check_start(page):
@@ -235,77 +290,87 @@ def restore_registry(text):
 
 
 def process_running():
-	src = Path(SCANS_TEST)
-	run_in = RUN_IN / "Class Test - Section B"
-	if run_in.exists():
-		shutil.rmtree(run_in)
-	run_in.mkdir(parents=True)
+	"""A run of 200 sheets of the class test in one bundle folder (batch M12), With AI check (a box set to AI), JPG
+	copies and the move on, read with one worker so that the rows can be seen side by side. Stopped right after the
+	capture: nothing is sent to Google and no scan is moved."""
+	run_root = RUN_IN / "1. Input"
+	bundle = run_root / "MBDL012"
+	if RUN_IN.exists():
+		shutil.rmtree(RUN_IN)
+	bundle.mkdir(parents=True)
 	n = 0
-	for rep in range(5):
-		for f in sorted(src.glob("*.jpg")):
+	for _rep in range(5):
+		for f in sorted(Path(SCANS_TEST).glob("*.jpg")):
 			n += 1
-			shutil.copy2(f, run_in / f"CT_{n:03d}.jpg")
-	out = WORK / "o2" / "Class Test - Section B"
-	if out.parent.exists():
-		shutil.rmtree(out.parent)
+			shutil.copy2(f, bundle / f"MBDL012_{n:04d}.jpg")
+	out = WORK / "o2"
+	if out.exists():
+		shutil.rmtree(out)
+	out.mkdir(parents=True)
 	registry = save_registry()
-	p = prefs(templateId="class-test-50-questions", inputDir=str(run_in), outputDir=str(out), workersMode="custom", workers=1)
 	try:
-		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
-			goto(page, "#/process", 1200)
-			wait_process_ready(page)
-			page.click("button:has-text('Start processing')")
-			check_start(page)
-			panel = page.locator(".sticky-col section.panel").first
-			best = None
-			for _ in range(120):
-				page.wait_for_timeout(250)
-				info = page.evaluate("""() => {
-					const p = document.querySelector('.sticky-col section.panel');
-					if (!p) return null;
-					const t = p.querySelector('.panel-title h2, .panel-title')?.textContent || '';
-					return {title: t, text: p.innerText};
-				}""")
-				if not info:
-					continue
-				txt = info["text"]
-				has_rate = "Sheets / min" in txt and not txt.split("Sheets / min")[0].strip().endswith("-")
-				try:
-					done = int(txt.split("Class Test - 50 questions")[1].strip().split("\n")[0].replace(",", ""))
-				except (IndexError, ValueError):
-					done = 0
-				# "Handwriting (offline)  260 / 400": the reader is named after the label.
-				found = re.search(r"Handwriting(?: \((?:offline|AI)\))?\s+([\d,]+)\s*/", txt)
-				hw = int(found.group(1).replace(",", "")) if found else -1
-				print("   poll", done, hw, has_rate)
-				if "Handwriting" in txt and has_rate and done >= HW_MIN_DONE and 0 < hw < 180 and ("Processing" in info["title"] or "Writing results" in info["title"]):
-					park_mouse(page, 5, 890)
-					shot(page, "process-running", settle=150, element=panel, pad=6)
-					best = info
-					break
-			print("  state at capture:", json.dumps(best)[:400] if best else "NOT CAPTURED")
-			page.wait_for_function("() => document.body.innerText.includes('Finished') || document.body.innerText.includes('Stopped')", timeout=180000)
+		with ai_box_template() as template_id:
+			p = prefs(templateId=template_id, inputDir=str(run_root), outputDir=str(out), workersMode="custom", workers=1,
+				compressJpg=True, moveScans=True, handwritingMode="ai")
+			with session(scale=2, height=1000, storage={"crator-prefs-v2": p}, ai=True) as page:
+				goto(page, "#/process", 1200)
+				wait_process_ready(page)
+				wait_batch_line(page)
+				page.click("button:has-text('Start processing')")
+				check_start(page)
+				panel = page.locator(RUN_PANEL).first
+				captured = None
+				for _ in range(600):
+					page.wait_for_timeout(200)
+					state = run_state(page)
+					if not state:
+						continue
+					parts = {part["name"]: part for part in state["parts"]}
+					reading = parts.get("Reading sheets", {})
+					hw = parts.get("Handwriting", {})
+					jpg = parts.get("JPG copies", {})
+					print("   poll", state["title"], [(name, part["state"], part["rate"]) for name, part in parts.items()])
+					# Reading and handwriting running with their speed known (the copies are quicker: by then they are made, or
+					# wait for the reading to end to turn any copy of a sheet scanned upside down).
+					both = all(part.get("state") == "run" and part.get("rate") for part in (reading, hw)) and jpg.get("state") in ("run", "done")
+					if both and state["title"] == "Processing":
+						park_mouse(page, 5, 990)
+						shot(page, "process-running", settle=100, element=panel, pad=6)
+						captured = state
+						break
+					if reading.get("state") != "run":
+						break
+				print("  state at capture:", json.dumps(captured)[:900] if captured else "NOT CAPTURED")
+				page.click("button:has-text('Stop')")
+				print("  ended:", wait_run_end(page))
 	finally:
 		restore_registry(registry)
+		shutil.rmtree(RUN_IN, ignore_errors=True)
 
 
 def process_finished():
-	out = WORK / "o1" / "Final Exam 2026 - Class 10"
-	if out.parent.exists():
-		shutil.rmtree(out.parent)
+	"""The Final Exam scans in four bundle folders (E2_E4_M3_M5), no handwriting on that template, JPG copies and the
+	move on: the run panel when it is done."""
+	out = WORK / "o1"
+	if out.exists():
+		shutil.rmtree(out)
+	out.mkdir(parents=True)
 	registry = save_registry()
-	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=str(out), handwriting="off")
+	p = prefs(templateId="final-exam-2026", inputDir=bundle_scans(), outputDir=str(out), handwritingMode="off",
+		compressJpg=True, moveScans=True, workersMode="custom", workers=4)
 	try:
-		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
+		with session(scale=2, height=1000, storage={"crator-prefs-v2": p}) as page:
 			goto(page, "#/process", 1200)
 			wait_process_ready(page)
+			wait_batch_line(page)
 			page.click("button:has-text('Start processing')")
 			check_start(page)
-			page.wait_for_function("() => document.querySelector('.sticky-col section.panel')?.innerText.includes('Finished')", timeout=180000)
+			title = wait_run_end(page)
+			assert title == "Done", title
 			page.wait_for_timeout(6000)  # let the success toast (if any) go away
 			page.wait_for_function("() => !document.querySelector('.toast')", timeout=15000)
-			park_mouse(page, 5, 890)
-			panel = page.locator(".sticky-col section.panel").first
+			park_mouse(page, 5, 990)
+			panel = page.locator(RUN_PANEL).first
 			print("  panel:", panel.inner_text().replace("\n", " | "))
 			shot(page, "process-finished", settle=300, element=panel, pad=6)
 	finally:
@@ -328,7 +393,7 @@ def process_replace_warning():
 			wait_batch_line(page)
 			page.click("button:has-text('Start processing')")
 			check_start(page)
-			page.wait_for_function("() => document.querySelector('.sticky-col section.panel')?.innerText.includes('Finished')", timeout=180000)
+			assert wait_run_end(page) == "Done"
 			record = str(AGAIN_ROOT / "Batches" / "E2_E4_M3_M5")
 			print("  verify:", api.bulk(record, list(range(30)), "verify")["changed"])
 			page.reload()

@@ -301,7 +301,7 @@ When the notes say *The older Access file ... .accdb could not be removed (it is
 ### The handwriting columns are blank {#troubleshooting-handwriting-blank}
 <!-- keywords: handwriting blank, names empty, mobile empty, contact columns empty, stop handwriting only, continue reading handwriting -->
 
-If the batch was processed with **Handwriting** set to **Don't read**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch on this computer without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
+If the batch was processed with **Handwriting** set to **Don’t read**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch on this computer without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
 
 If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Without AI**, or **With AI check** without an AI key on this computer, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or give each value its own box inside the zone in the template (see [Several values: a box for each value](guide:drawer-value-boxes)), or draw one zone per value, so the offline reader can read them.
 
@@ -333,7 +333,7 @@ On the processor a reading only takes longer. What the graphics card's checks gu
 
 | Message | What to do |
 |---|---|
-| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **With AI check** and **While reading** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
+| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **With AI check** and **During the reading** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
 | *No handwriting box of this run can be read offline: each holds several values, which only AI can read.* | Read it with AI (**Read with AI**, once AI is set up), or type the values while reviewing. |
 | *The offline handwriting reader is not installed (onnxruntime).* | Parts of CRATOR are missing: reinstall CRATOR. |
 | *The scans of this batch are no longer where they were read or moved to: ...* | Put the scans back where they were processed from, or where CRATOR moved them (**Processed_files**, **Error_files**). |
@@ -382,7 +382,7 @@ Sheets with the status **Error** (markers not found, image unreadable) have no a
 - **Close other heavy programs** while a large batch runs.
 - **Copy the scans to this computer** first. Reading thousands of files from a network share or a slow USB stick can be the slowest part.
 - **Shrink very large scans**: big TIFF files take longer to open. **Compress scans to JPG** on Process makes compact copies, one folder per bundle (see [What to do](guide:process-what-to-do)); test the copies on a few sheets before reading them instead of the originals.
-- **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read on this computer, it uses a few reader processes, so fewer workers read the bubbles; checked by Google, the result files come a few minutes after the reading. For the fastest answers, process with **Handwriting** set to **Don't read** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** (on the Handwriting row) stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
+- **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read on this computer, it uses a few reader processes, so fewer workers read the bubbles; checked by Google, the result files come a few minutes after the reading. For the fastest answers, process with **Handwriting** set to **Don’t read** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** (on the Handwriting row) stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
 - **Test on samples** shows *About N ms per sheet on one thread*, a quick way to compare templates.
 
 The Processing panel shows one clock for the whole run, and each part's speed and time left. The first seconds of a large batch are slower while the worker processes start.

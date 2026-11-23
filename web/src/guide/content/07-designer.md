@@ -597,7 +597,7 @@ A box for free handwriting, such as a name, a class or comments. Default 90 × 1
 | **Flag a value that is not an e-mail address** / **…not a mobile number** | Data | Shown for **E-mail address** and **Mobile number**, ticked when you choose one: a reading not in that form is flagged (see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)). | ticked with the kind |
 | **Hint** (AI) | Data | "Tells the reader what to expect, e.g. “the candidate's full name”." Up to 200 characters. | none |
 
-**Handwriting** on the Process screen decides whether AI is used in a run (see [Handwriting: With AI check, Without AI or Don't read](guide:process-handwriting)):
+**Handwriting** on the Process screen decides whether AI is used in a run (see [Handwriting: With AI check, Without AI or Don’t read](guide:process-handwriting)):
 
 - **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text** on this computer, with no internet and no cost; with **With AI check**, only its unclear values go to AI. Under the choice: "Read on this computer when sheets are processed. With AI check on the Process screen sends only its unclear values to AI."
 - **AI (most accurate)**: the box carries a **Hint** for the AI reader and is read with AI. With **Without AI** on the Process screen, it is read on this computer (with its **Kind of text**), because it holds one value. Under the choice: "Read with AI when sheets are processed. With Without AI on the Process screen, it is read on this computer."

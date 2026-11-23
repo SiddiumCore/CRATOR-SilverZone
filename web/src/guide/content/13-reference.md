@@ -357,8 +357,8 @@ Every batch's own folder (`Batches\<batch>` in the output folder) contains a `.c
 | **Unclear-mark sensitivity** | Default 8 (0 to 40) |
 | Offline handwriting and ICR: flagged below | 90% sure of a character |
 | **AI requests at once** | Default 8 (1 to 268; each reading sends at most 7,000 requests a minute; shown once AI is set up) |
-| **Handwriting** (Process screen) | Default **With AI check** (With AI check, Without AI, Don't read) |
-| **When AI checks the handwriting** (Settings) | Default **After reading, in one batch** (After reading, in one batch; While reading) |
+| **Handwriting** (Process screen) | Default **With AI check** (With AI check, Without AI, Don’t read) |
+| **When AI checks the handwriting** (Settings) | Default **After the reading** (After the reading, During the reading) |
 | **Processing performance** (Settings) | Default **Balanced** (Balanced, Maximum, Custom: 1 up to the computer's maximum) |
 | **Test on samples** | 1 to 12 sheets |
 | Template upload | 80 MB, 80 megapixels per page |

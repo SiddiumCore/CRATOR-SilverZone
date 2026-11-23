@@ -59,7 +59,9 @@ def tools_match_report():
 
 
 def settings_page():
-	with session(height=1080) as page:
+	# The whole page, down to Templates (Licence, Legal information and Updates came first in 2026; Processing defaults
+	# holds the handwriting choice since ADR-067).
+	with session(height=2040) as page:
 		page.evaluate("() => 0")
 		goto(page, "#/settings", 1500)
 		page.wait_for_selector("text=AI handwriting (optional)", timeout=10000)
