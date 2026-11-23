@@ -1,0 +1,75 @@
+{
+ "about": "The contact box's request lines (sha256 of each) and manifest entries that int-250 (dede340, before ADR-066) packs for the batch of tests/ai_correction_seed.py; made by WP-AI's make_contact_fixture.py with that code.",
+ "lines": {
+  "s0": "aab521ab34b2a224d75dd2938c8ee6bd2d6399247572047cbbe95ef4daf7ed3b",
+  "s1": "85cc839e45b018e7c27a084fa3c665930f26e4d6a9ca1d709a9879b94a72736f",
+  "s2": "4a0e98e9c75a9e6bf6fd1c2ab6c45788d99dcd04fa16667273430968edcc7a69",
+  "s3": "0f12ebed40e85c0b2a35453b9578887f31e341f98ab192f7afce964eb6a93b15"
+ },
+ "entries": {
+  "s0": {
+   "i": 0,
+   "rel": "S0.jpg",
+   "asked": [
+    "Email_ID",
+    "Mobile_Number",
+    "Parent_Name"
+   ],
+   "flagged": [],
+   "names": {
+    "parent_name": "Parent_Name",
+    "mobile_number": "Mobile_Number",
+    "email_id": "Email_ID"
+   },
+   "boxed": []
+  },
+  "s1": {
+   "i": 1,
+   "rel": "S1.jpg",
+   "asked": [
+    "Email_ID",
+    "Mobile_Number",
+    "Parent_Name"
+   ],
+   "flagged": [],
+   "names": {
+    "parent_name": "Parent_Name",
+    "mobile_number": "Mobile_Number",
+    "email_id": "Email_ID"
+   },
+   "boxed": []
+  },
+  "s2": {
+   "i": 2,
+   "rel": "S2.jpg",
+   "asked": [
+    "Email_ID",
+    "Mobile_Number",
+    "Parent_Name"
+   ],
+   "flagged": [],
+   "names": {
+    "parent_name": "Parent_Name",
+    "mobile_number": "Mobile_Number",
+    "email_id": "Email_ID"
+   },
+   "boxed": []
+  },
+  "s3": {
+   "i": 3,
+   "rel": "S3.jpg",
+   "asked": [
+    "Email_ID",
+    "Mobile_Number",
+    "Parent_Name"
+   ],
+   "flagged": [],
+   "names": {
+    "parent_name": "Parent_Name",
+    "mobile_number": "Mobile_Number",
+    "email_id": "Email_ID"
+   },
+   "boxed": []
+  }
+ }
+}

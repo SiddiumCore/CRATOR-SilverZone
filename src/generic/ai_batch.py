@@ -96,6 +96,10 @@ def part_counts(merged: Dict[str, Any], keys: Iterable[str]) -> Dict[str, int]:
     """A part's share of ``merge_answers``' counts: sheets merged, values resolved, sheets skipped."""
     by_key = merged.get("byKey") or {}
     counts = {"sheets": 0, "values": 0, "skipped": 0}
+    keys = list(keys)
+    marked = set(merged.get("markedKeys") or [])
+    if marked & set(keys) or any(str(key).endswith("c") and key in by_key for key in keys):
+        counts["marked"] = len(marked & set(keys))  # a part of correction windows (ADR-066): AI said "marked"
     for key in keys:
         if key not in by_key:
             continue
@@ -199,6 +203,10 @@ def prepare_batch(
         asked = batch_columns(sheet, zones)
         if asked:
             selected.append((sheet, sorted(asked), sorted(unsure_columns(sheet, zones))))
+    from src.generic import ai_correction
+
+    window = ai_correction.ai_window(meta)  # ADR-066: the window of a sheet the finder sends goes to AI, a request of its own
+    checks = [sheet for sheet in sheets if ai_correction.asked(sheet)] if window is not None else []
     total = len(selected)
     manifest: Dict[str, Any] = {
         "format": 1, "model": GEMINI_MODEL, "created": now_text(), "run": str(summary.get("created") or ""),
@@ -212,9 +220,11 @@ def prepare_batch(
     from src.generic.fields import email_columns
 
     manifest["email"] = email_columns(meta)  # AI's e-mail addresses are tidied when laid over (ADR-062)
+    if checks:
+        manifest["checks"] = len(checks)  # correction windows asked (ADR-066), in parts of their own
     emit("CRATOR_STAGE status=extracting_contact_info message=Packing the sheets for Google")
     emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
-    if not total:
+    if not total and not checks:
         write_json(batch_dir / MANIFEST_FILE, manifest)
         emit("CRATOR_STAGE status=complete message=Nothing to send to AI")
         return manifest
@@ -302,11 +312,86 @@ def prepare_batch(
     finally:
         if handle is not None:
             handle.close()
+    if checks:
+        manifest["checksNotSent"] = _pack_checks(checks, window, recorded, where, demo_hashes, workers, batch_dir, parts, manifest, part_sheets)
     manifest["parts"] = parts
     manifest["notSent"] = failed
     write_json(batch_dir / MANIFEST_FILE, manifest)
     emit("CRATOR_STAGE status=complete message=Sheets packed for Google")
     return manifest
+
+
+def _pack_checks(checks: List[Dict[str, Any]], window: Dict[str, Any], recorded: Dict[str, Any], where: Any, demo_hashes: Optional[Dict[str, str]],
+                 workers: int, batch_dir: Path, parts: List[Dict[str, Any]], manifest: Dict[str, Any], part_sheets: int) -> int:
+    """The correction windows of the sheets the finder sent (ADR-066, ``ai_correction``): one request a sheet (key
+    "s12c"), in parts of their own (``kind``: "correction") after the contact box's parts, which stay as they were. The
+    window is cut from the scan in colour with the straightening the run recorded for that very scan; a sheet without
+    it (its scan replaced since) is not sent and keeps the local check's Correction. Returns how many were not sent."""
+    import cv2
+
+    from src.generic import ai_correction
+    from src.generic.handwriting import IMAGE_CHANGED, HandwritingError, _demo_image_matches
+    from src.generic.runstore import path_key
+    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
+
+    def build(sheet: Dict[str, Any]) -> Tuple[str, Dict[str, Any], Optional[str]]:
+        key = ai_correction.request_key(sheet_key(sheet))
+        path = Path(str(sheet["path"]))
+        found = where.find(sheet)
+        scan = found[0] if found is not None else None
+        entry: Dict[str, Any] = {"i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "kind": ai_correction.KIND,
+                                 "fingerprint": found[1] if found is not None else ""}
+        if scan is None:
+            entry["error"] = SCAN_NOT_AVAILABLE[:200]
+            return key, entry, None
+        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, scan):
+            entry["error"] = IMAGE_CHANGED  # the contact entry of the sheet marks it (mark_image_changed)
+            return key, entry, None
+        saved = recorded.get(path_key(path))
+        if saved is None or saved[0] != entry["fingerprint"]:
+            entry["error"] = "The straightening of this scan is not recorded: the local check's Correction stays"
+            return key, entry, None
+        try:
+            image = cv2.imread(str(scan), cv2.IMREAD_COLOR)
+            if image is None:
+                raise HandwritingError("Image could not be opened")
+            body = ai_correction.request(ai_correction.window_picture(image, saved[1], window))
+            line = json.dumps({"key": key, "request": body}, separators=(",", ":"), ensure_ascii=False)
+            if len(line.encode("utf-8")) > REQUEST_BYTES:
+                raise HandwritingError("The sheet's pictures are too large to send in a batch")
+            return key, entry, line
+        except HandwritingError as exc:
+            entry["error"] = str(exc)[:200]
+        except Exception:
+            entry["error"] = "Unexpected failure while packing the sheet"
+        return key, entry, None
+
+    failed = 0
+    handle = None
+    try:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-check") as executor:
+            for future in as_completed([executor.submit(build, sheet) for sheet in checks]):
+                key, entry, line = future.result()
+                if line is None:
+                    failed += 1
+                else:
+                    size = len(line.encode("utf-8")) + 1
+                    current = parts[-1] if parts and parts[-1].get("kind") == ai_correction.KIND else None
+                    if current is None or current["sheets"] >= part_sheets or current["bytes"] + size > PART_BYTES:
+                        if handle is not None:
+                            handle.close()
+                        current = {"part": len(parts) + 1, "file": part_name(len(parts) + 1), "sheets": 0, "bytes": 0, "kind": ai_correction.KIND}
+                        parts.append(current)
+                        handle = (batch_dir / current["file"]).open("w", encoding="utf-8", newline="\n")
+                    handle.write(line + "\n")
+                    current["sheets"] += 1
+                    current["bytes"] += size
+                    entry["part"] = current["part"]
+                manifest["sheets"][key] = entry
+    finally:
+        if handle is not None:
+            handle.close()
+    return failed
 
 
 # --------------------------------------------------------------------------- Google's answers
@@ -420,6 +505,11 @@ def parse_answers(
         tokens["in"] += usage["in"]
         tokens["out"] += usage["out"]
         try:
+            if entry.get("kind") == "correction":  # a correction window's verdict (ADR-066, ai_correction.KIND)
+                from src.generic.ai_correction import parse
+
+                read[key] = (parse(answer["envelope"]), [])
+                continue
             read[key] = answer_values(answer["envelope"], dict(entry.get("names") or {}))
         except HandwritingError as exc:
             missing[key] = str(exc)
@@ -615,6 +705,18 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue
+        if entry.get("kind") == "correction":  # a correction window's verdict (ADR-066): kept on the sheet's row
+            from src.generic.ai_correction import lay_over
+
+            row = copy.deepcopy(updates.get(pk) or by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {},
+                                                                     "uncertain": [], "crossed": [], "error": ""})
+            lay_over(row, values)
+            updates[pk] = row
+            counts["checks"] = counts.get("checks", 0) + 1
+            counts["byKey"][key] = 1
+            if values.get("state") == "marked":
+                counts.setdefault("markedKeys", []).append(key)
+            continue
         edited = set(sheet.get("edited") or [])
         asked = [column for column in entry.get("asked") or [] if column not in edited]
         values = dict(values)
@@ -622,7 +724,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         for column in boxed:
             zone = zones.get(column)
             values[column] = BoxedAiField.from_zone(zone).normalize(values.get(column)) if zone else ""
-        base = by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
+        base = updates.get(pk) or by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         row = copy.deepcopy(base)
         resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, manifest.get("hints"), emails)
         updates[pk] = row

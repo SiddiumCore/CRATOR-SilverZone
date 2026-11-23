@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.generic.assemble import INFORMATION, issue, sheet_status
-from src.generic.correction import MARKED, UNCHECKED, has_window, sheet_state
+from src.generic.correction import MARKED, UNCHECKED, ai_state, has_window, sheet_state
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.runstore import (
     _merge_handwriting,
@@ -189,6 +189,8 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
         sheet["issues"].append(issue("", "pr_marked"))
     if correction == UNCHECKED:
         sheet["printedUnchecked"] = True
+    elif ai_state(sheet, written) is not None:
+        sheet["correctionBy"] = "ai"  # AI decided the sheet's Correction (ADR-066)
     if layers.checks:
         sheet["issues"].extend(form_issues(sheet["values"], layers.checks))
     if written and written.get("imageChanged"):

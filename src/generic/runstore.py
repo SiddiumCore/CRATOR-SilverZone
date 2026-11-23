@@ -24,7 +24,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import INFORMATION, issue, sheet_status
-from src.generic.correction import MARKED, UNCHECKED, sheet_state
+from src.generic.correction import MARKED, UNCHECKED, ai_state, sheet_state
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.value_checks import form_issues
 
@@ -659,6 +659,8 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             # Not checked (a sheet that could not be aligned, the check failed; before ADR-064 also Handwriting Off):
             # its Correction is blank, not 0, which would say nothing was written (owner, 12 November 2026).
             sheet["printedUnchecked"] = True
+        elif ai_state(sheet, written) is not None:
+            sheet["correctionBy"] = "ai"  # AI decided the sheet's Correction (ADR-066)
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
             # 2026); a corrected value loses it below with the column's other issues.

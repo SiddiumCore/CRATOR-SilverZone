@@ -145,9 +145,12 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
     parts = state.get("parts") or []
     waiting = [part for part in parts if part.get("step") == "submitted"]
     google = sorted({str(part.get("google") or "") for part in waiting} - {""})
+    # The correction windows' parts (ADR-066) are counted apart: the sheets' stages are the contact box's.
+    sheet_parts = [part for part in parts if part.get("kind") != "correction"]
+    check_parts = [part for part in parts if part.get("kind") == "correction"]
 
-    def sheets_in(steps: Tuple[str, ...]) -> int:
-        return sum(int(part.get("sheets") or 0) for part in parts if part.get("step") in steps)
+    def sheets_in(steps: Tuple[str, ...], among: Optional[List[Dict[str, Any]]] = None) -> int:
+        return sum(int(part.get("sheets") or 0) for part in (sheet_parts if among is None else among) if part.get("step") in steps)
 
     def parts_in(steps: Tuple[str, ...]) -> int:
         return sum(1 for part in parts if part.get("step") in steps)
@@ -155,12 +158,19 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
     # Where the batch's sheets are (owner, 9 November 2026: "how much is done and how much is left"): sent to
     # Google, read by Google (its count of the parts it is reading, plus the parts it has finished), and in
     # (laid over the readings).
-    read = sum(min(int((part.get("googleCounts") or {}).get("done") or 0), int(part.get("sheets") or 0)) for part in waiting) + sheets_in(ANSWERED_STEPS)
+    def read_in(among: List[Dict[str, Any]]) -> int:
+        return (sum(min(int((part.get("googleCounts") or {}).get("done") or 0), int(part.get("sheets") or 0)) for part in among if part.get("step") == "submitted")
+                + sheets_in(ANSWERED_STEPS, among))
+
+    read = read_in(sheet_parts)
     stages = {
         "total": int(state.get("sheets") or 0), "sent": sheets_in(("submitted",) + ANSWERED_STEPS), "read": read,
         "in": sheets_in(("merged",)), "partsSent": parts_in(("submitted",) + ANSWERED_STEPS), "partsAtGoogle": len(waiting),
         "partsIn": parts_in(("merged",)), "partsToSend": parts_in(SENDING_STEPS),
     }
+    if check_parts or state.get("checks"):
+        stages["checks"] = {"total": int(state.get("checks") or 0), "sent": sheets_in(("submitted",) + ANSWERED_STEPS, check_parts),
+                            "read": read_in(check_parts), "in": sheets_in(("merged",), check_parts)}
     last = max([float(part.get("lastChecked") or 0) for part in parts] + [float(state.get("lastChecked") or 0)])
     next_checks = [float(part.get("nextCheck") or 0) for part in parts if part.get("step") in WAITING_STEPS and part.get("nextCheck")]
     return {
@@ -173,6 +183,7 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
         "origin": state.get("origin"),
         "sheets": int(state.get("sheets") or 0),
         "notSent": int(state.get("notSent") or 0),
+        **({"checks": int(state.get("checks") or 0), "checksNotSent": int(state.get("checksNotSent") or 0)} if "checks" in state else {}),
         "parts": len(parts),
         "partsDone": sum(1 for part in parts if part.get("step") in ("merged", "cancelled")),
         "stages": stages,
@@ -645,10 +656,14 @@ class AiBatches:
                 sheets=int(manifest.get("total") or 0) - int(manifest.get("notSent") or 0),
                 notSent=int(manifest.get("notSent") or 0),
                 parts=[
-                    {"part": part["part"], "file": part["file"], "sheets": part["sheets"], "bytes": part["bytes"], "step": "ready", "nextCheck": 0}
+                    {"part": part["part"], "file": part["file"], "sheets": part["sheets"], "bytes": part["bytes"], "step": "ready", "nextCheck": 0,
+                     **({"kind": part["kind"]} if part.get("kind") else {})}
                     for part in manifest.get("parts") or []
                 ],
             )
+            if manifest.get("checks"):  # correction windows sent to AI (ADR-066), counted apart from the sheets
+                state["checks"] = int(manifest.get("checks") or 0) - int(manifest.get("checksNotSent") or 0)
+                state["checksNotSent"] = int(manifest.get("checksNotSent") or 0)
             if not state["parts"]:
                 state["message"] = "No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google"
                 self._finish(folder, state, nothing=True)
@@ -1183,6 +1198,16 @@ class AiBatches:
             merged = part.get("merged") or {}
             now = part.get("now") or {}
             later = now.get("merged") or {}
+            if part.get("kind") == "correction":  # correction windows (ADR-066): counted apart; their tokens below
+                result["checks"] = result.get("checks", 0) + int(merged.get("sheets") or 0) + int(later.get("sheets") or 0)
+                result["checksMarked"] = result.get("checksMarked", 0) + int(merged.get("marked") or 0) + int(later.get("marked") or 0)
+                result["checksNow"] = result.get("checksNow", 0) + int(now.get("sheets") or 0)
+                result["checksFailed"] = result.get("checksFailed", 0) + len(part.get("failed") or [])
+                result["checksSkipped"] = result.get("checksSkipped", 0) + int(merged.get("skipped") or 0) + int(later.get("skipped") or 0)
+                for name, field in (("batchIn", "tokens"), ("nowIn", "nowTokens")):
+                    result["tokens"][name] += int((part.get(field) or {}).get("in") or 0)
+                    result["tokens"][name.replace("In", "Out")] += int((part.get(field) or {}).get("out") or 0)
+                continue
             result["sheets"] += int(merged.get("sheets") or 0) + int(later.get("sheets") or 0)
             result["values"] += int(merged.get("values") or 0) + int(later.get("values") or 0)
             result["skipped"] += int(merged.get("skipped") or 0) + int(later.get("skipped") or 0)
@@ -1210,6 +1235,7 @@ class AiBatches:
                 "id": state.get("id"), "sheetsRead": result["sheets"], "valuesFromAi": result["values"],
                 "readNow": result["now"], "failed": result["failed"], "costUsd": result["costUsd"],
                 "cancelled": cancelled, "when": now_text(),
+                **({"correctionChecks": result["checks"], "correctionMarked": result.get("checksMarked", 0)} if "checks" in result else {}),
             }
             record_in_summary(folder, updated)
             self.invalidate(folder)

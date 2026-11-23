@@ -72,6 +72,8 @@ export type Zone = {
 	ignore?: Array<[number, number, number, number]>;
 	/** Correction window (ADR-064): where each detail is printed (a name and a box inside the window). */
 	printBoxes?: PrintBox[];
+	/** Correction window (ADR-066): "Check with AI", a sheet the check finds a mark on is sent to AI for its verdict (stored only when on). */
+	ai?: boolean;
 };
 
 /** A print box of a correction window: where one detail is printed (src/generic/correction.py). */
@@ -305,6 +307,9 @@ export type AiBatch = {
 	origin?: "process" | "results";
 	sheets: number;
 	notSent: number;
+	/** Correction windows sent to AI (ADR-066), counted apart from the sheets; missing when none. */
+	checks?: number;
+	checksNotSent?: number;
 	parts: number;
 	partsDone: number;
 	packed?: { done: number; total: number } | null;
@@ -333,6 +338,12 @@ export type AiBatch = {
 		costUsd: number;
 		tokens: { batchIn: number; batchOut: number; nowIn: number; nowOut: number };
 		notes: string[];
+		/** Correction windows AI decided (ADR-066): laid over, of them with a correction, read at once, with no answer. */
+		checks?: number;
+		checksMarked?: number;
+		checksNow?: number;
+		checksFailed?: number;
+		checksSkipped?: number;
 	} | null;
 	filesWritten: boolean;
 	warnings: string[];
@@ -348,6 +359,8 @@ export type AiBatchStages = {
 	partsAtGoogle: number;
 	partsIn: number;
 	partsToSend: number;
+	/** The correction windows sent to AI (ADR-066): total, sent, read by Google, in. */
+	checks?: { total: number; sent: number; read: number; in: number };
 };
 
 /** The states in which a batch still waits for something. */

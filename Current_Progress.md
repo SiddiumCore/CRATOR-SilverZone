@@ -395,6 +395,17 @@ Read this file first when continuing the project. It contains the current design
     differ (batching; looked at one by one: better 253, worse 209, both wrong 130, the same 79); an old batch
     re-exported byte for byte. A whole MBDL001 run about twice as fast: 79.7 -> 41.3 s with the graphics card, 103.1 ->
     50.1 s without (medians of 4-5 clean runs each).
+  - **Correction decided by AI on the sheets the finder flags** (ADR-066, 23 November 2026, branch `wp-aic` on
+    `int-250`; owner: "Gemini now, local keeps improving"): a correction window set **Check with AI** (`ai: true`; on
+    for a new window; the owner's migration script sets it) sends, in the Google batch, the window of each sheet whose
+    record says the finder found a mark (`printedFlag`, from the same finder pass as the check) in a request of its own
+    (parts of their own; the contact requests byte for byte as before), with WP-AI's frozen prompt v3; Correction is
+    AI's verdict where it answered, the local check's otherwise (Offline only, no key, AI read at once, no answer).
+    Clean test (New_Input2, scored as pre-registered): AI on the flagged sheets 96.8 % precision, 91.1 % recall (local
+    check alone 73.0 / 88.1). About ₹0.022 a sheet sent (15 % of sheets: about ₹5,000 for 15 lakh), about 14 GB of
+    window pictures. Privacy: for those sheets the printed details' picture goes to Google. Real end-to-end on 100
+    EBDL006 sheets: Correction equals WP-AI's frozen answers on all 64 flagged sheets; contact values and every other
+    cell identical to `int-250`'s run of the same sheets. Next: the at-once AI paths, "checked by AI" on Results.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

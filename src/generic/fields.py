@@ -559,6 +559,9 @@ def _normalize_window(zone: Dict[str, Any]) -> None:
         zone["ignore"] = ignore
     else:
         zone.pop("ignore", None)
+    # "Check with AI" (ADR-066): a sheet the finder marks is sent to AI for its verdict; stored only when on.
+    if zone.get("ai") is not True:
+        zone.pop("ai", None)
 
 
 def _inside(rect: Sequence[float], outer: Sequence[float]) -> bool:

@@ -1,7 +1,7 @@
 import { Trash } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import type { PrintBox, Zone } from "../api/platform";
-import { Button, Field } from "../ui";
+import { Button, Field, Switch } from "../ui";
 
 /**
  * The side panel of a correction window (SilverZone, ADR-064, src/generic/correction.py): the details printed on the
@@ -70,6 +70,13 @@ export function CorrectionWindowPanel({
 					</Button>
 				</div>
 			</Field>
+			<Switch
+				checked={zone.ai === true}
+				onChange={(value) => onChange({ ai: value })}
+				disabled={readOnly}
+				label="Check with AI"
+				description="A sheet where the check finds a mark in this window is sent to AI with the Google batch, and AI decides its Correction: the picture of this window (with the printed details) goes to Google, one more request at half price for each such sheet. With Offline only, without an AI key, or when AI gives no answer, the check on this computer decides."
+			/>
 			{(zone.ignore?.length ?? 0) > 0 && <p className="xsmall muted">Areas left out of the check: {zone.ignore!.length} (set in the template file).</p>}
 			<p className="xsmall muted">Barcodes and other boxes inside the window are left out of the check.</p>
 		</div>

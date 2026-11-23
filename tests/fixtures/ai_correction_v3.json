@@ -1,0 +1,81 @@
+{
+ "about": "The request measured once on the owner's clean test set (WP-AI, 23 November 2026: frozen prompt v3, sha256 3454dca2b2164163055deed92d71c089e0c1d1500cf5d69caffc9ba69ce84dc1); the picture is a placeholder. ADR-066: CRATOR's request must be this, byte for byte.",
+ "model": "gemini-3.1-flash-lite",
+ "jpegQuality": 88,
+ "window": [
+  0,
+  86,
+  1290,
+  378
+ ],
+ "request": {
+  "contents": [
+   {
+    "role": "user",
+    "parts": [
+     {
+      "text": "The picture is the top part of a scanned answer sheet: a box of PRINTED student details.\nRed printed words are labels (SCHOOL, PARTICIPANT'S NAME, CLASS, SECTION, SERIAL NO., SUBJECT, SUBJECT/SCHOOL CODE,\nCLASS/SEC/SERIAL NO., PAPER TYPE). The black print under or after them holds the details: school name and city,\nthe participant's name, class, section, serial number, subject, two codes, paper type, often a parent's name.\nBarcodes and a printed dot at the top right are print too. A detail may be printed as a dash or left blank.\nOn some sheets nothing was printed (a blank form) and the details were written in by hand: that is a\ncorrection too (filled).\n\nQuestion: did someone mark a CORRECTION by hand on these printed details? It is a correction when you see any of:\n- written: handwritten letters or digits beside, above, below or in place of a printed detail;\n- filled: a detail written by hand where the print shows nothing, a dash or a blank. This includes a\n  blank form whose details were all written in by hand instead of printed, and a single letter or digit\n  written on or beside a printed dash: handwritten details always count, even when they look like the\n  normal way of filling in a form;\n- note: any other handwriting in the box (a word, numbers, a signature, rough work);\n- overwrite: handwriting over printed characters, or printed characters inked out or scribbled over;\n- strike: a line (straight or curved) drawn through printed text, roughly along the line of text, crossing at least two characters\n  (or most of a value of 1 to 3 characters), or an X over a value;\n- circle: a circle, oval, box or brackets drawn round a printed detail.\nIt is NOT a correction when the only hand-made marks are: ticks or check marks; a line under printed text with\nnothing written; stray lines, dots, arcs, loops, scratches or doodles in which you cannot see letters or digits (also a stroke that touches or\ncrosses one letter steeply, or starts or ends at a letter); smudges, stains, folds or show-through from the back;\nfaint pencil traces that are not letters; scanner lines or streaks; marks at the paper's edge or punch holes;\nprinting that is bold, doubled, shifted or overlapping the red labels.\nPrinted text is never handwriting. Handwriting counts even when small, faint or in pencil, if you can see that\nit is letters or digits.\n\nAnswer as JSON: \"kind\" = the main kind of correction seen (written, filled, note, overwrite, strike,\ncircle), or \"none\"; \"correction\" = true or false; \"fields\" = the details concerned (name, parent, school, class,\nsection, serial, subject, paper_type, code, other), empty when there is no correction. Do not copy any text."
+     },
+     {
+      "inlineData": {
+       "mimeType": "image/jpeg",
+       "data": "<the picture, JPEG quality 88, base64>"
+      }
+     }
+    ]
+   }
+  ],
+  "generationConfig": {
+   "temperature": 0,
+   "maxOutputTokens": 200,
+   "responseMimeType": "application/json",
+   "responseJsonSchema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "written",
+       "filled",
+       "note",
+       "overwrite",
+       "strike",
+       "circle",
+       "none"
+      ]
+     },
+     "correction": {
+      "type": "boolean"
+     },
+     "fields": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "name",
+        "parent",
+        "school",
+        "class",
+        "section",
+        "serial",
+        "subject",
+        "paper_type",
+        "code",
+        "other"
+       ]
+      }
+     }
+    },
+    "required": [
+     "kind",
+     "correction",
+     "fields"
+    ],
+    "additionalProperties": false
+   },
+   "thinkingConfig": {
+    "thinkingLevel": "minimal"
+   }
+  }
+ }
+}
