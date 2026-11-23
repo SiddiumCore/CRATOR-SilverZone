@@ -42,29 +42,41 @@ def test_backend_clamps_to_runtime_budget(monkeypatch):
     assert selected == budget.max_omr_threads
 
 
-# The split beside offline handwriting (ADR-059 addendum of 23 November 2026, 2.5.1): readers max(2, round(3n/8)) <= 12,
-# the JPG copies not held back (below normal priority, one worker per four processors, at most four), the bubble
-# workers n - 1 - readers with Balanced by the 65% rule and Maximum the same as Balanced.
-#   n: (readers, bubble Maximum, bubble Balanced, JPG workers)
+# The split beside offline handwriting (ADR-059 addendum of 23 November 2026, 2.5.1). Up to 16 processors: readers
+# max(2, round(3n/8)), the JPG copies not held back (below normal priority, one worker per four processors, at most
+# four), the bubble workers n - 1 - readers with Balanced by the 65% rule. Above 16 the 2.5.0 split (a quarter for the
+# readers, the copies held back). Maximum is Balanced everywhere.
+#   n: (readers, bubble Maximum, bubble Balanced, JPG workers, copies below normal)
 SPLIT_WITH_COPIES = {
-    1: (1, 1, 1, 1), 2: (1, 1, 1, 1), 4: (2, 1, 1, 1), 6: (2, 3, 3, 1), 8: (3, 4, 4, 2), 12: (4, 7, 7, 3),
-    16: (6, 8, 8, 4), 20: (8, 8, 8, 4), 28: (10, 11, 11, 4), 32: (12, 12, 12, 4),
+    1: (1, 1, 1, 1, True), 2: (1, 1, 1, 1, True), 4: (2, 1, 1, 1, True), 6: (2, 3, 3, 1, True), 8: (3, 4, 4, 2, True),
+    12: (4, 7, 7, 3, True), 16: (6, 8, 8, 4, True),
+    20: (5, 8, 8, 4, False), 28: (7, 10, 10, 4, False), 32: (8, 12, 12, 4, False),
 }
+# 2.5.0's Balanced above 16 processors (readers, Balanced, JPG workers): kept as it was.
+BALANCED_2_5_0 = {20: (5, 8, 4), 24: (6, 8, 4), 28: (7, 10, 4), 32: (8, 12, 4)}
 
 
 @pytest.mark.parametrize("logical", sorted(SPLIT_WITH_COPIES))
 def test_the_split_beside_offline_handwriting_and_jpg_copies(logical):
     budget = calculate_cpu_budget(gemini_enabled=False, jpg_enabled=True, logical_processors=logical, offline_handwriting=True)
-    readers, maximum, balanced, copies = SPLIT_WITH_COPIES[logical]
+    readers, maximum, balanced, copies, below = SPLIT_WITH_COPIES[logical]
     assert (budget.offline_handwriting_reserve, budget.max_omr_threads, budget.recommended_omr_threads,
-            budget.jpg_worker_reserve) == (readers, maximum, balanced, copies)
-    assert budget.jpg_below_normal is True
-    # Nothing is held back for the copies: the readers, the bubble workers and Windows' one fill the machine.
-    if logical >= 6:
-        assert budget.system_reserve + budget.offline_handwriting_reserve + budget.max_omr_threads <= logical
+            budget.jpg_worker_reserve, budget.jpg_below_normal) == (readers, maximum, balanced, copies, below)
+    if below and logical >= 6:
+        # Nothing is held back for the copies: the readers, the bubble workers (Balanced) and Windows' one fit in the
+        # machine with at most one processor to spare (16: Balanced 8 of the 9 the readers leave).
+        used = budget.system_reserve + budget.offline_handwriting_reserve + budget.max_omr_threads
+        assert logical - 1 <= used <= logical
 
 
-@pytest.mark.parametrize("logical", sorted(SPLIT_WITH_COPIES))
+@pytest.mark.parametrize("logical", sorted(BALANCED_2_5_0))
+def test_above_sixteen_processors_balanced_is_2_5_0s(logical):
+    budget = calculate_cpu_budget(gemini_enabled=False, jpg_enabled=True, logical_processors=logical, offline_handwriting=True)
+    assert (budget.offline_handwriting_reserve, budget.recommended_omr_threads, budget.jpg_worker_reserve) == BALANCED_2_5_0[logical]
+    assert budget.jpg_below_normal is False and budget.max_omr_threads == budget.recommended_omr_threads
+
+
+@pytest.mark.parametrize("logical", [n for n in sorted(SPLIT_WITH_COPIES) if n <= 16])
 def test_without_copies_the_readers_and_bubble_workers_are_the_same(logical):
     alone = calculate_cpu_budget(gemini_enabled=False, jpg_enabled=False, logical_processors=logical, offline_handwriting=True)
     with_copies = calculate_cpu_budget(gemini_enabled=False, jpg_enabled=True, logical_processors=logical, offline_handwriting=True)

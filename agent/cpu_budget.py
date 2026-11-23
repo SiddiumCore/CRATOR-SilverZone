@@ -25,15 +25,18 @@ class CpuBudget:
         return asdict(self)
 
 
-# Offline reader processes beside the bubble workers: 3/8 of the processors (2..12). With 2.5.0's workload (only the
-# contact box read, the correction check in every bubble worker) the reader needs about as much processor time as the
-# bubble workers; a quarter of the machine (the 2.4.0 rule) left it behind as soon as the bubbles got faster
-# (measured on the office PC emulated here, ADR-059 addendum of 23 November 2026).
+# Offline reader processes beside the bubble workers on a computer of at most SPLIT_MOST logical processors: 3/8 of
+# them (at least 2), and the JPG copies beside such a reading not held back (below normal priority, agent/app.py).
+# With 2.5.0's workload (only the contact box read, the correction check in every bubble worker) the reader needs
+# about as much processor time as the bubble workers; a quarter of the machine left it behind as soon as the bubbles
+# got faster (ADR-059 addendum of 23 November 2026: on the office PC emulated, 16 processors, -7 %; 12 -16 %, 8 -53 %,
+# 6 -38 %). Above SPLIT_MOST the 2.5.0 split stays: on this PC (28 processors, with efficiency cores) 10 readers read
+# 2,092 sheets in 31.4-32.5 s, the 2.5.0 split's 7 in 30.0-31.8 s, and the copies below normal gave nothing.
 READER_SHARE = 3 / 8
-READER_MOST = 12
-# Maximum with offline handwriting: as many bubble workers as Balanced. More starve the reader on a computer with
-# efficiency cores (this PC, 28 processors, 2,092 sheets: Balanced 11 read in 28.5-30.9 s; 12 in 31.4 and 13, 14 and 17
-# in 29.4-32.5 s) and gave nothing on 16 (8: 32.0-32.2 s, 9: 32.0-32.1 s), so Maximum is never slower than Balanced.
+SPLIT_MOST = 16
+# Maximum with offline handwriting: as many bubble workers as Balanced. More starve the reader (28 processors: Balanced
+# 11 read in 28.5-30.9 s, 12 to 17 in 29.4-32.5 s) and gave nothing on 16 (8: 32.0-32.2 s, 9: 32.0-32.1 s), so Maximum
+# is never slower than Balanced.
 MAXIMUM_ABOVE_BALANCED = 0
 
 
@@ -53,11 +56,13 @@ def calculate_cpu_budget(
     system_reserve = min(requested_system, max(0, remaining - 1))
     remaining -= system_reserve
 
-    # JPG compression currently executes at most four concurrent workers. Beside a reading with offline handwriting the
-    # copies are not held back from the bubble workers: they run below normal priority (agent/app.py) and take only the
-    # processor time the reading leaves (the copies of 2,092 sheets ended half way through a reading that left a third
-    # of the machine idle afterwards); one worker per four processors, at most four.
-    jpg_below_normal = bool(jpg_enabled and offline_handwriting)
+    # JPG compression currently executes at most four concurrent workers. Beside a reading with offline handwriting on
+    # a computer of at most SPLIT_MOST processors the copies are not held back from the bubble workers: they run below
+    # normal priority (agent/app.py) and take only the processor time the reading leaves (the copies of 2,092 sheets
+    # ended half way through a reading that left a third of the machine idle afterwards); one worker per four
+    # processors, at most four.
+    split = bool(offline_handwriting and logical <= SPLIT_MOST)
+    jpg_below_normal = bool(jpg_enabled and split)
     if jpg_below_normal:
         jpg_workers = min(4, max(1, logical // 4))
         jpg_reserve = 0
@@ -75,8 +80,13 @@ def calculate_cpu_budget(
     remaining -= gemini_reserve
 
     # Offline handwriting (PP-OCR on the processor, or preparing the graphics card's lines, its checks and the guard's
-    # re-reads) is real CPU work: 3/8 of the machine (READER_SHARE, 2..12 processes).
-    requested_offline = min(READER_MOST, max(2, round(logical * READER_SHARE))) if offline_handwriting else 0
+    # re-reads) is real CPU work: 3/8 of the machine up to SPLIT_MOST processors; above, a quarter (2..8) as in 2.5.0.
+    if not offline_handwriting:
+        requested_offline = 0
+    elif split:
+        requested_offline = max(2, round(logical * READER_SHARE))
+    else:
+        requested_offline = min(8, max(2, round(logical * 0.25)))
     offline_reserve = min(requested_offline, max(0, remaining - 1))
     remaining -= offline_reserve
 
