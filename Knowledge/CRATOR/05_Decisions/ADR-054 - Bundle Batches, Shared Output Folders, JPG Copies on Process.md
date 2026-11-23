@@ -64,7 +64,8 @@ folder is not a bundle (or sheets lie outside the bundle folders), and a **compr
    bundles ..., not ..."). Replacing keeps the old record once in `.crator.prev`, as before.
 5. **JPG copies on Process** (`compressJpg` on the run, `bundleLayout` on `compress/start`): two ticks, **Read the
    sheets** and **Compress scans to JPG** (at least one stays on; both remembered). With the reading, the CPU budget
-   keeps its JPG workers (`jpg_worker_reserve`, 4 on most computers) and the bubble workers are reduced by as many;
+   keeps its JPG workers (`jpg_worker_reserve`, 4 on most computers) and the bubble workers are reduced by as many
+   (beside offline handwriting no longer: the note of 23 November 2026 at the end);
    alone, every processor but one, at most 8 (`compress_only_workers`). Same compressor as before (fits 1440 x 810,
    quality 50, DPI kept, never half-written). Copies keep each bundle folder; a scans folder that is a bundle itself
    puts every copy under its name (`bundles.copies_layout`: `under`), any other puts the scans lying in it in a folder
@@ -166,3 +167,17 @@ files wrote `M1_2727.mdb` (equal cell for cell again) and removed the `.accdb`, 
 note (5.4 s). Each way alone on MBDL001's CSV (2,727 x 70): all Jet 4 (engine type 5), every row equal to the CSV's;
 the text import 1.3 s and 4.4 MB, the row inserts 356 s and 5.7 MB (the slow fallback, as before), ADOX 3.3 s and
 5.5 MB.
+
+## Note (23 November 2026): the copies beside offline handwriting run below normal priority
+
+Decided with the processor split for 2.5.0's workload (ADR-059's addendum of the same day, for 2.5.1; the owner:
+"utilising the whole PC", no change of quality). Beside a reading with offline handwriting on a computer of at most 16
+logical processors the JPG copies are no longer held back from the bubble workers: `min(4, max(1, n // 4))` workers
+(n = logical processors; 4 on 16,
+`jpg_worker_reserve` still names them, so the Process screen's "N at a time" is right), each copy made at below-normal
+thread priority while the bubble reading or the handwriting reader is still at work and at normal priority after
+(`cpu_budget.jpg_below_normal`, `src/utils/power.yield_to_reading`, `agent/app.py` `reading_goes_on`). With 2.5.0's
+split the copies ended half way through the reading and their four processors then stood idle; now they use only the
+time the reading leaves. The scans' move still waits until every copy is made (`run_end.after_run(wait_for=...)`,
+tested: `tests/test_copies_beside_reading.py`); the copies are byte for byte the same. Without offline handwriting
+(Handwriting Off, AI only), above 16 processors (measured: no gain on 28) and alone (compress only) nothing changed.

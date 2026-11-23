@@ -24,7 +24,8 @@ card** with Check now (45, with the card). **Not from that list:** bundle naming
 the shared result folders (ADR-054), the printed-details check (ADR-055), printed values read once (ADR-061: it rests
 on the printed-details check), moving scans to Processed_files / Error_files and the sheet count in the result file
 names (ADR-057), the owner's template and his column order. **Also item 47** (23 November 2026): a generic bug, the Access database garbled every
-non-English letter (one line of `access_export.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+non-English letter (one line of `access_export.py`). **And item 48** (23 November 2026, for SilverZone 2.5.1): the
+offline handwriting reader gets 3/8 of the processors and Maximum is Balanced beside it (`cpu_budget.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -3209,6 +3210,46 @@ value equal to the CSV (SilverZone `tests/test_access_mdb.py::test_each_way_writ
 process of its own; on a PC without Access it skips). With `CharacterSet=ANSI` put back, the text import and the whole
 export fail it and the other two ways pass. In the main CRATOR the database is an `.accdb`: port the test without the
 SilverZone `.mdb` checks (the header and engine-type lines) and with the `.accdb` name.
+
+## 48. The offline handwriting reader gets 3/8 of the processors (up to 16); Maximum is Balanced beside it
+
+### What the owner asked
+
+23 November 2026, after 2.5.0 on his office PC (16 logical processors) showed no speed improvement: use the whole PC,
+with no change of quality in any way. SilverZone ADR-059's addendum of 23 November 2026 (work package WP-S). The part
+to port is the reader's share and Maximum; the JPG copies' part is SilverZone-only (copies on Process, ADR-054).
+
+### Behaviour
+
+- `agent/cpu_budget.py` `calculate_cpu_budget`, offline handwriting on, a computer of at most 16 logical processors
+  (`SPLIT_MOST`): reader processes `max(2, round(3n/8))` (`READER_SHARE`; was `max(2, round(n/4))`): 6 processors 2,
+  8 3, 12 4, 16 6. Above 16 the old rule stays (on SilverZone's 28-processor PC with efficiency cores 10 readers were
+  slower than 7). The bubble workers get the rest as before (minus Windows' one and the AI reserve); Balanced by the
+  same 65 % rule. Maximum is Balanced while offline handwriting runs, on every computer (`MAXIMUM_ABOVE_BALANCED = 0`):
+  more bubble workers starved the reader on a computer with efficiency cores and gave nothing on 16 processors.
+- Why: the reader needs about as much processor time as the bubble workers (on SilverZone's emulated office PC, with
+  the card: bubble workers about 170 processor seconds for 2,092 sheets, the reader about 160). With a quarter of the
+  machine it fell behind as soon as the bubble reading got faster, and the run ended with it.
+- Measured in SilverZone (the reading of the same sheets, emulated computers, two runs each, with its JPG copies
+  below normal priority): 6 processors -38 %, 8 -53 %, 12 -16 %, 16 -7 %, 16 with the card off -6 %.
+  Most of the gain on 6 and 8 processors came from the copies no longer taking four processors; in the main CRATOR
+  (no copies beside a run) re-measure the reader's share on its own templates before trusting the numbers, keeping the
+  rule's shape.
+- Readings are not touched: every value of every sheet the same with any split (records, CSV, Excel, Access compared).
+
+### Code to port
+
+`agent/cpu_budget.py`: `READER_SHARE`, `SPLIT_MOST`, `MAXIMUM_ABOVE_BALANCED` and the lines that use them (the
+offline reserve; Maximum capped at Balanced when `offline_handwriting`). Not to port: `jpg_below_normal`, the JPG
+branch of `calculate_cpu_budget`, `src/utils/power.yield_to_reading` / `thread_priority`, `run_compressor_job`'s
+`yield_while` and `reading_goes_on` (SilverZone's copies beside a run).
+
+### Verified
+
+`tests/test_cpu_budget.py` (the table for 1, 2, 4, 6, 8, 12, 16, 20, 28, 32 processors; above 16 the old Balanced;
+Maximum never above Balanced with offline handwriting; without it nothing changed), `tests/test_handwriting_speed.py`
+(the reader's final count:
+Maximum taken as Balanced). In the main CRATOR drop the copies' columns from the table test.
 
 ---
 
