@@ -199,5 +199,28 @@ tags: [crator, history/releases]
   against off, the read-once differences ADR-061 lists for MBDL001; Settings' Check now ready (about 4 times the
   processor); Results, the move switch, the counted file names and the large-runs check passed; healthy `/health` in
   3.7 s after extraction. Setup over an installed copy proved by the installer's code and the October TEST gate only.
+- **23 November 2026: CRATOR 2.5.0 compiled and checked, waiting for the owner's signing.** `launch` `51c053a`
+  (`int-250`: sheets scanned upside down read upright, ADR-063; printed details not read, the correction window,
+  ADR-064; the correction check, round 3 at half resolution, threshold 0.60, ADR-065; the Correction of the sheets its
+  finder flags decided by AI in the Google batch, ADR-066). Full suite on `51c053a`'s tree: 12,891 tests, 12,851
+  passed and the 9 that failed under the 4-shard load passed alone (8 updater redirect tests without the dead proxy,
+  one upside-down timing test), 29 skipped, 2 expected failures; web tests 9 + 139, `tsc` and the Guide check clean;
+  a headless UI check 14 of 14. Build `2.5.0-51c053a-20261123T002610Z`, unsigned (`build_release.ps1 -Production
+  -Unsigned -Version 2.5.0 -ReleaseKeyId rel-2026a`, Nuitka 8 min 55 s; the first attempt stopped in the C
+  compilation on 93 empty entries of the compiler cache left by builds of 17-20 November, removed, nothing else of the
+  cache touched), 1,908 files, 620 MB, seven encrypted models; the frozen launcher; no Defender detection.
+  Pre-signing check (scratchpad `presign_check_250.py`), every row passed: installed from a ZIP made as the release
+  makes it (256,755,217 bytes, 1,908 entries, 645,817,692 expanded, largest ratio 11.6) and extracted by the updater's
+  own `safe_extract`; self-tests 16 + 10 (the correction check included); a copy of Final_Template migrated by the
+  owner's script (one window, Check with AI on, 70 columns, Correction last); MBDL001 (2,727 sheets) by the package
+  and the source, with the graphics card and without: every cell of CSV, Excel and Access the same, card against off
+  the same, the card read on both (the package's own `DirectML.dll`); Settings' Check now ready (0 of 1,536 values
+  different); the 300 twins: the 60 turned read upright and every column equal to the upright twins'; Handwriting Off
+  gives every straightened sheet its Correction, equal to the run with handwriting; Results, the move switch, the
+  counted file names and the large-runs check passed; healthy `/health` in 3.2 s after extraction. One real AI check
+  (the owner's approval): 100 sheets of New_Input2's EBDL006 through the package's own Google batch (the key only in
+  that start's environment): done in 133 s for Rs 3.46; the record's finder flags (50) equal the frozen round-3
+  copy's; Correction is AI's answer on all 50 flagged sheets (12 marked) and 0 on the 50 others; AI's answers equal
+  WP-AI's frozen ones on all 49 sheets it has; the contact values equal WP-AI's source run's on 100 of 100.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

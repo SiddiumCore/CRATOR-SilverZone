@@ -26,8 +26,9 @@ Read this file first when continuing the project. It contains the current design
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
   (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
-  installed on the owner's office PC (ADR-056); 2.4.0 compiled on 16 November 2026 (build
-  `2.4.0-5894717-20261115T222334Z`), checked, waiting for the owner's signing.
+  installed on the owner's office PC (ADR-056); 2.4.0 published on 16 November 2026 (build
+  `2.4.0-5894717-20261115T222334Z`); 2.5.0 compiled on 23 November 2026 (build `2.5.0-51c053a-20261123T002610Z`),
+  checked, waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -406,6 +407,25 @@ Read this file first when continuing the project. It contains the current design
     window pictures. Privacy: for those sheets the printed details' picture goes to Google. Real end-to-end on 100
     EBDL006 sheets: Correction equals WP-AI's frozen answers on all 64 flagged sheets; contact values and every other
     cell identical to `int-250`'s run of the same sheets. Next: the at-once AI paths, "checked by AI" on Results.
+  - **Build 2.5.0 (23 November 2026; WP-K).** `launch` `51c053a` = `int-250` (ADR-063, ADR-064, ADR-065 round 3 at
+    half resolution with threshold 0.60, ADR-066 with its known limit: the finder that sends sheets is round 3's, at
+    most 4 of 360 corrections of the clean set not sent, about 10 % more sheets sent). Full suite 12,851 passed and the
+    9 load failures passed alone, 29 skipped, 2 expected failures; web 9 + 139, `tsc`, the Guide; headless UI 14 of 14.
+    Compiled unsigned (`build_release.ps1 -Production -Unsigned -Version 2.5.0 -ReleaseKeyId rel-2026a`): build
+    `2.5.0-51c053a-20261123T002610Z`, Nuitka 8 min 55 s, `dist/nuitka/package-2.5.0`, 1,908 files, 620 MB, seven
+    encrypted models, the frozen launcher (`99f911ac...a49162`), Defender found nothing. The first attempt stopped in
+    the C compilation: 93 empty entries of Nuitka's compiler cache (`%TEMP%\CRATOR-nuitka\cache\clcache`, made by builds
+    of 17-20 November) taken as hits without an object; those 93 removed, nothing else of the cache touched; its log
+    folder renamed `...T001723Z.failed`. Pre-signing check (scratchpad `presign_check_250.py`), every row passed: the
+    version everywhere; self-tests 16 + 10 with the correction check; a copy of Final_Template migrated by the owner's
+    script (one window, Check with AI on, 70 columns, Correction last in CSV, Excel and Access); MBDL001 package =
+    source cell for cell with the card and without, card = off, the card read with the package's own `DirectML.dll`;
+    Check now ready; the 300 twins (60 turned read upright, every column equal); Handwriting Off gives Correction;
+    Results, the move switch, the counted names, the large-runs check; the ZIP within the updater's limits, the
+    bootstrap the installed launcher, the asset names as for 2.3.3; healthy `/health` 3.2 / 1.5 / 1.5 s. The real AI
+    check through the package's Google batch, 100 EBDL006 sheets of New_Input2: Rs 3.46, 133 s; Correction AI's answer
+    on the 50 flagged sheets and 0 on the others; AI's answers equal WP-AI's frozen ones on the 49 it has; contact
+    values equal to WP-AI's source run's on all 100. Waiting for the owner's signing.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's
