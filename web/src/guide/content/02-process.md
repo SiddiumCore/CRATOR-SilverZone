@@ -24,7 +24,7 @@ Process is the screen CRATOR opens on. Your choices (template, folders, file typ
 | **Sheets** panel | Left | **Scanned sheets folder**, **What to do** (read the sheets, compress scans to JPG, or both), **Save JPG copies in** (when JPG copies are made), the batch name, **Name (optional)** and **Output folder**. |
 | **Output** panel | Left | Result files (CSV, Excel, Access), **Handwriting** (when the template has handwriting boxes), and **Use defaults**. Shown when the sheets are read. |
 | Start bar | Left, bottom | The template name, "scans folder → batch name", and **Start processing** (**Start compression** when only JPG copies are made; **Stop** while running). |
-| Run panel | Right, top | **Ready** with a checklist before a run. From Start, the run: one clock for the whole run and a row for each part (reading, handwriting, JPG copies, AI check, result files, moving the scans), then **Done**, **Stopped** or **Stopped with an error**, until the next Start. |
+| Run panel | Right, top | **Ready** with a checklist before a run. From Start, the run: one clock for the whole run and a row for each part (reading, handwriting, JPG copies, AI check, result files, moving the scans), then **Done**, **Stopped** or **Stopped with an error** (for a while after the run, see [Leaving the screen during a run](guide:process-leave)). |
 | **Recent results** | Right | The last five batches; click one to open it in Results. |
 
 The small **?** next to the title **Process sheets** opens this chapter of the guide.
@@ -574,7 +574,7 @@ When only result files are there (its folder in **Batches** was removed), the me
 
 ![The run panel during a run: Processing with the batch, the number of sheets and the template, the clock at the top right; Reading sheets and Handwriting with their counts, bars, speeds and time left; JPG copies all made, waiting for the reading to end; below them AI check (Google), Result files and Moving the scans, each saying what it waits for](shot:process-running)
 
-From your click on **Start processing** (or **Start compression**) the run panel at the top right shows the run. It stays after the run, until the next Start. Its title says what is happening:
+From your click on **Start processing** (or **Start compression**) the run panel at the top right shows the run, to its end and for a while after it (see [Leaving the screen during a run](guide:process-leave)). Its title says what is happening:
 
 | Title | When |
 |---|---|
@@ -682,7 +682,9 @@ When only JPG copies are made (**Compress scans to JPG** alone), the panel's tit
 ### Leaving the screen during a run {#process-leave}
 <!-- keywords: leave screen, switch screen, close browser, background, come back, reload page -->
 
-The run continues if you open another screen, reload the page or close the browser tab. When you come back to Process, the run panel shows the run again, to its end: the clock keeps counting from the real start of the run, and each row shows its count, its speed and its time left again. When it is done, the batch is also listed under **Recent results** (and the Results badge shows its flagged sheets).
+The run continues if you open another screen, reload the page or close the browser tab. When you come back to Process while it is still going, the run panel picks it up again: the clock keeps counting from the real start of the run, and each row shows its count, its speed and its time left again. When it is done, the batch is also listed under **Recent results** (and the Results badge shows its flagged sheets).
+
+A run started in this window is shown again when you come back to Process after it ended, for 30 minutes after its end, so that you can follow it to the end; for a day when it sent the handwriting to Google, which may still be reading it. After that the **Ready** list comes back, so that an old run does not hide it. After the page is reloaded, or CRATOR is started again, a finished run is not shown again: **Recent results** and the Results screen have it. A new Start always shows the new run.
 
 **Exit CRATOR** in the sidebar does stop the run. A batch that Google is reading goes on: CRATOR checks on it again when it is opened (see [Google batch: AI at half price](guide:results-google-batch)).
 
