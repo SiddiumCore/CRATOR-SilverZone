@@ -11,14 +11,30 @@ class CpuBudget:
     logical_processors: int
     system_reserve: int
     gemini_crop_reserve: int
+    # The JPG copies' workers beside a reading. Held back from the bubble workers, except beside a reading with offline
+    # handwriting (``jpg_below_normal``): there they are not held back and run below normal priority (ADR-059 addendum
+    # of 23 November 2026, ADR-054).
     jpg_worker_reserve: int
     max_omr_threads: int
     recommended_omr_threads: int
     jpg_max_workers: int
     offline_handwriting_reserve: int = 0
+    jpg_below_normal: bool = False
 
     def as_dict(self) -> dict[str, int]:
         return asdict(self)
+
+
+# Offline reader processes beside the bubble workers: 3/8 of the processors (2..12). With 2.5.0's workload (only the
+# contact box read, the correction check in every bubble worker) the reader needs about as much processor time as the
+# bubble workers; a quarter of the machine (the 2.4.0 rule) left it behind as soon as the bubbles got faster
+# (measured on the office PC emulated here, ADR-059 addendum of 23 November 2026).
+READER_SHARE = 3 / 8
+READER_MOST = 12
+# Maximum with offline handwriting: as many bubble workers as Balanced. More starve the reader on a computer with
+# efficiency cores (this PC, 28 processors, 2,092 sheets: Balanced 11 read in 28.5-30.9 s; 12 in 31.4 and 13, 14 and 17
+# in 29.4-32.5 s) and gave nothing on 16 (8: 32.0-32.2 s, 9: 32.0-32.1 s), so Maximum is never slower than Balanced.
+MAXIMUM_ABOVE_BALANCED = 0
 
 
 def calculate_cpu_budget(
@@ -37,9 +53,18 @@ def calculate_cpu_budget(
     system_reserve = min(requested_system, max(0, remaining - 1))
     remaining -= system_reserve
 
-    # JPG compression currently executes at most four concurrent workers.
-    requested_jpg = min(4, logical) if jpg_enabled else 0
-    jpg_reserve = min(requested_jpg, max(0, remaining - 1))
+    # JPG compression currently executes at most four concurrent workers. Beside a reading with offline handwriting the
+    # copies are not held back from the bubble workers: they run below normal priority (agent/app.py) and take only the
+    # processor time the reading leaves (the copies of 2,092 sheets ended half way through a reading that left a third
+    # of the machine idle afterwards); one worker per four processors, at most four.
+    jpg_below_normal = bool(jpg_enabled and offline_handwriting)
+    if jpg_below_normal:
+        jpg_workers = min(4, max(1, logical // 4))
+        jpg_reserve = 0
+    else:
+        requested_jpg = min(4, logical) if jpg_enabled else 0
+        jpg_reserve = min(requested_jpg, max(0, remaining - 1))
+        jpg_workers = jpg_reserve
     remaining -= jpg_reserve
 
     # Gemini HTTP concurrency is independent and spends most of its lifetime
@@ -49,10 +74,9 @@ def calculate_cpu_budget(
     gemini_reserve = min(requested_gemini, max(0, remaining - 1))
     remaining -= gemini_reserve
 
-    # Offline handwriting (PP-OCR, ~20 ms of CPU per text line) is real CPU
-    # work: one reader process keeps up with ~700 four-field sheets/min, so a
-    # quarter of the machine (2..8 processes) keeps pace with the OMR workers.
-    requested_offline = min(8, max(2, round(logical * 0.25))) if offline_handwriting else 0
+    # Offline handwriting (PP-OCR on the processor, or preparing the graphics card's lines, its checks and the guard's
+    # re-reads) is real CPU work: 3/8 of the machine (READER_SHARE, 2..12 processes).
+    requested_offline = min(READER_MOST, max(2, round(logical * READER_SHARE))) if offline_handwriting else 0
     offline_reserve = min(requested_offline, max(0, remaining - 1))
     remaining -= offline_reserve
 
@@ -63,15 +87,19 @@ def calculate_cpu_budget(
     # with 24. Recommend ~65% of the OMR budget, between 8 and 20; small
     # machines keep their previous recommendation.
     recommended = max(1, min(max_omr, max(8, min(20, round(max_omr * 0.65)))))
+    if offline_handwriting:
+        # Maximum never reads slower than Balanced: the bubble workers above Balanced starve the reader.
+        max_omr = min(max_omr, recommended + MAXIMUM_ABOVE_BALANCED)
     return CpuBudget(
         logical_processors=logical,
         system_reserve=system_reserve,
         gemini_crop_reserve=gemini_reserve,
-        jpg_worker_reserve=jpg_reserve,
+        jpg_worker_reserve=jpg_workers,
         max_omr_threads=max_omr,
         recommended_omr_threads=recommended,
         jpg_max_workers=min(4, logical),
         offline_handwriting_reserve=max(1, offline_reserve) if offline_handwriting else 0,
+        jpg_below_normal=jpg_below_normal,
     )
 
 

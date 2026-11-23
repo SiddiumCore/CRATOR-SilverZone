@@ -1771,9 +1771,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
 		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
+		yield_while: Optional[Callable[[], bool]] = None,
 	) -> None:
 		"""``upright``: the run's copies (ADR-063): after the last copy, ``upright(stop_event)`` waits for the reading and
-		names the sheets it read upside down; their copies are made again, upright, before the job ends."""
+		names the sheets it read upside down; their copies are made again, upright, before the job ends. ``yield_while``:
+		the copies beside a reading with offline handwriting (ADR-054, ADR-059): each copy is made below normal priority
+		while ``yield_while()`` is true (the reading goes on), at normal priority once it is false."""
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
 			if not job:
@@ -1813,6 +1816,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		task_iter = iter(tasks)
 		pending = set()
 
+		priority = threading.local()  # each copy thread's priority: below normal while the reading goes on
+
+		def copy_beside_reading(source: str, dest: str, stop: threading.Event) -> None:
+			below = bool(yield_while())
+			if getattr(priority, "below", False) != below:
+				from src.utils.power import yield_to_reading
+
+				yield_to_reading(below)
+				priority.below = below
+			compress_image_file(source, dest, stop)
+
 		def submit_next(executor: ThreadPoolExecutor) -> bool:
 			if stop_event.is_set():
 				return False
@@ -1822,7 +1836,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return False
 			pending.add(
 				executor.submit(
-					compress_image_file,
+					compress_image_file if yield_while is None else copy_beside_reading,
 					task[0],
 					task[1],
 					stop_event,
@@ -2408,11 +2422,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		start: bool = True,
 		done_marker: Optional[Path] = None,
 		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
+		yield_while: Optional[Callable[[], bool]] = None,
 	) -> Dict[str, Any]:
 		"""Start this session's JPG compression job (409 while one is going); ``start=False``: made (queued), started later
 		with its ``thread`` (a run starts it once its sheets are listed, ADR-056). ``loose_into`` / ``under``: where the
 		copies go in Compressed Files (``bundles.copies_layout``). ``done_marker``: written when the job ends, however
-		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059)."""
+		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059). ``yield_while``: see
+		``run_compressor_job``."""
 		with compress_jobs_lock:
 			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
@@ -2443,7 +2459,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		thread = threading.Thread(
 			target=compress_then_mark,
-			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under, upright),
+			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under, upright, yield_while),
 			daemon=True,
 		)
 		job["thread"] = thread
@@ -3230,6 +3246,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 			return turned_scans(outputs_dir / ".crator", run_id)
 
+		def reading_goes_on() -> bool:
+			"""For the run's JPG copies beside offline handwriting (ADR-059 addendum of 23 November 2026): the bubble reading
+			or the handwriting reader is still at work, so the copies stay below normal priority."""
+			if not reading_ended.is_set():
+				return True
+			return contact_proc is not None and contact_proc.poll() is None
+
 		def prepare() -> Optional[Dict[str, Any]]:
 			"""The run's first part, in its own thread (ADR-056): list the sheets once (said as it goes, "Finding sheets:
 			34,000"), check the batch with every sheet, make the output folder ready, hand the list to the readers and start
@@ -3789,9 +3812,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		compression: Optional[Dict[str, Any]] = None
 		compress_error: Optional[str] = None
 		if compressJpg and bundle_root is not None:
-			# The JPG copies are made while the sheets are read, by the workers the CPU budget keeps for them
-			# (the bubble workers were reduced by as many). The run has started: a compression that cannot
-			# start is reported, not a reason to stop the reading.
+			# The JPG copies are made while the sheets are read, by the workers the CPU budget gives them: held back from
+			# the bubble workers, or, beside offline handwriting, below normal priority until the reading has ended
+			# (cpu_budget.jpg_below_normal; ADR-059 addendum of 23 November 2026). The run has started: a compression
+			# that cannot start is reported, not a reason to stop the reading.
 			try:
 				# The scans folder is a bundle itself (MBDL005, perhaps in parts): every copy under its name;
 				# else one folder per bundle folder, as they are (bundles.copies_layout).
@@ -3802,6 +3826,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					start=False,  # started once the sheets are listed (prepare)
 					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
 					upright=turned_after_reading,  # the copies of sheets read upside down, made again upright (ADR-063)
+					yield_while=reading_goes_on if cpu_budget.jpg_below_normal else None,  # below normal while read
 				)
 				compression_job["job"] = job
 				compression = public_compress_status(job, include_logs=False)
