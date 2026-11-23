@@ -223,8 +223,8 @@ tags: [crator, history/releases]
   that start's environment): done in 133 s for Rs 3.46; the record's finder flags (50) equal the frozen round-3
   copy's; Correction is AI's answer on all 50 flagged sheets (12 marked) and 0 on the 50 others; AI's answers equal
   WP-AI's frozen ones on all 49 sheets it has; the contact values equal WP-AI's source run's on 100 of 100.
-- **23 November 2026 (afternoon): CRATOR 2.5.0 rebuilt with the Access file as a Jet 4 `.mdb`, checked, waiting for
-  the owner's signing.** `launch` `4c93cb9` (`f893cf7` and `wp-x`: the Access result file an Access 2002-2003 `.mdb`
+- **23 November 2026 (afternoon): CRATOR 2.5.0 rebuilt with the Access file as a Jet 4 `.mdb`, checked, published
+  15:31 IST.** `launch` `4c93cb9` (`f893cf7` and `wp-x`: the Access result file an Access 2002-2003 `.mdb`
   for the ERP, an older batch's `.accdb` listed and replaced when its files are written again, the Access text
   import's encoding fix; ADR-054 addendum, `Update_this.md` item 47). Full suite 12,912 tests: 12,873 passed and the
   8 updater redirect tests that fail under the dead proxy passed alone, 29 skipped, 2 expected failures; web tests
@@ -241,5 +241,33 @@ tags: [crator, history/releases]
   then read the check's state and followed its job (the source agent, asked three times, never dropped it; not seen
   on the morning's build). The real AI check (the same 100 EBDL006 sheets): Rs 3.46, 204 s, the same results as the
   morning's (50 flagged, 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100).
+- **24 November 2026: CRATOR 2.5.1 compiled and checked, waiting for the owner's signing.** `launch` `8c4b87e`
+  (`int-251` from `53c0555` = the published 2.5.0: `wp-u` with `wp-s`, the processor split for 2.5.0's workload,
+  ADR-059 addendum, and the Process tab made plain, ADR-067; `wp-gd`, the Guide rewritten for it; both merges without
+  a conflict). Full suite 12,966 tests: 12,926 passed and the 8 updater redirect tests that fail under the dead proxy
+  passed alone, 30 skipped, 2 expected failures; web tests 9 + 148, `tsc` and the Guide check clean (16 chapters, 659
+  ids, 71 screenshots); a headless UI check of the new Process tab 44 of 44 (the three handwriting choices, the
+  migration of saved choices, Settings > AI "When AI checks the handwriting", "Access (.mdb)", Save JPG copies in, the
+  run panel during a run without AI and during one whose Google batch could not be sent). Build
+  `2.5.1-8c4b87e-20261123T182205Z`, unsigned (`build_release.ps1 -Production -Unsigned -Version 2.5.1 -ReleaseKeyId
+  rel-2026a`, Nuitka 12 min 56 s; the compiler cache checked first: 2,003 entries, none empty, 0-byte or dangling),
+  1,908 files, 646,079,233 bytes, seven encrypted models, the frozen launcher; Defender found nothing (definitions
+  1.463.429.0). Pre-signing check (scratchpad `presign_check_251.py`, WP-K's 2.5.0 check with two parts added), every
+  row passed: installed from a ZIP made as the release makes it (256,898,991 bytes, 1,908 entries, 646,079,233
+  expanded, largest ratio 11.6) and extracted by the updater's own `safe_extract`; self-tests 16 + 10; the owner's
+  migrated Final_Template copied as it is (one window, Check with AI on, 70 columns, Correction last); MBDL001 (2,727
+  sheets) by the package and the source, with the graphics card and without: every cell of CSV, Excel and Access the
+  same, card against off the same, the card read on both (the package's own `DirectML.dll`); `M1_2727.mdb` a Jet 4
+  database equal cell for cell to the CSV and the Excel file; an older batch's `.accdb` untouched; Settings' Check now
+  ready (0 of 1,536 values different; its answer reached the check script this time); the 300 twins (60 turned read
+  upright, every column equal); Handwriting Off gives Correction; Results, the move switch, the counted file names,
+  the large-runs check; healthy `/health` in 3.7 s after extraction. New: JPG copies of 100 MBDL001 sheets made by the
+  package beside a reading with offline handwriting, into the default folder (`Compressed Files\MBDL001`) and into a
+  chosen folder (`<chosen>\MBDL001`, no Compressed Files made, the scans moved afterwards): 100 copies each, byte for
+  byte the same in both folders, the scans unchanged; the processor split in each run's own status equal to
+  `cpu_budget.py` for this PC (28 logical processors, above the 16 the new split applies to: 2.5.0's split, 13 bubble
+  workers and 7 readers without JPG copies, 10 and 7 with 4 JPG workers at normal priority). The real AI check (the
+  same 100 EBDL006 sheets through the package's own Google batch): Rs 3.46, 204 s, 50 flagged (equal to the frozen
+  round-3 copy), 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

@@ -27,8 +27,9 @@ Read this file first when continuing the project. It contains the current design
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
   (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
   installed on the owner's office PC (ADR-056); 2.4.0 published on 16 November 2026 (build
-  `2.4.0-5894717-20261115T222334Z`); 2.5.0 compiled on 23 November 2026 (build `2.5.0-4c93cb9-20261123T090708Z`, the
-  Access file as a Jet 4 `.mdb`; the morning's `2.5.0-51c053a-20261123T002610Z` superseded, never signed), checked,
+  `2.4.0-5894717-20261115T222334Z`); 2.5.0 published on 23 November 2026, 15:31 IST (build
+  `2.5.0-4c93cb9-20261123T090708Z`, the Access file as a Jet 4 `.mdb`; the morning's `2.5.0-51c053a-20261123T002610Z`
+  superseded, never signed); 2.5.1 compiled on 24 November 2026 (build `2.5.1-8c4b87e-20261123T182205Z`), checked,
   waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
@@ -432,8 +433,8 @@ Read this file first when continuing the project. It contains the current design
     pre-signing check passed every row again, with `M1_2727.mdb` a Jet 4 database equal to CSV and Excel cell for cell
     (package and source) and an older batch's `.accdb` untouched by a plain run; Settings' Check now ran and was ready
     but its answer was dropped on the way to the check script in both runs that day (`WinError 10053`; the script
-    followed the check's job; the source agent never dropped it); the real AI check again Rs 3.46. Waiting for the
-    owner's signing.
+    followed the check's job; the source agent never dropped it); the real AI check again Rs 3.46. Published by the
+    owner on 23 November 2026, 15:31 IST.
   - **Access file as a Jet 4 `.mdb`** (23 November 2026, branch `wp-x`; owner: "Our ERP wants mdb file for Access and
     not accdb"; for a rebuilt 2.5.0; SilverZone only, not in `Update_this.md`; [[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]'s
     addendum). Always `.mdb` (Access 2002-2003), no setting: `Access/M1_2727.mdb`; all three Windows ways make Jet 4
@@ -473,6 +474,20 @@ Read this file first when continuing the project. It contains the current design
     what happens. Save JPG copies in: a folder of the owner's choice (default Compressed Files). The words of the
     drawer, designer and test window follow; a box set to Offline was wrongly said to be never sent to AI. The
     generic part is `Update_this.md` item 49; the Guide is WP-GD's.
+  - **Build 2.5.1 (24 November 2026; WP-REL).** `launch` `8c4b87e` = `int-251` (`53c0555` with `wp-u` and `wp-s`, the
+    processor split and the plain Process tab, and `wp-gd`, the Guide; no merge conflict; version 2.5.1; UI build).
+    Full suite 12,926 passed and the 8 redirect tests alone, 30 skipped, 2 expected failures; web 9 + 148, `tsc`, the
+    Guide; headless UI 44 of 44 on the new Process tab. Compiled unsigned (`build_release.ps1 -Production -Unsigned
+    -Version 2.5.1 -ReleaseKeyId rel-2026a`): build `2.5.1-8c4b87e-20261123T182205Z`, Nuitka 12 min 56 s,
+    `dist/nuitka/package-2.5.1`, 1,908 files, 646 MB, seven encrypted models, the frozen launcher (`99f911ac...a49162`),
+    Defender found nothing; the compiler cache had no damaged entry. Pre-signing check (scratchpad
+    `presign_check_251.py`), every row passed: every row of 2.5.0's (package = source cell for cell on MBDL001 with the
+    card and without, `M1_2727.mdb` Jet 4 = CSV = Excel, an older `.accdb` untouched, Check now ready, the twins,
+    Handwriting Off, the moves, the ZIP within the updater's limits, `/health` 3.7 / 1.5 / 1.5 s) and two new: JPG
+    copies by the package into the default folder and into a chosen folder (100 each, byte for byte the same, the
+    scans unchanged, then moved) and the processor split in the run's own status equal to `cpu_budget.py` for this PC
+    (28 processors: 2.5.0's split, the new one applies up to 16). The real AI check through the package's Google
+    batch, the same 100 EBDL006 sheets: Rs 3.46, 204 s, the same results as 2.5.0's. Waiting for the owner's signing.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's
