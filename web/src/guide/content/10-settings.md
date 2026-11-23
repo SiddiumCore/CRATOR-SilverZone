@@ -35,13 +35,13 @@ Choose **Light** or **Dark**. The whole app switches at once. It is the same set
 These are the same settings as the Output panel of the [Process screen](guide:process-output): changing one place changes the other. They are used for every new run. On the Results screen, **Save result files** and **Read handwriting** also write the file types ticked here (plus any result file the batch already has).
 
 ### Result files {#settings-formats}
-<!-- keywords: result files, CSV, Excel, xlsx, Access, accdb, default formats -->
+<!-- keywords: result files, CSV, Excel, xlsx, Access, mdb, accdb, default formats -->
 
 | Option | Default | Notes |
 |---|---|---|
 | **CSV** | Always on | Cannot be turned off; every run writes a CSV. |
 | **Excel (.xlsx)** | On | Coloured workbook with a **Run info** sheet. |
-| **Access (.accdb)** | Off | Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
+| **Access (.mdb)** | Off | An Access 2002-2003 database (`.mdb`). Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
 See [Result files](guide:process-formats) for what each file contains.
 

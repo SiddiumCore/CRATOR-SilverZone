@@ -287,11 +287,13 @@ A run you stop (or one that fails) never touches the results already in the fold
 > To go back to the previous results after a re-run: close CRATOR, rename the `.crator` folder (for example to `.crator.replaced`), rename `.crator.prev` to `.crator`, start CRATOR, open the batch and click **Save result files**.
 
 ### Access database was not created {#troubleshooting-access}
-<!-- keywords: access not created, accdb missing, access export skipped, microsoft access database engine, could not be replaced, open in another program, read-only accdb -->
+<!-- keywords: access not created, mdb missing, accdb missing, access export skipped, microsoft access database engine, could not be replaced, open in another program, read-only mdb, older accdb left -->
 
 The Access file needs Microsoft Access or the free Microsoft Access Database Engine on Windows (on a Mac, the complete CRATOR app). Without it, the finished panel says *Access database was not created: ...*, and a text file named `<folder>_ACCESS_EXPORT_WARNING.txt` in the results folder explains what to install. The CSV and Excel files are created as usual. Install the engine, then click **Save result files** in Results.
 
-When the reason is *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.*, the `.accdb` file in the results folder is open in Access (or read-only). The same message appears on the finished panel, after **Save result files** and after reading handwriting in Results; the CSV and Excel files are still updated, and on the Results screen the message also says when the Access file in the folder is the older one. Close the database (or make the file writable) and click **Save result files**.
+When the reason is *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.*, the `.mdb` file in the **Access** folder is open in Access (or read-only). The same message appears on the finished panel, after **Save result files** and after reading handwriting in Results; the CSV and Excel files are still updated, and on the Results screen the message also says when the Access file in the folder is the older one. Close the database (or make the file writable) and click **Save result files**.
+
+When the notes say *The older Access file ... .accdb could not be removed (it is open in another program or read-only), so it was left beside the new ... .mdb*, the batch was processed before 23 November 2026 and its old `.accdb` is open in Access. The new `.mdb` is written and current. Close the `.accdb` and click **Save result files** to have it removed, or delete it yourself.
 
 ## Handwriting {#troubleshooting-handwriting}
 <!-- keywords: handwriting, ai, offline reader, names, contact details -->

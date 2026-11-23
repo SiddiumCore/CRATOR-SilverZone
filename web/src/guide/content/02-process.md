@@ -342,7 +342,7 @@ One folder for every batch, for example `D:\OMR_Crator_Process\2. Output`. Leave
 2. Output\
   CSV\               E2_E4_M3_M5_1928.csv     E5-E7_M8_2425.csv   (one file per batch)
   Excel\             E2_E4_M3_M5_1928.xlsx    E5-E7_M8_2425.xlsx
-  Access\            E2_E4_M3_M5_1928.accdb   E5-E7_M8_2425.accdb
+  Access\            E2_E4_M3_M5_1928.mdb     E5-E7_M8_2425.mdb
   Compressed Files\  EBDL002\ EBDL004\ MBDL003\ MBDL005\ EBDL005\ ...
   Batches\           E2_E4_M3_M5\  E5-E7_M8\   (CRATOR's record of each batch)
 ```
@@ -380,19 +380,21 @@ With **Output folder** empty, every batch goes to **Downloads > CRATOR Results**
 The Output panel decides which files are written, how handwriting is read, and how many workers read the sheets. All its controls are locked while a run is going ("Settings are locked while sheets are being processed"). The same result files, handwriting choice and processing performance are also in [Settings > Processing defaults](guide:settings-processing); both places change the same setting.
 
 ### Result files: CSV, Excel, Access {#process-formats}
-<!-- keywords: CSV, Excel, xlsx, Access, accdb, formats, file types, output files -->
+<!-- keywords: CSV, Excel, xlsx, Access, mdb, accdb, Access 2002-2003, ERP, formats, file types, output files -->
 
 | Option | Default | What you get |
 |---|---|---|
 | **CSV** | Always on (cannot be turned off) | `CSV\<batch>.csv` in the output folder: one row per sheet, every value as text (leading zeros kept), readable by any program. |
 | **Excel (.xlsx)** | On | `Excel\<batch>.xlsx`: the same table with coloured cells (yellow needs review, red error, blue edited, orange a `Correction` of 1) and a **Run info** sheet. |
-| **Access (.accdb)** | Off | `Access\<batch>.accdb`: the same table as an Access database. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
+| **Access (.mdb)** | Off | `Access\<batch>.mdb`: the same table as an Access database, in the Access 2002-2003 format (`.mdb`) that the ERP reads. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
 The line under the ticks says where they go: "Each type goes to its own folder in the output folder: CSV, Excel, made when it is first needed." (Access too, when it is ticked).
 
 Columns, unless the template sets another order or other titles (**Column order** on the Results screen or **Columns** in the drawer: every column can be moved, renamed and left out of the files, see [Column order](guide:results-column-order)): `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved for the template), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, each question holds one answer, from the reading the Results screen's **Intelligence** switch shows (on for a new batch: the marking rules' answers), and `Status` and `Review Notes` are of that reading too (see [Intelligence](guide:results-intelligence)). `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet. For a template with handwriting or ICR boxes, the last column is `Handwriting To Check`: the box values of the sheet that are still flagged after reading (and after AI, when it was used), for example `Email_ID, Mobile_Number`, blank when there are none; no other column moves for it. A template whose printed details are checked for corrections (see [Printed details](guide:drawer-printed-details)) has `Correction` after it: `1` for a sheet a student wrote on in the printed details, for your team to check, and `0` for every other sheet, like `Error`; the sheet does not need review for it.
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` in the **Access** folder explains why, and the finished panel may show "Access database was not created: ...".
+
+Batches processed before 23 November 2026 have an `.accdb` file instead (for example `Access\E2_E4_M3_M5_1928.accdb`). The Results screen still lists and opens it (**Open Access database**). The next time that batch's files are written with Access ticked (**Save result files**, a new column order, a handwriting reading), CRATOR writes the `.mdb` and removes that `.accdb`, which held the same batch's earlier results; processing the same bundles again with **Replace it** removes it too, as it removes the rest of the replaced batch's files. A file of another name is never touched. If the `.accdb` is open in Access, it is left in place and the notes say so: close it and click **Save result files** again.
 
 ### Handwriting: As set in the template, Offline only or Off {#process-handwriting}
 <!-- keywords: handwriting, read handwriting, as set in the template, offline only, offline, ai, off, per box, read with, box setting, side panel, contact details, name, email, mobile, free text, several values, left blank -->
@@ -502,7 +504,7 @@ When to change it: keep **Balanced** for everyday batches; choose **Maximum** on
 
 **Use defaults** at the top right of the Output panel ("Puts the output settings back to their default values.") sets:
 
-- result files: **CSV** and **Excel (.xlsx)** on, **Access (.accdb)** off;
+- result files: **CSV** and **Excel (.xlsx)** on, **Access (.mdb)** off;
 - **Handwriting**: **As set in the template** (only considered when the template has handwriting boxes);
 - **Processing performance**: **Balanced**.
 
@@ -680,7 +682,7 @@ Yellow notes under the summary line point out partial problems. The results are 
 | "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest." | You clicked **Stop handwriting only**, or the handwriting process ended early. The values read so far are in the results. Use **Continue reading handwriting (n left)** on the Results screen to read the other sheets. |
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
-| "Access database was not created: ..." | Install Microsoft Access or the Microsoft Access Database Engine, then click **Save result files** on the Results screen (with **Access (.accdb)** still ticked). Or untick **Access (.accdb)** if you do not need it. When the reason is "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.", close the `.accdb` file in Access (or make it writable) and click **Save result files**. |
+| "Access database was not created: ..." | Install Microsoft Access or the Microsoft Access Database Engine, then click **Save result files** on the Results screen (with **Access (.mdb)** still ticked). Or untick **Access (.mdb)** if you do not need it. When the reason is "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.", close the `.mdb` file in Access (or make it writable) and click **Save result files**. |
 | "The result files were not written (writing the result files): ... The sheets are read and saved: open the batch in Results and click Save result files to write them." | Every sheet was read and the batch is in **Results**; only its result files could not be written (the reason follows the step: for example a full disk, or the run was stopped while the files were written). Fix the reason, then click **Save result files** on the Results screen. |
 | "The scans were not moved: they are still in the scanned sheets folder. Once the result files are written, Move now on the Results screen moves them." | Shown with the line above when **Move the scans out when the batch is done** was on: scans move only after a batch is done. Click **Save result files**, then **Move now** on the Results screen. |
 | "The result files of the batch this run replaced were not removed: the result files were being written at that moment. Delete those with the old number of sheets in the output folder's CSV, Excel and Access folders." | You chose **Replace it** for the same bundles with another number of sheets, and the batch's files were being written by **Save result files** (in another window) when the run ended. The new files are written; delete the old ones (for example `E2_E4_1900.csv` beside `E2_E4_1928.csv`). |
