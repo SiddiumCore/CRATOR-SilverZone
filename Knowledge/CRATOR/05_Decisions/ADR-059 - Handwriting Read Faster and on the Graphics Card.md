@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [windows]
-last_verified: 2026-11-14
+last_verified: 2026-11-23
 tags: [crator, decision/adr, handwriting, offline-reader, performance, directml, silverzone]
 ---
 
@@ -700,3 +700,101 @@ line) are 44% of every sheet's (448-sheet sample, padded width), on the card and
   panel says the graphics-card part is not installed and starts nothing, so it can ship before the packaging change;
   the main CRATOR's frozen build must keep `main.py --hwCheck` reachable in its runner (it is in `main()`, before the
   argument parser, like `--self-test`).
+
+## Addendum (23 November 2026): the processor split for 2.5.0's workload (2.5.1)
+
+- **Owner:** 2.5.0 on his office PC shows "no speed improvement"; approved "utilising the whole PC", with no change of
+  quality in any way. Work package WP-S (branch `wp-s`).
+- **The office run (its logs, 2,093 JPG sheets of three bundles, Offline only, the card, JPG copies on).** 16 logical
+  processors (AMD family 25 model 80, 3.8 GHz: a Ryzen 7 5700G; the budget's 7 bubble threads, 4 readers, the card
+  check's 14 processes all say 16), GTX 1650, 32 GB. Bubble reading 88.7 s (7 threads in 3 processes, 3+2+2); the
+  handwriting 260 sheets behind when it ended and done 6.3 s later (+7 and +3 readers); finish 2.0 s: 97.8 s to the
+  result files (about 78 min per lakh). Card busy 78.0 s of the 95 s reading (82 %), 77 batch shapes, 103 checks
+  taking 97.8 s of the readers' processor time, 2,123 of 7,469 lines read again by the guard. When the copies ended is
+  not recorded (their marker waits for the reading, ADR-063).
+- **Emulated here.** The agent and every process it starts on the 16 logical processors of the 8 performance cores
+  (affinity, inherited by every child: checked per process) and `os.cpu_count()` 16 (a private `sitecustomize`), the
+  RTX 4060, an export of `53c0555`, the same three bundles (2,092 sheets; his folder had one more), a copy of
+  Final_Template. Every reading equals the office PC's on all 2,092 sheets (129,704 record cells, 8,368 handwritten
+  values, the status). The office PC is 2.7 to 3.8 times slower than this emulation (bubble stage 88.7 against 33 s;
+  Settings' card check: processor 9.54 against 36.6 test sheets a second, card 57.0 against 144.5); a 5700G should be
+  about 1.5 times slower: his power plan, memory and clocks are being asked.
+- **What decides a run.** 2.5.0 read the 2,092 sheets in 34.2-34.8 s (8 runs; bubbles end 32.9-33.4, handwriting
+  0.9-1.8 s later). The copies ended half way (16 s); after that a third of the 16 processors sat idle. Processor
+  seconds: bubble workers about 170, the handwriting about 160 even with the card (the readers 111: the guard's
+  re-reads about 62, the checks about 31, preparing about 18; the card's process 24; the reader's main process 23),
+  the copies about 61. More bubble workers alone only moved the limit: 10 or 11 bubble threads ended the bubbles at
+  22.6-24.4 s and the handwriting at 36.2-36.7 s. 2.4.0's split was made when the handwriting was the heavy part:
+  2.4.0 on the same emulated PC read the batch in 63.0-63.5 s (handwriting 22,609 lines; bubbles 24.5-25.2 s), 2.5.0
+  in 34.4-34.9 s; the correction check made 2.5.0's bubble stage 47 % more costly (117 to 172 processor seconds).
+
+### Decisions
+
+1. **Reader processes** beside the bubble workers on a computer of at most 16 logical processors
+   (`cpu_budget.SPLIT_MOST`): `max(2, round(3n/8))` (`READER_SHARE`; was a quarter): 6 processors 2, 8 3, 12 4, 16 6.
+   Above 16 the 2.5.0 rule stays (a quarter, 2 to 8; the copies held back): on this PC (28 processors, efficiency
+   cores) 10 readers read the batch in 31.4-32.5 s against 2.5.0's 7 in 30.0-31.8 s (same sessions), 10 readers with
+   10 bubble threads 32.4-32.5 s, 8 readers with 12 bubble threads 32.9 s, and 2.5.0's 7 readers with the copies below
+   normal 30.7-31.6 s: no gain there, so 2.5.0's Balanced is kept exactly.
+2. **The JPG copies beside a reading with offline handwriting** (up to 16 processors) are no longer held back from the
+   bubble workers (`cpu_budget.jpg_below_normal`): `min(4, max(1, n // 4))` workers (`jpg_worker_reserve` keeps naming the copies'
+   workers, so the Process screen's line is unchanged), each copy made at below-normal thread priority while the
+   bubble reading or the handwriting reader is still at work and at normal priority after
+   (`src/utils/power.yield_to_reading`, `agent/app.py` `reading_goes_on`, `run_compressor_job(yield_while=...)`). They
+   take only the time the reading leaves. The scans' move waits for them as before (`run_end.after_run(wait_for=...)`).
+   Without offline handwriting (Handwriting Off, AI only) and above 16 processors the copies are held back as in 2.5.0.
+3. **Bubble workers**: `n - 1 - readers - AI reserve` (minus the copies above 16 processors, as before); Balanced by
+   the same 65 % rule as before; with offline handwriting Maximum is Balanced on every computer
+   (`MAXIMUM_ABOVE_BALANCED = 0`): on this PC more bubble workers than Balanced starved the reader (with 10 readers:
+   11 bubble threads 28.5-30.9 s; 12: 30.9-31.4; 13: 29.4-29.9; 14: 30.1-30.8; 17: 30.8-32.5) and on 16 they gave
+   nothing (8: 32.0-32.2 s, 9: 32.0-32.1 s), so Maximum can never read slower than Balanced. Resulting table (readers /
+   bubble threads / JPG workers): 1 1/1/1, 2 1/1/1, 4 2/1/1, 6 2/3/1, 8 3/4/2, 12 4/7/3, 16 6/8/4 (copies below
+   normal); 20 5/8/4, 28 7/10/4, 32 8/12/4 (2.5.0's Balanced, copies held back).
+4. **Unchanged:** the AI reserve, the system's one, the reader's growth once the bubbles and the copies are done
+   (`hwProcessesAfter`, `handwriting_processes_final`; with the new split little is left for it), the card, the
+   guard, the checks against the processor, every reading.
+
+### Measured (2,092 sheets unless said; the end of the reading = bubbles and handwriting done; two runs each)
+
+| Computer (emulated) | 2.5.0 | this split | change |
+|---|---|---|---|
+| 6 processors (867 sheets) | 52.9 / 53.2 s | 32.8 / 32.5 s | -38 % |
+| 8 processors (867 sheets) | 51.0 / 51.9 s | 24.5 / 24.0 s | -53 % |
+| 12 processors | 47.0 / 47.0 s | 39.9 / 39.3 s | -16 % |
+| 16 processors (the office PC) | 34.2-34.8 s (8 runs) | 32.0 / 32.2 s | -7 % |
+| 28 processors (this PC, Balanced) | 30.0-31.8 s (7 runs) | 2.5.0's split kept (10 readers: 28.5-32.5 s) | none |
+| 16, card off | 41.8 / 42.1 s | 39.1 / 39.6 s | -6 % |
+| 16, Google batch (the local stages) | 34.9 / 35.3 s | 33.2 / 31.7 s | -7 % |
+
+The copies ended before the result files were written in every run except on 6 processors (up to 1.8 s after; the
+move waits). 2.5.0 gave the bubble workers 1 thread on 6 and on 8 processors with JPG copies and offline handwriting
+(4 to the copies): the small computers gain most. Readings: every pair compared equal, record values, status, issues,
+the correction check, the straightening, the handwriting rows, the CSV byte for byte, and the 2,092 JPG copies byte for
+byte. Also tried and not taken: the bubble reader at below-normal priority (no better than the copies below normal,
+and it would slow a run whenever the owner works beside it); more readers (8 on 16: no better, also with the card
+off); bubble workers above Balanced (above); the copies below normal with 2.5.0's split (no gain).
+
+The final code against 2.5.0 on the emulated office PC, the same 2,092 sheets: Balanced gave 8 bubble threads in 4
+processes, every sheet handed over to the reader; every record value, every handwriting row, the CSV byte for byte,
+the `.mdb` cell for cell (70 columns x 2,092 rows through ACE) and the 2,092 JPG copies byte for byte equal. Its
+timing in one session (with about two processors of other programs' work on this PC): 16 processors 34.1 / 33.0 s
+against 2.5.0's 35.9 / 35.6 s (-6 %); 8 processors 24.8 s and 6 processors 33.0 s (867 sheets; 2.5.0 51-53 s);
+card off 40.3 s (2.5.0 41.8 / 42.1 s earlier).
+
+### The checks and the guard (asked, not changed)
+
+On the emulated office PC the readers' processor time is 55 % the guard's re-reads (28 % of the contact lines lie near
+a decision), 28 % the checks against the processor (about 70 of the 92 are each batch shape's first, the rest the
+random 1 in 20) and 17 % preparing. Measured: the random checks off saved 10 processor seconds and 0.7 s of 34.5
+(2 %); the guard off (measurement only) 4 s (11 %). Lowering the random rate keeps item 32's guarantee only with a
+lower limit: at 1 in 50 the gap to the unchecked lines grows to 2.9e-4 x ln 50 = 1.13e-3 and `AUDIT_LIMIT` must fall to
+0.0045 (3.04 x (1.48e-3 + 1.13e-3) = 7.94e-3 < EPS / 2), for about 1.5 % of a run's processor time. Checking only
+until the card has proven itself in the reading leaves the unchecked share unbounded (about 1,500 times the checked at
+1 lakh: the limit would have to come down to the level of a healthy card) and a card that goes wrong later in a
+reading would never be caught or its sheets read again: a weaker guarantee. Both left as they are.
+
+### Expected on the office PC (an estimate, not measured there)
+
+The split's -7 % on the reading there: about 97.8 to 91-93 s for the same batch (78 to about 72-74 min per lakh). His
+card was 82 % busy; a shorter reading brings it nearer its limit, where the hybrid reads sheets beside it with the six
+readers. The larger question is why his processor is 2.7-3.8 times slower than expected (asked).

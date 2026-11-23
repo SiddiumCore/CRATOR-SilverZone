@@ -731,10 +731,10 @@ export function ZoneInspector({
 									)
 									: outputs.length > 1
 										? valueBoxes
-											? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, or unsure sheets are sent to AI, each value is first read offline from its own box."
-											: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values): draw a box for each value to read it offline."
-										: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
-								: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
+											? "Read with AI when sheets are processed. Each value is first read on this computer from its own box; with Without AI, only there."
+											: "Read with AI when sheets are processed. With Without AI on the Process screen, this box is left empty (it holds several values): draw a box for each value to read it on this computer."
+										: "Read with AI when sheets are processed. With Without AI on the Process screen, it is read on this computer."
+								: "Read on this computer when sheets are processed. With AI check on the Process screen sends only its unclear values to AI."
 						}
 					>
 						<Segmented
@@ -754,15 +754,15 @@ export function ZoneInspector({
 									value: "local",
 									label: "Offline (on this computer)",
 									tip: "Offline (on this computer)",
-									tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. One value per box: draw one zone for each value.",
-									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values: keep it set to AI. With a box drawn for each value, Offline only and “Send unsure sheets to AI” read them on this computer first." : undefined,
+									tipDesc: "Free, read on this computer. With AI check on the Process screen, only its unclear values go to AI. One value per box: draw one zone for each value.",
+									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values: keep it set to AI. With a box drawn for each value, the reader on this computer reads them first." : undefined,
 								},
 								{
 									value: "gemini",
 									label: "AI (most accurate)",
 									tip: "AI (most accurate)",
 									tipDesc: ai.configured
-										? "Best on messy writing, and can read several values from one box. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen."
+										? "Best on messy writing, and can read several values from one box. Read with AI when sheets are processed, unless Without AI is chosen on the Process screen."
 										: "Best on messy writing, and can read several values from one box. This computer has no AI key yet: choosing AI asks for one.",
 								},
 							]}
@@ -777,7 +777,7 @@ export function ZoneInspector({
 							help={
 								engine === "local"
 									? "Limits what the reader may return, which removes most misreads (an O in a mobile number is read as 0)."
-									: "How the offline reader reads this box (Offline only, or unsure sheets sent to AI), and what the check below expects of every reading, AI's too."
+									: "How the reader on this computer reads this box (before AI checks it, or with Without AI), and what the check below expects of every reading, AI's too."
 							}
 						/>
 					)}
@@ -822,8 +822,8 @@ export function ZoneInspector({
 					{outputs.length > 1 && (
 						<p className="xsmall muted" data-value-boxes={boxCount}>
 							{valueBoxes
-								? "Each value has its own box. Offline only and “Send unsure sheets to AI” read each box on this computer; AI reads the whole box, so it also sees writing that ran past a value's box (an e-mail address that did not fit)."
-								: `Boxes drawn: ${boxCount} of ${outputs.length}. Draw a box for each value so the offline reader can read this box; until then Offline only leaves it blank.`}
+								? "Each value has its own box. The reader on this computer reads each box; AI reads the whole box, so it also sees writing that ran past a value's box (an e-mail address that did not fit)."
+								: `Boxes drawn: ${boxCount} of ${outputs.length}. Draw a box for each value so the reader on this computer can read this box; until then Without AI leaves it empty.`}
 						</p>
 					)}
 					{<Field

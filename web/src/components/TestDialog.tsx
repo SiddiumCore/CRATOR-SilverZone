@@ -42,7 +42,7 @@ export function TestDialog({
 }) {
 	const { prefs, setPrefs, toast, ai } = useApp();
 	// Handwriting is read as the Process screen's choice reads it: each box as set in the
-	// template (the boxes set to AI with AI once AI is set up), Offline only, or Off.
+	// template (With AI check: the boxes set to AI with AI once AI is set up), Without AI, or Don't read (ADR-067).
 	const handwritingEngine = prefs.handwriting;
 	const boxesSetToAi = document ? document.crator.zones.filter((zone) => zone.kind === "handwriting" && zone.engine !== "local").length : aiBoxes;
 	const testUsesAi = handwritingEngine === "template" && ai.configured && (boxesSetToAi ?? 1) > 0;
@@ -253,7 +253,7 @@ export function TestDialog({
 				{testUsesAi && (
 					<p className="xsmall muted hw-note">
 						<PencilLine size={13} aria-hidden />
-						<span>The boxes set to AI are read with AI, as set in the template: one request per sample sheet. Choose Offline only on the Process screen to test without AI.</span>
+						<span>The boxes set to AI are read with AI: one request per sample sheet. Choose Without AI on the Process screen to test without AI.</span>
 					</p>
 				)}
 				{error && <Notice tone="error">{error}</Notice>}
@@ -406,20 +406,20 @@ function writtenOn(issues: { code: string }[]): boolean {
 /** One line on how the test read the handwriting (as the Process screen's Handwriting choice reads it). */
 function testHandwritingText(hw: TestHandwriting): string {
 	const quote = (names: string[]) => names.map((name) => `“${name}”`).join(", ");
-	if (hw.reader === "off") return "Handwriting is not read: Off is chosen on the Process screen.";
+	if (hw.reader === "off") return "Handwriting is not read: Don\u2019t read is chosen on the Process screen.";
 	const blank = hw.skipped.length ? ` ${quote(hw.skipped)} ${hw.skipped.length === 1 ? "holds" : "hold"} several values, which only AI can read: ${hw.skipped.length === 1 ? "it stays" : "they stay"} blank.` : "";
 	if (hw.noKey) {
 		// As set in the template without an AI key: read as a run reads them.
 		if (!(hw.aiReadOffline ?? []).length) return `AI is not set up on this computer, so ${quote(hw.skipped)} ${hw.skipped.length === 1 ? "stays" : "stay"} blank: ${hw.skipped.length === 1 ? "it holds" : "they hold"} several values, which only AI can read.`;
-		return `AI is not set up on this computer, so the boxes set to AI${hw.skipped.length ? " that the offline reader can read" : ""} were read offline, as a run reads them.${blank}`;
+		return `AI is not set up on this computer, so the boxes set to AI${hw.skipped.length ? " that this computer can read" : ""} were read on this computer, as a run reads them.${blank}`;
 	}
 	if (hw.ai.length) {
 		const failed = hw.failed ? ` AI could not read them on ${hw.failed} sample ${hw.failed === 1 ? "sheet" : "sheets"}: ${hw.error ?? "no answer"}.` : "";
-		const offline = hw.offline.length ? " The boxes set to Offline were read offline." : "";
-		return `The boxes set to AI were read with AI, as set in the template: one request per sample sheet (testing the same sheets again reuses the answers).${offline}${failed}`;
+		const offline = hw.offline.length ? " The boxes set to Offline were read on this computer." : "";
+		return `The boxes set to AI were read with AI: one request per sample sheet (testing the same sheets again reuses the answers).${offline}${failed}`;
 	}
-	if (hw.reader === "local") return `Handwriting read offline: Offline only is chosen on the Process screen.${blank}`;
-	return `Handwriting read offline, as set in the template.${blank}`;
+	if (hw.reader === "local") return `Handwriting read on this computer: Without AI is chosen on the Process screen.${blank}`;
+	return `Handwriting read on this computer, as set in the template.${blank}`;
 }
 
 function describeOffset(dx: number, dy: number): string {

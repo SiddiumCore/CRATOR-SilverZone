@@ -8,14 +8,8 @@ export const DEFAULT_SECOND_MARK: SecondMark = "decide";
 export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; description: string }> = [
 	{
 		value: "decide", label: "Decide",
-		description: "Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, "
-			+ "and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, "
-			+ "and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts, and a cross "
-			+ "beside another mark cancels its bubble (alone it is the answer). A lighter mark nearly as dark as the answer "
-			+ "counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. Of two letters in "
-			+ "pencil, a mark under 60% as dark as the other is left out (an erasure, a stray stroke, a light tick). No flags. "
-			+ "Each sheet is also read the standard way (as Flag if strong): Results and the result files show the rules' answers "
-			+ "while Intelligence is on (how a new batch opens) and the standard reading when it is off.",
+		// One line on the Process screen (ADR-067); the rules themselves are in the Guide (Second mark: Decide).
+		description: "Answers every question by the team's marking rules, and never stops to ask. The Guide lists the rules.",
 	},
 	{
 		value: "ignore", label: "Ignore it",

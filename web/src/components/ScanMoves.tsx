@@ -39,14 +39,14 @@ export function ScanMovesField({ plan, disabled }: { plan: ScanPlan | null; disa
 				onChange={(on) => setPrefs({ moveScans: on })}
 				disabled={disabled}
 				label="Move the scans out when the batch is done"
-				description="Sheets read go to Processed_files. Sheets that could not be read (corner marks not found, sheet not straight, picture unreadable) go to Error_files. Each keeps its folder. A sheet without a barcode counts as read."
+				description="Read sheets go to Processed_files, unreadable ones to Error_files."
 			/>
 			{prefs.moveScans && (
 				<>
 					<Field label="Processed_files folder">
 						<PathPicker value={prefs.processedDir} placeholder="In the scanned sheets folder" onPick={() => void choose("processedDir")} onClear={prefs.processedDir ? () => setPrefs({ processedDir: null }) : undefined} disabled={disabled} />
 					</Field>
-					<Field label="Error_files folder" help="CRATOR remembers these folders. The result files keep showing where each sheet was scanned.">
+					<Field label="Error_files folder">
 						<PathPicker value={prefs.errorDir} placeholder="In the scanned sheets folder" onPick={() => void choose("errorDir")} onClear={prefs.errorDir ? () => setPrefs({ errorDir: null }) : undefined} disabled={disabled} />
 					</Field>
 					{plan?.moveProblem && <Notice tone="warning" title="Choose other folders">{plan.moveProblem}</Notice>}
@@ -68,13 +68,14 @@ function leftReasons(moves: ScanMoves): string {
  * its own, shown only when there is something to say; ``offerMove``: a batch never moved offers Move now;
  * ``onSettled``: called once a move has ended, so the page can look at the scans folder again). The finished panel
  * asks for a few seconds while no move is there yet: the run's last act asks for it just after the run ends. */
-export function ScanMovesStatus({ dir, offerMove = false, panel = false, onSettled }: { dir: string; offerMove?: boolean; panel?: boolean; onSettled?: () => void }) {
-	const body = useScanMovesBody(dir, offerMove, panel, onSettled);
+export function ScanMovesStatus({ dir, offerMove = false, panel = false, problemsOnly = false, onSettled }: { dir: string; offerMove?: boolean; panel?: boolean; problemsOnly?: boolean; onSettled?: () => void }) {
+	// ``problemsOnly`` (the Process screen, whose run panel shows the move itself, ADR-067): only what needs doing.
+	const body = useScanMovesBody(dir, offerMove, panel, onSettled, problemsOnly);
 	if (!body) return null;
 	return panel ? <Panel title="Scans after reading">{body}</Panel> : body;
 }
 
-function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean, onSettled?: () => void): JSX.Element | null {
+function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean, onSettled?: () => void, problemsOnly = false): JSX.Element | null {
 	const { toast, prefs } = useApp();
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
@@ -143,6 +144,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	}
 	const moved = (moves.moved?.processed ?? 0) + (moves.moved?.errors ?? 0);
 	const total = moves.total ?? 0;
+	if (problemsOnly && (active || (moves.state === "done" && !(moves.left ?? 0)))) return null;
 	if (active) {
 		return (
 			<div className="col gap-2">

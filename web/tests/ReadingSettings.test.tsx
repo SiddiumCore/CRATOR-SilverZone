@@ -130,7 +130,7 @@ test("with Decide, Light marks can be changed and says what it is used for (4 No
 	assert.ok(light.every((button) => !button.props.disabled && button.props["aria-disabled"] !== true));
 	act(() => light[1].props.onClick());
 	assert.equal(chosen, "sensitive");
-	assert.match(textOf(renderer.toJSON()), /With Decide: used for roll numbers and other codes, and for the standard reading \(Intelligence off\)\./);
+	assert.match(textOf(renderer.toJSON()), /With Decide: used for roll numbers and other codes only; the marking rules read the questions\./);
 	const other = mount(<ReadingSettings {...props} second="strong" />);
 	assert.doesNotMatch(textOf(other.toJSON()), /With Decide/);
 });

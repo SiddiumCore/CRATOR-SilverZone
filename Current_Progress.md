@@ -444,6 +444,35 @@ Read this file first when continuing the project. It contains the current design
     on a private agent: CSV = Excel = `.mdb` cell for cell (2,727 x 70), header `Standard Jet DB` version 1; a batch made
     by `f893cf7` (`M1_2727.accdb`) listed, opened, and Save result files left only `M1_2727.mdb`. The text-import fix is
     generic: `Update_this.md` item 47.
+  - **The processor split for 2.5.0's workload** (23 November 2026, branch `wp-s` from `53c0555`, for 2.5.1; owner:
+    2.5.0 showed "no speed improvement" on his office PC; approved "utilising the whole PC", quality not changed in any
+    way; [[Knowledge/CRATOR/05_Decisions/ADR-059 - Handwriting Read Faster and on the Graphics Card|ADR-059]]'s
+    addendum, ADR-054's note). His run (16 logical processors, GTX 1650, 2,093 sheets): bubbles 88.7 s, handwriting
+    6.3 s after, 97.8 s in all; emulated here on the 16 performance-core processors (affinity + `os.cpu_count()` 16,
+    every reading equal to his PC's on 2,092 sheets) 2.5.0 left a third of the machine idle once the JPG copies were
+    done, and more bubble workers alone made the handwriting the limit (it needs as much processor time as the bubble
+    workers even with the card). Now with offline handwriting on up to 16 processors: readers `max(2, round(3n/8))`
+    (was a quarter), the JPG copies not held back but below normal priority while the reading goes on, the bubble
+    workers the rest; Maximum = Balanced everywhere; above 16 processors 2.5.0's Balanced (10 readers were slower on
+    this 28-processor PC); without offline handwriting nothing changed. Reading time, emulated, two runs each:
+    6 processors -38 %, 8 -53 %, 12 -16 %, 16 -7 % (final code -6 %), card off -6 %, Google batch -7 %; every record,
+    CSV, `.mdb` cell and JPG copy equal to 2.5.0 (2,092 sheets). His PC is 2.7 to 3.8 times slower than the emulation
+    (a 5700G should be about 1.5): power plan, memory and clocks asked of the owner. 2.4.0 on the same emulated PC:
+    63 s against 2.5.0's 34.5 s (the correction check made the bubble stage 47 % costlier). The generic part (the
+    reader's share, Maximum) is `Update_this.md` item 48.
+  - **The Process tab made plain** (23-24 November 2026, branch `wp-u` from `wp-s` `b16ea39`, for 2.5.1; owner's list of
+    23 November 2026, design approved from the mock-ups; [[Knowledge/CRATOR/05_Decisions/ADR-067 - The Process Tab Made Plain|ADR-067]]):
+    Handwriting is one choice, With AI check / Without AI / Don't read (one line each), the same requests as before
+    but "Unsure sheets now" (now the half-price batch, said once) and two corners of AI-only templates; the request
+    and the worker split from one plan (the old screen asked for an AI reading's split in his mode: 6 processors 1
+    bubble worker instead of 3); Settings > AI: When AI checks the handwriting (After / During the reading);
+    Processing performance only in Settings. One run panel: reading, handwriting, JPG copies, AI check, result
+    files and the scans moved as rows with speed and time left and what each waits for; one clock until the last
+    part, Google's answers included. The JPG copies stuck at 100 % (17.7 s of 25 on 300 sheets: waiting for the
+    reading to turn upside-down copies, never said) and the frozen count during the handwriting's tail now say
+    what happens. Save JPG copies in: a folder of the owner's choice (default Compressed Files). The words of the
+    drawer, designer and test window follow; a box set to Offline was wrongly said to be never sent to AI. The
+    generic part is `Update_this.md` item 49; the Guide is WP-GD's.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

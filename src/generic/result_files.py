@@ -232,6 +232,62 @@ def compressed_folder(root: Path) -> Path:
     return Path(root) / COMPRESSED_FOLDER
 
 
+def _same_or_inside(path: Path, parent: Path) -> bool:
+    try:
+        Path(path).resolve().relative_to(Path(parent).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def copies_folder_problem(copies: Any, scans: Optional[Path] = None, output_root: Optional[Path] = None,
+                          moved_to: Iterable[Optional[Path]] = ()) -> Optional[str]:
+    """Why ``copies`` cannot hold the JPG copies of ``scans`` (the Process screen's "Save JPG copies in", ADR-067), or
+    None. The chosen folder holds the bundle folders directly (``<copies>\\EBDL002\\...``), as ``Compressed Files`` does.
+    Refused: not a full path; the scans folder, a folder inside it or a folder it is in (the copies would be read as
+    scans next time, or the scans copied into themselves); one of CRATOR's own folders or a folder inside one (a
+    batch's record, the Batches, CSV, Excel or Access folder of an output folder); the output folder itself (it holds
+    the result folders); a Processed_files or Error_files folder, or a folder inside one (``moved_to``: the folders
+    the scans are moved to; a moved scan and its copy would have the same name in the same place). A ``Compressed
+    Files`` folder, of this output folder or another, is a good place."""
+    text = str(copies or "").strip()
+    if not text:
+        return "Choose a folder for the JPG copies."
+    folder = Path(text).expanduser()
+    if not folder.is_absolute():
+        return "Choose a full folder path for the JPG copies (for example D:\\JPG copies)."
+    if scans is not None:
+        if _same_or_inside(folder, scans):
+            return ("The JPG copies cannot be saved in the scanned sheets folder or a folder inside it: they would be read "
+                    "as scans next time. Choose another folder.")
+        if _same_or_inside(scans, folder):
+            return f"The scanned sheets folder is inside \u201c{folder.name or folder}\u201d: choose a folder for the JPG copies outside it."
+    if output_root is not None and Path(output_root).is_absolute():
+        try:
+            same_root = Path(output_root).resolve() == folder.resolve()
+        except OSError:
+            same_root = False
+        if same_root:
+            return (f"\u201c{folder.name or folder}\u201d is the output folder: it holds the CSV, Excel, Access and Batches "
+                    "folders. Choose a folder inside it, such as Compressed Files, or another folder.")
+    for kept in moved_to:
+        if kept is not None and _same_or_inside(folder, Path(kept)):
+            return (f"\u201c{Path(kept).name}\u201d is where the scans are moved after reading: choose another folder for "
+                    "the JPG copies.")
+    for part in reversed([folder, *folder.parents]):
+        name = part.name
+        if not name or part.parent == part:
+            continue
+        lowered = name.lower()
+        if lowered.startswith(".crator"):
+            return f"\u201c{name}\u201d is CRATOR's own record of a batch: choose another folder for the JPG copies."
+        if lowered in ("processed_files", "error_files"):
+            return f"\u201c{name}\u201d is where scans are moved after reading: choose another folder for the JPG copies."
+        if lowered in MADE_FOLDERS and lowered != COMPRESSED_FOLDER.lower() and (part.parent / BATCHES_FOLDER).is_dir():
+            return f"\u201c{name}\u201d is a folder CRATOR makes for the result files: choose another folder for the JPG copies."
+    return None
+
+
 # The folders CRATOR makes inside an output folder (lower case: Windows names ignore case).
 MADE_FOLDERS = {name.lower() for name in (BATCHES_FOLDER, COMPRESSED_FOLDER, *TYPE_FOLDERS.values())}
 

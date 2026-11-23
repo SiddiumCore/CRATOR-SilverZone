@@ -1024,7 +1024,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         }
 
     @router.get("/batches/plan")
-    async def plan_batch_files(input: str, output: Optional[str] = None, move: int = 0, processed: Optional[str] = None, errors: Optional[str] = None):
+    async def plan_batch_files(input: str, output: Optional[str] = None, move: int = 0, processed: Optional[str] = None, errors: Optional[str] = None,
+                               copies: Optional[str] = None):
         """``plan_batch``'s answer (below) and, for the scans read going to Processed_files / Error_files (ADR-057):
         ``scansBusy`` (an earlier batch's scans are being moved out: Start waits), ``scansLeft`` (some could not be
         moved), ``movesOff`` (the folder is inside Processed_files / Error_files), ``moveProblem`` (with ``move=1``:
@@ -1049,6 +1050,15 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 root = Path(output).expanduser() if output else None
                 answer["moveProblem"] = choice_problem(scans, {"on": True, "processed": processed or None, "errors": errors or None},
                                                        root if root is not None and root.is_absolute() else None)
+            if copies and copies.strip():
+                # "Save JPG copies in" (ADR-067): where the copies go, and why that folder cannot hold them (Start waits).
+                from src.generic.result_files import copies_folder_problem
+
+                root = Path(output).expanduser() if output else None
+                answer["compressDir"] = copies.strip()
+                answer["copiesProblem"] = copies_folder_problem(
+                    copies, scans, root if root is not None and root.is_absolute() else None,
+                    list(roots.values()) if move else [])
         return answer
 
     async def plan_batch_names(input: str, output: Optional[str] = None):

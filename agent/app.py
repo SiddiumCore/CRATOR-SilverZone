@@ -1756,6 +1756,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# Keep one structured error available to the always-visible error notice;
 			# the rest are fetched only through the bounded recent-log endpoint.
 			"errors": errors[-80:] if include_logs else errors[-1:],
+			# What the job does now, without the logs (ADR-067): "copying", "waiting" (every copy made, waiting for the
+			# reading to end to turn any copy of a sheet scanned upside down), "turning" (``turning`` copies); and when
+			# it started, made its last copy and ended (seconds since 1970), for the Process screen's run panel.
+			"stage": job.get("stage") or ("copying" if job.get("state") == "running" else None),
+			"turning": job.get("turning"),
+			"started": job.get("started"),
+			"made": job.get("made"),
+			"ended": job.get("ended"),
 		}
 
 	def compress_only_workers() -> int:
@@ -1771,14 +1779,18 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
 		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
+		yield_while: Optional[Callable[[], bool]] = None,
 	) -> None:
 		"""``upright``: the run's copies (ADR-063): after the last copy, ``upright(stop_event)`` waits for the reading and
-		names the sheets it read upside down; their copies are made again, upright, before the job ends."""
+		names the sheets it read upside down; their copies are made again, upright, before the job ends. ``yield_while``:
+		the copies beside a reading with offline handwriting (ADR-054, ADR-059): each copy is made below normal priority
+		while ``yield_while()`` is true (the reading goes on), at normal priority once it is false."""
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
 			if not job:
 				return
 			job["state"] = "running"
+			job["stage"], job["started"] = "copying", time.time()  # the Process screen's JPG row (ADR-067)
 			job["messages"].append("Scanning for TIFF/JPEG files...")
 
 		try:
@@ -1791,6 +1803,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				job = compress_jobs.get(session_id)
 				if job:
 					job["state"] = "error"
+					job["stage"], job["ended"] = None, time.time()
 					job["errors"].append(f"Failed to scan input folder: {e}")
 			return
 
@@ -1804,6 +1817,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				job["errors"].append(f"Scan warning: {scan_error}")
 			if len(tasks) == 0:
 				job["state"] = "error" if scan_errors else "done"
+				job["stage"], job["ended"] = None, time.time()
 				return
 
 		# Beside a batch being read: the workers the CPU budget keeps for JPG work (cpu_budget.jpg_worker_reserve);
@@ -1812,6 +1826,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		max_workers = max(1, min(int(wanted), len(tasks)))
 		task_iter = iter(tasks)
 		pending = set()
+
+		priority = threading.local()  # each copy thread's priority: below normal while the reading goes on
+
+		def copy_beside_reading(source: str, dest: str, stop: threading.Event) -> None:
+			below = bool(yield_while())
+			if getattr(priority, "below", False) != below:
+				from src.utils.power import yield_to_reading
+
+				yield_to_reading(below)
+				priority.below = below
+			compress_image_file(source, dest, stop)
 
 		def submit_next(executor: ThreadPoolExecutor) -> bool:
 			if stop_event.is_set():
@@ -1822,7 +1847,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return False
 			pending.add(
 				executor.submit(
-					compress_image_file,
+					compress_image_file if yield_while is None else copy_beside_reading,
 					task[0],
 					task[1],
 					stop_event,
@@ -1876,6 +1901,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					continue
 				if future.done():
 					record_completed_future(future)
+			with compress_jobs_lock:
+				if compress_jobs.get(session_id) is not None:
+					compress_jobs[session_id]["made"] = time.time()  # the last copy is made
 			if upright is not None and not stop_event.is_set():
 				turn_copies_upright(session_id, tasks, stop_event, upright)
 
@@ -1891,11 +1919,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				else:
 					job["state"] = "done"
 					job["messages"].append("Compression completed.")
+				job["stage"], job["ended"] = None, time.time()
 		except Exception as e:
 			with compress_jobs_lock:
 				job = compress_jobs.get(session_id)
 				if job:
 					job["state"] = "error"
+					job["stage"], job["ended"] = None, time.time()
 					job["errors"].append(str(e))
 
 	def turn_copies_upright(session_id: str, tasks: List[Any], stop_event: threading.Event,
@@ -1906,10 +1936,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
 			if job:
+				job["stage"] = "waiting"  # shown on the Process screen without the logs (ADR-067)
 				job["messages"].append("Copies made. Waiting for the sheets to be read, to turn the copy of any sheet scanned upside down.")
 		pairs = copies_to_turn(tasks, upright(stop_event) or [])
 		if not pairs:
 			return
+		with compress_jobs_lock:
+			job = compress_jobs.get(session_id)
+			if job:
+				job["stage"], job["turning"] = "turning", len(pairs)
 		made, errors = remake(pairs, stop_event)
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
@@ -2268,6 +2303,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		outputDirPath: Optional[str] = Form(default=None),
 		outputDirName: Optional[str] = Form(default=None),
 		bundleLayout: bool = Form(default=False),
+		copiesDir: Optional[str] = Form(default=None),
 	):
 		info = session_store.get(session_id)
 		if not info:
@@ -2287,22 +2323,32 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		if bundleLayout:
 			# Process, compress only (SilverZone, 11 November 2026): <output folder>/Compressed Files, one
 			# folder per bundle (a scans folder that is a bundle itself: every copy under its name; bundles.copies_layout).
-			if not outputDirPath:
+			# A folder chosen in "Save JPG copies in" (ADR-067) holds the bundle folders instead of Compressed Files.
+			chosen_copies = (copiesDir or "").strip()
+			if not outputDirPath and not chosen_copies:
 				raise HTTPException(status_code=400, detail="Choose the output folder first.")
-			root = Path(outputDirPath)
-			if not root.is_absolute():
-				raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
-			from src.generic.result_files import output_folder_problem
+			from src.generic.result_files import copies_folder_problem, output_folder_problem
 
-			folder_problem = output_folder_problem(root)
-			if folder_problem:
-				raise HTTPException(status_code=400, detail=folder_problem)
-			outputs_dir = compressed_folder(root)
+			root = Path(outputDirPath) if outputDirPath else None
+			if root is not None:
+				if not root.is_absolute():
+					raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
+				folder_problem = output_folder_problem(root)
+				if folder_problem:
+					raise HTTPException(status_code=400, detail=folder_problem)
+			if chosen_copies:
+				copies_problem = copies_folder_problem(chosen_copies, Path(inputs_dir), root)
+				if copies_problem:
+					raise HTTPException(status_code=400, detail=copies_problem)
+				outputs_dir = Path(chosen_copies)
+			else:
+				outputs_dir = compressed_folder(root)  # type: ignore[arg-type]
 			workers = compress_only_workers()
 			from src.generic.bundles import copies_layout
 
 			layout = copies_layout(Path(inputs_dir))
-			info.selected_output_dir = root
+			if root is not None:
+				info.selected_output_dir = root
 		else:
 			outputs_dir = Path(outputDirPath) if outputDirPath else default_compress_output_dir(outputDirName)
 		refuse_compression_folders(Path(inputs_dir), outputs_dir, check_inside=bundleLayout)
@@ -2408,11 +2454,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		start: bool = True,
 		done_marker: Optional[Path] = None,
 		upright: Optional[Callable[[threading.Event], Optional[List[str]]]] = None,
+		yield_while: Optional[Callable[[], bool]] = None,
 	) -> Dict[str, Any]:
 		"""Start this session's JPG compression job (409 while one is going); ``start=False``: made (queued), started later
 		with its ``thread`` (a run starts it once its sheets are listed, ADR-056). ``loose_into`` / ``under``: where the
 		copies go in Compressed Files (``bundles.copies_layout``). ``done_marker``: written when the job ends, however
-		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059)."""
+		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059). ``yield_while``: see
+		``run_compressor_job``."""
 		with compress_jobs_lock:
 			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
@@ -2443,7 +2491,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		thread = threading.Thread(
 			target=compress_then_mark,
-			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under, upright),
+			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under, upright, yield_while),
 			daemon=True,
 		)
 		job["thread"] = thread
@@ -2705,6 +2753,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		processedDir: Optional[str] = Form(default=None),
 		errorDir: Optional[str] = Form(default=None),
 		handwritingDevice: Optional[str] = Form(default=None),
+		copiesDir: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
 		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
@@ -2838,6 +2887,20 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		move_problem = choice_problem(Path(inputs_dir), asked, bundle_root)
 		if move_problem:
 			raise HTTPException(status_code=400, detail=move_problem)
+		# Where the JPG copies go: the output folder's Compressed Files, or the folder chosen in "Save JPG copies in"
+		# (ADR-067), which holds the bundle folders itself; refused before anything starts (result_files.copies_folder_problem).
+		copies_root: Optional[Path] = None  # None: Compressed Files, as before (worked out where the copies begin)
+		if compressJpg and bundle_root is not None:
+			if (copiesDir or "").strip():
+				from src.generic.result_files import copies_folder_problem
+				from src.generic.scan_moves import chosen_roots
+
+				moved_to = list(chosen_roots(Path(inputs_dir), asked.get("processed"), asked.get("errors")).values()) if asked else []
+				copies_problem = copies_folder_problem(copiesDir, Path(inputs_dir), bundle_root, moved_to)
+				if copies_problem:
+					raise HTTPException(status_code=400, detail=copies_problem)
+				copies_root = Path(copiesDir.strip())  # type: ignore[union-attr]
+				refuse_compression_folders(inputs_dir, copies_root)
 
 		def shared_result_files() -> List[Path]:
 			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist,
@@ -3082,6 +3145,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			contact_log_file = info.working_dir / "contact_run.log"
 			status_file = info.working_dir / "status.json"
 			sheet_list_file = info.working_dir / "sheets.txt"
+			# When each part of the run started and ended (seconds since 1970), kept in status.json for the Process screen's
+			# one clock and its rows (ADR-067): start, reading, readEnd, handwritingEnd, finishStart, finishEnd, aiStart, end.
+			run_times: Dict[str, float] = {"start": time.time()}
 			initial_status = {
 				"state": "running",
 				"mode": "combined" if combined_mode else "omr",
@@ -3097,6 +3163,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"formats": formats,
 				"handwriting": handwriting_record,
 				"runId": run_id,
+				"times": dict(run_times),
 			}
 			write_status_file(status_file, initial_status)
 			for cache_log in (log_file, contact_log_file):
@@ -3229,6 +3296,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			from src.generic.turned_copies import turned_scans
 
 			return turned_scans(outputs_dir / ".crator", run_id)
+
+		def reading_goes_on() -> bool:
+			"""For the run's JPG copies beside offline handwriting (ADR-059 addendum of 23 November 2026): the bubble reading
+			or the handwriting reader is still at work, so the copies stay below normal priority."""
+			if not reading_ended.is_set():
+				return True
+			return contact_proc is not None and contact_proc.poll() is None
 
 		def prepare() -> Optional[Dict[str, Any]]:
 			"""The run's first part, in its own thread (ADR-056): list the sheets once (said as it goes, "Finding sheets:
@@ -3381,6 +3455,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				except Exception:
 					status = dict(initial_status)
 				status["omrState"] = "running"
+				run_times.setdefault("reading", time.time())
+				status["times"] = dict(run_times)
 				write_status_file(status_file, status)
 			job = compression_job.get("job")
 			if job is not None and job["thread"].ident is None:
@@ -3417,6 +3493,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 			status = dict(status_now)
 			status.update(state="finalizing", omrState="done")
+			run_times["finishStart"] = time.time()
+			status["times"] = dict(run_times)
 			write_status_file(status_file, status)
 			with processes_lock:
 				current = processes.get(session_id)
@@ -3429,6 +3507,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if current is not None:
 					current["finish_proc"] = finish_proc
 			code = finish_proc.wait()
+			run_times["finishEnd"] = time.time()
 			if code == 42:  # main.FINISH_BUSY_EXIT: another writer still held the files; finish.json is its own
 				from src.generic.finish import BUSY_WORDS
 
@@ -3492,6 +3571,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
+			run_times["readEnd"] = time.time()
 			reading_ended.set()  # its record is in place: the copies of upside-down sheets can be turned (ADR-063)
 			with processes_lock:
 				current_info = processes.get(session_id, {})
@@ -3515,10 +3595,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					intermediate["progress"] = read_run_progress(log_file, force_done=rc == 0)
 					if stop_requested:
 						intermediate.update({"state": "stopped", "omrState": "stopped", "contactState": "stopped"})
+					intermediate["times"] = dict(run_times)
 					write_status_file(status_file, intermediate)
 				if (rc != 0 or stop_requested) and contact_proc and contact_proc.poll() is None:
 					terminate_child(contact_proc, wait_for_exit=False)
 				contact_rc = contact_proc.wait() if contact_proc else 1
+				run_times["handwritingEnd"] = time.time()
 				with processes_lock:
 					current_info = processes.get(session_id, {})
 					stop_requested = bool(current_info.get("stop_requested"))
@@ -3615,6 +3697,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if after_choice == "now" and combined_mode and files_written:
 				state["aiUnsure"] = start_ai_unsure()
 			if after_choice == "batch" and combined_mode and files_written:
+				run_times["aiStart"] = time.time()
 				state["aiBatch"] = start_ai_batch()
 				if not state["aiBatch"].get("started"):
 					# Nothing goes to Google: the result files are written now, as without the choice.
@@ -3753,6 +3836,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						if final_state.get("state") == "stopped":
 							leave_nothing_behind()
 						run_hold.close()  # the batch's folder is let go before anyone is told the run ended (review F9)
+						final_state["times"] = dict(run_times, end=time.time())
 						try:
 							write_status_file(status_file, final_state)
 						except Exception:
@@ -3789,19 +3873,21 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		compression: Optional[Dict[str, Any]] = None
 		compress_error: Optional[str] = None
 		if compressJpg and bundle_root is not None:
-			# The JPG copies are made while the sheets are read, by the workers the CPU budget keeps for them
-			# (the bubble workers were reduced by as many). The run has started: a compression that cannot
-			# start is reported, not a reason to stop the reading.
+			# The JPG copies are made while the sheets are read, by the workers the CPU budget gives them: held back from
+			# the bubble workers, or, beside offline handwriting, below normal priority until the reading has ended
+			# (cpu_budget.jpg_below_normal; ADR-059 addendum of 23 November 2026). The run has started: a compression
+			# that cannot start is reported, not a reason to stop the reading.
 			try:
 				# The scans folder is a bundle itself (MBDL005, perhaps in parts): every copy under its name;
 				# else one folder per bundle folder, as they are (bundles.copies_layout).
 				itself = bool(bundle_plan and bundle_plan.bundles and bundle_plan.bundles[0][0] == "")
 				job = begin_compression(
-					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
+					session_id, inputs_dir, copies_root or compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
 					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
 					start=False,  # started once the sheets are listed (prepare)
 					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
 					upright=turned_after_reading,  # the copies of sheets read upside down, made again upright (ADR-063)
+					yield_while=reading_goes_on if cpu_budget.jpg_below_normal else None,  # below normal while read
 				)
 				compression_job["job"] = job
 				compression = public_compress_status(job, include_logs=False)

@@ -70,6 +70,8 @@ export async function startRun(
 		batchName?: string;
 		/** JPG copies of the scans in <output>/Compressed Files while the sheets are read (agents with "processCompress"). */
 		compressJpg?: boolean;
+		/** Save JPG copies in (ADR-067): the folder that holds the bundle folders of the copies; none: Compressed Files. */
+		copiesDir?: string | null;
 		/** When the batch is done, the scans read go to Processed_files, those not read to Error_files (agents with
 		 * "fileMoves"); the folders chosen, or none for the ones inside the scanned sheets folder. */
 		moveScans?: boolean;
@@ -103,6 +105,7 @@ export async function startRun(
 	if (opts.bundleLayout) fd.append("bundleLayout", "true");
 	if (opts.batchName) fd.append("batchName", opts.batchName);
 	if (opts.compressJpg) fd.append("compressJpg", "true");
+	if (opts.compressJpg && opts.copiesDir) fd.append("copiesDir", opts.copiesDir);
 	if (opts.moveScans) {
 		fd.append("moveScans", "true");
 		if (opts.processedDir) fd.append("processedDir", opts.processedDir);
@@ -152,7 +155,11 @@ export type Status = {
 	/** The run's id (run.json runId) and, when its result files could not be written, the step and why (ADR-056). */
 	runId?: string;
 	finishError?: { step: string | null; error: string };
+	/** When each part of the run started and ended, seconds since 1970 (agents of ADR-067; missing from earlier ones). */
+	times?: RunTimes;
 };
+/** The run's parts in time (status.json "times", ADR-067). */
+export type RunTimes = { start?: number; reading?: number; readEnd?: number; handwritingEnd?: number; finishStart?: number; finishEnd?: number; aiStart?: number; end?: number };
 export type CompressStatus = {
 	state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped";
 	inputPath?: string;
@@ -162,6 +169,14 @@ export type CompressStatus = {
 	progress: RunProgress;
 	messages: string[];
 	errors: string[];
+	/** What the job does now (ADR-067): copying; waiting (every copy made, the reading still goes on: a copy of a sheet
+	 * scanned upside down is turned when it ends); turning (`turning` copies). Missing from earlier agents. */
+	stage?: "copying" | "waiting" | "turning" | null;
+	turning?: number | null;
+	/** Seconds since 1970: started, the last copy made, ended. */
+	started?: number | null;
+	made?: number | null;
+	ended?: number | null;
 };
 export type RecentLogs = { lines: string[]; limit: number };
 export type FileMatchResult = {
@@ -469,12 +484,13 @@ export async function runFileMatch(sessionId: string, inputDirPath?: string | nu
 }
 
 /** `bundleLayout` (Process, compress only): outputDirPath is the output folder; the JPGs go to its Compressed Files folder. */
-export async function startCompression(sessionId: string, opts: { inputDirPath?: string; outputDirPath?: string; outputDirName?: string; bundleLayout?: boolean }): Promise<CompressStatus> {
+export async function startCompression(sessionId: string, opts: { inputDirPath?: string; outputDirPath?: string; outputDirName?: string; bundleLayout?: boolean; copiesDir?: string | null }): Promise<CompressStatus> {
 	const fd = new FormData();
 	if (opts.inputDirPath) fd.append("inputDirPath", opts.inputDirPath);
 	if (opts.outputDirPath) fd.append("outputDirPath", opts.outputDirPath);
 	if (opts.outputDirName) fd.append("outputDirName", opts.outputDirName);
 	if (opts.bundleLayout) fd.append("bundleLayout", "true");
+	if (opts.bundleLayout && opts.copiesDir) fd.append("copiesDir", opts.copiesDir);
 	const r = await fetch(`${BASE}/session/${sessionId}/compress/start`, { method: "POST", body: fd });
 	if (!r.ok) {
 		const j = await r.json().catch(() => null);

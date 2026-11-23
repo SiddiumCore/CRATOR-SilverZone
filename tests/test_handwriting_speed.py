@@ -122,7 +122,9 @@ def test_the_threads_get_a_bounded_window_of_sheets():
 @pytest.mark.parametrize("logical, jpg, mode, want", [
     (4, True, "balanced", 2), (6, True, "balanced", 4), (8, True, "balanced", 6), (12, True, "balanced", 10),
     (16, True, "balanced", 14), (28, True, "balanced", 16), (28, True, "maximum", 16),
-    (14, False, "balanced", 12), (14, False, "maximum", 13),  # Maximum gives one more where the cap does not bind
+    (14, False, "balanced", 12),
+    # With offline handwriting Maximum is Balanced (ADR-059 addendum of 23 November 2026): taken as Balanced
+    (14, False, "maximum", 12), (16, True, "maximum", 14),
     (6, True, "maximum", 4),  # Balanced and Maximum are the same workers here: taken as Balanced
 ])
 def test_after_the_bubbles_and_jpg_copies_the_reader_takes_all_but_one_or_two(logical, jpg, mode, want):

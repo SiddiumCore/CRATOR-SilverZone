@@ -65,13 +65,17 @@ export type ScanPlan = BatchPlan & {
 	moveProblem?: string | null;
 	processedDir?: string;
 	errorDir?: string;
+	/** With a folder chosen in Save JPG copies in (ADR-067): why it cannot hold the copies (Start waits), or null. */
+	copiesProblem?: string | null;
 };
 
-export const planScans = (input: string, output: string | null | undefined, move: { on: boolean; processed?: string | null; errors?: string | null }) => {
+/** ``copies``: the folder chosen in Save JPG copies in (ADR-067), checked by the agent's one rule. */
+export const planScans = (input: string, output: string | null | undefined, move: { on: boolean; processed?: string | null; errors?: string | null }, copies?: string | null) => {
 	const query: Record<string, string> = { input };
 	if (output) query.output = output;
 	if (move.on) query.move = "1";
 	if (move.processed) query.processed = move.processed;
 	if (move.errors) query.errors = move.errors;
+	if (copies) query.copies = copies;
 	return getJson<ScanPlan>("/api/batches/plan", query);
 };

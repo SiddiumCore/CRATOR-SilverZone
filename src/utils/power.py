@@ -71,3 +71,46 @@ def full_speed_requested() -> bool:
         return bool(ok) and bool(state.ControlMask & _EXECUTION_SPEED) and not state.StateMask & _EXECUTION_SPEED
     except Exception:
         return False
+
+
+THREAD_PRIORITY_NORMAL = 0
+THREAD_PRIORITY_BELOW_NORMAL = -1
+
+
+def _thread_api():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentThread.restype = wintypes.HANDLE
+    kernel32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    kernel32.SetThreadPriority.restype = wintypes.BOOL
+    kernel32.GetThreadPriority.argtypes = [wintypes.HANDLE]
+    kernel32.GetThreadPriority.restype = ctypes.c_int
+    return kernel32
+
+
+def yield_to_reading(below: bool) -> bool:
+    """This thread below normal priority (``below``) or back to normal (Windows; elsewhere nothing). The JPG copies
+    made beside a reading with offline handwriting use it (ADR-054, ADR-059): while the sheets are read they take only
+    the processor time the bubble workers and the handwriting reader leave, so they never slow the reading, and once the
+    reading has ended they run at normal priority again. True when applied; never raises."""
+    if sys.platform != "win32":
+        return False
+    try:
+        kernel32 = _thread_api()
+        wanted = THREAD_PRIORITY_BELOW_NORMAL if below else THREAD_PRIORITY_NORMAL
+        return bool(kernel32.SetThreadPriority(kernel32.GetCurrentThread(), wanted))
+    except Exception:
+        return False
+
+
+def thread_priority() -> int:
+    """This thread's priority (Windows: THREAD_PRIORITY_*; elsewhere 0), for tests."""
+    if sys.platform != "win32":
+        return THREAD_PRIORITY_NORMAL
+    try:
+        kernel32 = _thread_api()
+        return int(kernel32.GetThreadPriority(kernel32.GetCurrentThread()))
+    except Exception:
+        return THREAD_PRIORITY_NORMAL

@@ -211,7 +211,9 @@ def finish_for_args(args):
     except Exception as error:
         print("CRATOR: The result files could not be written: " + failure_words(error), file=sys.stderr)
         raise SystemExit(FINISH_FAILED_EXIT) from None
-    emit("CRATOR_STAGE status=complete message=Result files written")
+    # With --noFiles the files wait for AI's answers (the Google batch writes them): never "written" here (ADR-067).
+    emit("CRATOR_STAGE status=complete message=" + ("Checked; the result files are written when AI's answers are in"
+                                                    if args.get("no_files") else "Result files written"))
 
 
 def entry_point_for_args(args):

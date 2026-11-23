@@ -1034,7 +1034,7 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 					help={
 						engine === "gemini"
 							? ai.configured
-								? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
+								? "Read with AI when sheets are processed. With Without AI on the Process screen, it is read on this computer."
 								: (
 									<>
 										Set to AI, but this computer has no AI key yet: until one is added, processing reads this box offline.{" "}
@@ -1043,7 +1043,7 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 										</button>
 									</>
 								)
-							: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
+							: "Read on this computer when sheets are processed. With AI check on the Process screen sends only its unclear values to AI."
 					}
 				>
 					<Segmented
@@ -1054,13 +1054,13 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 							if (next === "gemini" && !ai.configured) setKeyOpen(true);
 						}}
 						options={[
-							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. Kind of text limits what the reader may return." },
+							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, read on this computer. With AI check on the Process screen, only its unclear values go to AI. Kind of text limits what the reader may return." },
 							{
 								value: "gemini",
 								label: "AI (most accurate)",
 								tip: "AI (most accurate)",
 								tipDesc: ai.configured
-									? "Best on messy writing. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen."
+									? "Best on messy writing. Read with AI when sheets are processed, unless Without AI is chosen on the Process screen."
 									: "Best on messy writing. This computer has no AI key yet: choosing AI asks for one.",
 							},
 						]}
@@ -1071,7 +1071,7 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 					help={
 						engine === "local"
 							? "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading."
-							: "How the offline reader reads this box (Offline only, or unsure sheets sent to AI), and what the check below expects of every reading, AI's too."
+							: "How the reader on this computer reads this box (before AI checks it, or with Without AI), and what the check below expects of every reading, AI's too."
 					}
 				>
 					<SelectInput value={str(el, schema, "charset", "text")} onChange={(charset) => onChange(kindPatch(charset))} options={TEXT_KINDS} ariaLabel="Kind of text" />
