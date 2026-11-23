@@ -95,6 +95,7 @@ def normalize_info_threads(value):
 def normalize_formats(value):
     """Requested result files, always including CSV."""
     requested = [item.strip().lower() for item in str(value or "csv,xlsx").split(",") if item.strip()]
+    requested = ["accdb" if item == "mdb" else item for item in requested]  # the Access kind (its file is .mdb)
     formats = [item for item in requested if item in EXPORT_FORMATS]
     if "csv" not in formats:
         formats.insert(0, "csv")
@@ -111,7 +112,7 @@ _OPTIONS = [
         help="The template folder, template.json or template.locked to read the sheets with "
              "(default: the built-in Olympiad, 50 questions template; with --contactInfoOnly, templates/main).")),
     (("-t", "--numThreads"), dict(dest="num_threads", type=int, default=4, help=f"Sheet-reading workers (default 4, 1 to {MAX_THREADS}).")),
-    (("--formats",), dict(dest="formats", default="csv,xlsx", help="Result files: a comma list of csv, xlsx, accdb.")),
+    (("--formats",), dict(dest="formats", default="csv,xlsx", help="Result files: a comma list of csv, xlsx, accdb (the Access database, written as .mdb; mdb is the same).")),
     (("--skipExport",), dict(dest="skip_export", action="store_true", help="Write the run record only; the agent builds the result files later.")),
     (("--resultFiles",), dict(dest="result_files", default=None, choices=("shared",), help="shared: the result files go to the CSV, Excel and Access folders of the folder above --outputDir's parent (--outputDir is <output folder>/Batches/<batch>).")),
     (("--resourceConfig",), dict(dest="resource_config", default=None, help="Reading settings (config.json) used when the template folder has none.")),

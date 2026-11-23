@@ -28,7 +28,7 @@ Read this file first when continuing the project. It contains the current design
   (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST). 2.3.3 is the version
   installed on the owner's office PC (ADR-056); 2.4.0 published on 16 November 2026 (build
   `2.4.0-5894717-20261115T222334Z`); 2.5.0 compiled on 23 November 2026 (build `2.5.0-51c053a-20261123T002610Z`),
-  checked, waiting for the owner's signing.
+  checked, waiting for the owner's signing; to be rebuilt with the Access file as `.mdb` (owner, 23 November 2026).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -426,6 +426,16 @@ Read this file first when continuing the project. It contains the current design
     check through the package's Google batch, 100 EBDL006 sheets of New_Input2: Rs 3.46, 133 s; Correction AI's answer
     on the 50 flagged sheets and 0 on the others; AI's answers equal WP-AI's frozen ones on the 49 it has; contact
     values equal to WP-AI's source run's on all 100. Waiting for the owner's signing.
+  - **Access file as a Jet 4 `.mdb`** (23 November 2026, branch `wp-x`; owner: "Our ERP wants mdb file for Access and
+    not accdb"; for a rebuilt 2.5.0; SilverZone only, not in `Update_this.md`; [[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]'s
+    addendum). Always `.mdb` (Access 2002-2003), no setting: `Access/M1_2727.mdb`; all three Windows ways make Jet 4
+    (header checked before a file is published). A batch from before keeps its `.accdb` listed, opened and counted
+    until its files are written again with Access, which writes the `.mdb` and removes that `.accdb` (the batch's own
+    name only; never another file; left and said when open in Access). Fixed on the way: the text import garbled every
+    non-English letter (ANSI; in the `.accdb` too; MBDL001 has none). MBDL001 end to end
+    on a private agent: CSV = Excel = `.mdb` cell for cell (2,727 x 70), header `Standard Jet DB` version 1; a batch made
+    by `f893cf7` (`M1_2727.accdb`) listed, opened, and Save result files left only `M1_2727.mdb`. The text-import fix is
+    generic: `Update_this.md` item 47.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

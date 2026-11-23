@@ -44,7 +44,8 @@ file signature, so a 50,000-sheet run reloads in ~0.2 s after the first parse
 (~3 s) and an edit saves in ~0.4 s.
 
 **User files** (`src/generic/export.build_outputs`), named after the output
-folder (`<folder>.csv`, `<folder>.xlsx`, optional `<folder>.accdb`):
+folder (`<folder>.csv`, `<folder>.xlsx`, optional `<folder>.accdb`; SilverZone since 23 November 2026: a Jet 4
+`<folder>.mdb` instead, ADR-054's addendum):
 
 - Columns: `File`, then the template's output columns in template order, then
   `Status`, `Review Notes`, `Folder`, `File Path`.

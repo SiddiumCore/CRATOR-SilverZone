@@ -321,7 +321,11 @@ def check_omr_output(output, sheets=2, columns=67, answers=50, *, access=False):
     xlsx = next(output.glob("*.xlsx"))
     assert xlsx.stat().st_size > 0
     if access:
-        assert next(output.glob("*.accdb")).stat().st_size > 0
+        database = next(output.glob("*.mdb"))  # the Access file is a Jet 4 .mdb (Access 2002-2003) since 23 Nov 2026
+        assert database.stat().st_size > 0
+        with database.open("rb") as handle:
+            head = handle.read(0x15)
+        assert head[4:19] == b"Standard Jet DB" and head[0x14] == 1, head
     return {"rows": len(rows), "columns": len(header), "answersPerSheet": answers,
             "contactColumnsBlank": True, "xlsxBytes": xlsx.stat().st_size, "accessRequired": access}
 

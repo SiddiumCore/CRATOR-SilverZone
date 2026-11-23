@@ -1008,8 +1008,10 @@ def _write_result_files(output_dir: Path, formats: Sequence[str], progress: Opti
 
 def _write_access(output_dir: Path, summary: Dict[str, Any], csv_path: Path, csv_current: bool, rows: int, columns: int,
                   written: Dict[str, Any], say: Optional[Progress]) -> None:
-    """The Access database from the CSV, as ``build_outputs`` made it; refused with the reason past Access's limits."""
-    from src.generic.result_files import result_path
+    """The Access database (a Jet 4 ``.mdb``) from the CSV, as ``build_outputs`` made it; refused with the reason past
+    Access's limits. Once it is written, the ``.accdb`` an earlier CRATOR wrote under the same name goes (it held the
+    batch's previous results: the ``.mdb`` replaces it as a new ``.accdb`` replaced it before 23 November 2026)."""
+    from src.generic.result_files import old_access_path, result_path
 
     if not csv_current:
         # The database is built from the CSV, which still holds the previous results.
@@ -1028,15 +1030,23 @@ def _write_access(output_dir: Path, summary: Dict[str, Any], csv_path: Path, csv
     if say:
         say("CRATOR_STAGE status=creating_access message=Creating Microsoft Access database")
     try:
-        from src.tools.access_export import export_csv_to_access
+        from src.tools.access_export import ACCESS_SUFFIX, export_csv_to_access
 
         accdb_path = result_path(output_dir, "accdb", summary)
         accdb_path.parent.mkdir(parents=True, exist_ok=True)
         # Named only when it is not beside the CSV (a shared batch's Access folder): an older batch's
         # database is made exactly as before.
-        beside_csv = accdb_path == csv_path.with_suffix(".accdb")
+        beside_csv = accdb_path == csv_path.with_suffix(ACCESS_SUFFIX)
         result = export_csv_to_access(str(csv_path)) if beside_csv else export_csv_to_access(str(csv_path), accdb_path=str(accdb_path))
         written["accdb"] = str(result.accdb_path) if result.ok else None
+        older = old_access_path(accdb_path)
+        if result.ok and os.path.normcase(str(older)) != os.path.normcase(str(result.accdb_path)):
+            try:
+                older.unlink(missing_ok=True)
+            except OSError:
+                written.setdefault("fileWarnings", []).append(
+                    f"The older Access file {older.name} could not be removed (it is open in another program or read-only), "
+                    f"so it was left beside the new {Path(result.accdb_path).name}. Close it and save the result files again.")
         if not result.ok:
             written["accessWarning"] = result.message
             if say:

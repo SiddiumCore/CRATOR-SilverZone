@@ -13,7 +13,9 @@ tags: [crator, contract/output]
 Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contract|ADR-014]]:
 
 - Files are named after the output folder: `<folder>.csv`, `<folder>.xlsx`, and
-  an optional `<folder>.accdb` (Access is off by default).
+  an optional Access database (Access is off by default): a Jet 4 `<folder>.mdb` (Access 2002-2003) in the
+  SilverZone edition since 23 November 2026, `<folder>.accdb` before (the owner's ERP reads `.mdb`; ADR-054's
+  addendum of 23 November 2026).
 - Columns: `File`, then the template's output columns in template order, then
   `Error`, `Status`, `Review Notes`, `Folder`, `File Path` (`Error` added in the in-house edition, [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
 - `Error` is `1` for a sheet with status `error` (unreadable image, markers not found or refused frame, alignment

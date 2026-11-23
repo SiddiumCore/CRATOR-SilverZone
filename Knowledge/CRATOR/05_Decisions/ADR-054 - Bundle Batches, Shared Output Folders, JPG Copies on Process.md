@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [windows]
-last_verified: 2026-11-11
+last_verified: 2026-11-23
 tags: [crator, decision/adr, silverzone, process, output, bundles, compression]
 ---
 
@@ -48,7 +48,8 @@ folder is not a bundle (or sheets lie outside the bundle folders), and a **compr
    in the scans folder beside bundle folders, a scans folder with loose sheets that is not a bundle itself. The Process
    screen shows it before Start (Start is off); the agent refuses the run (400) before anything is made.
 3. **Where the files go** (`src/generic/result_files.py`): `<output>/CSV/<batch>.csv`, `Excel/<batch>.xlsx`,
-   `Access/<batch>.accdb` (and its `_ACCESS_EXPORT_WARNING.txt`), each folder made when its type is first written; the
+   `Access/<batch>.accdb` (a Jet 4 `.mdb` since 23 November 2026: addendum below) (and its
+   `_ACCESS_EXPORT_WARNING.txt`), each folder made when its type is first written; the
    record (`.crator`, zone images, grading files by default) in `<output>/Batches/<batch>`; JPG copies in
    `<output>/Compressed Files/<bundle folder>/`. The record says `"resultFiles": "shared"` (the worker's
    `--resultFiles shared`); every reader and writer of result files asks `result_files` (`result_path`,
@@ -105,3 +106,63 @@ the Ready list, a run with copies, keep both, replace, a folder that is not a bu
 files, Tools without compression). Guide: Process, Getting started, Tools, Results, Reference, Settings and
 Troubleshooting updated; five screenshots retaken (`tools/guide/cap_process.py` now uses bundle folders), the Tools
 compression shot removed.
+
+## Addendum (23 November 2026): the Access file is a Jet 4 `.mdb`
+
+- **Owner:** "Our ERP wants mdb file for Access and not accdb, can you make that little change and push again?" Always
+  `.mdb`, no setting; SilverZone only (not in `Update_this.md`); into a rebuilt 2.5.0 (not published yet). The
+  text-import fix below is generic and is `Update_this.md` item 47 (commit `cfb9862`, one line).
+- **Format.** Access 2002-2003 (Jet 4). Both Access.Application ways create the database with
+  `NewCurrentDatabase(path, 10)` (acNewDatabaseFormatAccess2002), ADOX over ACE with `Jet OLEDB:Engine Type=5`. Every
+  way's file is checked before it is published (`access_export.jet_version`: "Standard Jet DB" at byte 4, version
+  byte 1 at 0x14); a file that is not Jet 4 is refused and the next way tried, so an `.accdb` is never published under
+  an `.mdb` name. Measured on this PC (Access 16, ACE 16): all three ways make `00 01 00 00 "Standard Jet DB" 00 01`;
+  ACE reads them as engine type 5 (Jet 4.0). The `.accdb` of before: `"Standard ACE DB"`, version byte 2, engine type 6.
+- **Names.** The kind keeps the key `accdb` inside CRATOR (saved settings, the screens' calls, `files.accdb`,
+  `--formats`; `mdb` is taken as the same); only the file changed: `Access/<batch>_<count>.mdb` (`M1_2727.mdb`), the
+  temporary `.<name>.<id>.tmp.mdb`, the warning `<name>_ACCESS_EXPORT_WARNING.txt` as before
+  (`result_files.SUFFIXES`, `old_access_path`, `existing_result_paths`).
+- **A batch from before (its `.accdb`).** Listed (`batch_files`, so "already in the output folder" asks as before),
+  counted (`present_kinds`, so every rewrite of its files includes Access), shown and opened by Results (**Open Access
+  database** opens the `.mdb`, else that `.accdb`). The next time its files are written with Access (Save result files,
+  a column order, a handwriting reading, the Intelligence switch, a Google batch's answers), the `.mdb` is written and
+  then the `.accdb` of the same name is removed: it is the file CRATOR wrote for this batch and held its previous
+  results, which a new `.accdb` replaced before 23 November in the same way. Never a file of another name
+  (`M1_2727_1.accdb`, `M1 copy.accdb` stay); not when the `.mdb` could not be written (the `.accdb` stays, as the
+  older database); one open in Access is left and named in the notes. Replace removes the replaced record's `.accdb`
+  with its other files (`record_names` names both), the Google batch's wait the same.
+- **Found and fixed on the way.** The text import (the first way) told the Text ISAM the import file was ANSI while
+  CRATOR wrote it in UTF-8 (`CharacterSet=ANSI`): every non-English letter was garbled in the database, in the
+  `.accdb` of before too (invented values: 3 of 3 garbled with f893cf7's writer). Now `CharacterSet=65001`. MBDL001
+  has no such letters (0 non-ASCII cells of 1,90,890), so the owner's files of it were not affected.
+- **Limits against the owner's data.** The same in Jet 4: 2 GB a database and 255 columns a table
+  (`finish.access_problem` unchanged; the owner's template has 70), field names of at most 64 characters without
+  `. ! [ ]` (`_access_field_name` unchanged); every field is Memo (Long Text), so the 255-character limit of a Jet Text
+  field does not apply (MBDL001's longest value: 390 characters); Unicode stored as before. Size, MBDL001: the `.mdb`
+  4,440,064 bytes, 23.3 a cell; the `.accdb` 4,526,080, 23.7 (the 22 bytes a cell of `ACCESS_BYTES_PER_CELL` still a
+  fair estimate; 1 lakh x 70 columns is about 160 MB).
+- **Row order.** An Access table has no order. Read with `SELECT *`, the rows follow the CSV's order for the first few
+  hundred and then not, in the `.accdb` of before as in the `.mdb` (MBDL001: the first row out of the CSV's order is
+  the 231st in the `.accdb`, the 202nd in the `.mdb`); matched by the scan's path (`FILENM`) every cell is equal. Not
+  changed (no key or extra column added: the ERP's table stays as it was).
+- **macOS.** The Jackcess helper is set to `V2000` (Jet 4) and `.mdb` names; it was not built or run (no Java on this
+  PC), and SilverZone ships for Windows.
+
+**Validation (23 November 2026).** `tests/test_access_mdb.py` (21): the names in both layouts and with the count,
+`mdb` as a name of the kind, the listing of `.mdb` and the older `.accdb` (and what it never takes), an `.accdb` alone
+takes the batch's name, an older batch's `.accdb` listed until an `.mdb` is there, a rewrite replacing it and nothing
+of another name, beside the record for a batch from before 11 November, kept when the `.mdb` was not written, left and
+said when open, Results listing and opening it (then the `.mdb`), Replace removing the replaced record's `.accdb` (another count or the same) and
+leaving the owner's, the header check, a way that made an `.accdb` refused and the next tried, and on this PC each of
+the three ways and the whole export for real (invented values with accented Latin and Devanagari letters and one of 300
+characters, read back through ACE equal to the CSV; with `CharacterSet=ANSI` put back the text import and the export
+fail it). The 14 touched or related test files pass in one process (424 passed, 1 skipped: a symlink test this
+account cannot run), then the 21st `.mdb` test alone; the full suite is for the merge. End to end on
+private agents (Offline only, AI blocked, a copy of the owner's template), MBDL001 as hard links: this code wrote
+`Access/M1_2727.mdb` (Jet 4, engine type 5), CSV = Excel = `.mdb` cell for cell (2,727 x 70; the `.mdb` matched by
+`FILENM`), the scans moved (2,726 Processed_files, 1 Error_files), Results listed and opened the `.mdb` (49 s run);
+f893cf7's code wrote `M1_2727.accdb` (ACE, version byte 2); this code listed and opened that `.accdb`, and Save result
+files wrote `M1_2727.mdb` (equal cell for cell again) and removed the `.accdb`, nothing else in the Access folder, no
+note (5.4 s). Each way alone on MBDL001's CSV (2,727 x 70): all Jet 4 (engine type 5), every row equal to the CSV's;
+the text import 1.3 s and 4.4 MB, the row inserts 356 s and 5.7 MB (the slow fallback, as before), ADOX 3.3 s and
+5.5 MB.

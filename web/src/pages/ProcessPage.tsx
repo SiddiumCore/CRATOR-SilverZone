@@ -760,7 +760,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<div className="row wrap gap-6">
 										<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
 										<BubbleCheck square checked={prefs.formats.includes("xlsx")} label="Excel (.xlsx)" onChange={(on) => toggleFormat("xlsx", on)} disabled={busy} />
-										<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={busy} />
+										<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.mdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={busy} />
 									</div>
 									{bundleLayout && (
 										<p className="field-help">

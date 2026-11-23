@@ -23,7 +23,8 @@ generic bug class), the generic bugs found beside the scan moves (44), and Setti
 card** with Check now (45, with the card). **Not from that list:** bundle naming and
 the shared result folders (ADR-054), the printed-details check (ADR-055), printed values read once (ADR-061: it rests
 on the printed-details check), moving scans to Processed_files / Error_files and the sheet count in the result file
-names (ADR-057), the owner's template and his column order. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+names (ADR-057), the owner's template and his column order. **Also item 47** (23 November 2026): a generic bug, the Access database garbled every
+non-English letter (one line of `access_export.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -3179,6 +3180,35 @@ scans move). The owner's three batches old against new: every record byte for by
 really scanned upside down. 300 sheets upright against turned (lossless), on a private agent: every cell of the CSV,
 Excel and Access files the same but the scan's full path; every Results picture of a turned sheet byte for byte its
 upright twin's.
+
+## 47. The Access database garbled every non-English letter (a generic bug)
+
+Not from an owner's list: found on 23 November 2026 while the SilverZone Access file was changed to `.mdb` (that change
+is SilverZone-only, not to port). The main CRATOR has the same writer (`src/tools/access_export.py`).
+
+### What was wrong
+
+`src/tools/access_export.py`, the first way (`_create_access_database_with_text_isam`: Access imports a copy of the
+CSV through the Text ISAM, `SELECT ... INTO ... FROM [Text;...]`). `_write_text_isam_import_files` writes that copy in
+UTF-8 but its `schema.ini` said `CharacterSet=ANSI`, so Access read the UTF-8 bytes as Windows-1252: every letter
+outside English came out garbled in the database (an accented Latin letter as two or three other characters, a Devanagari
+word as a run of `à¤...`). CSV and Excel were right. The other two ways (Access row inserts, ADOX over ACE) were right,
+but they run only when the first fails, so on a PC with Access every database had it. Measured with f893cf7's writer
+(SilverZone, the same code as the main): 3 of 3 invented non-English values garbled in the `.accdb`.
+
+### The fix
+
+One line in `_write_text_isam_import_files`: `CharacterSet=65001` (UTF-8, the encoding the file is written in) instead
+of `CharacterSet=ANSI`. Nothing else changes: the same table, columns, Long Text fields and values for English text.
+
+### Verified
+
+A test writes invented values with non-English letters (accented Latin, and Devanagari letters with vowel signs) through
+each of the three ways and through the whole export, reads the database back through ACE OLEDB read-only and finds every
+value equal to the CSV (SilverZone `tests/test_access_mdb.py::test_each_way_writes_a_jet4_mdb_equal_to_the_csv`, in a
+process of its own; on a PC without Access it skips). With `CharacterSet=ANSI` put back, the text import and the whole
+export fail it and the other two ways pass. In the main CRATOR the database is an `.accdb`: port the test without the
+SilverZone `.mdb` checks (the header and engine-type lines) and with the `.accdb` name.
 
 ---
 

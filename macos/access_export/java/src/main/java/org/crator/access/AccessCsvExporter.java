@@ -84,7 +84,8 @@ public final class AccessCsvExporter {
         try (CsvRecordReader csv = CsvRecordReader.open(csvPath)) {
             CsvRecord header = requireHeader(csv, mapping);
             DatabaseBuilder builder = new DatabaseBuilder(databasePath.toFile())
-                    .setFileFormat(Database.FileFormat.V2010)
+                    // Jet 4 .mdb (Access 2000 format): the SilverZone ERP reads .mdb, not .accdb (23 Nov 2026).
+                    .setFileFormat(Database.FileFormat.V2000)
                     .setAutoSync(false);
             try (Database database = builder.create()) {
                 TableBuilder tableBuilder = new TableBuilder(tableName);

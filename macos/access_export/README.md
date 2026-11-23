@@ -1,7 +1,8 @@
 # CRATOR macOS Access exporter
 
 This directory provides the macOS-only replacement for Windows COM/ACE Access
-creation. It writes `.accdb` directly through Jackcess, a pure-Java library;
+creation. It writes a Jet 4 `.mdb` (Access 2000 format; `.accdb` before 23 November 2026)
+directly through Jackcess, a pure-Java library;
 Microsoft Access, Wine, ODBC, and native database drivers are not required.
 Nothing here changes the existing Windows backend.
 
@@ -11,13 +12,13 @@ Nothing here changes the existing Windows backend.
   `create_access_database(csv_path, temp_accdb_path, table_name, headers, mapping) -> int`.
 - `headers` and `mapping` come from the existing caller. The backend validates
   them but never sanitizes, renames, reorders, or infers field names.
-- The helper creates Access 2010+ format and makes every field `MEMO`, the
+- The helper creates Access 2000 (Jet 4 `.mdb`) format and makes every field `MEMO`, the
   Jackcess name for Access **Long Text**. `AllowZeroLength` is enabled.
 - CSV values are parsed as UTF-8 text (optional UTF-8 BOM), including quoted
   commas, quotes, CR/LF multiline fields, Unicode, empty strings, and leading
   zeroes. No value passes through numeric/date type inference.
 - The low-level adapter refuses to overwrite its target. The shared exporter
-  should continue supplying a unique adjacent temporary `.accdb`, then perform
+  should continue supplying a unique adjacent temporary `.mdb`, then perform
   its existing atomic replacement. The standalone convenience wrapper in
   `backend.py` provides the same safety on its own.
 - Java is launched as an argument array with `shell=False` behavior. A

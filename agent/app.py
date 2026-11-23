@@ -1484,7 +1484,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				shutil.rmtree(candidate, ignore_errors=True)
 
 	def is_output_artifact(path: Path) -> bool:
-		return path.suffix.lower() in {".csv", ".xlsx", ".xls", ".accdb"} or path.name.endswith(
+		return path.suffix.lower() in {".csv", ".xlsx", ".xls", ".mdb", ".accdb"} or path.name.endswith(
 			"_ACCESS_EXPORT_WARNING.txt"
 		)
 
@@ -2655,6 +2655,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 	def parse_output_formats(value: Optional[str]) -> List[str]:
 		requested = [item.strip().lower() for item in str(value or "csv,xlsx").split(",") if item.strip()]
+		requested = ["accdb" if item == "mdb" else item for item in requested]  # the Access kind (its file is .mdb)
 		formats = [item for item in ("csv", "xlsx", "accdb") if item in requested]
 		if "csv" not in formats:
 			formats.insert(0, "csv")
@@ -3451,8 +3452,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 			stem = result_stem(outputs_dir)
 			# A shared batch: the files the replaced record named (E2_1900 before E2_1928), never another of that pattern.
-			olds = [outputs_dir / f"{stem}.{kind}" for kind in ("csv", "xlsx", "accdb")] if bundle_root is None else [
-				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".accdb")
+			# Access: the .mdb, and the .accdb an earlier CRATOR wrote under the same name.
+			olds = [outputs_dir / f"{stem}{ext}" for ext in (".csv", ".xlsx", ".mdb", ".accdb")] if bundle_root is None else [
+				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".mdb", ".accdb")
 				and path.name.casefold() in replaced_names]
 			for old in olds:
 				if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:

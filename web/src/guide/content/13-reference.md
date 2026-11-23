@@ -178,7 +178,7 @@ All values are kept as text in every file, so leading zeros (`00457`) are never 
 Zones are cut from the original scan, so they may lie outside the marker frame, up to half a page beyond it on each side.
 
 ## Output files {#reference-output-files}
-<!-- keywords: output files, result files, what files, csv, xlsx, accdb, pdf, files in results folder -->
+<!-- keywords: output files, result files, what files, csv, xlsx, mdb, accdb, pdf, files in results folder -->
 
 Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`); the result files and **Save readings** add the batch's number of sheets, errors included (`<batch>_<sheets>`, for example `E2_E4_M3_M5_1928`; a batch processed before 14 November 2026 has no number). The result files go to the output folder's folder for their type; the rest to the batch's own folder, `Batches\<batch>`. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
 
@@ -186,7 +186,7 @@ Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`); the resu
 |---|---|---|
 | `CSV\<batch>_<sheets>.csv` | Processing, **Save result files** | Always. |
 | `Excel\<batch>_<sheets>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
-| `Access\<batch>_<sheets>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
+| `Access\<batch>_<sheets>.mdb` | Processing, **Save result files** | When **Access (.mdb)** is ticked (off by default) and Access or its database engine is installed. An Access 2002-2003 database. A batch processed before 23 November 2026 has an `.accdb` here until its files are written again, which replaces it with the `.mdb`. |
 | `Access\<batch>_<sheets>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
 | `CSV\<batch> - 25 selected - 2026-10-04 14.05.31.csv` and `Excel\... .xlsx` | **Export selected** on the Results screen | Each time you use it; never overwrites a file. |
 | `Excel\<batch>_<sheets> - Intelligent - 2026-11-04 15.30.12.xlsx` and `CSV\... .csv`, `<batch>_<sheets> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
@@ -226,7 +226,7 @@ Rows follow the order the scans were read (folder by folder, file names sorted),
 
 - **CSV**: UTF-8 with a byte order mark (so Excel shows names in any language correctly), every value in quotes.
 - **Excel**: a *Results* sheet (header row and file column frozen, filter buttons on the header, every value stored as text) and a *Run info* sheet: *Template*, *Input folder*, *Output folder*, *Started*, *Sheets*, *OK*, *Needs review*, *Errors* and *Processing speed (sheets/min)*; for a batch read with Second mark **Decide** also *Answers*: *Intelligent: by the marking rules (Intelligence on)* or *Standard reading (Intelligence off)*.
-- **Access**: one table named `FRMDATA`, every column a long text. A column name Access does not allow is adjusted.
+- **Access**: an Access 2002-2003 database (`.mdb`) with one table named `FRMDATA`, every column a long text (Memo). A column name Access does not allow is adjusted. It holds at most 255 columns and 2 GB, as before.
 
 ### Excel colours {#reference-excel-colours}
 <!-- keywords: excel colours, yellow cells, amber cells, red cells, blue cells, highlighted cells -->
@@ -364,5 +364,5 @@ Every batch's own folder (`Batches\<batch>` in the output folder) contains a `.c
 | Result files by default | CSV and Excel (Access off) |
 | Grading files by default | Excel results and Analysis PDF |
 | Default output folder | Downloads > CRATOR Results |
-| A batch's files | (output folder) > CSV, Excel, Access > (batch name).csv, .xlsx, .accdb; its own folder (output folder) > Batches > (batch name); " (2)" for a copy kept with **Keep both** |
+| A batch's files | (output folder) > CSV, Excel, Access > (batch name).csv, .xlsx, .mdb (.accdb before 23 November 2026); its own folder (output folder) > Batches > (batch name); " (2)" for a copy kept with **Keep both** |
 | JPG copies | (output folder) > Compressed Files > (bundle folder); 4 images at a time beside the reading (on most computers), every processor but one (at most 8) alone |

@@ -158,7 +158,7 @@ export function SettingsPage() {
 							<div className="row wrap gap-6">
 								<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
 								<BubbleCheck square checked={prefs.formats.includes("xlsx")} label="Excel (.xlsx)" onChange={(on) => toggleFormat("xlsx", on)} />
-								<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} />
+								<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.mdb)" onChange={(on) => toggleFormat("accdb", on)} />
 							</div>
 						</Field>
 						<Field

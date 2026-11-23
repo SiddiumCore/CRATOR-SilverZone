@@ -14,9 +14,14 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 
 TABLE_NAME = "FRMDATA"
+# The database is a Jet 4 ``.mdb`` (Access 2002-2003 format), not an ``.accdb`` (owner, 23 November 2026: "Our ERP wants
+# mdb file for Access and not accdb"). Every way below makes that format; a file that is not one is never published.
+ACCESS_SUFFIX = ".mdb"
+ACCESS_2002_FORMAT = 10  # Access.Application NewCurrentDatabase: acNewDatabaseFormatAccess2002 (Jet 4 .mdb)
+JET4_ENGINE_TYPE = 5  # ACE OLEDB "Jet OLEDB:Engine Type": 5 = Jet 4.0 (.mdb)
 INSTALL_MESSAGE = (
     "MS Access export skipped. Install Microsoft Access or Microsoft Access "
-    "Database Engine to create the .accdb output."
+    "Database Engine to create the .mdb output."
 )
 MACOS_INSTALL_MESSAGE = (
     "Microsoft Access export needs CRATOR's bundled Java runtime and Access "
@@ -36,6 +41,26 @@ class AccessExportResult:
 
 class AccessExportDependencyError(RuntimeError):
     pass
+
+
+def jet_version(path: Path) -> Optional[int]:
+    """The Jet/ACE version byte of an Access database file (``1``: Jet 4, an Access 2000-2003 ``.mdb``), or None when
+    the file is not a Jet database (an ``.accdb`` says "Standard ACE DB")."""
+    try:
+        with Path(path).open("rb") as handle:
+            head = handle.read(0x15)
+    except OSError:
+        return None
+    if len(head) < 0x15 or head[4:19] != b"Standard Jet DB":
+        return None
+    return head[0x14]
+
+
+def _require_jet4(path: Path, way: str) -> None:
+    """Refuse a database that is not a Jet 4 ``.mdb`` (it would not be what the ERP reads), whatever made it."""
+    version = jet_version(path)
+    if version != 1:
+        raise RuntimeError(f"{way} did not create an Access 2002-2003 (.mdb) database (header version {version}).")
 
 
 def _read_headers(csv_path: Path) -> List[str]:
@@ -154,7 +179,7 @@ def _write_text_isam_import_files(
         "ColNameHeader=True",
         "Format=CSVDelimited",
         "MaxScanRows=0",
-        "CharacterSet=ANSI",
+        "CharacterSet=65001",  # UTF-8: the import file is written in UTF-8 (ANSI misread every non-English letter)
     ]
     for index, header in enumerate(headers, start=1):
         schema_lines.append(f"Col{index}={_schema_column_name(mapping[header])} LongChar")
@@ -188,7 +213,7 @@ def _create_access_database_with_text_isam(
         except Exception:
             pass
 
-        access.NewCurrentDatabase(str(temp_accdb_path))
+        access.NewCurrentDatabase(str(temp_accdb_path), ACCESS_2002_FORMAT)
         db = access.CurrentDb()
 
         import_dir = Path(tempfile.mkdtemp(prefix="crator_access_import_"))
@@ -258,7 +283,7 @@ def _create_access_database_with_access_rows(
         except Exception:
             pass
 
-        access.NewCurrentDatabase(str(temp_accdb_path))
+        access.NewCurrentDatabase(str(temp_accdb_path), ACCESS_2002_FORMAT)
         db = access.CurrentDb()
 
         table_def = db.CreateTableDef(table_name)
@@ -339,7 +364,8 @@ def _create_access_database_with_adox(
         for provider in ("Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0"):
             try:
                 catalog = win32_client.Dispatch("ADOX.Catalog")
-                connection_string = f"Provider={provider};Data Source={temp_accdb_path};"
+                connection_string = (f"Provider={provider};Data Source={temp_accdb_path};"
+                                     f"Jet OLEDB:Engine Type={JET4_ENGINE_TYPE};")
                 catalog.Create(connection_string)
                 connection = catalog.ActiveConnection
                 break
@@ -407,14 +433,19 @@ def _create_access_database(
             cancel_event=cancel_event,
         )
 
-    try:
-        return _create_access_database_with_text_isam(
+    def jet4(way: str, create) -> int:
+        rows = create(
             csv_path=csv_path,
             temp_accdb_path=temp_accdb_path,
             table_name=table_name,
             headers=headers,
             mapping=mapping,
         )
+        _require_jet4(temp_accdb_path, way)
+        return rows
+
+    try:
+        return jet4("Access", _create_access_database_with_text_isam)
     except Exception as access_error:
         if cancel_event is not None and cancel_event.is_set():
             raise InterruptedError("Access export was cancelled") from access_error
@@ -424,13 +455,7 @@ def _create_access_database(
         except OSError:
             pass
         try:
-            return _create_access_database_with_access_rows(
-                csv_path=csv_path,
-                temp_accdb_path=temp_accdb_path,
-                table_name=table_name,
-                headers=headers,
-                mapping=mapping,
-            )
+            return jet4("Access", _create_access_database_with_access_rows)
         except Exception as rows_error:
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("Access export was cancelled") from rows_error
@@ -440,13 +465,7 @@ def _create_access_database(
             except OSError:
                 pass
             try:
-                return _create_access_database_with_adox(
-                    csv_path=csv_path,
-                    temp_accdb_path=temp_accdb_path,
-                    table_name=table_name,
-                    headers=headers,
-                    mapping=mapping,
-                )
+                return jet4("The Access Database Engine", _create_access_database_with_adox)
             except AccessExportDependencyError as adox_error:
                 raise AccessExportDependencyError(
                     f"{access_error} {rows_error} {adox_error}"
@@ -460,8 +479,8 @@ def export_csv_to_access(
     cancel_event: Optional[threading.Event] = None,
 ) -> AccessExportResult:
     csv_path = Path(csv_path).resolve()
-    accdb_path = Path(accdb_path).resolve() if accdb_path else csv_path.with_suffix(".accdb")
-    temp_accdb_path = accdb_path.with_name(f".{accdb_path.stem}.{uuid.uuid4().hex}.tmp.accdb")
+    accdb_path = Path(accdb_path).resolve() if accdb_path else csv_path.with_suffix(ACCESS_SUFFIX)
+    temp_accdb_path = accdb_path.with_name(f".{accdb_path.stem}.{uuid.uuid4().hex}.tmp{ACCESS_SUFFIX}")
 
     try:
         if cancel_event is not None and cancel_event.is_set():

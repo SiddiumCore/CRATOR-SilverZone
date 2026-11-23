@@ -495,7 +495,7 @@ def test_marks_leave_csv_access_input_and_zone_crops_unchanged(demo, tmp_path, m
         exported.append(data)
         # Inspect the exact input to the unchanged native Access backend;
         # no Office installation or COM process is needed for this boundary test.
-        database = path.with_suffix(".accdb")
+        database = path.with_suffix(".mdb")
         database.write_bytes(b"TEST Access input\n" + data)
         return access_export.AccessExportResult(True, path, database, "TEST", rows_exported=2)
 

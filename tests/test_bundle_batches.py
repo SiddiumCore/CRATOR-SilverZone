@@ -196,7 +196,7 @@ def test_a_shared_batch_uses_the_type_folders(tmp_path):
     assert output_root(record) == root
     assert result_path(record, "csv") == root / "CSV" / "E2_M5.csv"
     assert result_path(record, "xlsx") == root / "Excel" / "E2_M5.xlsx"
-    assert result_path(record, "accdb") == root / "Access" / "E2_M5.accdb"
+    assert result_path(record, "accdb") == root / "Access" / "E2_M5.mdb"  # the Access file: Jet 4 .mdb (23 Nov 2026)
     assert shared_paths(root, "E2_M5") == {kind: result_path(record, kind) for kind in ("csv", "xlsx", "accdb")}
 
 
@@ -217,8 +217,8 @@ def test_result_files_are_written_to_the_type_folders(tmp_path, monkeypatch):
     written = build_outputs(record, formats=["csv", "xlsx", "accdb"])
     assert Path(written["csv"]) == root / "CSV" / "E2_M5.csv" and Path(written["csv"]).is_file()
     assert Path(written["xlsx"]) == root / "Excel" / "E2_M5.xlsx" and Path(written["xlsx"]).is_file()
-    assert Path(written["accdb"]) == root / "Access" / "E2_M5.accdb"
-    assert made == {"csv": root / "CSV" / "E2_M5.csv", "accdb": root / "Access" / "E2_M5.accdb"}
+    assert Path(written["accdb"]) == root / "Access" / "E2_M5.mdb"
+    assert made == {"csv": root / "CSV" / "E2_M5.csv", "accdb": root / "Access" / "E2_M5.mdb"}
     assert not list(record.glob("*.csv")) and not list(record.glob("*.xlsx"))  # nothing beside the record
     assert present_kinds(record) == ["csv", "xlsx", "accdb"]
     assert present_kinds(record, exclude=["csv"]) == ["xlsx", "accdb"]

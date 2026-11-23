@@ -1013,7 +1013,7 @@ def test_save_readings_files_carry_the_count_and_older_batches_keep_their_names(
     shutil.move(str(out), str(batch))
     (batch / ".crator" / "run.json").write_text(json.dumps(summary), encoding="utf-8")
     assert result_name(batch) == "E2_2"
-    assert result_path(batch, "accdb") == tmp_path / "Output" / "Access" / "E2_2.accdb"
+    assert result_path(batch, "accdb") == tmp_path / "Output" / "Access" / "E2_2.mdb"
 
 
 # ------------------------------------------------------------------ review 1 (14 November): through the readers and the agent

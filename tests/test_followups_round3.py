@@ -37,7 +37,7 @@ from tests.test_results_round3 import (  # noqa: F401  (client and worker are fi
     worker,
 )
 
-ACCESS_REASON = "MS Access export skipped. Install Microsoft Access or Microsoft Access Database Engine to create the .accdb output."
+ACCESS_REASON = "MS Access export skipped. Install Microsoft Access or Microsoft Access Database Engine to create the .mdb output."
 
 
 @pytest.fixture()
@@ -68,7 +68,7 @@ def test_save_result_files_says_why_access_was_not_created(client, tmp_path, no_
 def test_an_access_database_that_is_open_is_named_plainly(client, tmp_path, monkeypatch):
     import src.tools.access_export as access_export
 
-    locked = r"[WinError 32] The process cannot access the file because it is being used by another process: 'C:\a\.x.tmp.accdb' -> 'C:\a\x.accdb'"
+    locked = r"[WinError 32] The process cannot access the file because it is being used by another process: 'C:\a\.x.tmp.mdb' -> 'C:\a\x.mdb'"
     monkeypatch.setattr(access_export, "export_csv_to_access", lambda _path: SimpleNamespace(ok=False, accdb_path=None, message=locked))
     run = _open(client, _seed_run(tmp_path))
     answer = client.post("/api/runs/export", json={"dir": run, "formats": ["csv", "accdb"]}, headers=ORIGIN).json()
