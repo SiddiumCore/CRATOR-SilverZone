@@ -154,7 +154,7 @@ def _write_text_isam_import_files(
         "ColNameHeader=True",
         "Format=CSVDelimited",
         "MaxScanRows=0",
-        "CharacterSet=ANSI",
+        "CharacterSet=65001",  # UTF-8: the import file is written in UTF-8 (ANSI misread every non-English letter)
     ]
     for index, header in enumerate(headers, start=1):
         schema_lines.append(f"Col{index}={_schema_column_name(mapping[header])} LongChar")
