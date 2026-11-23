@@ -16,6 +16,8 @@ import json
 import time
 from pathlib import Path
 
+import pytest
+
 from src.generic.result_files import BATCHES_FOLDER, COMPRESSED_FOLDER, copies_folder_problem
 from tests.test_bundle_batches import _bundles, _copies_done, _session, _start
 from tests.test_finish import _finish_process
@@ -173,17 +175,19 @@ def test_the_template_list_says_whether_corrections_are_checked_with_ai(tmp_path
     assert library.summary("no-window")["correctionAi"] is False
 
 
-def test_the_owners_mode_gets_the_offline_split(client, tmp_path, fake_handwriting_worker, monkeypatch):
+@pytest.mark.parametrize("processors", [6, 8, 12, 16])
+def test_the_owners_mode_gets_the_offline_split(client, tmp_path, fake_handwriting_worker, monkeypatch, processors):
     """With AI check (the Google batch after the reading) reads every box on this computer first: the run asks for, and
-    gets, the worker split of an offline reading, never the one of a reading with AI (ADR-067; on 8 processors the two
-    differ). The screen builds the request and the budget question from one plan (web/src/lib/handwriting.ts runPlan)."""
+    gets, the worker split of an offline reading, never the one of a reading with AI (ADR-067; on 6, 8 and 12 processors
+    the two differ). The screen builds the request and the budget question from one plan (web/src/lib/handwriting.ts runPlan)."""
     import agent.cpu_budget as cpu_budget
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
-    monkeypatch.setattr(cpu_budget.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(cpu_budget.os, "cpu_count", lambda: processors)
     offline = client.get("/system/paths", params={"geminiEnabled": "false", "jpgEnabled": "false", "offlineHandwriting": "true"}).json()
     with_ai = client.get("/system/paths", params={"geminiEnabled": "true", "jpgEnabled": "false", "offlineHandwriting": "false"}).json()
-    assert offline["recommended_omr_threads"] != with_ai["recommended_omr_threads"]  # the case the old screen got wrong
+    if processors < 16:  # the cases the old screen got wrong (the agent's clamp hid it from 16 on)
+        assert offline["recommended_omr_threads"] != with_ai["recommended_omr_threads"]
     template_id = _mixed_template(client, (AI_ONE,), name="Owner like")
     # The screen sends the offline recommendation (Balanced); the agent keeps it and keeps the readers' processors.
     session_id, started = _run(client, tmp_path, "owner", handwritingEngine="local", templateId=template_id,
