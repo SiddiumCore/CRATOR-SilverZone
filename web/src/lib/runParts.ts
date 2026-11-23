@@ -156,7 +156,7 @@ export function runParts(input: RunInputs): Part[] {
 			} else if (ai.state === "sending") {
 				state = "run";
 				const sending = ai.progress?.what === "send" && ai.progress.total ? ai.progress : null;
-				words = ai.full ? "Google's queue is full: sent when there is room" : sending ? `Sending to Google: ${megabytes(sending.done)} of ${megabytes(sending.total)}` : "Sending to Google";
+				words = ai.full ? "Google's queue is full: sent when there is room" : sending ? `Sending to Google: ${megabytes(sending.done)} of ${megabytes(sending.total)}` : ai.message || "Sending to Google";
 				done = stages?.sent ?? null;
 				total = stages?.total ?? ai.sheets;
 			} else if (ai.state === "waiting") {

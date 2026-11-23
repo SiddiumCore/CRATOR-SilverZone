@@ -730,7 +730,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 												title="Your handwriting setting changed"
 												action={<Button size="sm" variant="ghost" onClick={() => setPrefs({ handwritingNotice: false })}>Got it</Button>}
 											>
-												“Unsure sheets now” is no longer offered here: the sheets now go to Google AI in one batch after the reading, at half price. Results still offers Read with AI.
+												“Unsure sheets now” is no longer offered here: the sheets now go to Google AI after the reading, at half price. Results still offers Read with AI.
 											</Notice>
 										)}
 										<HandwritingChoice

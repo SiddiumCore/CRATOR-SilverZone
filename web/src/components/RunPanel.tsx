@@ -9,7 +9,7 @@ import { ArrowRight, ChartBar, CheckCircle, FileXls, FolderOpen, ListChecks, Sto
 import { getRecentLogs, openOutput, type CompressStatus, type Status } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { getAiBatch, openRunPath, aiBatchActive, type AiBatch } from "../api/platform";
-import { getScanMoves, type ScanMoves } from "../api/scanMoves";
+import { getScanMoves, openMovedScans, type ScanMoves } from "../api/scanMoves";
 import { navigate } from "../lib/router";
 import { formatNumber, useApp, usePolling } from "../lib/store";
 import { addSample, clockWords, onlyGoogleLeft, partRate, runActive, runClock, runParts, runTitle, timeLeftWords, tookWords, type Part, type Sample } from "../lib/runParts";
@@ -119,6 +119,15 @@ export function RunPanel({
 					Open
 				</Button>
 			);
+		if (part.key === "moves" && part.state === "done" && runDir && moves) {
+			const open = (which: "processed" | "errors") => void openMovedScans(runDir, which).catch((error) => toast("error", "Could not open the folder", errorMessage(error)));
+			return (
+				<>
+					{(moves.moved?.processed ?? 0) > 0 && <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => open("processed")}>Processed_files</Button>}
+					{(moves.moved?.errors ?? 0) > 0 && <Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => open("errors")}>Error_files</Button>}
+				</>
+			);
+		}
 		return null;
 	};
 
