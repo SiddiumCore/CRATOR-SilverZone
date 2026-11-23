@@ -40,7 +40,7 @@ def test_failed_atomic_replace_preserves_existing_database_and_cleans_temp(
     assert result.ok is False
     assert result.message == "simulated atomic replacement failure"
     assert accdb_path.read_bytes() == b"known-good database"
-    assert not list(tmp_path.glob(".results.*.tmp.accdb"))
+    assert not list(tmp_path.glob(".results.*.tmp.*"))
     assert result.warning_path == tmp_path / "results_ACCESS_EXPORT_WARNING.txt"
     warning = result.warning_path.read_text(encoding="utf-8")
     assert "simulated atomic replacement failure" in warning
@@ -76,5 +76,5 @@ def test_cancelled_export_preserves_existing_database_and_cleans_temp(
         raise AssertionError("cancelled Access export must interrupt finalization")
 
     assert accdb_path.read_bytes() == b"known-good database"
-    assert not list(tmp_path.glob(".results.*.tmp.accdb"))
+    assert not list(tmp_path.glob(".results.*.tmp.*"))
     assert not (tmp_path / "results_ACCESS_EXPORT_WARNING.txt").exists()

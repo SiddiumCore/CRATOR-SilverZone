@@ -1,4 +1,5 @@
-"""macOS ``.accdb`` export through the bundled Java/Jackcess helper.
+"""macOS Access export (a Jet 4 ``.mdb``, Access 2000 format, since 23 November 2026; ``.accdb`` before) through the
+bundled Java/Jackcess helper.
 
 The adapter in :func:`create_access_database` intentionally matches the shape
 of ``src.tools.access_export._create_access_database``.  A macOS integration
@@ -482,7 +483,7 @@ def create_access_database(
     timeout_seconds: float | None = DEFAULT_TIMEOUT_SECONDS,
     cancel_event: Optional[threading.Event] = None,
 ) -> int:
-    """Create one ``.accdb`` and return the number of exported data rows.
+    """Create one ``.mdb`` (Jet 4) and return the number of exported data rows.
 
     This low-level adapter does not replace an existing target.  It is intended
     to receive the unique temporary path already created by the shared Access
@@ -587,10 +588,10 @@ def export_csv_to_access(
     destination = (
         Path(accdb_path).expanduser().resolve()
         if accdb_path is not None
-        else source.with_suffix(".accdb")
+        else source.with_suffix(".mdb")
     )
     temp_destination = destination.with_name(
-        f".{destination.stem}.{uuid.uuid4().hex}.tmp.accdb"
+        f".{destination.stem}.{uuid.uuid4().hex}.tmp.mdb"
     )
     try:
         effective_headers = list(headers) if headers is not None else _read_csv_headers(source)

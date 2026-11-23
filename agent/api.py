@@ -51,7 +51,7 @@ from src.generic.fields import (
 )
 from src.generic.library import TemplateChanged, TemplateExists, TemplateLibrary
 from agent.template_saves import template_changed, template_exists
-from src.generic.result_files import output_root, present_kinds, result_dir, result_paths
+from src.generic.result_files import existing_result_paths, output_root, present_kinds, result_dir, result_paths
 from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets, view_extent
 from src.generic.runner import discover_sheets
 from src.generic.zones import SYMBOLOGY_LABELS
@@ -1135,7 +1135,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def summary_answer(folder: Path, summary: Dict[str, Any], batch: Any) -> Dict[str, Any]:
         """The parts of the summary that read no sheet."""
         meta = batch.meta
-        files = {kind: str(path) for kind, path in result_paths(folder, summary).items() if path.is_file()}
+        # The Access file: the batch's .mdb, or the .accdb of a batch not written again since 23 November 2026.
+        files = {kind: str(path) for kind, path in existing_result_paths(folder, summary).items()}
         evaluation = None
         result_path = folder / ".crator" / "evaluation_result.json"
         if result_path.is_file():
@@ -1835,6 +1836,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             names = {
                 "pdf": [f"{folder.name}_Analysis.pdf"],
             }.get(which, [result_paths(folder)[which].name])  # E2_1928.xlsx: the name result_files gives it
+            if which == "accdb":  # E2_1928.mdb, else the E2_1928.accdb of a batch not written again since 23 Nov 2026
+                names.append(Path(names[0]).with_suffix(".accdb").name)
             if body.get("file"):
                 names = [Path(str(body["file"])).name]
             where = folder if which == "pdf" else result_dir(folder, which)
