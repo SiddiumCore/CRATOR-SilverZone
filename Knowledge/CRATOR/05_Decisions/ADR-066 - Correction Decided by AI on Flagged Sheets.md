@@ -147,6 +147,18 @@ the batch path and its fallback for unanswered sheets.
   switches; the Results strip of the end-to-end run says *AI checked the correction window of 64 sheets the check found a
   mark on: 12 with a correction.*
 
+## Known limit: the finder that sends sheets to AI changed after the clean test
+
+The clean test sent the sheets the round-2 finder (v6, `wp-q` 5e47a60) flags; 2.5.0 ships round 3's half-resolution
+finder (ADR-065, `wp-q` 31ac6d8), and the sheets sent follow it. Measured by WP-K with frozen copies of both finders
+(policy "P1", each window cut as `correction.py` cuts it with the runs' own matrices; the evidence, with the sheets'
+names, stays in WP-K's work folder): on New_Input2 the round-3 finder flags 1,530 of the 8,734 aligned sheets against
+v6's 1,388 (1,069 by both): **about 10 % more sheets sent**. Of the 360 sheets labelled with a correction it flags 356
+(v6: 360), so **at most 4 of 360 corrections cannot reach AI** (at most 1.1 points of the measured 91.1 % recall). The 39
+of its extra flags that fell in the labelled random sample are all sheets without a correction. On the labelled
+corrections of the old three batches it flags 278 of 280 (v6: 280); of the first fresh set 215 of 217 (v6: 215; each
+finder flags one the other misses). Accepted for 2.5.0 (23 November 2026).
+
 ## Next steps
 
 - **AI at once** (the unsure pass and "As set in the template" with AI read now): the same request for the flagged
@@ -154,8 +166,8 @@ the batch path and its fallback for unanswered sheets.
 - **Results**: show "checked by AI" on a sheet (`correctionBy`; the Results index does not carry it yet).
 - **Cheaper picture**: measure `mediaResolution` MEDIUM / LOW and a shorter prompt on the frozen test windows.
 - **The local check keeps improving** (ADR-065): when its precision reaches AI's, the owner may drop AI here.
-- WP-K's round-3 swap of the local check changes the finder (half resolution): the flagged share and which sheets are
-  sent follow it; the clean test's flagged set was the round-2 finder's (v6).
+- The finder that sends sheets is round 3's since the swap (see the known limit above); a finder that misses fewer
+  corrections than v6 did would win those sheets back.
 
 ## For the main CRATOR
 
