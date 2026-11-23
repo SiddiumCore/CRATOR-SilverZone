@@ -2889,9 +2889,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			raise HTTPException(status_code=400, detail=move_problem)
 		# Where the JPG copies go: the output folder's Compressed Files, or the folder chosen in "Save JPG copies in"
 		# (ADR-067), which holds the bundle folders itself; refused before anything starts (result_files.copies_folder_problem).
-		copies_root: Optional[Path] = None
+		copies_root: Optional[Path] = None  # None: Compressed Files, as before (worked out where the copies begin)
 		if compressJpg and bundle_root is not None:
-			copies_root = compressed_folder(bundle_root)
 			if (copiesDir or "").strip():
 				from src.generic.result_files import copies_folder_problem
 				from src.generic.scan_moves import chosen_roots
