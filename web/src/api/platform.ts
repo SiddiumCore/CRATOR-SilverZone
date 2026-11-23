@@ -153,6 +153,8 @@ export type TemplateSummary = {
 	handwritingReaders?: { zones: number; offline: number; aiOnly: Array<{ name: string; values: string[] }> };
 	/** Character boxes in the ICR zones (one handwritten character each). */
 	icrBoxes?: number;
+	/** A correction window set to Check with AI (ADR-066): the Process screen says when a choice leaves corrections to this computer. */
+	correctionAi?: boolean;
 	columns: number;
 	hasThumbnail: boolean;
 	hasReference: boolean;

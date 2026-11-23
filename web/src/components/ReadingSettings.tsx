@@ -52,7 +52,7 @@ export function ReadingSettings({
 						<LightMarksPicker value={light} onChange={onLightChange} disabled={disabled} />
 						{decide && (
 							<p className="xsmall secondary-text reading-note">
-								With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off). The marking rules read faint marks in questions themselves.
+								With Decide: used for roll numbers and other codes only; the marking rules read the questions.
 							</p>
 						)}
 					</div>

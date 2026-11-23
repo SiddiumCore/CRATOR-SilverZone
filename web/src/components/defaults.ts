@@ -17,6 +17,8 @@ export const PROCESSING_DEFAULTS = {
 	aiUnsureOnly: DEFAULT_PREFS.aiUnsureOnly,
 	aiUnsureAuto: DEFAULT_PREFS.aiUnsureAuto,
 	aiAfter: DEFAULT_PREFS.aiAfter,
+	handwritingMode: DEFAULT_PREFS.handwritingMode,
+	aiWhen: DEFAULT_PREFS.aiWhen,
 };
 
 /** The agent's default when it chooses the worker count itself. */

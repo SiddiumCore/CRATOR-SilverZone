@@ -22,6 +22,7 @@ const windowOutput = fileURLToPath(new URL("../node_modules/.cache/correction-wi
 const nameHintOutput = fileURLToPath(new URL("../node_modules/.cache/name-hint-tests.mjs", import.meta.url));
 const momentaryOutput = fileURLToPath(new URL("../node_modules/.cache/momentary-refusals-tests.mjs", import.meta.url));
 const graphicsOutput = fileURLToPath(new URL("../node_modules/.cache/graphics-card-tests.mjs", import.meta.url));
+const plainOutput = fileURLToPath(new URL("../node_modules/.cache/process-plain-tests.mjs", import.meta.url));
 await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["tests/LargeRuns.test.ts"], outfile: largeRunsOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/LayerOrder.test.ts"], outfile: layerOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
@@ -40,6 +41,7 @@ await build({ absWorkingDir: root, entryPoints: ["tests/CorrectionWindow.test.ts
 await build({ absWorkingDir: root, entryPoints: ["tests/NameHint.test.ts"], outfile: nameHintOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/MomentaryRefusals.test.ts"], outfile: momentaryOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/GraphicsCard.test.tsx"], outfile: graphicsOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
+await build({ absWorkingDir: root, entryPoints: ["tests/ProcessPlain.test.ts"], outfile: plainOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({
 	absWorkingDir: root,
 	entryPoints: ["tests/ReadingSettings.test.tsx"],
@@ -53,5 +55,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput, cardOutput, listErrorsOutput, windowOutput, nameHintOutput, momentaryOutput, graphicsOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, largeRunsOutput, movesOutput, mergeOutput, savesOutput, cardOutput, listErrorsOutput, windowOutput, nameHintOutput, momentaryOutput, graphicsOutput, plainOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);

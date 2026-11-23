@@ -27,7 +27,7 @@ import {
 	listRuns, listTemplates, openRunPath, peekRun, pickFolder, saveCalibration,
 	type BatchPlan, type Calibration, type FolderResults, type RunEntry, type TemplateSummary,
 } from "../api/platform";
-import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
+import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
 import { KeepEndName } from "../components/KeepEndName";
 import { TemplateCard, TemplateFactChips, TemplateLightbox, TemplatePickerDialog } from "../components/TemplateGallery";
@@ -35,14 +35,16 @@ import { TestDialog } from "../components/TestDialog";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
-import { FinishSteps, runPanelTitle, SheetCountText, stopThrowsReadingAway } from "../components/RunSteps";
-import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural, sheetCount } from "../lib/handwriting";
+import { SheetCountText, stopThrowsReadingAway } from "../components/RunSteps";
+import { boxesHold, plural, runPlan, sheetCount } from "../lib/handwriting";
+import { HandwritingChoice } from "../components/ChoiceList";
+import { RunPanel } from "../components/RunPanel";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
-import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, Switch } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, Field, Notice, Panel, PathPicker, Segmented } from "../ui";
 import { AiKeyDialog } from "../components/AiKey";
 import { ScanMovesField, ScanMovesStatus } from "../components/ScanMoves";
 import { planScans, type ScanPlan } from "../api/scanMoves";
@@ -72,24 +74,11 @@ function datedFolderName(inputName: string, now: Date): string {
 	return `${safe} ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}.${pad(now.getMinutes())}`;
 }
 
+/** The run this screen started or picked up, kept while the app is open: coming back to Process shows it to its end
+ * (the clock runs until Google's answers are in; ADR-067). */
+let lastRun: { sessionId: string; clickedAt: number | null; expect: { copies: boolean; moves: boolean; ai: boolean; reading: boolean } } | null = null;
+
 /** The current time, updated each minute while `active` (for the dated folder name shown before a run). */
-/** What happens to a batch read offline when it is done (the Process screen's "When the batch is done"). */
-function afterHelp(choice: "batch" | "now" | "later"): string {
-	if (choice === "batch")
-		return "Every sheet's boxes set to AI go to Google in one batch, at half the price of reading them now. Google answers within minutes to hours (at most a day): CRATOR asks every 30 seconds while it reads, lays AI's answers over the offline readings as each part comes in, and then writes the result files. Results shows how far each batch is. You can process the next batch meanwhile.";
-	if (choice === "now") return "Only the sheets with unsure handwriting go to AI, at once and at the full price. Results shows the reading.";
-	return "Nothing goes to AI by itself. On the Results screen you can send the batch to Google (half price) or read its unsure sheets now.";
-}
-
-/** The "What to do" line: what Start does with the scans folder (SilverZone, 11 November 2026). */
-function workHelp(read: boolean, copies: boolean, copyWorkers: number): string {
-	const atOnce = `${copyWorkers} ${copyWorkers === 1 ? "image" : "images"} at a time`;
-	if (read && copies)
-		return `The sheets are read, and JPG copies of the TIFF and JPEG scans are made at the same time (${atOnce}, beside the bubble workers) in the output folder's Compressed Files folder, one folder per bundle. The scans are not changed.`;
-	if (copies) return `Only JPG copies of the TIFF and JPEG scans are made (${atOnce}) in the output folder's Compressed Files folder, one folder per bundle. The sheets are not read and the scans are not changed.`;
-	return "The sheets are read. Tick Compress scans to JPG to also make JPG copies of the scans.";
-}
-
 function useMinuteClock(active: boolean): Date {
 	const [now, setNow] = useState(() => new Date());
 	useEffect(() => {
@@ -121,8 +110,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	// The batch's own name (owner, 9 November 2026: "give a name to the output ... to keep a tab on what's done").
 	const [runLabel, setRunLabel] = useState("");
 	const [recent, setRecent] = useState<RunEntry[]>([]);
-	const samples = useRef<Array<{ t: number; n: number }>>([]);
-	const startedAt = useRef<number | null>(null);
+	// When Start was pressed (seconds) and what the run was started with: the run panel's clock and rows (ADR-067).
+	const [clickedAt, setClickedAt] = useState<number | null>(null);
+	const [expect, setExpect] = useState({ copies: false, moves: false, ai: false, reading: true });
 	// SilverZone (owner, 11 November 2026): the batch the scans folder makes in the output folder, named after its
 	// bundles (agents with "bundleLayout"), and the JPG copies of the scans in its Compressed Files folder.
 	const [plan, setPlan] = useState<ScanPlan | null>(null);
@@ -131,15 +121,6 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [compressWatch, setCompressWatch] = useState(false);
 
 	const template = templates.find((item) => item.id === prefs.templateId) ?? null;
-	// Handwriting: As set in the template (default) | Offline only | Off, shown only for templates with
-	// handwriting boxes (Offline only only when a box is set to AI: otherwise it reads the same).
-	const offer = handwritingOffer(template, prefs.handwriting, ai.configured);
-	const hasHandwriting = offer.zones > 0;
-	const handwriting = offer.effective;
-	// "Send unsure sheets to AI (cost saving)": every box is read offline first, then only the unsure ones
-	// go to AI, from Results or by itself when the batch is done (owner, 1 November 2026).
-	const unsureOnly = hasHandwriting && handwriting !== "off" && offer.offline > 0 && prefs.aiUnsureOnly;
-	const shownChoice = unsureOnly ? "local" : handwriting;
 	const [keyOpen, setKeyOpen] = useState(false);
 	// The question asked before processing into a folder that holds results (a new folder, replace, or cancel);
 	// with bundle names, before processing a batch the output folder already has (a copy, replace, or cancel).
@@ -179,15 +160,25 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				);
 				if (active) {
 					setSessionId(active.sessionId);
-					// Elapsed time keeps counting from the real start after leaving and coming back.
-					if (active.startedAt) startedAt.current = active.startedAt * 1000;
+					// The clock keeps counting from the real start after leaving and coming back (the agent's times).
+					setClickedAt(active.startedAt ?? (lastRun?.sessionId === active.sessionId ? lastRun.clickedAt : null));
+					if (lastRun?.sessionId === active.sessionId) setExpect(lastRun.expect);
 					setStatus({ state: "running" });
+				} else if (lastRun) {
+					// A run of this app that ended meanwhile: shown to its end (the Google batch, the scans moved).
+					const last = lastRun;
+					setSessionId(last.sessionId);
+					setClickedAt(last.clickedAt);
+					setExpect(last.expect);
+					getStatus(last.sessionId).then((next) => setStatus(next.state === "idle" ? null : next)).catch(() => void 0);
 				}
 				// JPG copies still being made (with a batch, or alone): the same session; shown again.
 				const copying = response.sessions.find((item) => ACTIVE.has(item.compressState ?? ""));
 				if (copying && (!active || active.sessionId === copying.sessionId)) {
 					setSessionId(copying.sessionId);
 					setCompressWatch(true);
+				} else if (lastRun && !active && lastRun.expect.copies) {
+					getCompressionStatus(lastRun.sessionId, false).then((next) => setCompress(next.state === "idle" ? null : next)).catch(() => void 0);
 				}
 			})
 			.catch(() => void 0);
@@ -202,10 +193,20 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			.catch(() => void 0);
 	}, [status?.state]);
 
-	// The recommended worker count leaves room for the handwriting readers this run starts:
-	// offline reader processes only when a box is read offline (agent/cpu_budget.py).
-	const readsAi = offer.readsAi;
-	const readsOffline = offer.readsOffline;
+	// The run the handwriting choice makes (ADR-067): the request's fields and the worker split come from this one plan,
+	// so the screen never asks for the workers of a reading with AI while the run reads on this computer (owner's mode on
+	// 6-12 processors). An agent's features not known yet: the current contract.
+	const features = {
+		known: Boolean(capabilities),
+		handwritingEngine: Boolean(capabilities?.features?.includes("handwritingEngine")),
+		handwritingTemplate: Boolean(capabilities?.features?.includes("handwritingTemplate")),
+		aiBatch: Boolean(capabilities?.features?.includes("aiBatch")),
+	};
+	const hwPlan = runPlan(template, prefs.handwritingMode, prefs.aiWhen, ai.configured, features);
+	const hasHandwriting = hwPlan.offer.zones > 0;
+	// The recommended worker count leaves room for the handwriting readers this run starts (agent/cpu_budget.py).
+	const readsAi = hwPlan.budget.gemini;
+	const readsOffline = hwPlan.budget.offline;
 	// With JPG copies beside the reading, the agent keeps workers for them and recommends fewer bubble workers.
 	const copiesBeside = prefs.compressJpg && prefs.readSheets;
 	useEffect(() => {
@@ -232,6 +233,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const agentMoves = Boolean(capabilities?.features?.includes("fileMoves"));
 	const agentResultCount = Boolean(capabilities?.features?.includes("resultCount"));
 	const movesAsked = { on: agentMoves && prefs.moveScans && readSheets, processed: prefs.processedDir, errors: prefs.errorDir };
+	// Save JPG copies in (ADR-067): the folder chosen, checked by the agent's one rule with the plan; none: Compressed Files.
+	const copiesAsked = compressJpg && prefs.copiesDir ? prefs.copiesDir : null;
 	useEffect(() => {
 		if (!bundleLayout || !prefs.inputDir) {
 			setPlan(null);
@@ -240,7 +243,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		let cancelled = false;
 		const input = prefs.inputDir;
 		const timer = window.setTimeout(() => {
-			planScans(input, outputDir, movesAsked)
+			planScans(input, outputDir, movesAsked, copiesAsked)
 				.then((next) => !cancelled && setPlan(next))
 				.catch(() => !cancelled && setPlan(null));
 		}, 150);
@@ -248,19 +251,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			cancelled = true;
 			window.clearTimeout(timer);
 		};
-	}, [bundleLayout, prefs.inputDir, outputDir, planTick, movesAsked.on, prefs.processedDir, prefs.errorDir]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [bundleLayout, prefs.inputDir, outputDir, planTick, movesAsked.on, prefs.processedDir, prefs.errorDir, copiesAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
-	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
-	const agentKnowsTemplate = Boolean(capabilities?.features?.includes("handwritingTemplate"));
-	const agentSendsUnsure = Boolean(capabilities?.features?.includes("aiUnsureAfter"));
-	const agentBatches = Boolean(capabilities?.features?.includes("aiBatch"));
 	const agentLabels = Boolean(capabilities?.features?.includes("runLabel"));
-	// When the batch is done: a Google batch (half price, every sheet's boxes set to AI), the unsure sheets
-	// now (full price), or later from Results. An agent without Google batches sends the unsure sheets now.
-	const afterChoice: "batch" | "now" | "later" = !prefs.aiUnsureAuto ? "later" : prefs.aiAfter === "batch" && agentBatches ? "batch" : "now";
-	const sendsAfter = unsureOnly && ai.configured && afterChoice !== "later" && (afterChoice === "batch" ? agentBatches : agentSendsUnsure);
-	const sendsUnsureAfter = sendsAfter && afterChoice === "now";
 	const dated = datedAvailable && !bundleLayout && prefs.outputMode === "dated";
 	const now = useMinuteClock(dated && !running);
 	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
@@ -276,28 +270,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		return prefs.workersMode === "maximum" ? 4096 : undefined;
 	};
 
-	// "Use defaults" for the Output panel: result files, handwriting and processing performance.
+	// "Use defaults" for the Output panel: the result files and the handwriting choice (Processing performance and When AI
+	// checks the handwriting are in Settings, with their own Use defaults; ADR-067).
 	const restoreDefaults = useRestoreDefaults();
-	const handwritingIsDefault =
-		!hasHandwriting ||
-		(handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective &&
-			prefs.aiUnsureOnly === PROCESSING_DEFAULTS.aiUnsureOnly &&
-			prefs.aiUnsureAuto === PROCESSING_DEFAULTS.aiUnsureAuto &&
-			prefs.aiAfter === PROCESSING_DEFAULTS.aiAfter);
-	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwritingIsDefault;
+	const handwritingIsDefault = !hasHandwriting || prefs.handwritingMode === PROCESSING_DEFAULTS.handwritingMode;
+	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && handwritingIsDefault;
 	const restoreOutputDefaults = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers, aiUnsureOnly: prefs.aiUnsureOnly, aiUnsureAuto: prefs.aiUnsureAuto, aiAfter: prefs.aiAfter };
+		const previous = { formats: prefs.formats, handwritingMode: prefs.handwritingMode };
 		restoreDefaults(
-			() =>
-				setPrefs({
-					formats: [...PROCESSING_DEFAULTS.formats],
-					handwriting: PROCESSING_DEFAULTS.handwriting,
-					workersMode: PROCESSING_DEFAULTS.workersMode,
-					workers: PROCESSING_DEFAULTS.workers,
-					aiUnsureOnly: PROCESSING_DEFAULTS.aiUnsureOnly,
-					aiUnsureAuto: PROCESSING_DEFAULTS.aiUnsureAuto,
-					aiAfter: PROCESSING_DEFAULTS.aiAfter,
-				}),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwritingMode: PROCESSING_DEFAULTS.handwritingMode }),
 			() => setPrefs(previous),
 		);
 	};
@@ -308,10 +289,6 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			try {
 				const next = await getStatus(sessionId);
 				setStatus(next);
-				const processed = next.progress?.processed ?? 0;
-				const now = Date.now();
-				samples.current.push({ t: now, n: processed });
-				samples.current = samples.current.filter((sample) => now - sample.t < 6000);
 				if (next.state === "done" && next.counts) setReviewCount(next.counts.review + next.counts.error);
 			} catch {
 				/* transient while the agent is busy */
@@ -336,21 +313,23 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		compressWatch && Boolean(sessionId),
 	);
 
-	const rate = useMemo(() => {
-		const list = samples.current;
-		if (list.length < 2) return null;
-		const first = list[0];
-		const last = list[list.length - 1];
-		const seconds = (last.t - first.t) / 1000;
-		if (seconds <= 0.5 || last.n <= first.n) return null;
-		return ((last.n - first.n) / seconds) * 60;
-	}, [status]);
-
 	const chooseFolder = async (kind: "input" | "output") => {
 		try {
 			const picked = await pickFolder(kind === "input" ? "Choose the folder with scanned sheets" : "Choose where results are saved");
 			if (kind === "input") setPrefs({ inputDir: picked.path });
 			else setPrefs({ outputDir: picked.path });
+		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
+			const message = errorMessage(error);
+			if (!message.includes("No folder")) toast("error", "Folder picker failed", message);
+		}
+	};
+
+	/** Save JPG copies in (ADR-067): a folder chosen in the folder window, remembered on this computer. */
+	const chooseCopiesFolder = async () => {
+		try {
+			const picked = await pickFolder("Choose where the JPG copies are saved");
+			setPrefs({ copiesDir: picked.path });
 		} catch (error) {
 			if (sayFolderWindowOpen(error, toast)) return;
 			const message = errorMessage(error);
@@ -377,12 +356,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		inputDirPath: prefs.inputDir ?? undefined,
 		numThreads: requestedWorkers(),
 		outputFormats: prefs.formats,
-		// A run that reads nothing (only AI can read the boxes) still records them as
-		// left blank (the finished panel says so).
-		...handwritingRequest(),
+		// The handwriting fields of the run's plan (ADR-067): the same request as the earlier screens for the same choice.
+		...hwPlan.request,
 		infoThreads: prefs.infoThreads,
-		aiUnsureAfter: sendsUnsureAfter,
-		...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" as const } : {}),
 		...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
 		handwritingDevice: prefs.handwritingCard,
 	});
@@ -393,7 +369,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	 * JPG copies go to Compressed Files with the reading, or alone (Read the sheets off).
 	 */
 	const startBundles = async (input: string, root: string) => {
-		const fresh = await planScans(input, root, movesAsked);
+		const fresh = await planScans(input, root, movesAsked, copiesAsked);
 		setPlan(fresh);
 		if (fresh.outputProblem) {
 			setStartError(fresh.outputProblem);
@@ -404,10 +380,16 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			setStartError(fresh.scansBusy ?? fresh.moveProblem ?? null);
 			return;
 		}
+		if (fresh.copiesProblem && compressJpg) {
+			setStartError(fresh.copiesProblem);
+			return;
+		}
 		if (!readSheets) {
 			const id = sessionId ?? (await createSession());
 			setSessionId(id);
-			setCompress(await startCompression(id, { inputDirPath: input, outputDirPath: root, bundleLayout: true }));
+			markStart(id, { copies: true, moves: false, ai: false, reading: false });
+			setStatus(null);
+			setCompress(await startCompression(id, { inputDirPath: input, outputDirPath: root, bundleLayout: true, copiesDir: copiesAsked }));
 			setCompressWatch(true);
 			return;
 		}
@@ -423,10 +405,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		}
 		const id = sessionId ?? (await createSession());
 		setSessionId(id);
-		samples.current = [];
-		startedAt.current = Date.now();
+		markStart(id, { copies: compressJpg, moves: Boolean(moveScans), ai: hwPlan.request.aiAfter === "batch", reading: true });
+		setCompress(null);
 		const started = await startRun(id, {
-			...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg,
+			...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg, copiesDir: copiesAsked,
 			...(moveScans ? { moveScans, processedDir: prefs.processedDir, errorDir: prefs.errorDir } : {}),
 		});
 		setRunLabel("");
@@ -438,6 +420,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			toast("error", "JPG copies could not start", started.compressError);
 		}
 		if (licence?.enforced) void refreshLicenceStatus();
+	};
+
+	/** Start pressed: the clock starts now, and the run is kept to show it to its end when coming back (ADR-067). */
+	const markStart = (id: string, expected: typeof expect) => {
+		const now = Date.now() / 1000;
+		setClickedAt(now);
+		setExpect(expected);
+		lastRun = { sessionId: id, clickedAt: now, expect: expected };
 	};
 
 	const start = async () => {
@@ -476,8 +466,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			try {
 				const id = sessionId ?? (await createSession());
 				setSessionId(id);
-				samples.current = [];
-				startedAt.current = Date.now();
+				markStart(id, { copies: false, moves: false, ai: hwPlan.request.aiAfter === "batch", reading: true });
 				await startRun(id, { ...runOptions(), outputDirPath: target, newFolderPerRun: dated });
 				setRunLabel("");
 				setStatus({ state: "running", omrState: "preparing", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
@@ -528,31 +517,13 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		}
 	};
 
-	/**
-	 * The handwriting fields of the run request. Each box is read the way it is set in the
-	 * template; "Offline only" sends no box to AI. An agent of round 4 knows only "local" /
-	 * "ai" / "off", and its "ai" read every box with AI: it is never sent. Without
-	 * handwritingEngine an agent reads each box as the template sets it when
-	 * extractContactInfo is on, which an older agent refuses without an AI key. While the
-	 * agent's features are not known yet, the current contract is used (an older agent then
-	 * refuses "template" with a message instead of reading less than was chosen).
-	 */
-	const handwritingRequest = (): { handwritingEngine?: "template" | "local" | "off"; extractContactInfo: boolean } => {
-		if (unsureOnly && (agentKnowsChoice || !capabilities)) return { handwritingEngine: "local", extractContactInfo: true };
-		if (agentKnowsTemplate || !capabilities) return { handwritingEngine: handwriting, extractContactInfo: handwriting !== "off" };
-		if (agentKnowsChoice) {
-			if (handwriting === "template" && offer.readsAi) return { extractContactInfo: true };
-			return { handwritingEngine: handwriting === "off" ? "off" : "local", extractContactInfo: handwriting !== "off" };
-		}
-		return { extractContactInfo: handwriting === "template" ? offer.readsAi || offer.aiBoxes === 0 : handwriting === "local" && offer.aiBoxes === 0 };
-	};
-
 	// The output folder is one of CRATOR's own folders (a highlighted .crator.prev in the folder window, the CSV folder ...).
 	const outputProblem = bundleLayout && prefs.inputDir ? plan?.outputProblem ?? null : null;
 	// The scans of the last batch are still being moved out, or the chosen folders cannot take them.
 	const movesBlock = Boolean(plan?.scansBusy || (movesAsked.on && !plan?.movesOff && plan?.moveProblem));
+	const copiesProblem = bundleLayout && compressJpg && prefs.inputDir ? plan?.copiesProblem ?? null : null;
 	const canStart = bundleLayout
-		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && !outputProblem && !movesBlock && (!readSheets || (template && !template.problem && plan?.name)))
+		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && !outputProblem && !movesBlock && !copiesProblem && (!readSheets || (template && !template.problem && plan?.name)))
 		: Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
 	const templateChanged = (saved: TemplateSummary) => {
 		setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
@@ -562,32 +533,6 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		? readSheets ? plan?.name ?? (plan?.problem ? "not ready" : "…") : "Compressed Files"
 		: dated ? datedName : baseName(outputDir);
 
-	// What the chosen reading does with the boxes set to Offline and set to AI (one plain line),
-	// and which boxes it leaves blank, naming them.
-	const aiOnlyNames = offer.aiOnly.map((zone) => zone.name);
-	const aiOnly = aiOnlyNames.length;
-	const them = aiOnly === 1 ? "it" : "them";
-	const readers = `${capabilities?.offline_handwriting_reserve || "a few"} reader processes`;
-	// As set in the template while AI is not set up: the boxes set to AI are read offline, or stay blank (one line, with the link).
-	const noAiLine = shownChoice === "template" && offer.aiBoxes > 0 && !ai.configured;
-	const handwritingHelp =
-		shownChoice === "local"
-			? `${unsureOnly ? "First, no AI" : "No AI this run"}: boxes set to Offline, and boxes set to AI that hold one value or have a box for each value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
-			: shownChoice === "template"
-				? offer.aiBoxes === 0
-					? `Every handwriting box on this template is set to Offline: read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
-					: noAiLine
-						? aiOnly === 0
-							? "AI is not set up, so the boxes set to AI are read offline."
-							: aiOnly === offer.aiBoxes
-								? `AI is not set up, so ${boxNames(aiOnlyNames)} (several values, which only AI can read) ${aiOnly === 1 ? "stays" : "stay"} blank.`
-								: `AI is not set up: the other boxes set to AI are read offline, and ${boxNames(aiOnlyNames)} (several values, which only AI can read) ${aiOnly === 1 ? "stays" : "stay"} blank.`
-						: offer.offlineBoxes > 0
-							? "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key."
-							: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key."
-				: "Handwriting columns stay blank. You can read them later on the Results screen.";
-	const skippedNote = shownChoice === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values, which only AI can read: ${aiOnly === 1 ? "it stays" : "they stay"} blank.${ai.configured ? (unsureOnly ? ` Turn off “Send unsure sheets to AI” to read ${them} with AI.` : ` Choose As set in the template to read ${them} with AI.`) : ""}` : null;
-
 	// Windows refuses long paths mid-run: the agent checks the results folder (with the dated
 	// folder when there is one) against 180 characters; the checklist says it before Start.
 	const finalOutput = bundleLayout
@@ -595,9 +540,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		: dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir;
 	// The batch a scans folder makes cannot be named (a folder that is not a bundle, sheets outside the bundle folders).
 	const planProblem = bundleLayout && readSheets && prefs.inputDir ? plan?.problem ?? null : null;
-	const copyWorkers = readSheets ? Math.max(1, capabilities?.jpg_worker_reserve ?? 1) : capabilities?.jpgOnlyWorkers ?? 1;
 	const pathOverBy = platform === "windows" && finalOutput ? finalOutput.length - 180 : 0;
-	const readsWorkers = capabilities?.offline_handwriting_reserve ? "offline" : capabilities?.gemini_crop_reserve ? "ai" : null;
 
 	return (
 		<div className="page">
@@ -610,8 +553,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 						</div>
 						<p className="lede">
 							{bundleLayout
-								? "Choose a template and a folder of scanned bundles. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV, Excel and Access results named after the bundles. It can also make JPG copies of the scans."
-								: "Choose a template and a folder of scanned sheets. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV and Excel results you can review and grade."}
+								? "Choose a template and a folder of scanned bundles, then Start. CRATOR writes CSV, Excel and Access files named after the bundles."
+								: "Choose a template and a folder of scanned sheets, then Start. CRATOR writes CSV and Excel files you can review and grade."}
 						</p>
 					</div>
 				</div>
@@ -670,7 +613,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<PathPicker value={prefs.inputDir} placeholder="Choose the folder with scanned sheets" onPick={() => chooseFolder("input")} disabled={busy} />
 								</Field>
 								{canCompress && (
-									<Field label="What to do" help={workHelp(readSheets, compressJpg, copyWorkers)}>
+									<Field label="What to do">
 										<div className="row wrap gap-6">
 											<BubbleCheck
 												square checked={readSheets} label="Read the sheets"
@@ -685,6 +628,22 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										</div>
 									</Field>
 								)}
+								{canCompress && compressJpg && (
+									<Field label="Save JPG copies in" help="One folder per bundle. The scans themselves are not changed.">
+										<PathPicker
+											value={prefs.copiesDir}
+											placeholder="Compressed Files in the output folder (default)"
+											onPick={() => void chooseCopiesFolder()}
+											onClear={prefs.copiesDir ? () => setPrefs({ copiesDir: null }) : undefined}
+											disabled={busy}
+										/>
+										{copiesProblem && (
+											<Notice tone="warning" title="Choose another folder for the JPG copies">
+												{copiesProblem}
+											</Notice>
+										)}
+									</Field>
+								)}
 								{bundleLayout && readSheets && prefs.inputDir && (
 									<BatchLine key={planTick} plan={plan} input={prefs.inputDir} resultCount={agentResultCount} />
 								)}
@@ -696,7 +655,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<p className="field-help">Nothing is moved when only JPG copies are made.</p>
 								))}
 								{agentLabels && readSheets && (
-									<Field label="Name (optional)" htmlFor="run-label" help="Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their names. You can change it on the Results screen.">
+									<Field label="Name (optional)" htmlFor="run-label" help="Shown on Results, to tell your batches apart.">
 										<input
 											id="run-label"
 											className="input"
@@ -712,7 +671,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									label={bundleLayout ? "Output folder" : "Save results to"}
 									help={
 										bundleLayout
-											? `${readSheets ? "Each batch's files go to the CSV, Excel and Access folders here, named after its bundles; CRATOR keeps its record of the batch in Batches." : "The JPG copies go to the Compressed Files folder here."}${compressJpg && readSheets ? " JPG copies go to Compressed Files, one folder per bundle." : ""}${prefs.outputDir ? "" : " Default: Downloads > CRATOR Results."}`
+											? `${readSheets ? "The CSV, Excel, Access and Batches folders are made here." : "The JPG copies go to its Compressed Files folder, unless you choose another folder above."}${prefs.outputDir ? "" : " Default: Downloads › CRATOR Results."}`
 											: dated
 											? datedName && outputDir
 												? `Each run gets a new folder inside it, for example “${datedName}”. Earlier results are kept.`
@@ -756,120 +715,35 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 						{readSheets && (
 						<Panel title="Output" actions={<DefaultsButton onClick={restoreOutputDefaults} isDefault={outputIsDefault} disabled={running} disabledReason="Settings are locked while sheets are being processed" what="the output settings" />}>
 							<div className="col gap-4">
-								<div className="col gap-2">
+								<Field label="Result files">
 									<div className="row wrap gap-6">
 										<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
 										<BubbleCheck square checked={prefs.formats.includes("xlsx")} label="Excel (.xlsx)" onChange={(on) => toggleFormat("xlsx", on)} disabled={busy} />
 										<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.mdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={busy} />
 									</div>
-									{bundleLayout && (
-										<p className="field-help">
-											Each type goes to its own folder in the output folder: CSV, {prefs.formats.includes("xlsx") ? "Excel, " : ""}
-											{prefs.formats.includes("accdb") ? "Access, " : ""}made when it is first needed.
-										</p>
-									)}
-								</div>
+								</Field>
 								{hasHandwriting && (
 									<Field label="Handwriting">
-										{offer.choosable ? (
-											<>
-												<Segmented
-													ariaLabel="Handwriting"
-													value={handwriting}
-													onChange={(value) => setPrefs({ handwriting: value })}
-													disabled={running}
-													options={handwritingOptions(offer, ai.configured, offer.offline === 0 ? `No handwriting box on this template can be read offline: ${offer.zones === 1 ? "it holds" : "each holds"} several values.` : undefined)}
-												/>
-												<p className="field-help">
-													{handwritingHelp}
-													{noAiLine && (
-														<>
-															{" "}
-															<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
-																Add an AI key
-															</button>{" "}
-															to read {offer.aiBoxes === 1 ? "it" : "them"} with AI.
-														</>
-													)}
-												</p>
-												{skippedNote && (
-													<p className="field-help hw-note">
-														<Info size={13} weight="fill" aria-hidden />
-														<span>{skippedNote}</span>
-													</p>
-												)}
-												{handwriting !== "off" && offer.offline > 0 && (
-													<div className="col gap-2 hw-unsure">
-														<Switch
-															checked={prefs.aiUnsureOnly}
-															onChange={(on) => setPrefs({ aiUnsureOnly: on })}
-															disabled={running}
-															label={agentBatches ? "Read offline first, then send to AI" : "Send unsure sheets to AI (cost saving)"}
-															description={
-																agentBatches
-																	? "Every handwriting box is read offline first, free. Then AI reads the sheets, as chosen below."
-																	: "Every handwriting box is read offline first, free. Then only the sheets with unsure handwriting go to AI, one request per such sheet: Results offers it, and lists those sheets."
-															}
-														/>
-														{prefs.aiUnsureOnly && agentBatches && (
-															<Field label="When the batch is done" help={afterHelp(afterChoice)}>
-																<Segmented
-																	size="sm"
-																	ariaLabel="When the batch is done"
-																	value={afterChoice}
-																	onChange={(value) => setPrefs(value === "later" ? { aiUnsureAuto: false } : { aiUnsureAuto: true, aiAfter: value })}
-																	disabled={running || !ai.configured}
-																	options={[
-																		{ value: "batch", label: "Google batch, half price", tip: "Google batch, half price", tipDesc: "Every sheet's boxes set to AI go to Google in one batch at half the price. The answers come within minutes to hours (at most a day); CRATOR asks Google every 30 seconds while it reads, and the result files are written when they are in." },
-																		{ value: "now", label: "Unsure sheets now", tip: "Unsure sheets now", tipDesc: "Only the sheets with unsure handwriting go to AI at once, at the full price." },
-																		{ value: "later", label: "Later, from Results", tip: "Later, from Results", tipDesc: "Nothing goes to AI by itself: the Results screen offers it." },
-																	]}
-																/>
-															</Field>
-														)}
-														{prefs.aiUnsureOnly && !agentBatches && (
-															<BubbleCheck
-																square
-																checked={prefs.aiUnsureAuto && ai.configured && agentSendsUnsure}
-																onChange={(on) => setPrefs({ aiUnsureAuto: on })}
-																disabled={running || !ai.configured || !agentSendsUnsure}
-																label="Send them to AI automatically when the batch is done"
-															/>
-														)}
-														{prefs.aiUnsureOnly && !ai.configured && (
-															<p className="field-help hw-note">
-																<Info size={13} weight="fill" aria-hidden />
-																<span>
-																	This computer has no AI key yet: the batch is read offline, and nothing goes to AI until a key is added.{" "}
-																	<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
-																		Add an AI key
-																	</button>
-																</span>
-															</p>
-														)}
-													</div>
-												)}
-											</>
-										) : (
-											<p className="small secondary-text hw-note">
-												<Info size={14} weight="fill" aria-hidden />
-												<span>
-													{boxesHold(aiOnlyNames)} several values, which only AI can read, so {aiOnly === 1 ? "its columns are" : "their columns are"} left blank.{" "}
-													<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
-														Add an AI key
-													</button>{" "}
-													to read {them}.
-												</span>
-											</p>
+										{prefs.handwritingNotice && (
+											<Notice
+												tone="info"
+												title="Your handwriting setting changed"
+												action={<Button size="sm" variant="ghost" onClick={() => setPrefs({ handwritingNotice: false })}>Got it</Button>}
+											>
+												“Unsure sheets now” is no longer offered here: the sheets now go to Google AI in one batch after the reading, at half price. Results still offers Read with AI.
+											</Notice>
 										)}
+										<HandwritingChoice
+											plan={hwPlan}
+											value={prefs.handwritingMode}
+											aiWhen={prefs.aiWhen}
+											template={template}
+											onChange={(handwritingMode) => setPrefs({ handwritingMode, handwritingNotice: false })}
+											disabled={running}
+											onAddKey={() => setKeyOpen(true)}
+										/>
 									</Field>
 								)}
-								<Field label="Processing performance" help={performanceHelp(prefs.workersMode, workers, maxWorkers, { reading: readsWorkers })}>
-									<div className="row wrap gap-3">
-										<Segmented ariaLabel="Processing performance" value={prefs.workersMode} onChange={chooseWorkersMode} disabled={running} options={PERFORMANCE_OPTIONS} />
-										{prefs.workersMode === "custom" && <NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" disabled={running} />}
-									</div>
-								</Field>
 							</div>
 						</Panel>
 						)}
@@ -901,15 +775,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					</div>
 
 					<div className="col gap-4 sticky-col">
-						{compress && <CopiesPanel compress={compress} reading={running} sessionId={sessionId} onStop={stopCopies} />}
-						{!(compressing && !running && (!status || status.state === "idle")) && (
-						<RunPanel
-							status={status}
-							running={running}
-							rate={rate}
-							startedAt={startedAt.current}
-							sessionId={sessionId}
-							onStopHandwriting={stopHandwriting}
+						{(compress || (status && status.state !== "idle")) && (
+							<RunPanel
+								status={status && status.state !== "idle" ? status : null}
+								compress={compress}
+								sessionId={sessionId}
+								clickedAt={clickedAt}
+								expect={expect}
+								onStopHandwriting={stopHandwriting}
+								onStopCopies={stopCopies}
+							/>
+						)}
+						{!compress && (!status || status.state === "idle") && (
+						<ReadyPanel
 							idle={
 								<ul className="ready-list" aria-label="Before you start">
 									{readSheets && (
@@ -944,6 +822,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 											value={plan?.scansBusy ? "Waiting: the last batch's scans are being moved" : !prefs.moveScans || plan?.movesOff ? "Left where they are" : plan?.moveProblem ? "Choose other folders" : "Moved to Processed_files and Error_files"}
 										/>
 									)}
+									{canCompress && compressJpg && (
+										<ReadyItem
+											done={!copiesProblem}
+											problem={Boolean(copiesProblem)}
+											label="JPG copies"
+											value={copiesProblem ? "Choose another folder: see Save JPG copies in." : prefs.copiesDir ? baseName(prefs.copiesDir) : "Compressed Files (default)"}
+											title={prefs.copiesDir ?? plan?.compressDir ?? undefined}
+										/>
+									)}
 									<ReadyItem
 										done={Boolean(outputDir) && pathOverBy <= 0 && !outputProblem}
 										problem={pathOverBy > 0 || Boolean(outputProblem)}
@@ -969,8 +856,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							}
 						/>
 						)}
-						{/* When the scans have moved out, the scans folder is looked at again: its count, and Start (it waited for the move). */}
-						{agentMoves && status?.state === "done" && status.runDir && <ScanMovesStatus dir={status.runDir} panel onSettled={() => setPlanTick((tick) => tick + 1)} />}
+						{/* When the scans have moved out, the scans folder is looked at again: its count, and Start (it waited for the move). The
+						    run panel shows the move; this panel only what needs doing (scans left, a move cut short). */}
+						{agentMoves && status?.state === "done" && status.runDir && <ScanMovesStatus dir={status.runDir} panel problemsOnly onSettled={() => setPlanTick((tick) => tick + 1)} />}
 						{!running && (
 							<Panel
 								title="Recent results"
@@ -1042,7 +930,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					open={testOpen}
 					onClose={() => setTestOpen(false)}
 					templateId={template.id}
-					aiBoxes={offer.aiBoxes}
+					aiBoxes={hwPlan.offer.aiBoxes}
 					onProceed={
 						prefs.inputDir
 							? () => {
@@ -1060,7 +948,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				open={keyOpen}
 				onClose={() => setKeyOpen(false)}
 				title="Add an AI key"
-				description="Handwriting boxes set to AI are read offline (or left blank when they hold several values) until a key is added."
+				description="With AI check needs an AI key on this computer. Until one is added, handwriting is read on this computer only."
 			/>
 		</div>
 	);
@@ -1173,53 +1061,6 @@ function BatchLine({ plan, input, resultCount }: { plan: BatchPlan | null; input
 	);
 }
 
-/** The JPG copies of the scans in the output folder's Compressed Files folder (SilverZone, 11 November 2026). */
-function CopiesPanel({ compress, reading, sessionId, onStop }: { compress: CompressStatus; reading: boolean; sessionId: string | null; onStop: () => void }) {
-	const { toast } = useApp();
-	const active = ACTIVE.has(compress.state);
-	const done = compress.progress?.processed ?? 0;
-	const total = compress.progress?.total ?? 0;
-	const workers = compress.workers ?? null;
-	const folder = compress.outputPath ? baseName(compress.outputPath) : "Compressed Files";
-	const open = () => {
-		if (!sessionId) return;
-		void openOutput(sessionId, compress.outputPath ?? null).catch((error) => toast("error", "Could not open the folder", errorMessage(error)));
-	};
-	return (
-		<Panel
-			title={<span className="row"><FileImage size={18} /> JPG copies</span>}
-			subtitle={active ? (compress.state === "stopping" ? "Stopping" : reading ? "Made while the sheets are read" : "Being made") : folder}
-			actions={active ? (
-				<Button size="sm" variant="ghost" icon={<Stop size={14} weight="fill" />} onClick={onStop} disabled={compress.state === "stopping"}>
-					Stop
-				</Button>
-			) : undefined}
-		>
-			<div className="col gap-3">
-				<ProgressBar value={done} max={Math.max(1, total)} indeterminate={!total && active} label="JPG copies progress" tone={compress.state === "done" ? "success" : undefined} />
-				{active && (
-					<p className="small secondary-text">
-						{total ? `${formatNumber(done)} of ${plural(total, "image")}` : "Finding the TIFF and JPEG scans…"}
-						{workers ? ` · ${workers} at a time` : ""}
-					</p>
-				)}
-				{compress.state === "done" && total === 0 && <Notice tone="warning">No TIFF or JPEG scans were found in that folder, so no JPG copies were made.</Notice>}
-				{compress.state === "done" && total > 0 && (
-					<Notice tone="success" action={<Button size="sm" icon={<FolderOpen size={14} />} onClick={open}>Open</Button>}>
-						{plural(total, "JPG copy", "JPG copies")} in {folder}, one folder per bundle.
-					</Notice>
-				)}
-				{compress.state === "stopped" && (
-					<Notice tone="info">
-						Stopped: {formatNumber(done)} of {plural(total, "image")} were copied. The scans are not changed.
-					</Notice>
-				)}
-				{compress.errors?.length ? <Notice tone="error">{compress.errors[compress.errors.length - 1]}</Notice> : null}
-			</div>
-		</Panel>
-	);
-}
-
 /** One line of the Ready checklist: done (tick) or still to do, with an optional Choose button. */
 function ReadyItem({ done, label, value, title, problem, action }: { done: boolean; label: string; value: string; title?: string; problem?: boolean; action?: { label: string; onClick: () => void } }) {
 	return (
@@ -1243,13 +1084,6 @@ function ReadyItem({ done, label, value, title, problem, action }: { done: boole
 			)}
 		</li>
 	);
-}
-
-/** " (AI and offline)" / " (AI)" / " (offline)": the readers this run uses, from its record. */
-function handwritingReaders(record: HandwritingRecord | undefined): string {
-	if (!record) return "";
-	if (record.ai.length && record.offline.length) return " (AI and offline)";
-	return record.ai.length ? " (AI)" : record.offline.length ? " (offline)" : "";
 }
 
 /** Before processing into a folder that holds results: what it holds, and the choice of a new folder beside it
@@ -1369,205 +1203,11 @@ function StopReadDialog({ onKeep, onStop }: { onKeep: () => void; onStop: () => 
 	);
 }
 
-function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting, idle }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void; idle: ReactNode }) {
-	const { toast } = useApp();
-	const [now, setNow] = useState(Date.now());
-	useEffect(() => {
-		if (!running) return;
-		const timer = window.setInterval(() => setNow(Date.now()), 1000);
-		return () => window.clearInterval(timer);
-	}, [running]);
-
-	if (!status || status.state === "idle") {
-		return (
-			<Panel title="Ready" subtitle="Nothing is running">
-				{idle}
-			</Panel>
-		);
-	}
-
-	const progress = status.progress;
-	const processed = progress?.processed ?? 0;
-	const total = progress?.total ?? 0;
-	const remaining = Math.max(0, total - processed);
-	const eta = rate && rate > 0 ? (remaining / rate) * 60 : null;
-	const elapsed = startedAt ? (now - startedAt) / 1000 : null;
-	const contact = status.contactProgress;
-
-	if (running) {
-		const finishing = status.state === "finalizing" || (total > 0 && processed >= total);
-		return (
-			<Panel title={runPanelTitle(status, finishing)} subtitle={status.templateName}>
-				<div className="col gap-4">
-					{status.omrState === "preparing" ? (
-						<p className="run-figure">{progress?.message || "Finding sheets"}</p>
-					) : (
-						<div className="run-figure">
-							<span className="num">{formatNumber(processed)}</span>
-							<span className="muted">of {plural(total, "sheet")}</span>
-						</div>
-					)}
-					<ProgressBar value={processed} max={Math.max(1, total)} indeterminate={!total} label="OMR progress" />
-					<div className="grid-3">
-						<Stat value={rate && status.state !== "finalizing" ? formatNumber(rate) : "-"} label="Sheets / min" tone="accent" />
-						<Stat value={finishing ? "-" : formatDuration(eta)} label="Time left" />
-						<Stat value={formatDuration(elapsed)} label="Elapsed" />
-					</div>
-					{progress?.message && status.omrState !== "preparing" && <p className="small muted">{progress.message}</p>}
-					{status.state === "finalizing" && <FinishSteps step={progress?.finish} />}
-					{status.mode === "combined" && contact && (
-						<div className="col gap-2 handwriting-progress">
-							<div className="row between">
-								<span className="small">Handwriting{handwritingReaders(status.handwriting)}</span>
-								<span className="small num muted">
-									{formatNumber(contact.processed)} / {formatNumber(contact.total || total)}
-									{contact.failed ? ` · ${contact.failed} failed` : ""}
-								</span>
-							</div>
-							<ProgressBar value={contact.processed} max={Math.max(1, contact.total || total)} thin label="Handwriting progress" />
-							{contact.device && <p className="small muted">{contact.device}</p>}
-							{/* Nothing left to stop once every sheet's handwriting is read (the results are still being written). */}
-							{status.contactState === "running" && !(contact.total > 0 && contact.processed >= contact.total) && (
-								<Button size="sm" variant="ghost" onClick={onStopHandwriting}>
-									Stop handwriting only
-								</Button>
-							)}
-						</div>
-					)}
-				</div>
-			</Panel>
-		);
-	}
-
-	const counts = status.counts;
-	const runDir = status.runDir;
-	if (status.state === "done" && !counts) {
-		// Finished, but its record could not be read just now (for example a program held run.json):
-		// not "Stopped with an error" (inspection W6).
-		return (
-			<Panel title={<span className="row"><CheckCircle size={20} weight="fill" color="var(--success)" /> Finished</span>} subtitle={status.templateName}>
-				<div className="col gap-3">
-					<p className="small muted">Processing finished. The sheet counts could not be read here; open the results to see them.</p>
-					{runDir && (
-						<Button variant="primary" icon={<ListChecks size={15} />} onClick={() => navigate("results", { dir: runDir })} block>
-							Browse results
-							<ArrowRight size={14} />
-						</Button>
-					)}
-				</div>
-			</Panel>
-		);
-	}
-	if (status.state === "done" && counts) {
-		const flagged = counts.review + counts.error;
-		return (
-			<Panel title={<span className="row"><CheckCircle size={20} weight="fill" color="var(--success)" /> Finished</span>} subtitle={status.templateName}>
-				<div className="col gap-4">
-					<div className="grid-3">
-						<Stat value={formatNumber(counts.ok)} label="OK" tone="ok" />
-						<Stat value={formatNumber(counts.review)} label="Need review" tone={counts.review ? "review" : undefined} />
-						<Stat value={formatNumber(counts.error)} label="Errors" tone={counts.error ? "error" : undefined} />
-					</div>
-					<p className="small muted">
-						{plural(counts.total, "sheet")} in {status.seconds !== undefined && status.seconds < 1 ? "under a second" : formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
-						{status.workers ? (
-							<span style={{ whiteSpace: "nowrap" }}>
-								{" "}
-								{/* Some processes read with one thread more when the workers do not divide evenly. */}
-								{status.workers.threads !== undefined && status.workers.threads !== status.workers.processes * status.workers.threadsPerProcess
-									? `(${status.workers.threads} workers in ${status.workers.processes} processes)`
-									: `(${status.workers.processes} × ${status.workers.threadsPerProcess} workers)`}
-							</span>
-						) : (
-							""
-						)}
-						.
-					</p>
-					{status.turned ? <p className="small muted">{plural(status.turned, "sheet")} scanned upside down: read and shown upright.</p> : null}
-					{status.warnings?.map((warning) => (
-						<Notice key={warning} tone="warning">
-							{warning}
-						</Notice>
-					))}
-					{status.aiUnsure && (
-						<Notice tone="info">
-							{status.aiUnsure.started ? "The unsure handwriting is being read with AI now; Results shows its progress." : `Nothing was sent to AI: ${status.aiUnsure.reason ?? "the reading could not start."}`}
-						</Notice>
-					)}
-					{status.aiBatch && (
-						<Notice tone={status.aiBatch.started ? "info" : "warning"}>
-							{status.aiBatch.started
-								? "Sent to AI in a Google batch, at half price. CRATOR asks Google every 30 seconds while it reads; Results shows how far it is, and the result files are written when the answers are in."
-								: `Nothing was sent to Google: ${status.aiBatch.reason ?? "the batch could not start."} The result files were written with the offline readings.`}
-						</Notice>
-					)}
-					<div className="col gap-2">
-						{runDir && (
-							<Button variant={flagged ? "primary" : "default"} icon={<ListChecks size={15} />} onClick={() => navigate("results", { dir: runDir, filter: flagged ? "attention" : "" })} block>
-								{flagged ? `Review ${formatNumber(flagged)} flagged sheet${flagged === 1 ? "" : "s"}` : "Browse results"}
-								<ArrowRight size={14} />
-							</Button>
-						)}
-						{runDir && (
-							<Button icon={<ChartBar size={15} />} onClick={() => navigate("evaluate", { dir: runDir })} block>
-								Grade with an answer key
-							</Button>
-						)}
-						<div className="row">
-							{runDir && (
-								<Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => void openRunPath(runDir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error)))}>
-									Open folder
-								</Button>
-							)}
-							{runDir && status.outputs?.some((item) => item.type === "xlsx") && (
-								<Button size="sm" variant="ghost" icon={<FileXls size={14} />} onClick={() => void openRunPath(runDir, "xlsx").catch((error) => toast("error", "Could not open the file", errorMessage(error)))}>
-									Open Excel
-								</Button>
-							)}
-						</div>
-					</div>
-				</div>
-			</Panel>
-		);
-	}
-
+/** Before a run: what it needs (the Ready checklist). A run is shown by components/RunPanel.tsx (ADR-067). */
+function ReadyPanel({ idle }: { idle: ReactNode }) {
 	return (
-		<Panel title={<span className="row"><Warning size={20} weight="fill" color={status.state === "stopped" ? "var(--text-3)" : "var(--danger)"} /> {status.state === "stopped" ? "Stopped" : "Stopped with an error"}</span>}>
-			<div className="col gap-3">
-				{status.error && <Notice tone="error">{status.error}</Notice>}
-				{status.state === "error" && !status.error && <p className="small muted">Processing ended unexpectedly. The recent log lines below usually say why.</p>}
-				{status.state === "stopped" && <p className="small muted">Processing was stopped. Start again to process the folder from the beginning.</p>}
-				{sessionId && <RecentLogs sessionId={sessionId} />}
-			</div>
+		<Panel title="Ready" subtitle="Nothing is running">
+			{idle}
 		</Panel>
-	);
-}
-
-// One bounded snapshot on request (ADR-010): never streamed, refreshed only when asked.
-function RecentLogs({ sessionId }: { sessionId: string }) {
-	const [lines, setLines] = useState<string[] | null>(null);
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const load = async () => {
-		setLoading(true);
-		setError(null);
-		try {
-			setLines((await getRecentLogs(sessionId, 20)).lines);
-		} catch (err) {
-			setError(errorMessage(err));
-		} finally {
-			setLoading(false);
-		}
-	};
-	return (
-		<div className="col gap-2">
-			<div className="row">
-				<Button size="sm" variant="ghost" icon={<TerminalWindow size={14} />} onClick={load} disabled={loading}>
-					{lines ? "Refresh recent logs" : "Show recent logs"}
-				</Button>
-			</div>
-			{error && <Notice tone="error">{error}</Notice>}
-			{lines && (lines.length ? <pre className="log-snapshot">{lines.join("\n")}</pre> : <p className="small muted">No log lines were written.</p>)}
-		</div>
 	);
 }

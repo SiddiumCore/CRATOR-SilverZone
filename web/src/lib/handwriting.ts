@@ -1,5 +1,6 @@
 import type { HandwritingChoice } from "../api/agent";
 import type { TemplateSummary } from "../api/platform";
+import type { AiWhen, HandwritingMode } from "./handwritingMode";
 
 /**
  * How the next run reads a template's handwriting boxes (the Process screen's
@@ -117,4 +118,93 @@ export function handwritingOptions(offer: Pick<HandwritingOffer, "same"> | null,
 				]),
 		{ value: "off" as const, label: HANDWRITING_LABELS.off, tip: HANDWRITING_LABELS.off, tipDesc: "No box is read: handwriting columns stay blank. Bubbles, barcodes and ICR boxes are still read." },
 	];
+}
+
+// ------------------------------------------------------------------ the one choice (ADR-067)
+
+/** What the agent of this screen understands (GET /system/paths features); `known` false while not answered yet. */
+export type AgentFeatures = { known: boolean; handwritingEngine: boolean; handwritingTemplate: boolean; aiBatch: boolean };
+
+export type RunPlan = {
+	/** The choice the run follows: the stored one, or Without AI when With AI check cannot be (no AI key). */
+	effective: HandwritingMode;
+	/** The stored With AI check cannot be used on this computer: no AI key. */
+	aiUnavailable: boolean;
+	/** With AI check reads with AI while the sheets are read (Settings: While reading; or no box can be read here). */
+	aiWhileReading: boolean;
+	/** The worker engine sent ("template": each box as set, AI reading its boxes during the run). */
+	engine: HandwritingChoice;
+	/** The run request's handwriting fields (POST /session/{id}/run). */
+	request: { handwritingEngine?: HandwritingChoice; extractContactInfo: boolean; aiUnsureAfter: boolean; aiAfter?: "batch" | "off" };
+	/** GET /system/paths: what the run reads with AI during the reading and on this computer, for the worker split.
+	 * From the same engine as the request, so the two never disagree (owner's mode on 6-12 processors, ADR-067). */
+	budget: { gemini: boolean; offline: boolean };
+	offer: HandwritingOffer;
+};
+
+/**
+ * The run a handwriting choice makes, for the request and for the worker count alike (ADR-067). Every earlier
+ * combination keeps its request byte for byte (see `modeFromLegacy`): With AI check is the Google batch after a reading
+ * on this computer (engine "local", aiAfter "batch"), or AI during the reading (engine "template") when Settings say
+ * While reading or when no box can be read on this computer (a batch needs a reading here first); Without AI is engine
+ * "local" (Don't read on a template whose every box needs AI: nothing can be read here); Don't read is "off". The
+ * requests that differ from the earlier screens' are listed in ADR-067 (tests/ProcessPlain.test.ts proves the list).
+ */
+export function runPlan(template: TemplateSummary | null, mode: HandwritingMode, aiWhen: AiWhen, aiConfigured: boolean, features: AgentFeatures): RunPlan {
+	const offer = handwritingOffer(template, "template", aiConfigured);
+	const aiUnavailable = mode === "ai" && !aiConfigured;
+	let effective: HandwritingMode = !offer.zones ? "off" : aiUnavailable ? "computer" : mode;
+	// Without AI on a template whose every box needs AI (several values, no box for each) reads nothing: Don't read,
+	// as Offline only was there before (it was greyed and read as Off).
+	if (effective === "computer" && offer.offline === 0) effective = "off";
+	const batchPossible = aiWhen === "batch" && features.aiBatch && offer.offline > 0;
+	let engine: HandwritingChoice;
+	if (effective === "off") engine = "off";
+	else if (effective === "computer") engine = "local";
+	else engine = batchPossible ? "local" : "template";
+	const reading = handwritingOffer(template, engine, aiConfigured);
+	let fields: { handwritingEngine?: HandwritingChoice; extractContactInfo: boolean };
+	if (features.handwritingTemplate || !features.known) fields = { handwritingEngine: engine, extractContactInfo: engine !== "off" };
+	else if (features.handwritingEngine) {
+		fields = engine === "template" && reading.readsAi ? { extractContactInfo: true } : { handwritingEngine: engine === "off" ? "off" : "local", extractContactInfo: engine !== "off" };
+	} else fields = { extractContactInfo: engine === "template" ? reading.readsAi || offer.aiBoxes === 0 : engine === "local" && offer.aiBoxes === 0 };
+	const sendsBatch = effective === "ai" && batchPossible;
+	return {
+		effective,
+		aiUnavailable,
+		aiWhileReading: effective === "ai" && !batchPossible,
+		engine,
+		request: { ...fields, aiUnsureAfter: false, ...(features.aiBatch ? { aiAfter: sendsBatch ? "batch" as const : "off" as const } : {}) },
+		budget: { gemini: reading.readsAi, offline: reading.readsOffline },
+		offer,
+	};
+}
+
+export type ChoiceRow = { value: HandwritingMode; label: string; line: string; disabled: boolean; tag?: string };
+
+/**
+ * The three rows of the choice and the lines under them (one short line each; ADR-067, the owner's approval of
+ * 23 November 2026), and the notes that apply to this template only (`notes`). `template` null: Settings, any template.
+ */
+export function handwritingRows(plan: RunPlan | null, aiConfigured: boolean, aiWhen: AiWhen, template: TemplateSummary | null): { rows: ChoiceRow[]; notes: string[] } {
+	const offer = plan?.offer ?? null;
+	// What With AI check does (or would do, when another row is chosen): AI while reading, or the batch after it.
+	const whileReading = plan?.effective === "ai" ? plan.aiWhileReading : aiWhen === "now" || Boolean(offer && offer.zones > 0 && offer.offline === 0);
+	const noAiBox = Boolean(offer && offer.zones > 0 && offer.aiBoxes === 0);
+	let aiLine = whileReading ? "Google AI reads every sheet during the reading. Paid." : "Google AI checks every sheet. Paid; files a few minutes later.";
+	if (noAiBox) aiLine = whileReading ? "No box on this template is set to AI: nothing is sent during the reading." : "Google AI checks the unclear values. Paid; files a few minutes later.";
+	if (!aiConfigured) aiLine = "Needs an AI key on this computer.";
+	const nothingHere = Boolean(offer && offer.zones > 0 && offer.offline === 0);
+	const rows: ChoiceRow[] = [
+		{ value: "ai", label: "With AI check", line: aiLine, disabled: !aiConfigured, tag: aiConfigured ? "Recommended" : undefined },
+		{ value: "computer", label: "Without AI", line: nothingHere ? "Every box here needs AI: nothing is read on this computer." : "Free. Nothing is sent from this computer.", disabled: nothingHere },
+		{ value: "off", label: "Don\u2019t read", line: "Handwriting columns stay empty.", disabled: false },
+	];
+	const notes: string[] = [];
+	if (plan && offer) {
+		const blank = offer.aiOnly.map((zone) => zone.name);
+		if (plan.effective === "computer" && blank.length && !nothingHere) notes.push(`${boxNames(blank)} ${blank.length === 1 ? "stays" : "stay"} empty: only AI can read ${blank.length === 1 ? "it" : "them"}.`);
+		if (template?.correctionAi && (plan.effective !== "ai" || plan.aiWhileReading)) notes.push("Corrections are checked without AI.");
+	}
+	return { rows, notes };
 }

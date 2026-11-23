@@ -10,7 +10,7 @@ import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
 import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } from "../lib/aiRate";
-import { handwritingOptions } from "../lib/handwriting";
+import { ChoiceList, HandwritingChoice } from "../components/ChoiceList";
 import { CARD_OPTIONS } from "../lib/handwritingCard";
 import { GraphicsCardPanel } from "../components/GraphicsCard";
 import { formatNumber, useApp, type Theme } from "../lib/store";
@@ -60,7 +60,7 @@ export function SettingsPage() {
 	};
 
 	const remove = async () => {
-		const ok = await confirm({ title: "Remove the stored AI key?", body: "The boxes set to AI are then read offline on this computer, or left blank when they hold several values without a box for each, until a key is added again.", confirmLabel: "Remove key", danger: true });
+		const ok = await confirm({ title: "Remove the stored AI key?", body: "Handwriting is then read on this computer only (With AI check needs a key), until a key is added again.", confirmLabel: "Remove key", danger: true });
 		if (!ok) return;
 		setBusy(true);
 		try {
@@ -95,20 +95,20 @@ export function SettingsPage() {
 	const maxWorkers = caps?.max_omr_threads ?? 64;
 	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
-	const handwriting = prefs.handwriting;
-	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard;
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && prefs.handwritingMode === PROCESSING_DEFAULTS.handwritingMode && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard;
 	const restoreProcessing = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, workersMode: prefs.workersMode, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwritingMode: prefs.handwritingMode, handwritingCard: prefs.handwritingCard, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwritingMode: PROCESSING_DEFAULTS.handwritingMode, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
 			() => setPrefs(previous),
 		);
 	};
+	const aiIsDefault = prefs.infoThreads === PROCESSING_DEFAULTS.infoThreads && prefs.aiWhen === PROCESSING_DEFAULTS.aiWhen;
 	const restoreAi = () => {
-		const previous = prefs.infoThreads;
+		const previous = { infoThreads: prefs.infoThreads, aiWhen: prefs.aiWhen };
 		restoreDefaults(
-			() => setPrefs({ infoThreads: PROCESSING_DEFAULTS.infoThreads }),
-			() => setPrefs({ infoThreads: previous }),
+			() => setPrefs({ infoThreads: PROCESSING_DEFAULTS.infoThreads, aiWhen: PROCESSING_DEFAULTS.aiWhen }),
+			() => setPrefs(previous),
 		);
 	};
 	const chooseWorkersMode = (mode: typeof prefs.workersMode) => {
@@ -161,11 +161,8 @@ export function SettingsPage() {
 								<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.mdb)" onChange={(on) => toggleFormat("accdb", on)} />
 							</div>
 						</Field>
-						<Field
-							label="Handwriting"
-							help={`For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI.${configured ? "" : " Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values without a box for each."}`}
-						>
-							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(null, configured)} />
+						<Field label="Handwriting" help="The same choice as on the Process screen.">
+							<HandwritingChoice plan={null} value={prefs.handwritingMode} aiWhen={prefs.aiWhen} template={null} onChange={(handwritingMode) => setPrefs({ handwritingMode, handwritingNotice: false })} />
 						</Field>
 						<Field
 							label="Read handwriting on the graphics card"
@@ -193,7 +190,7 @@ export function SettingsPage() {
 							<GuideLink id="settings-gemini" title="Set up AI (optional)" />
 						</div>
 					}
-					actions={configured ? <DefaultsButton onClick={restoreAi} isDefault={prefs.infoThreads === PROCESSING_DEFAULTS.infoThreads} what="the AI settings" /> : undefined}
+					actions={configured ? <DefaultsButton onClick={restoreAi} isDefault={aiIsDefault} what="the AI settings" /> : undefined}
 				>
 					{!ai.loaded ? (
 						<div className="skeleton" style={{ height: 96 }} />
@@ -207,6 +204,18 @@ export function SettingsPage() {
 									Google Gemini, model <span className="mono">{gemini?.model}</span>
 								</span>
 							</div>
+							<Field label="When AI checks the handwriting" help="For With AI check on the Process screen.">
+								<ChoiceList
+									name="ai-when"
+									ariaLabel="When AI checks the handwriting"
+									value={prefs.aiWhen}
+									onChange={(aiWhen) => setPrefs({ aiWhen })}
+									options={[
+										{ value: "batch", label: "After the reading", tag: "Half price", line: "Files a few minutes after the reading." },
+										{ value: "now", label: "During the reading", tag: "Full price", line: "Files when the reading ends. Corrections are checked without AI." },
+									]}
+								/>
+							</Field>
 							<Field
 								label="AI requests at once"
 								help={`How many sheets' handwriting is sent to AI at the same time (1 to ${formatNumber(AI_MAX_AT_ONCE)}). ${formatNumber(prefs.infoThreads)} at once is about ${formatNumber(perMinute(prefs.infoThreads))} requests a minute (an answer takes about ${AI_SECONDS_PER_REQUEST} seconds); each reading sends at most ${formatNumber(AI_MAX_PER_MINUTE)} a minute. Set it within your AI key's limit. Network only: it does not use workers.`}
@@ -229,13 +238,13 @@ export function SettingsPage() {
 								</div>
 							)}
 							<p className="xsmall muted">
-								Key from: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}. Only the handwriting boxes set to AI are sent to AI, never the whole page. Boxes set to Offline, bubbles, barcodes and ICR boxes are always read on this computer.
+								Key from: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}. Sent to AI: the handwriting boxes (of a box set to Offline only its unclear values) and, when a template checks corrections with AI, the printed-details window of a sheet with a mark on it; never the whole page. Bubbles, barcodes and ICR boxes are always read on this computer.
 							</p>
 						</div>
 					) : (
 						<div className="col gap-4">
 							<p className="small secondary-text text-pretty">
-								Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value or have a box for each value are read offline, and the other boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini.
+								Without an AI key, handwriting is read on this computer only; a box that holds several values without a box for each stays empty. With a key, Process offers With AI check: Google AI checks every sheet, more accurate on messy writing.
 							</p>
 							<Field label="Add key" help={`A Google Gemini API key. Stored securely in ${keyStore(platform)}; CRATOR never shows a stored key. The eye button shows what you pasted.`}>
 								<div className="row">
@@ -253,7 +262,7 @@ export function SettingsPage() {
 									</button>
 								</p>
 							)}
-							<p className="xsmall muted">Only the handwriting boxes set to AI are sent, never the whole page. Google may charge the key's account for each request (one per sheet with boxes set to AI).</p>
+							<p className="xsmall muted">Only handwriting boxes (and, when a template checks corrections with AI, its printed-details window) are sent, never the whole page. Google may charge the key's account for each request.</p>
 						</div>
 					)}
 				</Panel>

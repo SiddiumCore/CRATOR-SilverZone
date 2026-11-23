@@ -15,11 +15,11 @@ export const TEXT_KINDS = [
 export const CHECKED_KINDS: Record<string, { label: string; help: string }> = {
 	email: {
 		label: "Flag a value that is not an e-mail address",
-		help: "A reading without a name, @ and a domain such as gmail.com (part of the address written outside the box) is flagged, and sent to AI when unsure sheets go to AI. A blank box, a dash or NA is not flagged.",
+		help: "A reading without a name, @ and a domain such as gmail.com (part of the address written outside the box) is flagged, and checked by AI with With AI check. A blank box, a dash or NA is not flagged.",
 	},
 	mobile: {
 		label: "Flag a value that is not a mobile number",
-		help: "A mobile number has 10 digits starting 6-9, or 12 with 91 in front (+91 too). Any other reading is flagged, and sent to AI when unsure sheets go to AI. A blank box, a dash or NA is not flagged.",
+		help: "A mobile number has 10 digits starting 6-9, or 12 with 91 in front (+91 too). Any other reading is flagged, and checked by AI with With AI check. A blank box, a dash or NA is not flagged.",
 	},
 };
 

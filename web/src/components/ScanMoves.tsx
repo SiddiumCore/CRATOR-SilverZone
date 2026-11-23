@@ -68,13 +68,14 @@ function leftReasons(moves: ScanMoves): string {
  * its own, shown only when there is something to say; ``offerMove``: a batch never moved offers Move now;
  * ``onSettled``: called once a move has ended, so the page can look at the scans folder again). The finished panel
  * asks for a few seconds while no move is there yet: the run's last act asks for it just after the run ends. */
-export function ScanMovesStatus({ dir, offerMove = false, panel = false, onSettled }: { dir: string; offerMove?: boolean; panel?: boolean; onSettled?: () => void }) {
-	const body = useScanMovesBody(dir, offerMove, panel, onSettled);
+export function ScanMovesStatus({ dir, offerMove = false, panel = false, problemsOnly = false, onSettled }: { dir: string; offerMove?: boolean; panel?: boolean; problemsOnly?: boolean; onSettled?: () => void }) {
+	// ``problemsOnly`` (the Process screen, whose run panel shows the move itself, ADR-067): only what needs doing.
+	const body = useScanMovesBody(dir, offerMove, panel, onSettled, problemsOnly);
 	if (!body) return null;
 	return panel ? <Panel title="Scans after reading">{body}</Panel> : body;
 }
 
-function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean, onSettled?: () => void): JSX.Element | null {
+function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean, onSettled?: () => void, problemsOnly = false): JSX.Element | null {
 	const { toast, prefs } = useApp();
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
@@ -143,6 +144,7 @@ function useScanMovesBody(dir: string, offerMove: boolean, waitForStart: boolean
 	}
 	const moved = (moves.moved?.processed ?? 0) + (moves.moved?.errors ?? 0);
 	const total = moves.total ?? 0;
+	if (problemsOnly && (active || (moves.state === "done" && !(moves.left ?? 0)))) return null;
 	if (active) {
 		return (
 			<div className="col gap-2">

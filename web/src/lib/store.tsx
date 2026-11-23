@@ -3,6 +3,7 @@ import { getGeminiSettings, getSystemPaths, type GeminiSettings, type Handwritin
 import { listRuns, type RunEntry } from "../api/platform";
 import { getLicence, type LicenceStatus } from "../api/licence";
 import { DEFAULT_TEMPLATE_ID } from "./templateSelection";
+import { legacyHandwriting, modeFromLegacy, type AiWhen, type HandwritingMode } from "./handwritingMode";
 
 export type Theme = "light" | "dark";
 export type ToastKind = "success" | "error" | "info";
@@ -48,12 +49,23 @@ export type Preferences = {
 	processedDir: string | null;
 	errorDir: string | null;
 	sidebarCollapsed: boolean;
-	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
+	/** The handwriting rules the stored choice was made under (5: each box as set in the template; 6: the one
+	 * choice With AI check / Without AI / Don't read, ADR-067). */
 	handwritingRules: number;
+	/** Process: the one handwriting choice (ADR-067); `handwriting`, `aiUnsureOnly`, `aiUnsureAuto` and `aiAfter` above
+	 * are kept in step with it (lib/handwritingMode.ts) for an older build. */
+	handwritingMode: HandwritingMode;
+	/** Settings > AI, When AI checks the handwriting: after the reading in one batch (half price), or while reading. */
+	aiWhen: AiWhen;
+	/** Process: Save JPG copies in (ADR-067); null: Compressed Files in the output folder. */
+	copiesDir: string | null;
+	/** A saved "Unsure sheets now" became With AI check in the batch: Process says so once (owner, 23 November 2026). */
+	handwritingNotice: boolean;
 };
 
-/** Round 5: each box is read the way it is set in the template ("template" replaces "ai" and the round-4 "local" default). */
-export const HANDWRITING_RULES = 5;
+/** Round 5: each box is read the way it is set in the template ("template" replaces "ai" and the round-4 "local" default).
+ * Round 6 (ADR-067): the one choice With AI check / Without AI / Don't read, made once from the earlier ones. */
+export const HANDWRITING_RULES = 6;
 
 export const DEFAULT_PREFS: Preferences = {
 	templateId: DEFAULT_TEMPLATE_ID,
@@ -79,6 +91,10 @@ export const DEFAULT_PREFS: Preferences = {
 	errorDir: null,
 	sidebarCollapsed: false,
 	handwritingRules: HANDWRITING_RULES,
+	handwritingMode: "ai",
+	aiWhen: "batch",
+	copiesDir: null,
+	handwritingNotice: false,
 };
 
 const PREFS_KEY = "crator-prefs-v2";
@@ -99,13 +115,26 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	delete prefs.readHandwriting;
 	delete prefs.printedReadOnce; // Settings > Printed values read once left with the printed values (ADR-064)
 	const rules = typeof raw.handwritingRules === "number" ? raw.handwritingRules : 0;
-	if (rules < HANDWRITING_RULES && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
+	if (rules < 5 && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
 	prefs.handwritingRules = HANDWRITING_RULES;
 	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
 	if (prefs.handwritingCard !== "auto" && prefs.handwritingCard !== "off") prefs.handwritingCard = DEFAULT_PREFS.handwritingCard;
 	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
 	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
 	if (prefs.aiAfter !== "batch" && prefs.aiAfter !== "now") prefs.aiAfter = DEFAULT_PREFS.aiAfter;
+	if (rules < 6) {
+		// Once: the earlier screens' choice becomes the one choice, with the same run (ADR-067; "Unsure sheets now" said once).
+		const made = modeFromLegacy(prefs);
+		prefs.handwritingMode = made.mode;
+		prefs.aiWhen = made.aiWhen;
+		prefs.handwritingNotice = made.notice;
+	} else {
+		if (!["ai", "computer", "off"].includes(prefs.handwritingMode)) prefs.handwritingMode = DEFAULT_PREFS.handwritingMode;
+		if (prefs.aiWhen !== "batch" && prefs.aiWhen !== "now") prefs.aiWhen = DEFAULT_PREFS.aiWhen;
+		if (typeof prefs.handwritingNotice !== "boolean") prefs.handwritingNotice = false;
+	}
+	Object.assign(prefs, legacyHandwriting(prefs.handwritingMode, prefs.aiWhen));
+	if (typeof prefs.copiesDir !== "string" || !prefs.copiesDir) prefs.copiesDir = null;
 	if (typeof prefs.readSheets !== "boolean") prefs.readSheets = DEFAULT_PREFS.readSheets;
 	if (typeof prefs.compressJpg !== "boolean") prefs.compressJpg = DEFAULT_PREFS.compressJpg;
 	if (!prefs.readSheets && !prefs.compressJpg) prefs.readSheets = true;
@@ -277,7 +306,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 	const setPrefs = useCallback((patch: Partial<Preferences>) => {
 		setPrefsState((current) => {
-			const next = { ...current, ...patch };
+			let next = { ...current, ...patch };
+			// The earlier screens' fields follow the one handwriting choice (an older build does the same run).
+			if ("handwritingMode" in patch || "aiWhen" in patch) next = { ...next, ...legacyHandwriting(next.handwritingMode, next.aiWhen) };
 			writeStorage(PREFS_KEY, next);
 			return next;
 		});

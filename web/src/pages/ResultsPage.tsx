@@ -155,7 +155,7 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 		text: "Not an e-mail address or mobile number",
 		one: "Not an e-mail or mobile",
 		many: "e-mail addresses or mobile numbers not in their form",
-		sheets: "Sheets with an e-mail address or mobile number that is not in its form (part of it written outside its box, a digit missing): sent to AI with unsure sheets",
+		sheets: "Sheets with an e-mail address or mobile number that is not in its form (part of it written outside its box, a digit missing): checked by AI with With AI check",
 	},
 	// A mobile number the offline reader was sure of that AI read as another number (AI's reading stays; the
 	// message names the offline reading: "offline read 9876543210"; owner, 9 November 2026).

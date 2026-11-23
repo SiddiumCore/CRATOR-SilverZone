@@ -57,12 +57,16 @@ test("stored preferences gain the Google batch as the way to send, without losin
 	assert.equal(DEFAULT_PREFS.aiAfter, "batch");
 	assert.equal(DEFAULT_PREFS.aiUnsureOnly, true);
 	assert.equal(migratePreferences({ aiUnsureOnly: true, aiUnsureAuto: true }).prefs.aiAfter, "batch");
-	assert.equal(migratePreferences({ aiAfter: "now" }).prefs.aiAfter, "now");
+	// ADR-067: "Unsure sheets now" is no longer offered; it became the batch, said once on the Process screen.
+	const unsure = migratePreferences({ aiAfter: "now" }).prefs;
+	assert.equal(unsure.aiAfter, "batch");
+	assert.equal(unsure.handwritingNotice, true);
 	assert.equal(migratePreferences({ aiAfter: "tomorrow" }).prefs.aiAfter, "batch");
-	// A choice made before (offline only, nothing sent by itself) is kept.
+	// A choice made before (no reading first, nothing sent after the batch) is kept: AI during the reading.
 	const kept = migratePreferences({ aiUnsureOnly: false, aiUnsureAuto: false }).prefs;
+	assert.equal(kept.handwritingMode, "ai");
+	assert.equal(kept.aiWhen, "now");
 	assert.equal(kept.aiUnsureOnly, false);
-	assert.equal(kept.aiUnsureAuto, false);
 });
 
 test("the cost is told in rupees first, with enough digits for a small batch", () => {
