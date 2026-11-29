@@ -851,10 +851,16 @@ def carried_values(final_path: Path, planned: set, key_of: Optional[KeyOf] = Non
     the run's ``handwriting.jsonl`` ({} when there is none or every column is read). ``key_of``: as ``load_checkpoint``;
     a row with nothing to carry needs its key only to drop an earlier row's values of the same sheet."""
     key_of = key_of or _path_key
+    from src.generic.correction import AI_KEY
+
     carried: Dict[str, Dict[str, Any]] = {}
     for row in read_rows(final_path):
         values = {column: value for column, value in (row.get("values") or {}).items() if column not in planned}
-        if values:
+        # AI's verdict on the sheet's correction window and its corrected values (ADR-066, ADR-068) are not handwriting:
+        # no reading of the boxes makes them again, so a reading keeps them (before ADR-068 a reading of the batch's
+        # handwriting again dropped AI's verdict, and the Correction fell back to the local check's).
+        verdict = row.get(AI_KEY) if isinstance(row.get(AI_KEY), dict) else None
+        if values or verdict:
             uncertain = [column for column in row.get("uncertain") or [] if column in values]
             crossed = [column for column in row.get("crossed") or [] if column in values]
             ai_boxed = [column for column in row.get("aiBoxed") or [] if column in values]
@@ -864,7 +870,7 @@ def carried_values(final_path: Path, planned: set, key_of: Optional[KeyOf] = Non
             carried[key_of(row["path"])] = {
                 "values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}),
                 **({"aiBoxed": ai_boxed} if ai_boxed else {}), **({"disagree": disagree} if disagree else {}),
-                **({"marked": marked} if marked else {}),
+                **({"marked": marked} if marked else {}), **({AI_KEY: copy.deepcopy(verdict)} if verdict else {}),
             }
         elif carried:
             carried.pop(key_of(row["path"]), None)
@@ -1608,12 +1614,14 @@ def run_handwriting_extraction(
             resource_config, extractor, record_path,
             demo_hashes,
         )
-    if engine == "ai-batch":
+    if engine in ("ai-batch", "ai-batch-checks"):
         if batch_dir is None:
             raise ValueError("Packing a Google batch needs the batch folder (--aiBatchDir)")
         from src.generic.ai_batch import prepare_batch
 
-        return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes)
+        # "ai-batch-checks" (ADR-068): only the correction windows (the run read its boxes with AI while reading).
+        return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes,
+                             checks_only=engine == "ai-batch-checks")
     cv2.setNumThreads(1)  # this process's OpenCV work is many small pieces in many threads (ADR-059: 28 threads cost a core)
     from src.generic.handwriting_plan import not_read_columns, plan_zones
 
@@ -1951,6 +1959,8 @@ def run_handwriting_extraction(
                 row["disagree"] = keep["disagree"]
             if keep.get("marked") and not row.get("marked"):
                 row["marked"] = keep["marked"]  # ADR-064: a batch read before it keeps its check's verdict
+            if keep.get("aiCorrection") and "aiCorrection" not in row:
+                row["aiCorrection"] = copy.deepcopy(keep["aiCorrection"])  # ADR-066/068: AI's verdict and values stay
         return row
 
     pending = [path for path in sheets if keys(path) not in results] if results else list(sheets)

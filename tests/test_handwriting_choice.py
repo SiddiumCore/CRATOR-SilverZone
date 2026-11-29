@@ -1032,8 +1032,8 @@ def after_batch_google(monkeypatch):
     def build(context):
         router = real_build(context)
 
-        def begin_ai_batch(folder, formats, info_threads, origin):
-            calls.append((Path(folder), list(formats), origin))
+        def begin_ai_batch(folder, formats, info_threads, origin, mode="batch"):
+            calls.append((Path(folder), list(formats), origin, mode))
             return {"batch": {"state": "packing", "sheets": 0}}
 
         router.begin_ai_batch = begin_ai_batch
@@ -1060,7 +1060,7 @@ def test_a_batch_sent_to_google_writes_its_result_files_when_ai_is_in(after_batc
     assert status["state"] == "done", status
     assert _engine_of(fake_handwriting_worker[0]) == "local" and fake_handwriting_worker[0][-1] == "KEY=none"
     assert status["aiBatch"]["started"] is True and "aiUnsure" not in status
-    assert after_batch_google == [(results, ["csv"], "process")]
+    assert after_batch_google == [(results, ["csv"], "process", "batch")]  # a Google batch, not at once (ADR-068)
     assert not (results / "results.csv").exists() and status["outputs"] == []
     assert _run_json(results)["label"] == "Day 2 morning"
 

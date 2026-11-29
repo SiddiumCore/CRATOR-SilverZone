@@ -38,6 +38,9 @@ ISSUE_TEXT = {
     # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): a student wrote on them; the
     # sheet has 1 in the Correction column, for the team to check.
     "pr_marked": "Printed details written on, check for a correction",
+    # A corrected value AI could not read for sure (ADR-068, SilverZone; correction.show_values): its column is blank and
+    # named in Handwriting To Check.
+    "cr_unclear": "Corrected by hand, not clear enough to read",
     # A doubtful letter of an e-mail address settled by another value of the box (ADR-062, src/generic/name_hint.py):
     # a note in Review Notes, not a problem.
     "hw_hint": "Letter settled by another value",

@@ -231,6 +231,18 @@ export function layersForColumns(entries: Array<{ item: number; column: string }
 }
 
 /**
+ * The layout with ``added`` (a correction window's corrected-value columns, ADR-068) right after Correction, the other
+ * columns where they were (``columns``: the template's columns before they were added). Without a Correction column,
+ * the layout as it is (they go where a new column goes).
+ */
+export function withColumnsAfterCorrection(raw: unknown, columns: string[], added: string[], check: OptionalColumns): ResultLayoutItem[] {
+	const resolved = resolveLayout(raw, columns.filter((column) => !added.includes(column)), check);
+	const at = resolved.findIndex((item) => fixedOf(item) === "correction");
+	if (at < 0) return resolved;
+	return [...resolved.slice(0, at + 1), ...added, ...resolved.slice(at + 1)];
+}
+
+/**
  * The layout once the template's columns are in a new order (``after``; they were in ``before``): each of CRATOR's
  * columns stays right after the template column it followed, or at the front when it followed none.
  */

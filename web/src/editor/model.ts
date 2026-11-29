@@ -404,13 +404,46 @@ export function movedKeys(keys: string[], moving: Set<string>, index: number): s
 	return [...kept.slice(0, at), ...keys.filter((key) => moving.has(key)), ...kept.slice(at)];
 }
 
+/** A correction window's corrected-value columns (src/generic/fields.py window_value_columns). */
+export function windowValueColumns(zone: Zone): string[] {
+	const found: string[] = [];
+	for (const box of zone.printBoxes ?? []) if (box.column && !found.includes(box.column)) found.push(box.column);
+	return found;
+}
+
 /** The columns one item writes to the result files (src/generic/fields.py zone_columns, engine labels or the joined column). */
 export function itemColumns(item: { field: BubbleField } | { zone: Zone }): string[] {
 	if ("zone" in item) {
-		if (item.zone.kind === "correction") return []; // the correction window has no column (ADR-064)
+		// The correction window reads no value (ADR-064); its print boxes may name the columns of AI's corrected values
+		// (ADR-068), each once, in the boxes' order.
+		if (item.zone.kind === "correction") return windowValueColumns(item.zone);
 		return item.zone.kind === "handwriting" && item.zone.outputs?.length ? item.zone.outputs.map((output) => output.name) : [item.zone.name];
 	}
 	return fieldColumns(item.field);
+}
+
+/** A column the template writes and what writes it (``zoneId`` for a zone's). */
+export interface ColumnWriter {
+	column: string;
+	owner: string;
+	zoneId?: string;
+}
+
+/**
+ * Every column the template's fields, groups and zones write, each with what writes it, before the saved order
+ * (``columns``) merges a name written twice (src/generic/fields.py _column_writers): a corrected value's column must be
+ * none of the others' (WP-REL's review of 2.6.0).
+ */
+export function columnWriters(meta: Pick<TemplateDocument["crator"], "fields" | "zones" | "groups">): ColumnWriter[] {
+	const grouped = new Set((meta.groups ?? []).flatMap((group) => group.labels));
+	const writers: ColumnWriter[] = [];
+	for (const field of meta.fields ?? []) {
+		if (field.join) writers.push({ column: fieldColumns(field)[0], owner: field.name });
+		else for (const label of generateLabels(field)) if (!grouped.has(label)) writers.push({ column: label, owner: field.name });
+	}
+	for (const group of meta.groups ?? []) writers.push({ column: group.column, owner: group.column });
+	for (const zone of meta.zones ?? []) for (const column of itemColumns({ zone })) writers.push({ column, owner: zone.name, zoneId: zone.id });
+	return writers;
 }
 
 /**

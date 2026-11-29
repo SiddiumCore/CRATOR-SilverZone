@@ -151,9 +151,15 @@ export function runParts(input: RunInputs): Part[] {
 			problem = `Nothing was sent to Google: ${sentToAi.reason ?? "the batch could not start."} The result files were written with this computer's readings.`;
 		} else if (ai) {
 			const stages = ai.stages;
+			// ADR-068: a run read with AI while reading has no sheets at Google: its correction windows (then their values)
+			// are read at once; counted as requests.
+			const now = ai.mode === "now";
+			const requests = now ? { in: (stages?.checks?.in ?? 0) + (stages?.values?.in ?? 0), total: (stages?.checks?.total ?? 0) + (stages?.values?.total ?? 0) } : null;
+			// The corrected values' round (ADR-068): the windows' verdicts are in and their values are at Google.
+			const valuesRound = Boolean(stages?.values?.total && stages.checks && stages.checks.in >= stages.checks.total && stages.values.in < stages.values.total);
 			if (ai.state === "packing") {
 				state = "run";
-				words = "Packing the sheets for Google";
+				words = now ? "Packing the correction windows for AI" : "Packing the sheets for Google";
 				done = ai.packed?.total ? ai.packed.done : null;
 				total = ai.packed?.total || null;
 				timed = Boolean(total);
@@ -161,23 +167,23 @@ export function runParts(input: RunInputs): Part[] {
 				state = "run";
 				const sending = ai.progress?.what === "send" && ai.progress.total ? ai.progress : null;
 				words = ai.full ? "Google's queue is full: sent when there is room" : sending ? `Sending to Google: ${megabytes(sending.done)} of ${megabytes(sending.total)}` : ai.message || "Sending to Google";
-				done = stages?.sent ?? null;
-				total = stages?.total ?? ai.sheets;
+				done = valuesRound ? stages?.values?.sent ?? null : stages?.sent ?? null;
+				total = valuesRound ? stages?.values?.total ?? null : stages?.total ?? ai.sheets;
 			} else if (ai.state === "waiting") {
 				state = "run";
-				words = "Google is reading. Usually a few minutes";
-				done = stages?.read ?? null;
-				total = stages?.total ?? ai.sheets;
+				words = valuesRound ? "Google is reading the corrected values (a second round for the sheets AI marked). Usually a few minutes" : "Google is reading. Usually a few minutes";
+				done = valuesRound ? stages?.values?.read ?? null : stages?.read ?? null;
+				total = valuesRound ? stages?.values?.total ?? null : stages?.total ?? ai.sheets;
 			} else if (ai.state === "reading" || ai.state === "finishing") {
 				state = "run";
-				words = "Putting AI's answers in";
-				done = stages?.in ?? null;
-				total = stages?.total ?? ai.sheets;
+				words = now && ai.state === "reading" ? ai.message || "Checking the correction windows with AI now" : "Putting AI's answers in";
+				done = requests ? requests.in : stages?.in ?? null;
+				total = requests ? requests.total : stages?.total ?? ai.sheets;
 				timed = true;
 			} else if (ai.state === "done") {
 				state = "done";
 				words = null;
-				done = ai.result?.sheets ?? ai.sheets;
+				done = now ? ai.result?.checks ?? 0 : ai.result?.sheets ?? ai.sheets;
 				total = null;
 				const marked = ai.result?.checksMarked;
 				note = typeof marked === "number" && (ai.result?.checks ?? 0) > 0 ? `${formatNumber(marked)} ${marked === 1 ? "correction" : "corrections"} found` : null;
@@ -200,7 +206,8 @@ export function runParts(input: RunInputs): Part[] {
 			words = "Not started";
 		}
 		parts.push({
-			key: "ai", name: "AI check (Google)", state, done, total, unit: "sheets", started: times.aiStart ?? null, stage: ai?.state ?? (sentToAi?.started ? "packing" : null),
+			key: "ai", name: ai?.mode === "now" ? "AI check" : "AI check (Google)", state, done, total, unit: ai?.mode === "now" ? "windows" : "sheets",
+			started: times.aiStart ?? null, stage: ai?.state ?? (sentToAi?.started ? "packing" : null),
 			ended: ai?.state === "done" || ai?.state === "nothing" ? iso(ai.finished) : null, words, note, timed, problem,
 		});
 	}
@@ -311,6 +318,7 @@ export function runTitle(parts: Part[], status: Status | null): string {
 	if (!left.length) return "Done";
 	if (left.every((part) => part.key === "ai" || part.key === "files")) {
 		const ai = parts.find((part) => part.key === "ai");
+		if (ai?.unit === "windows") return "Checking with AI"; // ADR-068: a run read with AI while reading, its windows at once
 		return ai?.stage === "packing" || ai?.stage === "sending" ? "Sending to Google" : "Waiting for Google";
 	}
 	return "Finishing";

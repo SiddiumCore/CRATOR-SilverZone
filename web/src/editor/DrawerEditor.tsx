@@ -68,7 +68,7 @@ import { TestDialog } from "../components/TestDialog";
 import { LayerColumnsDialog } from "./LayerColumns";
 import { GuideLink } from "../guide/GuideLink";
 import { useLeaveGuard } from "../lib/leaveGuard";
-import { anchoredLayout, columnsForLayers, hasHidden, hiddenOf, isDefaultLayout, layersForColumns, layoutRows, titlesOf, toLayout } from "../lib/resultColumns";
+import { anchoredLayout, columnsForLayers, hasHidden, hiddenOf, isDefaultLayout, layersForColumns, layoutRows, titlesOf, toLayout, withColumnsAfterCorrection } from "../lib/resultColumns";
 import { TemplateConflictDialog } from "./TemplateConflictDialog";
 import { changedSince, saveWithoutOverwriting, type Loaded, type SaveOutcome, type TemplateApi } from "./templateSaves";
 import { navigate } from "../lib/router";
@@ -97,6 +97,7 @@ import {
 	FIELD_TOOLS,
 	fieldBounds,
 	fieldColumns,
+	columnWriters,
 	fieldCount,
 	fieldSummary,
 	fitFieldToRect,
@@ -119,6 +120,7 @@ import {
 	resultColumns,
 	usedColumns,
 	usedNames,
+	windowValueColumns,
 	withRenamedColumns,
 	withUniqueName,
 	ZONE_TOOLS,
@@ -1139,7 +1141,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => {
 		if (!singleZone) return;
 		const id = singleZone.id;
-		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? withZonePatch(zone, patch) : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined, guard: true });
+		const before = singleZone.kind === "correction" ? windowValueColumns(singleZone) : [];
+		update((meta) => {
+			const next = { ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? withZonePatch(zone, patch) : zone))) };
+			const changed = next.zones.find((zone) => zone.id === id);
+			// A print box that now names a corrected-value column (ADR-068): the column goes right after Correction.
+			const added = changed?.kind === "correction" ? windowValueColumns(changed).filter((column) => !before.includes(column)) : [];
+			if (!added.length) return next;
+			const keys = hasCheckColumn.includes("check") ? hasCheckColumn : [...hasCheckColumn, "check"];
+			return { ...next, resultLayout: withColumnsAfterCorrection(meta.resultLayout, columnEntries.map((entry) => entry.column), added, keys) };
+		}, { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined, guard: true });
 	};
 
 	const redetect = async () => {
@@ -1430,16 +1441,23 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// the layers"): its columns in the Layers order (or the order saved for it), CRATOR's own among them, with titles.
 	const templateMeta = document?.crator;
 	const columnEntries = useMemo(() => (templateMeta ? resultColumns(templateMeta, layers) : []), [templateMeta, layers]);
+	// The corrected-value columns of the first window checked with AI (src/generic/correction.py value_columns, ADR-068).
+	const aiValueColumns = useMemo(() => {
+		const window = zones.find((zone) => zone.kind === "correction" && zone.ai === true);
+		return window ? windowValueColumns(window) : [];
+	}, [zones]);
 	// CRATOR's optional columns of this template: Handwriting To Check (handwriting or boxed characters) and Correction
 	// (printed details, SilverZone 11 November 2026).
 	const hasCheckColumn = useMemo(() => {
 		const own = new Set(columnEntries.map((entry) => entry.column));
 		const keys: string[] = [];
-		if (zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column)))) keys.push("check");
+		// The corrected values of the window checked with AI (ADR-068) are listed in Handwriting To Check when unclear.
+		if (zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column))) || aiValueColumns.length)
+			keys.push("check");
 		// A correction window (ADR-064) gives the Correction column.
 		if (zones.some((zone) => zone.kind === "correction")) keys.push("correction");
 		return keys;
-	}, [zones, columnEntries]);
+	}, [zones, columnEntries, aiValueColumns]);
 	const columnRows = useMemo(
 		() =>
 			layoutRows(
@@ -1448,9 +1466,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				hasCheckColumn,
 				templateMeta?.resultTitles,
 				templateMeta?.resultHidden,
-				zones.filter((zone) => zone.kind === "handwriting" || zone.kind === "icr").flatMap((zone) => itemColumns({ zone })),
+				[...zones.filter((zone) => zone.kind === "handwriting" || zone.kind === "icr").flatMap((zone) => itemColumns({ zone })), ...aiValueColumns],
 			),
-		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn, zones],
+		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn, zones, aiValueColumns],
 	);
 
 	/** CRATOR's own columns kept after the column they followed when the template's columns change order. */
@@ -1926,6 +1944,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					}}
 					instructions={document?.crator.handwritingInstructions ?? ""}
 					onInstructions={(text) => update((meta) => ({ ...meta, handwritingInstructions: text.trim() ? text : undefined }), { coalesce: "template:ai-instructions" })}
+					columnWriters={singleZone.kind === "correction" && document ? columnWriters(document.crator) : undefined}
 				/>
 			</>
 		);

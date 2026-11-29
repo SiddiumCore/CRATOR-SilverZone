@@ -1939,7 +1939,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 engine = normalize_engine(str(requested))
             except ValueError:
                 raise _error(400, "engine must be template, local or ai-unsure.") from None
-            if engine == "ai-batch":
+            if engine in ("ai-batch", "ai-batch-checks"):
                 raise _error(400, "engine must be template, local or ai-unsure (a Google batch is POST /runs/ai-batch).")
         ai_unsure = engine == "ai-unsure"
         if not (ai_unsure_zones(meta) if ai_unsure else handwriting_zones(meta)):
@@ -2192,9 +2192,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
         return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results")
 
-    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str) -> Dict[str, Any]:
+    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str, mode: str = "batch") -> Dict[str, Any]:
         """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
-        "Google batch" choice when a batch is done); raises an HTTP error when it cannot start."""
+        "Google batch" choice when a batch is done); raises an HTTP error when it cannot start. ``mode`` "now" (ADR-068,
+        the Process screen after a run read with AI while reading): only the correction windows, read at once."""
         from src.generic.fields import compile_template
         from src.generic.handwriting_plan import ai_unsure_zones, batch_columns
 
@@ -2209,7 +2210,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except Exception:
             raise _error(400, "The template saved with this run could not be read.") from None
         zones = ai_unsure_zones(meta)
-        if not zones:
+        if mode == "now":
+            from src.generic.ai_correction import ai_window
+
+            if ai_window(meta) is None:
+                raise _error(400, "This run's template has no correction window checked with AI.")
+        elif not zones:
             raise _error(400, "This run's template has no handwriting zones.")
         api_key, _source = ctx.gemini_key()
         if not api_key:
@@ -2217,15 +2223,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right after
-        # a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up (ADR-060).
-        with indexes.use(folder, wait=ACTION_WAIT_S) as index:
-            askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
-        if not askable:
-            raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
+        if mode != "now":
+            # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right
+            # after a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up
+            # (ADR-060).
+            with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+                askable = index.any_sheet(lambda sheet: batch_columns(sheet, zones))
+            if not askable:
+                raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
         chosen = [str(item).lower() for item in formats or ["csv", "xlsx"] if str(item).lower() in ("csv", "xlsx", "accdb")] or ["csv", "xlsx"]
         try:
-            state = ai_batches.start(folder, chosen, clamp_at_once(info_threads), origin)
+            state = ai_batches.start(folder, chosen, clamp_at_once(info_threads), origin, mode=mode)
         except BatchBusy as exc:
             raise _error(409, str(exc)) from None
         return {"batch": state}

@@ -204,7 +204,9 @@ export function handwritingRows(plan: RunPlan | null, aiConfigured: boolean, aiW
 	if (plan && offer) {
 		const blank = offer.aiOnly.map((zone) => zone.name);
 		if (plan.effective === "computer" && blank.length && !nothingHere) notes.push(`${boxNames(blank)} ${blank.length === 1 ? "stays" : "stay"} empty: only AI can read ${blank.length === 1 ? "it" : "them"}.`);
-		if (template?.correctionAi && (plan.effective !== "ai" || plan.aiWhileReading)) notes.push("Corrections are checked without AI.");
+		// ADR-068: AI during the reading checks the correction windows too, at once after the reading (with a box read with
+		// AI: the agent's at-once pass follows such a reading).
+		if (template?.correctionAi && (plan.effective !== "ai" || (plan.aiWhileReading && noAiBox))) notes.push("Corrections are checked without AI.");
 	}
 	return { rows, notes };
 }

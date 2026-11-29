@@ -77,7 +77,16 @@ export type Zone = {
 };
 
 /** A print box of a correction window: where one detail is printed (src/generic/correction.py). */
-export type PrintBox = { name: string; rect: [number, number, number, number] };
+export type PrintBox = {
+	name: string;
+	rect: [number, number, number, number];
+	/** Its corrected value (ADR-068, SilverZone): which detail of AI's answer goes into the result column ``column``. Both or neither. */
+	detail?: PrintBoxDetail;
+	column?: string;
+};
+/** The details whose corrected value AI reads (src/generic/fields.py PRINT_BOX_DETAILS). */
+export const PRINT_BOX_DETAILS = ["name", "class", "section", "subject", "parent"] as const;
+export type PrintBoxDetail = (typeof PRINT_BOX_DETAILS)[number];
 
 /** ``label``: printed details, a label printed before the value in its box ("Parent:"), left out of the reading. */
 /** ``doNotRead``: "Do not read this value" (ADR-061). */
@@ -312,6 +321,11 @@ export type AiBatch = {
 	/** Correction windows sent to AI (ADR-066), counted apart from the sheets; missing when none. */
 	checks?: number;
 	checksNotSent?: number;
+	/** Their corrected values (ADR-068): requests made for the windows AI marked, in a second round; missing when the
+	 * template names no value column. */
+	values?: number;
+	/** "now" (ADR-068): a run read with AI while reading; its windows (then their values) are read at once, not at Google. */
+	mode?: "now";
 	parts: number;
 	partsDone: number;
 	packed?: { done: number; total: number } | null;
@@ -346,6 +360,14 @@ export type AiBatch = {
 		checksNow?: number;
 		checksFailed?: number;
 		checksSkipped?: number;
+		/** Their corrected values (ADR-068): sheets laid over, of them with none of the five corrected, with a value not
+		 * read for sure (named in Handwriting To Check), read at once, with no answer. */
+		valueSheets?: number;
+		valuesNone?: number;
+		valuesUnclear?: number;
+		valuesNow?: number;
+		valuesFailed?: number;
+		valuesSkipped?: number;
 	} | null;
 	filesWritten: boolean;
 	warnings: string[];
@@ -363,6 +385,9 @@ export type AiBatchStages = {
 	partsToSend: number;
 	/** The correction windows sent to AI (ADR-066): total, sent, read by Google, in. */
 	checks?: { total: number; sent: number; read: number; in: number };
+	/** Their corrected values (ADR-068), the second round: total so far, sent, read, in; ``waiting``: windows whose
+	 * verdicts are not in yet (the round may still grow). */
+	values?: { total: number; sent: number; read: number; in: number; waiting: boolean };
 };
 
 /** The states in which a batch still waits for something. */

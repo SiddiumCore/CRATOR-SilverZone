@@ -108,6 +108,9 @@ BUBBLE_KINDS = (
 # "correction": the correction window (SilverZone, ADR-064, src/generic/correction.py): where the details printed on
 # the sheet are; never read, no column, a sheet written on there gets 1 in the Correction column.
 ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image", "correction")
+# The details of a correction window's print boxes whose corrected value AI reads (ADR-068, SilverZone; the values
+# request's own words: src/generic/ai_correction.py DETAILS).
+PRINT_BOX_DETAILS = ("name", "class", "section", "subject", "parent")
 ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
 ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd", "class")
@@ -541,6 +544,8 @@ def _normalize_window(zone: Dict[str, Any]) -> None:
     raw_boxes = zone.get("printBoxes") or []
     zone.pop("boxes", None)
     boxes = []
+    by_column: Dict[str, str] = {}
+    by_detail: Dict[str, str] = {}
     for index, raw_box in enumerate(raw_boxes):
         if not isinstance(raw_box, dict):
             raise TemplateModelError(f"Each print box of '{zone['name']}' must be an object with a name and a rectangle")
@@ -548,7 +553,29 @@ def _normalize_window(zone: Dict[str, Any]) -> None:
         rect = _zone_rect(raw_box.get("rect"), f"Print box '{name}'")
         if not _inside(rect, zone["rect"]):
             raise TemplateModelError(f"The print box '{name}' must lie inside the correction window '{zone['name']}'")
-        boxes.append({"name": name, "rect": rect})
+        box = {"name": name, "rect": rect}
+        # Its corrected value (ADR-068, SilverZone): which detail of AI's answer (``detail``) goes into which result
+        # column (``column``). Both or neither; several boxes may share a column only for the same detail (a detail
+        # printed on two lines); one column a detail. Stored only when set.
+        detail, column = raw_box.get("detail"), raw_box.get("column")
+        if detail not in (None, "") or column not in (None, ""):
+            if detail not in PRINT_BOX_DETAILS:
+                raise TemplateModelError(f"Print box '{name}': the corrected value must be one of {', '.join(PRINT_BOX_DETAILS)}")
+            if column is None or not str(column).strip():
+                raise TemplateModelError(f"Print box '{name}': name the column of its corrected value")
+            column = _clean_label(" ".join(str(column).split()), f"Print box '{name}' column")
+            from src.generic.result_layout import title_problem
+
+            problem = title_problem(column)
+            if problem:
+                raise TemplateModelError(f"Print box '{name}' column: {problem}")
+            if by_column.get(column, detail) != detail:
+                raise TemplateModelError(f"The column '{column}' holds another detail in a print box before '{name}'")
+            if by_detail.get(detail, column) != column:
+                raise TemplateModelError(f"The detail '{detail}' goes into '{by_detail[detail]}' already (print box '{name}')")
+            by_column[column], by_detail[detail] = detail, column
+            box.update(detail=detail, column=column)
+        boxes.append(box)
     zone["printBoxes"] = boxes
     ignore = []
     for rect in zone.get("ignore") or []:
@@ -703,9 +730,55 @@ def local_text_targets(zone: Dict[str, Any]) -> List[Tuple[str, List[int], str]]
     return [(output["name"], list(output.get("rect") or zone["rect"]), value_kind(zone, output)) for output in zone["outputs"]]
 
 
+def window_value_columns(zone: Dict[str, Any]) -> List[str]:
+    """A correction window's corrected-value columns (ADR-068): its print boxes' ``column``s, each once, in the boxes'
+    order ([] when none names one)."""
+    found: List[str] = []
+    for box in zone.get("printBoxes") or []:
+        column = box.get("column") if isinstance(box, dict) else None
+        if column and column not in found:
+            found.append(str(column))
+    return found
+
+
+def _column_writers(meta: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
+    """Every column the template's fields, groups and zones write, each with what writes it (a field, a zone, or a group
+    as ``{"name": its column}``), in creation order: BEFORE the saved order (``columns``) merges a name written twice
+    (``output_columns``)."""
+    grouped = {label for group in meta.get("groups", []) for label in group["labels"]}
+    writers: List[Tuple[str, Dict[str, Any]]] = []
+    for field in meta.get("fields", []):
+        if field.get("join") is not None:
+            writers.append((join_column(field), field))
+        else:
+            writers.extend((label, field) for label in engine_labels(field) if label not in grouped)
+    writers.extend((group["column"], {"name": group["column"]}) for group in meta.get("groups", []))
+    for zone in meta.get("zones", []):
+        writers.extend((column, zone) for column in zone_columns(zone))
+    return writers
+
+
+def _refuse_value_columns_taken(meta: Dict[str, Any]) -> None:
+    """A corrected value's column (ADR-068) must be its own: one that another zone, field or group writes would have AI's
+    corrected value laid over that reading on every marked sheet (WP-REL's review of 2.6.0: a Parent's name box set to
+    the contact box's own column). Counted before the saved order merges names, which hid it from the check below."""
+    writers = _column_writers(meta)
+    for zone in meta.get("zones", []):
+        if zone.get("kind") != "correction":
+            continue
+        for column in window_value_columns(zone):
+            other = next((item for name, item in writers if name == column and item is not zone), None)
+            if other is not None:
+                box = next(box["name"] for box in zone.get("printBoxes") or [] if box.get("column") == column)
+                raise TemplateModelError(f"Print box '{box}': the column '{column}' of its corrected value is a column of "
+                                         f"'{other.get('name')}' already; give the corrected value a column of its own")
+
+
 def zone_columns(zone: Dict[str, Any]) -> List[str]:
     if zone["kind"] == "correction":
-        return []  # the correction window has no column of its own (ADR-064): the run's Correction column says it
+        # The correction window reads no value of its own (ADR-064): the run's Correction column says it. Its print boxes
+        # may name the columns of AI's corrected values (ADR-068); without them it has no column.
+        return window_value_columns(zone)
     if zone["kind"] == "handwriting":
         return [output["name"] for output in zone["outputs"]]
     return [zone["name"]]
@@ -786,6 +859,7 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
         if not all(_zone_rect_in_reach(rect, page_width, page_height) for rect in rects):
             raise TemplateModelError(f"Zone '{zone['name']}' extends too far outside the page")
 
+    _refuse_value_columns_taken(meta)
     all_columns = output_columns(meta)
     seen = set()
     for column in all_columns:

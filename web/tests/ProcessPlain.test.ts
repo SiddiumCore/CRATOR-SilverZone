@@ -139,6 +139,10 @@ test("With AI check needs a key and a reading here first; the lines say what eac
 	assert.equal(owner.rows[0].tag, "Recommended");
 	const without = handwritingRows(runPlan(OWNER, "computer", "batch", true, FEATURES), true, "batch", OWNER);
 	assert.deepEqual(without.notes, ["Corrections are checked without AI."]);
+	// ADR-068: AI during the reading checks the correction windows too (at once, after the reading).
+	const during = handwritingRows(runPlan(OWNER, "ai", "now", true, FEATURES), true, "now", OWNER);
+	assert.equal(runPlan(OWNER, "ai", "now", true, FEATURES).aiWhileReading, true);
+	assert.deepEqual(during.notes, []);
 	const noKey = handwritingRows(keyless, false, "batch", OWNER);
 	assert.equal(noKey.rows[0].line, "Needs an AI key on this computer.");
 	assert.equal(noKey.rows[0].disabled, true);
@@ -242,6 +246,29 @@ test("the clock runs until Google's answers are in, and stops at the last part's
 	const plain = runParts({ status: { ...done, aiBatch: undefined }, compress: null, moves, ai: null, expect: { copies: false, moves: true, ai: true, reading: true }, clickedAt: null });
 	assert.deepEqual(plain.map((part) => part.key), ["reading", "handwriting", "files", "moves"], "no AI row when nothing went to Google");
 	assert.equal(runTitle(plain, { ...done, aiBatch: undefined }), "Done");
+});
+
+test("the corrected values' round keeps the AI row and the clock going, and says so (ADR-068)", () => {
+	const done = status({ state: "done", omrState: "done", contactState: "done", aiBatch: { started: true }, times: { start: NOW - 400, aiStart: NOW - 215 } });
+	const base = { id: "b", message: "", created: "", sheets: 2727, notSent: 0, parts: 4, partsDone: 3, google: [], googleCounts: {}, full: false, lastChecked: NOW - 12, nextCheck: null, checkEvery: 120, checking: false, result: null, filesWritten: false, warnings: [], cancelRequested: false };
+	const second = { ...base, state: "waiting", values: 64, stages: { total: 2727, sent: 2727, read: 2727, in: 2727, partsSent: 4, partsAtGoogle: 1, partsIn: 3, partsToSend: 0,
+		checks: { total: 300, sent: 300, read: 300, in: 300 }, values: { total: 64, sent: 64, read: 20, in: 0, waiting: false } } } as never;
+	const parts = runParts({ status: done, compress: null, moves: null, ai: second, expect: { copies: false, moves: false, ai: true, reading: true }, clickedAt: null });
+	const row = parts.find((part) => part.key === "ai");
+	assert.equal(row?.state, "run");
+	assert.match(row?.words ?? "", /^Google is reading the corrected values \(a second round for the sheets AI marked\)/);
+	assert.deepEqual([row?.done, row?.total], [20, 64]);
+	assert.equal(runTitle(parts, done), "Waiting for Google");
+	assert.equal(runClock(parts, done, null, NOW).running, true);
+	// A run read with AI while reading: its windows at once, no Google batch.
+	const now = { ...base, state: "reading", mode: "now", sheets: 0, message: "Reading the corrected values of 64 sheets with AI now",
+		stages: { total: 0, sent: 0, read: 0, in: 0, partsSent: 0, partsAtGoogle: 0, partsIn: 1, partsToSend: 0, checks: { total: 300, sent: 300, read: 300, in: 300 }, values: { total: 64, sent: 0, read: 0, in: 10, waiting: false } } } as never;
+	const nowParts = runParts({ status: done, compress: null, moves: null, ai: now, expect: { copies: false, moves: false, ai: true, reading: true }, clickedAt: null });
+	const nowRow = nowParts.find((part) => part.key === "ai");
+	assert.equal(nowRow?.name, "AI check");
+	assert.equal(nowRow?.words, "Reading the corrected values of 64 sheets with AI now");
+	assert.deepEqual([nowRow?.done, nowRow?.total, nowRow?.unit], [310, 364, "windows"]);
+	assert.equal(runTitle(nowParts, done), "Checking with AI");
 });
 
 test("Google not reachable or nothing sent: said on its row, the run is not stuck", () => {

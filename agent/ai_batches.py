@@ -145,9 +145,11 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
     parts = state.get("parts") or []
     waiting = [part for part in parts if part.get("step") == "submitted"]
     google = sorted({str(part.get("google") or "") for part in waiting} - {""})
-    # The correction windows' parts (ADR-066) are counted apart: the sheets' stages are the contact box's.
-    sheet_parts = [part for part in parts if part.get("kind") != "correction"]
+    # The correction windows' parts (ADR-066) and their values' (ADR-068) are counted apart: the sheets' stages are the
+    # contact box's.
+    sheet_parts = [part for part in parts if part.get("kind") not in ("correction", "correction-values")]
     check_parts = [part for part in parts if part.get("kind") == "correction"]
+    value_parts = [part for part in parts if part.get("kind") == "correction-values"]
 
     def sheets_in(steps: Tuple[str, ...], among: Optional[List[Dict[str, Any]]] = None) -> int:
         return sum(int(part.get("sheets") or 0) for part in (sheet_parts if among is None else among) if part.get("step") in steps)
@@ -171,6 +173,13 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
     if check_parts or state.get("checks"):
         stages["checks"] = {"total": int(state.get("checks") or 0), "sent": sheets_in(("submitted",) + ANSWERED_STEPS, check_parts),
                             "read": read_in(check_parts), "in": sheets_in(("merged",), check_parts)}
+    if "values" in state:
+        # The corrected values (ADR-068): asked once the windows' verdicts are in, for the sheets AI marked. "waiting":
+        # windows whose verdicts are not in yet, so the values round may still grow.
+        stages["values"] = {"total": int(state.get("values") or 0), "sent": sheets_in(("submitted",) + ANSWERED_STEPS, value_parts),
+                            "read": read_in(value_parts), "in": sheets_in(("merged",), value_parts),
+                            "waiting": any(part.get("step") != "merged" or not part.get("valuesPacked") for part in check_parts
+                                           if part.get("step") != "cancelled")}
     last = max([float(part.get("lastChecked") or 0) for part in parts] + [float(state.get("lastChecked") or 0)])
     next_checks = [float(part.get("nextCheck") or 0) for part in parts if part.get("step") in WAITING_STEPS and part.get("nextCheck")]
     return {
@@ -184,6 +193,8 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
         "sheets": int(state.get("sheets") or 0),
         "notSent": int(state.get("notSent") or 0),
         **({"checks": int(state.get("checks") or 0), "checksNotSent": int(state.get("checksNotSent") or 0)} if "checks" in state else {}),
+        **({"values": int(state.get("values") or 0)} if "values" in state else {}),
+        **({"mode": "now"} if state.get("mode") == "now" else {}),
         "parts": len(parts),
         "partsDone": sum(1 for part in parts if part.get("step") in ("merged", "cancelled")),
         "stages": stages,
@@ -514,8 +525,12 @@ class AiBatches:
 
     # ------------------------------------------------------------------ starting and packing
 
-    def start(self, folder: Path, formats: List[str], info_threads: int, origin: str = "results") -> Dict[str, Any]:
-        """Pack the run's sheets for Google and send them (in the background); the batch's state."""
+    def start(self, folder: Path, formats: List[str], info_threads: int, origin: str = "results", mode: str = "batch") -> Dict[str, Any]:
+        """Pack the run's sheets for Google and send them (in the background); the batch's state. ``mode`` "now" (ADR-068:
+        a run that read its boxes with AI while reading): only its correction windows, read at once at the full price
+        (never sent as a Google batch), then their corrected values the same way."""
+        if mode not in ("batch", "now"):
+            raise ValueError("mode must be batch or now")
         from src.generic.patient_io import holding
 
         folder = Path(folder)
@@ -539,6 +554,7 @@ class AiBatches:
                 "format": 1, "id": uuid.uuid4().hex[:12], "state": "packing", "message": "Packing the sheets for Google",
                 "created": now_text(), "origin": origin, "formats": list(formats), "infoThreads": int(info_threads),
                 "sheets": 0, "parts": [], "result": {}, "filesWritten": False, "warnings": [], "packStarted": time.time(),
+                **({"mode": "now", "message": "Packing the correction windows for AI"} if mode == "now" else {}),
             }
             ai_batch.batch_root(folder).mkdir(parents=True, exist_ok=True)
             try:
@@ -607,9 +623,10 @@ class AiBatches:
             if not input_dir.is_dir():
                 raise RuntimeError(f"The original input folder is no longer available: {input_dir}")
             template_path = template_file(record / "template")
+            now = state.get("mode") == "now"  # ADR-068: only the correction windows, read at once
             command = self.worker_command() + [
                 "-i", str(input_dir), "--outputDir", str(record), "--template", str(template_path),
-                "--handwritingOnly", "--hwEngine", "ai-batch", "--aiBatchDir", str(batch_dir),
+                "--handwritingOnly", "--hwEngine", "ai-batch-checks" if now else "ai-batch", "--aiBatchDir", str(batch_dir),
                 "--infoThreads", str(int(state.get("infoThreads") or 8)),
                 "--resourceConfig", str(self.resource_config()),
                 "--hwRecord", str(record / "sheets.jsonl"),
@@ -655,21 +672,20 @@ class AiBatches:
             state.update(
                 sheets=int(manifest.get("total") or 0) - int(manifest.get("notSent") or 0),
                 notSent=int(manifest.get("notSent") or 0),
-                parts=[
-                    {"part": part["part"], "file": part["file"], "sheets": part["sheets"], "bytes": part["bytes"], "step": "ready", "nextCheck": 0,
-                     **({"kind": part["kind"]} if part.get("kind") else {})}
-                    for part in manifest.get("parts") or []
-                ],
+                parts=[self._new_part(part, manifest, now) for part in manifest.get("parts") or []],
             )
             if manifest.get("checks"):  # correction windows sent to AI (ADR-066), counted apart from the sheets
                 state["checks"] = int(manifest.get("checks") or 0) - int(manifest.get("checksNotSent") or 0)
                 state["checksNotSent"] = int(manifest.get("checksNotSent") or 0)
+            if manifest.get("valueColumns"):  # the corrected values of the sheets AI marks (ADR-068): asked after
+                state["values"] = 0
             if not state["parts"]:
-                state["message"] = "No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google"
+                state["message"] = ("No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google") if not now \
+                    else "No correction window to check with AI"
                 self._finish(folder, state, nothing=True)
                 return
-            state["state"] = "sending"
-            state["message"] = "Sending the sheets to Google"
+            state["state"] = "reading" if now else "sending"
+            state["message"] = "Checking the correction windows with AI now" if now else "Sending the sheets to Google"
             self._save(folder, state)
         except Exception as exc:
             log.exception("Packing a Google batch failed")
@@ -682,6 +698,57 @@ class AiBatches:
                 self._packing_now.discard(name)
                 self._packing.pop(name, None)
             self._wake.set()
+
+    @staticmethod
+    def _new_part(part: Dict[str, Any], manifest: Dict[str, Any], now: bool) -> Dict[str, Any]:
+        """A part of the manifest as the batch's state follows it: ready to send to Google, or (``now``, ADR-068) to read
+        at once at the full price, every request of it (the at-once step that reads what Google did not answer)."""
+        entry = {"part": part["part"], "file": part["file"], "sheets": part["sheets"], "bytes": part["bytes"], "step": "ready", "nextCheck": 0,
+                 **({"kind": part["kind"]} if part.get("kind") else {})}
+        if now:
+            entry.update(step="fallback", fallback=sorted(ai_batch.part_keys(manifest, part["part"])), fallbackReasons={"read now": part["sheets"]})
+        return entry
+
+    def _values_round(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any]) -> None:
+        """The corrected values (ADR-068): for every part of correction windows whose verdicts are in, the sheets AI
+        marked get a values request (``ai_batch.pack_values``: made from the packed verdict request, the same picture),
+        in new parts sent like the others (read at once in a "now" batch). The batch is finished, and its files
+        written, only when those are in too. Also puts in the state parts the manifest got but the state did not (a stop
+        between the two writes). Nothing for a batch that asks for no values, or that is being cancelled."""
+        if not manifest.get("valueColumns"):
+            return
+        now = state.get("mode") == "now"
+        parts = state.setdefault("parts", [])
+        known = {int(part["part"]) for part in parts}
+        missing = [part for part in manifest.get("parts") or [] if int(part["part"]) not in known and part.get("kind") == "correction-values"]
+        changed = False
+        for part in missing:
+            parts.append(self._new_part(part, manifest, now))
+            changed = True
+        if state.get("cancelRequested"):
+            if changed:
+                self._save(folder, state)
+            return
+        done = [part for part in parts if part.get("kind") == "correction" and part.get("step") == "merged" and not part.get("valuesPacked")]
+        if not done:
+            if changed:
+                self._save(folder, state)
+            return
+        marked: List[str] = []
+        for part in done:
+            marked += list((part.get("merged") or {}).get("markedKeys") or []) + list(((part.get("now") or {}).get("merged") or {}).get("markedKeys") or [])
+        batch_dir = ai_batch.batch_root(folder) / str(state["id"])
+        new_parts = ai_batch.pack_values(batch_dir, manifest, sorted(set(marked)))
+        for part in new_parts:
+            parts.append(self._new_part(part, manifest, now))
+        for part in done:
+            part["valuesPacked"] = True
+        state["values"] = int(manifest.get("values") or 0)
+        if new_parts:
+            state["state"] = "reading" if now else "sending"
+            state["message"] = (f"Reading the corrected values of {sum(p['sheets'] for p in new_parts):,} sheets with AI now" if now
+                                else f"Sending the corrected values of {sum(p['sheets'] for p in new_parts):,} sheets to Google")
+        self._save(folder, state)
 
     # ------------------------------------------------------------------ cancelling
 
@@ -801,7 +868,11 @@ class AiBatches:
             step(folder, state, manifest, api_key, lock, forced)
         batch_dir = ai_batch.batch_root(folder) / str(state["id"])
         for part in state.get("parts") or []:
-            if part.get("step") in ("merged", "cancelled"):
+            # A part of windows whose marked sheets' values requests are not made yet keeps its file: they are made from it
+            # (ADR-068, _values_round).
+            waits = (part.get("kind") == "correction" and part.get("step") == "merged" and not part.get("valuesPacked")
+                     and manifest.get("valueColumns") and not state.get("cancelRequested"))
+            if part.get("step") in ("merged", "cancelled") and not waits:
                 (batch_dir / part["file"]).unlink(missing_ok=True)  # the large request file is no longer needed
         state["lastChecked"] = time.time()
         if state.get("state") != "error" and not self._stop.is_set():
@@ -1102,6 +1173,14 @@ class AiBatches:
         self._save(folder, state)
 
     def _merge_parts(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
+        """``_merge_answered``, then the corrected values of the windows AI marked (ADR-068, ``_values_round``); a
+        values round a stop left undone is made first."""
+        self._values_round(folder, state, manifest)
+        self._merge_answered(folder, state, manifest, api_key, lock, forced)
+        if not self._stop.is_set():
+            self._values_round(folder, state, manifest)
+
+    def _merge_answered(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
         """Lay the answers of every part that is in over the readings in one go (one load and one write of
         the run, not one per part), then read at once, at the full price, the sheets Google did not answer,
         all parts together, and lay those over the readings in one go too."""
@@ -1140,7 +1219,12 @@ class AiBatches:
             return
         keys = [key for part in later for key in part.get("fallback") or []]
         state["state"] = "reading"
-        state["message"] = f"Reading {len(keys):,} sheet{'s' if len(keys) != 1 else ''} Google did not answer, now (full price)"
+        if state.get("mode") == "now":  # ADR-068: a run's correction windows, then their values, read at once
+            values = sum(1 for key in keys if str(key).endswith("v"))
+            state["message"] = (f"Reading the corrected values of {values:,} sheet{'s' if values != 1 else ''} with AI now" if values
+                                else f"Checking {len(keys):,} correction window{'s' if len(keys) != 1 else ''} with AI now")
+        else:
+            state["message"] = f"Reading {len(keys):,} sheet{'s' if len(keys) != 1 else ''} Google did not answer, now (full price)"
         self._save(folder, state)
         from src.utils.ai_rate import clamp_at_once
 
@@ -1193,6 +1277,16 @@ class AiBatches:
         model = str(manifest.get("model") or "")
         result = {"sheets": 0, "values": 0, "skipped": 0, "now": 0, "failed": 0, "notSent": int(state.get("notSent") or 0),
                   "tokens": {"batchIn": 0, "batchOut": 0, "nowIn": 0, "nowOut": 0}}
+        # The sheets AI marked whose values request got no answer at all (Google and the at-once read failed it, or the
+        # batch was cancelled between its rounds): the details AI's verdict named are named unclear (ADR-068 decision 10).
+        marked = [key for part in state.get("parts") or [] if part.get("kind") == "correction"
+                  for key in list((part.get("merged") or {}).get("markedKeys") or []) + list(((part.get("now") or {}).get("merged") or {}).get("markedKeys") or [])]
+        if marked and manifest.get("valueColumns"):
+            try:
+                result["valuesNotRead"] = ai_batch.name_values_not_read(folder, manifest, marked)
+                self.invalidate(folder)
+            except Exception:  # the batch still ends and writes its files: the values' columns stay blank, nothing named
+                log.exception("The sheets whose corrected values got no answer could not be named in %s", folder)
         notes = []
         for part in state.get("parts") or []:
             merged = part.get("merged") or {}
@@ -1204,6 +1298,18 @@ class AiBatches:
                 result["checksNow"] = result.get("checksNow", 0) + int(now.get("sheets") or 0)
                 result["checksFailed"] = result.get("checksFailed", 0) + len(part.get("failed") or [])
                 result["checksSkipped"] = result.get("checksSkipped", 0) + int(merged.get("skipped") or 0) + int(later.get("skipped") or 0)
+                for name, field in (("batchIn", "tokens"), ("nowIn", "nowTokens")):
+                    result["tokens"][name] += int((part.get(field) or {}).get("in") or 0)
+                    result["tokens"][name.replace("In", "Out")] += int((part.get(field) or {}).get("out") or 0)
+                continue
+            if part.get("kind") == "correction-values":  # their corrected values (ADR-068): counted apart too
+                result["valueSheets"] = result.get("valueSheets", 0) + int(merged.get("sheets") or 0) + int(later.get("sheets") or 0)
+                # none of the five corrected (the correction is elsewhere): the task master's side information
+                result["valuesNone"] = result.get("valuesNone", 0) + int(merged.get("none") or 0) + int(later.get("none") or 0)
+                result["valuesUnclear"] = result.get("valuesUnclear", 0) + int(merged.get("unclear") or 0) + int(later.get("unclear") or 0)
+                result["valuesNow"] = result.get("valuesNow", 0) + int(now.get("sheets") or 0)
+                result["valuesFailed"] = result.get("valuesFailed", 0) + len(part.get("failed") or [])
+                result["valuesSkipped"] = result.get("valuesSkipped", 0) + int(merged.get("skipped") or 0) + int(later.get("skipped") or 0)
                 for name, field in (("batchIn", "tokens"), ("nowIn", "nowTokens")):
                     result["tokens"][name] += int((part.get(field) or {}).get("in") or 0)
                     result["tokens"][name.replace("In", "Out")] += int((part.get(field) or {}).get("out") or 0)
@@ -1236,6 +1342,10 @@ class AiBatches:
                 "readNow": result["now"], "failed": result["failed"], "costUsd": result["costUsd"],
                 "cancelled": cancelled, "when": now_text(),
                 **({"correctionChecks": result["checks"], "correctionMarked": result.get("checksMarked", 0)} if "checks" in result else {}),
+                **({"correctionValues": result["valueSheets"], "correctionValuesNone": result.get("valuesNone", 0),
+                    "correctionValuesUnclear": result.get("valuesUnclear", 0)} if "valueSheets" in result else {}),
+                **({"correctionValuesNotRead": result["valuesNotRead"]} if result.get("valuesNotRead") else {}),
+                **({"mode": "now"} if state.get("mode") == "now" else {}),
             }
             record_in_summary(folder, updated)
             self.invalidate(folder)

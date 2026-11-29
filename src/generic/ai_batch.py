@@ -95,11 +95,16 @@ NOW_FILE = "now.jsonl"
 def part_counts(merged: Dict[str, Any], keys: Iterable[str]) -> Dict[str, int]:
     """A part's share of ``merge_answers``' counts: sheets merged, values resolved, sheets skipped."""
     by_key = merged.get("byKey") or {}
-    counts = {"sheets": 0, "values": 0, "skipped": 0}
+    counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0}
     keys = list(keys)
     marked = set(merged.get("markedKeys") or [])
     if marked & set(keys) or any(str(key).endswith("c") and key in by_key for key in keys):
         counts["marked"] = len(marked & set(keys))  # a part of correction windows (ADR-066): AI said "marked"
+        # ... the sheets whose values are asked next (ADR-068, ``pack_values``)
+        counts["markedKeys"] = sorted(marked & set(keys))
+    if any(str(key).endswith("v") and key in by_key for key in keys):  # a part of values requests (ADR-068)
+        counts["none"] = len(set(merged.get("valuesNoneKeys") or []) & set(keys))  # none of the five corrected
+        counts["unclear"] = len(set(merged.get("valuesUnclearKeys") or []) & set(keys))  # a detail not read for sure
     for key in keys:
         if key not in by_key:
             continue
@@ -171,12 +176,14 @@ def prepare_batch(
     record_path: Optional[Path],
     batch_dir: Path,
     demo_hashes: Optional[Dict[str, str]] = None,
+    checks_only: bool = False,
 ) -> Dict[str, Any]:
     """Pack the requests of a Google batch for the processed run whose record folder is ``output_dir``.
 
     Every sheet with a value to ask (``batch_columns``) is cut as the unsure pass cuts it (the
     straightening the run recorded is reused for every unchanged scan) and becomes one request line;
     the manifest is written last, so a manifest means the parts are complete. Returns the manifest.
+    ``checks_only`` (ADR-068: a run that read its boxes with AI during the reading): only the correction windows.
     """
     from src.generic.fields import mobile_columns
     from src.generic.handwriting import (
@@ -200,10 +207,11 @@ def prepare_batch(
     summary, sheets = load_run(output_dir.parent)
     selected = []
     for sheet in sheets:
-        asked = batch_columns(sheet, zones)
+        asked = batch_columns(sheet, zones) if not checks_only else set()
         if asked:
             selected.append((sheet, sorted(asked), sorted(unsure_columns(sheet, zones))))
     from src.generic import ai_correction
+    from src.generic.correction import value_columns
 
     window = ai_correction.ai_window(meta)  # ADR-066: the window of a sheet the finder sends goes to AI, a request of its own
     checks = [sheet for sheet in sheets if ai_correction.asked(sheet)] if window is not None else []
@@ -212,6 +220,11 @@ def prepare_batch(
         "format": 1, "model": GEMINI_MODEL, "created": now_text(), "run": str(summary.get("created") or ""),
         "total": total, "parts": [], "sheets": {}, "mobile": mobile_columns(meta), "notSent": 0,
     }
+    if checks and value_columns(meta):
+        # ADR-068: the sheets AI marks get a values request after their verdict (``pack_values``), for these columns.
+        manifest["valueColumns"] = value_columns(meta)
+    if checks_only:
+        manifest["checksOnly"] = True
     from src.generic.name_hint import hint_columns
 
     hints = hint_columns(meta)  # e-mail values another value may settle a letter of (ADR-062); kept only when set
@@ -394,6 +407,64 @@ def _pack_checks(checks: List[Dict[str, Any]], window: Dict[str, Any], recorded:
     return failed
 
 
+def pack_values(batch_dir: Path, manifest: Dict[str, Any], check_keys: Sequence[str], part_sheets: Optional[int] = None) -> List[Dict[str, Any]]:
+    """The values requests (ADR-068) of the sheets whose window AI marked (``check_keys``: their verdict requests'
+    keys, "s12c"): one request a sheet ("s12v"), made from its packed verdict request (``ai_correction.values_request_from``:
+    the very same picture, never cut or encoded again), in new parts of their own (``kind``: "correction-values")
+    appended to the manifest, which is written again (atomically). A sheet whose verdict request cannot be found, or
+    whose values were packed before, is left out. Returns the new parts. Nothing when the batch asks for no values."""
+    from src.generic import ai_correction
+
+    if not manifest.get("valueColumns"):
+        return []
+    entries = manifest.setdefault("sheets", {})
+    wanted = []
+    for key in check_keys:
+        values_key = ai_correction.values_key(key[: -len(ai_correction.KEY_END)])
+        if values_key not in entries and (entries.get(key) or {}).get("kind") == ai_correction.KIND:
+            wanted.append((key, values_key))
+    if not wanted:
+        return []
+    bodies = request_bodies(batch_dir, manifest, [key for key, _values_key in wanted])
+    if part_sheets is None:
+        try:
+            part_sheets = max(1, int(os.environ.get("CRATOR_AI_BATCH_PART_SHEETS") or PART_SHEETS))
+        except ValueError:
+            part_sheets = PART_SHEETS
+    parts = manifest.setdefault("parts", [])
+    new_parts: List[Dict[str, Any]] = []
+    handle = None
+    try:
+        for key, values_key in wanted:
+            body = bodies.get(key)
+            if body is None:
+                continue
+            request = ai_correction.values_request_from(json.loads(body.decode("utf-8")))
+            line = json.dumps({"key": values_key, "request": request}, separators=(",", ":"), ensure_ascii=False)
+            size = len(line.encode("utf-8")) + 1
+            current = new_parts[-1] if new_parts else None
+            if current is None or current["sheets"] >= part_sheets or current["bytes"] + size > PART_BYTES:
+                if handle is not None:
+                    handle.close()
+                number = len(parts) + 1
+                current = {"part": number, "file": part_name(number), "sheets": 0, "bytes": 0, "kind": ai_correction.VALUES_KIND}
+                parts.append(current)
+                new_parts.append(current)
+                handle = (Path(batch_dir) / current["file"]).open("w", encoding="utf-8", newline="\n")
+            handle.write(line + "\n")
+            current["sheets"] += 1
+            current["bytes"] += size
+            source = entries[key]
+            entries[values_key] = {"i": source.get("i"), "path": source.get("path"), "rel": source.get("rel", ""),
+                                   "kind": ai_correction.VALUES_KIND, "fingerprint": source.get("fingerprint", ""), "part": current["part"]}
+    finally:
+        if handle is not None:
+            handle.close()
+    manifest["values"] = int(manifest.get("values") or 0) + sum(part["sheets"] for part in new_parts)
+    write_json(Path(batch_dir) / MANIFEST_FILE, manifest)
+    return new_parts
+
+
 # --------------------------------------------------------------------------- Google's answers
 
 
@@ -509,6 +580,11 @@ def parse_answers(
                 from src.generic.ai_correction import parse
 
                 read[key] = (parse(answer["envelope"]), [])
+                continue
+            if entry.get("kind") == "correction-values":  # its corrected values (ADR-068, ai_correction.VALUES_KIND)
+                from src.generic.ai_correction import parse_values
+
+                read[key] = (parse_values(answer["envelope"]), [])
                 continue
             read[key] = answer_values(answer["envelope"], dict(entry.get("names") or {}))
         except HandwritingError as exc:
@@ -717,6 +793,23 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             if values.get("state") == "marked":
                 counts.setdefault("markedKeys", []).append(key)
             continue
+        if entry.get("kind") == "correction-values":  # its corrected values (ADR-068): beside AI's verdict on the row
+            from src.generic.ai_correction import lay_values
+
+            base = updates.get(pk) or by_path.get(pk)
+            row = copy.deepcopy(base) if base is not None else None
+            if row is None or not lay_values(row, values):  # no verdict "marked" there (any more): the values never go in
+                counts["skipped"] += 1
+                counts["byKey"][key] = -1
+                continue
+            updates[pk] = row
+            counts["valueSheets"] = counts.get("valueSheets", 0) + 1
+            counts["byKey"][key] = 1
+            if not values.get("found"):
+                counts.setdefault("valuesNoneKeys", []).append(key)
+            if row["aiCorrection"].get("unclear"):  # as laid (the verdict's own details too)
+                counts.setdefault("valuesUnclearKeys", []).append(key)
+            continue
         edited = set(sheet.get("edited") or [])
         asked = [column for column in entry.get("asked") or [] if column not in edited]
         values = dict(values)
@@ -750,6 +843,24 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             for row in updates.values():
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     return counts
+
+
+def name_values_not_read(results_dir: Path, manifest: Dict[str, Any], marked_keys: Iterable[str]) -> int:
+    """The sheets this batch's verdicts marked whose values request got no answer at all (Google failed it and the
+    at-once read too, or the batch was cancelled between its two rounds; ADR-068 decision 10): their verdict's own details
+    among the five are named unclear (``ai_correction.VALUES_NOT_READ``), through ``merge_answers`` with its skip rules
+    (a sheet verified, an error or rescanned since is left as it is). A sheet whose values were read is left as it is.
+    Nothing for a batch that asked for no values. Returns how many sheets got a detail named."""
+    from src.generic.ai_correction import VALUES_KIND, VALUES_NOT_READ
+
+    if not manifest.get("valueColumns"):
+        return 0
+    sheets = manifest.get("sheets") or {}
+    entries = {f"{key}!": dict(sheets[key], kind=VALUES_KIND) for key in dict.fromkeys(marked_keys) if key in sheets}
+    if not entries:
+        return 0
+    merged = merge_answers(results_dir, dict(manifest, sheets=entries), {key: (dict(VALUES_NOT_READ), []) for key in entries})
+    return len(merged.get("valuesUnclearKeys") or [])
 
 
 def mark_image_changed(results_dir: Path, manifest: Dict[str, Any]) -> int:

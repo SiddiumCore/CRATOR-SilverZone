@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zone, ZoneOutput } from "../api/platform";
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
-import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, linkedSize, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
+import { axisPatch, type ColumnWriter, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, linkedSize, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { LinkToggle, useStoredState } from "../ui/workspace";
 import { CHECKED_KINDS, guessTextKind, hasForm, kindPatch, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
@@ -607,6 +607,7 @@ export function ZoneInspector({
 	onInstructions,
 	drawingValue = null,
 	onDrawValueBox,
+	columnWriters = [],
 }: {
 	zone: Zone;
 	symbologies: Record<string, string>;
@@ -625,6 +626,9 @@ export function ZoneInspector({
 	drawingValue?: number | null;
 	/** Start drawing that value's box on the sheet (null: stop). */
 	onDrawValueBox?: (index: number | null) => void;
+	/** Every column the template writes and what writes it (``model.columnWriters``): a correction window's value
+	 * columns must be none of the other items'. */
+	columnWriters?: ReadonlyArray<ColumnWriter>;
 }) {
 	const { ai } = useApp();
 	const outputs: ZoneOutput[] = zone.outputs ?? [{ name: zone.name, hint: "" }];
@@ -844,6 +848,7 @@ export function ZoneInspector({
 					onDraw={onDrawValueBox}
 					readOnly={readOnly || locked}
 					nameInput={(value, commit, label) => <TextInput value={value} onCommit={commit} ariaLabel={label} disabled={readOnly} />}
+					taken={columnWriters.filter((writer) => writer.zoneId !== zone.id)}
 				/>
 			)}
 			<div className="inspector-section">

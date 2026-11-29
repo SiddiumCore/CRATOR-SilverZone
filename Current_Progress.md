@@ -488,6 +488,17 @@ Read this file first when continuing the project. It contains the current design
     scans unchanged, then moved) and the processor split in the run's own status equal to `cpu_budget.py` for this PC
     (28 processors: 2.5.0's split, the new one applies up to 16). The real AI check through the package's Google
     batch, the same 100 EBDL006 sheets: Rs 3.46, 204 s, the same results as 2.5.0's. Waiting for the owner's signing.
+  - **Corrected values of the printed details** (29 November 2026, branch `wp-v` from `95c18cd`, not merged; owner's
+    decisions of 29 November 2026; [[Knowledge/CRATOR/05_Decisions/ADR-068 - Corrected Values of the Printed Details|ADR-068]]):
+    five columns right after `Correction` (`Name_Corrected`, `Class_Corrected`, `Section_Corrected`, `Subject_Corrected`,
+    `Parent_Name_Corrected`) with the whole corrected value AI reads on the sheets whose window it marked; the verdict's
+    request unchanged (v3), a values request of its own with the same picture, in a second Google round or at once after a
+    reading with AI (which now checks the windows with AI too); a value not read for sure, or a detail the verdict names
+    without a value, blank and named in `Handwriting To Check`. Print boxes name their value columns (`detail`, `column`;
+    2.5.1 loads such a template without them, and an import there strips them). Fixed: a re-read of a batch's handwriting
+    dropped AI's verdict (the Correction fell back to the local check's). DEV: 95 % of the values shown right; 70 % of the
+    clear corrections get their value, 25 % are named for the team, 3.6 % a wrong value, 1.7 % lost. The owner's template
+    is migrated by the task master (`migrate_owner_values.py`, WP-V's work folder).
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

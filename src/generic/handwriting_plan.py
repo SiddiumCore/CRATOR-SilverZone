@@ -51,7 +51,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # The run choice as the Process screen and POST /session/{id}/run send it.
 RUN_CHOICES = ("template", "local", "off")
 # The engines the handwriting worker accepts (main.py --hwEngine).
-WORKER_ENGINES = ("template", "local", "ai-unsure", "ai-batch")
+WORKER_ENGINES = ("template", "local", "ai-unsure", "ai-batch", "ai-batch-checks")
 # Older callers: "ai" (and the worker's former "gemini") meant every box with AI;
 # both now read each box as the template sets it.
 _AS_TEMPLATE = ("ai", "gemini")
@@ -239,6 +239,8 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     engine = normalize_engine(engine)
     if engine in ("ai-unsure", "ai-batch"):
         return ai_unsure_zones(meta), [], []
+    if engine == "ai-batch-checks":  # ADR-068: only the correction windows are packed, no box
+        return [], [], []
     ai: List[Dict[str, Any]] = []
     offline: List[Dict[str, Any]] = []
     skipped: List[Dict[str, Any]] = []

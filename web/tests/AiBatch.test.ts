@@ -93,6 +93,29 @@ test("how far a batch is: its steps and one bar for the whole of it", () => {
 	assert.ok(done.every((step) => step.state === "done"));
 });
 
+test("the corrected values' second round is said while it runs and counted when done (ADR-068)", () => {
+	const stages = { total: 1000, sent: 1000, read: 1000, in: 1000, partsSent: 6, partsAtGoogle: 1, partsIn: 5, partsToSend: 0,
+		checks: { total: 150, sent: 150, read: 150, in: 150 }, values: { total: 40, sent: 40, read: 12, in: 0, waiting: false } };
+	assert.match(aiBatchLine(batch({ stages, values: 40 }), NOW).detail,
+		/Corrected values \(a second round for the sheets AI marked\): 12\/40 read, 0 in\./);
+	const result = { sheets: 1000, values: 3000, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0, tokens: { batchIn: 0, batchOut: 0, nowIn: 0, nowOut: 0 }, notes: [],
+		checks: 150, checksMarked: 40, valueSheets: 39, valuesNone: 6, valuesUnclear: 4, valuesFailed: 1 };
+	const lines = checksText(batch({ state: "done", values: 40, result }));
+	assert.ok(lines.includes("AI read the corrected values of 39 sheets it marked: on 6 none of the five details was corrected (the correction is elsewhere); 4 with a value it could not read for sure (listed in Handwriting To Check)."), lines.join(" | "));
+	assert.ok(lines.includes("1 sheet without AI's values keeps its value columns blank."));
+	// A template without value columns: nothing said about values (as before ADR-068).
+	assert.equal(checksText(batch({ state: "done", result: { ...result, valueSheets: undefined, valuesNone: undefined, valuesUnclear: undefined, valuesFailed: undefined } })).length, 1);
+});
+
+test("a run read with AI while reading checks its windows at once: no Google batch said (ADR-068)", () => {
+	const result = { sheets: 0, values: 0, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0.01, tokens: { batchIn: 0, batchOut: 0, nowIn: 1, nowOut: 1 }, notes: [],
+		checks: 300, checksMarked: 70, checksNow: 300, valueSheets: 70, valuesNow: 70 };
+	const text = doneText(batch({ state: "done", mode: "now", sheets: 0, result }));
+	assert.match(text, /^AI checked the correction window of 300 sheets the check found a mark on: 70 with a correction\. AI read the corrected values of 70 sheets it marked\./);
+	assert.match(text, /\(read at once, at the full price\)\.$/);
+	assert.doesNotMatch(text, /Google did not answer|AI read 0 sheets/);
+});
+
 test("the correction windows sent to AI are counted apart from the sheets (ADR-066)", () => {
 	const result = { sheets: 913, values: 3652, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0.2234, tokens: { batchIn: 1, batchOut: 1, nowIn: 0, nowOut: 0 }, notes: [] };
 	const finished = batch({ state: "done", checks: 140, checksNotSent: 1, result: { ...result, checks: 138, checksMarked: 41, checksNow: 2, checksFailed: 1 } });

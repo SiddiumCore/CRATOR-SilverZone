@@ -112,20 +112,21 @@ def test_the_request_is_the_one_measured_on_the_clean_test_byte_for_byte():
     assert GEMINI_MODEL == frozen["model"]  # the batch's model is the one measured
 
 
-@pytest.mark.parametrize("payload, state, kind", [
-    (YES, "marked", "written"),
-    (NO, "clean", "none"),
-    ({"kind": "strike", "correction": True, "fields": []}, "marked", "strike"),
-    ({"kind": "something else", "correction": False, "fields": []}, "clean", ""),
+@pytest.mark.parametrize("payload, expected", [
+    (YES, {"state": "marked", "kind": "written", "fields": ["name"]}),  # the details it concerns kept (ADR-068)
+    (NO, {"state": "clean", "kind": "none"}),
+    ({"kind": "strike", "correction": True, "fields": []}, {"state": "marked", "kind": "strike"}),
+    ({"kind": "note", "correction": True, "fields": ["other", "nonsense"]}, {"state": "marked", "kind": "note", "fields": ["other"]}),
+    ({"kind": "something else", "correction": False, "fields": ["name"]}, {"state": "clean", "kind": ""}),
 ])
-def test_an_answer_gives_the_verdict(payload, state, kind):
-    assert ai_correction.parse(_envelope(payload)) == {"state": state, "kind": kind}
+def test_an_answer_gives_the_verdict(payload, expected):
+    assert ai_correction.parse(_envelope(payload)) == expected
 
 
 def test_an_answer_without_a_verdict_is_no_answer():
     fenced = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"thought": True, "text": "thinking"},
                                                                            {"text": "```json\n" + json.dumps(YES) + "\n```"}]}}]}
-    assert ai_correction.parse(fenced) == {"state": "marked", "kind": "written"}  # a thought part is not the answer
+    assert ai_correction.parse(fenced) == {"state": "marked", "kind": "written", "fields": ["name"]}  # a thought part is not the answer
     for envelope, words in (
         (_envelope({"kind": "written", "correction": "", "fields": []}), "no verdict"),
         ({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": '{"kind": "wri'}]}}]}, "MAX_TOKENS"),
@@ -306,14 +307,15 @@ def test_answers_are_laid_over_with_the_contact_answers_in_one_write(tmp_path):
                "s3c": {"error": "Google could not answer this sheet (500): internal"}}
     keys = list(manifest["sheets"])
     read, missing, tokens = ai_batch.parse_answers(manifest, keys, answers)
-    assert read["s0c"] == ({"state": "marked", "kind": "written"}, []) and read["s1c"] == ({"state": "clean", "kind": "none"}, [])
+    assert read["s0c"] == ({"state": "marked", "kind": "written", "fields": ["name"]}, []) and read["s1c"] == ({"state": "clean", "kind": "none"}, [])
     assert set(missing) == {"s1", "s2", "s3", "s3c"} and tokens == {"in": 300, "out": 30}
     merged = ai_batch.merge_answers(out, manifest, read, whole_record=True)
     assert merged["sheets"] == 1 and merged["checks"] == 2 and merged["markedKeys"] == ["s0c"]
     part = next(part for part in manifest["parts"] if part.get("kind") == "correction")
-    assert ai_batch.part_counts(merged, ai_batch.part_keys(manifest, part["part"])) == {"sheets": 2, "values": 2, "skipped": 0, "marked": 1}
+    assert ai_batch.part_counts(merged, ai_batch.part_keys(manifest, part["part"])) == {"sheets": 2, "values": 2, "skipped": 0, "marked": 1,
+                                                                                         "markedKeys": ["s0c"]}  # their values are asked next (ADR-068)
     rows = [json.loads(line) for line in (out / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert rows[0]["values"]["Parent_Name"] == "AI ZERO" and rows[0]["aiCorrection"] == {"state": "marked", "kind": "written"}
+    assert rows[0]["values"]["Parent_Name"] == "AI ZERO" and rows[0]["aiCorrection"] == {"state": "marked", "kind": "written", "fields": ["name"]}
     assert rows[1]["aiCorrection"] == {"state": "clean", "kind": "none"} and "aiCorrection" not in rows[3]
     from src.generic import export, runstore
 

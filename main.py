@@ -118,7 +118,7 @@ _OPTIONS = [
     (("--resourceConfig",), dict(dest="resource_config", default=None, help="Reading settings (config.json) used when the template folder has none.")),
     (("--generic",), dict(dest="generic", action="store_true", help="Accepted for compatibility; every template is read by the generic runner.")),
     (("--handwritingOnly",), dict(dest="handwriting_only", action="store_true", help="Read only the template's handwriting boxes (AI and offline).")),
-    (("--hwEngine",), dict(dest="hw_engine", default="template", choices=("template", "local", "ai-unsure", "ai-batch"), help="With --handwritingOnly: template (each box's own reader, default), local (everything offline), the explicit Results-only ai-unsure pass, or ai-batch (pack a Google batch into --aiBatchDir).")),
+    (("--hwEngine",), dict(dest="hw_engine", default="template", choices=("template", "local", "ai-unsure", "ai-batch", "ai-batch-checks"), help="With --handwritingOnly: template (each box's own reader, default), local (everything offline), the explicit Results-only ai-unsure pass, ai-batch (pack a Google batch into --aiBatchDir), or ai-batch-checks (pack only the correction windows: a run that read its boxes with AI while reading).")),
     (("--aiBatchDir",), dict(dest="ai_batch_dir", default=None, help="With --hwEngine ai-batch: the folder the batch's requests and manifest are written to.")),
     (("--hwStage",), dict(dest="hw_stage", default=None, help="Also leave how each sheet was straightened in this folder for the handwriting reader of the same run (--hwCropsFrom).")),
     (("--hwCropsFrom",), dict(dest="hw_crops_from", default=None, help="With --handwritingOnly: use the straightening the bubble reading of the same run left here (--hwStage).")),

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from src.generic.assemble import INFORMATION, issue, sheet_status
-from src.generic.correction import MARKED, UNCHECKED, ai_state, has_window, sheet_state
+from src.generic.correction import MARKED, UNCHECKED, ai_state, has_window, sheet_state, show_values, value_columns
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.runstore import (
     _merge_handwriting,
@@ -115,9 +115,10 @@ class Layers:
         self.identity = identity_columns(meta)
         self.same = same_value_columns(meta)
         summary["answerColumns"] = answer_columns(meta) if meta else None
+        self.corrected = value_columns(meta)  # AI's corrected values (ADR-068): as runstore.load_run's
         summary["handwritingColumns"] = [
             column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
-        ]
+        ] + list(self.corrected.values())
         summary["printedColumns"] = printed_columns(meta)
         summary["correctionWindow"] = has_window(meta)  # ADR-064: as runstore.load_run's summary
         from src.generic.handwriting_plan import not_read_columns
@@ -182,6 +183,7 @@ def overlay_base(row: Dict[str, Any], layers: Layers) -> Dict[str, Any]:
             if column in sheet["values"] and column not in layers.quiet:
                 text = str(offline or "").strip()
                 sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
+        show_values(sheet, written, layers.corrected)  # AI's corrected values (ADR-068): as runstore.load_run
         if correction == MARKED:
             sheet["issues"].append(issue("", "pr_marked"))
         sheet["issues"].extend(name_hint_notes(written, sheet["values"]))  # a letter settled by another value (ADR-062)

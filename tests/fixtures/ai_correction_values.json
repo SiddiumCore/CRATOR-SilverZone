@@ -1,0 +1,192 @@
+{
+ "version": "values-r2",
+ "model": "gemini-3.1-flash-lite",
+ "jpegQuality": 88,
+ "window": [
+  0,
+  86,
+  1290,
+  378
+ ],
+ "request": {
+  "contents": [
+   {
+    "role": "user",
+    "parts": [
+     {
+      "text": "The picture is the top part of a scanned answer sheet: a box of student details. Red printed words are labels\n(SCHOOL, PARTICIPANT'S NAME, CLASS, SECTION, SERIAL NO., SUBJECT, SUBJECT/SCHOOL CODE, CLASS/SEC/SERIAL NO., PAPER\nTYPE). The details are usually machine-printed in black after or under their labels, all in one even typeface: school\nname and city, the participant's name, class, section, serial number, subject, two codes, paper type, often \"Parent:\"\nand a parent's name. On some sheets nothing is printed after the labels (a blank form) and the details are written in\nby hand. Print is one machine typeface: every letter of a kind the same shape and size, on a straight line.\nHandwriting (pen or pencil, blue, grey or black, often in neat capitals) has letters that vary in shape, size and\nslope: it is never print, however neat it is.\n\nSomeone wrote by hand on this box. Look at five details one by one: \"name\" (the participant's name), \"class\",\n\"section\", \"subject\" (the whole subject line) and \"parent\" (the parent's name after \"Parent:\", without that word; both\nlines as one value when it runs on to a second line). For each give, in this order:\n- \"printed\": only the machine-printed text of the detail, exactly as printed (\"\" when nothing is printed there, \"-\" for\n  a printed dash). Never put handwriting here.\n- \"written\": only the handwriting that belongs to this detail (on, over, above, below or beside its print, or in its\n  place on a blank form), exactly as written, letter by letter; when it changes only a part of the print, also say\n  which part it replaces or where it is inserted (like \"R over the Y\", \"H above a caret after the K\", \"NIVAR over\n  KORLAN\"); \"\" when there is none. Handwriting beside the name that gives the class, section, school or a code belongs\n  to those, not to the name.\n- \"corrected\": true when that handwriting changes, completes, replaces or fills in the detail: a line through it,\n  letters or words written over, above, below or beside it that change it, a letter inserted with a caret, a value\n  written where nothing or a dash is printed, a note that states its value, a circle round it. On a blank form every\n  one of the five that is written by hand is corrected. The same value written again beside the print is corrected\n  too. False when the detail has no handwriting of its own: a printed detail with no writing on or beside it is not\n  corrected, even when other details on the sheet are written by hand. A tick, an underline, a stray mark, shading\n  inside printed letters, a copy of a code or number written beside a detail (like 4410272C05, the codes or a roll\n  number copied next to the name) and handwriting about something else (the school, the serial number, the paper type,\n  a code, a status word, a signature, rough work, numbers in the margins) correct none of the five.\n- \"value\": when corrected, the WHOLE detail as it should read after the correction. Start from the printed detail\n  exactly as printed and apply the handwriting: replace each struck, blotted or overwritten character or word by what\n  is written for it, in its own place; insert added letters and words where they go; drop struck words that have\n  nothing written for them; keep every printed word and letter that is not struck or replaced. A struck or overwritten\n  part is never kept, and a written letter is never just added at the end. Only when the handwriting replaces the\n  whole detail (all of it struck, or a complete new value written for it), or fills in a blank or a printed dash, give\n  the handwriting alone: a new first name written for a printed first name keeps the printed surname. Examples:\n  printed TAVISH MORVETH with OLVEN written over MORVETH gives TAVISH OLVEN; printed KORLAN DESHVI with KORLAN struck\n  and NIVAR written above it gives NIVAR DESHVI (not NIVAR); printed MERUVA with an I written over the U gives MERIVA\n  (not MERUIVA, not MERUVAI); printed VELARI with an L written above a caret after the L gives VELLARI; printed\n  section A struck with B written beside it gives B (not AB); a letter written on a printed section dash gives that\n  letter; printed class 007 with an 8 written over its last digit gives 008, and a separate 8 written to replace it\n  gives 8; printed subject MATHS-INTERNATIONAL OLYMPIAD OF MATHEMATICS with MATHS struck and SCIENCE written above it\n  gives SCIENCE-INTERNATIONAL OLYMPIAD OF MATHEMATICS. Copy the handwriting letter by letter: keep its spelling,\n  doubled letters and spaces, never change it into a more usual name. A class is written as on the sheet (digits,\n  Roman numerals, or like 7TH) and never holds the section letter. A section is a letter or a short group name:\n  never digits, never a subject, never with the class or the serial number added. Write capital letters with single\n  spaces. When your value is the same as the print, a change has been missed: look again at what the handwriting\n  changes. \"\" when not corrected;\n- \"clear\": true only when you can read every character of the value for sure. False when a letter or digit could be\n  read two ways, when the writing is faint, smudged, cut off or written over, and when the marks only show that the\n  detail is wrong (a circle round it, a line through it) with nothing written for it: then the value is \"\". True when\n  not corrected.\n\nAnswer as JSON with the keys \"name\", \"class\", \"section\", \"subject\" and \"parent\", each holding \"printed\", \"written\",\n\"corrected\", \"value\" and \"clear\"."
+     },
+     {
+      "inlineData": {
+       "mimeType": "image/jpeg",
+       "data": "<the picture of the verdict's request, base64>"
+      }
+     }
+    ]
+   }
+  ],
+  "generationConfig": {
+   "temperature": 0,
+   "maxOutputTokens": 400,
+   "responseMimeType": "application/json",
+   "responseJsonSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "object",
+      "properties": {
+       "printed": {
+        "type": "string"
+       },
+       "written": {
+        "type": "string"
+       },
+       "corrected": {
+        "type": "boolean"
+       },
+       "value": {
+        "type": "string"
+       },
+       "clear": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "printed",
+       "written",
+       "corrected",
+       "value",
+       "clear"
+      ],
+      "additionalProperties": false
+     },
+     "class": {
+      "type": "object",
+      "properties": {
+       "printed": {
+        "type": "string"
+       },
+       "written": {
+        "type": "string"
+       },
+       "corrected": {
+        "type": "boolean"
+       },
+       "value": {
+        "type": "string"
+       },
+       "clear": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "printed",
+       "written",
+       "corrected",
+       "value",
+       "clear"
+      ],
+      "additionalProperties": false
+     },
+     "section": {
+      "type": "object",
+      "properties": {
+       "printed": {
+        "type": "string"
+       },
+       "written": {
+        "type": "string"
+       },
+       "corrected": {
+        "type": "boolean"
+       },
+       "value": {
+        "type": "string"
+       },
+       "clear": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "printed",
+       "written",
+       "corrected",
+       "value",
+       "clear"
+      ],
+      "additionalProperties": false
+     },
+     "subject": {
+      "type": "object",
+      "properties": {
+       "printed": {
+        "type": "string"
+       },
+       "written": {
+        "type": "string"
+       },
+       "corrected": {
+        "type": "boolean"
+       },
+       "value": {
+        "type": "string"
+       },
+       "clear": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "printed",
+       "written",
+       "corrected",
+       "value",
+       "clear"
+      ],
+      "additionalProperties": false
+     },
+     "parent": {
+      "type": "object",
+      "properties": {
+       "printed": {
+        "type": "string"
+       },
+       "written": {
+        "type": "string"
+       },
+       "corrected": {
+        "type": "boolean"
+       },
+       "value": {
+        "type": "string"
+       },
+       "clear": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "printed",
+       "written",
+       "corrected",
+       "value",
+       "clear"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "name",
+     "class",
+     "section",
+     "subject",
+     "parent"
+    ],
+    "additionalProperties": false
+   },
+   "thinkingConfig": {
+    "thinkingLevel": "minimal"
+   }
+  }
+ },
+ "textSha256": "fc4dc0e63b45c14f263b4d1a1c19e4b92ff382274ed5994d1773905ad9f4adac",
+ "sha256": "919e2c66ab9b219cd2d44b65b0b9e081870c12a8cae01cd49c3548d53d5de2fe"
+}

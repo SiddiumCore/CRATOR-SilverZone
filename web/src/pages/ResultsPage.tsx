@@ -96,7 +96,7 @@ import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from ".
 import { cancelList, isMomentary, ListChanged, listError, listIds, listMatch, listNames, listPage, listPosition, listProgress, ListPreparing, preparingText, ready, type ListProgress, type SheetsPage } from "../api/resultsList";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "cr_unclear" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -113,6 +113,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "hw_format", label: "Not an e-mail or mobile", issue: "hw_format" },
 	{ key: "hw_disagree", label: "Readers disagree", issue: "hw_disagree" },
 	{ key: "pr_marked", label: "Printed details written on", issue: "pr_marked" },
+	{ key: "cr_unclear", label: "Corrected value unclear", issue: "cr_unclear" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
 	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
@@ -174,6 +175,13 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	invalid: { text: "Doesn't match the expected format", one: "Wrong format", many: "wrong formats", sheets: "Sheets with a value that doesn't match its expected format" },
 	blank: { text: "Required answer left blank", one: "Required blank", many: "required blanks", sheets: "Sheets with a required answer left blank" },
 	icr_low: { text: "Unclear handwriting", one: "Unclear handwriting", many: "unclear handwriting boxes", sheets: "Sheets with handwriting the reader was unsure of" },
+	// A corrected value of the printed details AI could not read for sure (ADR-068): blank, named in Handwriting To Check.
+	cr_unclear: {
+		text: "Corrected by hand, not clear enough to read",
+		one: "Corrected value unclear",
+		many: "corrected values AI could not read",
+		sheets: "Sheets whose printed details were corrected but AI could not read a corrected value for sure: its column is blank and named in Handwriting To Check; read it on the scan",
+	},
 	hw_crossed: { text: "Possibly crossed out or overwritten", one: "Possibly crossed out or overwritten", many: "possibly crossed-out or overwritten handwriting boxes", sheets: "Sheets with handwriting that may be crossed out or overwritten" },
 	low_conf: { text: "Unclear mark (light or partly filled)", one: "Unclear mark", many: "unclear marks", sheets: "Sheets with a bubble marked lightly or only partly filled" },
 	light_mark: { text: "Light mark, read because of the template's Light marks setting", one: "Light mark", many: "light marks", sheets: "Sheets with a faint mark that is read only because the template's Light marks setting is above Standard" },

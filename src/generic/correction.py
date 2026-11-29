@@ -283,6 +283,46 @@ def sheet_state(row: Dict[str, Any], written: Optional[Dict[str, Any]], legacy_p
     return UNCHECKED if window else None
 
 
+def value_columns(meta: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """``{detail: column}`` of the corrected values AI reads (ADR-068): the print boxes of the template's window sent to
+    AI (``ai_correction.ai_window``) that name a column; {} when none does (then nothing is asked for values)."""
+    from src.generic.ai_correction import ai_window
+
+    window = ai_window(meta)
+    found: Dict[str, str] = {}
+    for box in (window or {}).get("printBoxes") or []:
+        detail, column = box.get("detail"), box.get("column")
+        if detail and column and detail not in found:
+            found[str(detail)] = str(column)
+    return found
+
+
+# The issue of a corrected value AI could not read for sure (ADR-068): the column is named in Handwriting To Check.
+UNCLEAR_CODE = "cr_unclear"
+
+
+def show_values(sheet: Dict[str, Any], written: Optional[Dict[str, Any]], columns: Dict[str, str]) -> None:
+    """Lay AI's corrected values over a sheet (in place; ``runstore.load_run`` and ``overlay.overlay_base`` alike), the
+    one rule for every screen and file (ADR-068): only where AI's verdict made the sheet's Correction 1 (``ai_state``
+    "marked"), each detail's value into its column, a detail AI could not read for sure as an issue of its column
+    (Handwriting To Check names it). Anywhere else (no AI, no answer, AI said 0, the values not read) the columns stay
+    blank. ``columns``: ``value_columns`` of the batch's template."""
+    if not columns or ai_state(sheet, written) != MARKED:
+        return
+    answer = (written or {}).get(AI_KEY) or {}
+    values = answer.get("values") if isinstance(answer.get("values"), dict) else {}
+    unclear = answer.get("unclear") if isinstance(answer.get("unclear"), list) else []
+    from src.generic.assemble import issue
+
+    for detail, column in columns.items():
+        if column not in sheet["values"]:
+            continue
+        if detail in values:
+            sheet["values"][column] = str(values[detail])
+        elif detail in unclear:
+            sheet["issues"].append(issue(column, UNCLEAR_CODE))
+
+
 def ai_state(row: Dict[str, Any], written: Optional[Dict[str, Any]]) -> Optional[str]:
     """AI's verdict on a sheet's window (``marked`` or ``clean``, ADR-066), or None when AI did not decide it: the sheet
     was not checked, the finder did not send it, or no answer of AI was laid over (no AI in the run, Google gave none).

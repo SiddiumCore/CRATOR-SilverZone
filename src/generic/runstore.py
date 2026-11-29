@@ -24,7 +24,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tupl
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import INFORMATION, issue, sheet_status
-from src.generic.correction import MARKED, UNCHECKED, ai_state, sheet_state
+from src.generic.correction import MARKED, UNCHECKED, ai_state, sheet_state, show_values
 from src.generic.name_hint import notes as name_hint_notes
 from src.generic.value_checks import form_issues
 
@@ -431,6 +431,7 @@ class _Handwriting:
         self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
         self.printed: List[str] = []  # printed-details columns (src/generic/printed_check.py)
         self.window = False  # the template has a correction window (ADR-064, src/generic/correction.py)
+        self.corrected: Dict[str, str] = {}  # AI's corrected values: {detail: column} (ADR-068, correction.value_columns)
         self.all_matched = False  # every row is some sheet's exact path (bind): a miss is no row, never resolved
 
     def bind(self, sheet_paths: set) -> "_Handwriting":
@@ -482,16 +483,19 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     # The bubble answers an Error row leaves blank in the result files (src/generic/export.py).
     summary["answerColumns"] = answer_columns(meta) if meta else None
     # The handwriting and boxed-character columns: the result files list those still flagged (export.CHECK_COLUMN).
+    # AI's corrected values of the window (ADR-068): {detail: column}; a value AI could not read is listed like an unclear
+    # handwriting value.
+    from src.generic.correction import has_window, value_columns
+
+    corrected_columns = value_columns(meta)
     summary["handwritingColumns"] = [
         column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
-    ]
+    ] + list(corrected_columns.values())
     # Printed details (src/generic/printed_check.py): the Correction column lists those a student corrected.
     from src.generic.handwriting_plan import printed_columns
 
     summary["printedColumns"] = printed_columns(meta)
     # A correction window (ADR-064): the files have a Correction column, from the bubble reading's check.
-    from src.generic.correction import has_window
-
     summary["correctionWindow"] = has_window(meta)
     # Values set "Do not read" (ADR-061): blank on every sheet; Results says so instead of showing an empty value.
     from src.generic.handwriting_plan import not_read_columns
@@ -503,6 +507,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     handwriting.checks = checked_columns(meta)
     handwriting.printed = list(summary["printedColumns"])
     handwriting.window = bool(summary["correctionWindow"])
+    handwriting.corrected = corrected_columns
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         if len(rows) <= _BASE_CACHE_ONE:  # a large batch is never kept (review R4-8)
@@ -649,6 +654,7 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                 if column in sheet["values"] and column not in handwriting.quiet:
                     text = str(offline or "").strip()
                     sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
+            show_values(sheet, written, handwriting.corrected)  # AI's corrected values (ADR-068)
             # Printed details a student wrote on: one note for the sheet (1 in the Correction column).
             if correction == MARKED:
                 sheet["issues"].append(issue("", "pr_marked"))

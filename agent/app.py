@@ -3000,6 +3000,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			raise HTTPException(status_code=400, detail="aiAfter must be now, batch or off.")
 		if not after_choice:
 			after_choice = "now" if aiUnsureAfter else "off"
+		# ADR-068: a run that reads its boxes with AI while reading ("During the reading") has its correction windows checked
+		# with AI right after the reading, at once (the verdict, then the corrected values of the sheets AI marks), before
+		# its result files are written; before ADR-068 the check on this computer decided them.
+		from src.generic.ai_correction import ai_window as correction_ai_window
+
+		checks_now = (after_choice == "off" and hw_engine == "template" and bool(gemini_api_key) and bool(handwriting_zones)
+					  and correction_ai_window(meta) is not None)
 		run_label = None
 		if runLabel is not None:
 			from src.generic.runstore import clean_label
@@ -3482,8 +3489,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			]
 			if combined_mode:
 				command += ["--handwritingFrom", str(handwriting_stage)]
-			if after_choice == "batch":
-				command.append("--noFiles")  # the result files wait for AI's answers
+			if after_choice == "batch" or checks_now:
+				command.append("--noFiles")  # the result files wait for AI's answers (ADR-068: also the windows read at once)
 			return command
 
 		def run_finish_process(status_now: Dict[str, Any]) -> Dict[str, Any]:
@@ -3557,11 +3564,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				logging.getLogger(__name__).exception("Unsure handwriting could not be sent to AI")
 				return {"started": False, "reason": f"Unsure handwriting could not be sent to AI: {exc}"}
 
-		def start_ai_batch() -> Dict[str, Any]:
+		def start_ai_batch(mode: str = "batch") -> Dict[str, Any]:
 			"""The Process screen's "Google batch" choice (owner, 9 November 2026): the batch was read
-			offline; every sheet's boxes set to AI now go to Google at half price. Results follows it."""
+			offline; every sheet's boxes set to AI now go to Google at half price. Results follows it. ``mode`` "now"
+			(ADR-068): the boxes were read with AI while reading; the correction windows are checked with AI at once."""
 			try:
-				answer = api_router.begin_ai_batch(outputs_dir, formats, info_threads, "process")  # type: ignore[attr-defined]
+				answer = api_router.begin_ai_batch(outputs_dir, formats, info_threads, "process", mode)  # type: ignore[attr-defined]
 				return {"started": True, "batch": answer.get("batch")}
 			except HTTPException as exc:
 				return {"started": False, "reason": str(exc.detail)}
@@ -3645,7 +3653,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				state = {"state": "done", "omrState": "done", "contactState": contact_state}
 				if combined_mode and (contact_rc != 0 or contact_cancelled) and not finished.get("handwritingStoppedNote"):
 					warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
-				if after_choice == "batch" and finished.get("exit") == 0:
+				if (after_choice == "batch" or checks_now) and finished.get("exit") == 0:
 					under_files_lock(lambda: remove_replaced_files(warnings), warnings)
 				elif bundle_root is not None and finished.get("exit") == 0:
 					# Replace with another count of sheets: the replaced batch's files (E2_1900.*) go only once the finish
@@ -3696,9 +3704,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			files_written = state.get("state") == "done" and not state.get("finishError")
 			if after_choice == "now" and combined_mode and files_written:
 				state["aiUnsure"] = start_ai_unsure()
-			if after_choice == "batch" and combined_mode and files_written:
+			if (after_choice == "batch" or checks_now) and combined_mode and files_written:
 				run_times["aiStart"] = time.time()
-				state["aiBatch"] = start_ai_batch()
+				state["aiBatch"] = start_ai_batch(mode="now" if checks_now else "batch")
 				if not state["aiBatch"].get("started"):
 					# Nothing goes to Google: the result files are written now, as without the choice.
 					from src.generic.export import build_outputs

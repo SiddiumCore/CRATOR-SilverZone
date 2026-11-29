@@ -212,7 +212,7 @@ export function SettingsPage() {
 									onChange={(aiWhen) => setPrefs({ aiWhen })}
 									options={[
 										{ value: "batch", label: "After the reading", tag: "Half price", line: "Files a few minutes after the reading." },
-										{ value: "now", label: "During the reading", tag: "Full price", line: "Files when the reading ends. Corrections are checked without AI." },
+										{ value: "now", label: "During the reading", tag: "Full price", line: "Files when the reading ends and AI has checked the corrections." },
 									]}
 								/>
 							</Field>

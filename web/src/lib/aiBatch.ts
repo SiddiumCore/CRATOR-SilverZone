@@ -108,6 +108,8 @@ export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 				text: `At Google · ${formatNumber(stages.read)}/${formatNumber(stages.total)} read`,
 				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}; ${formatNumber(stages.in)} are in.${
 					stages.checks?.total ? ` Correction windows: ${formatNumber(stages.checks.read)}/${formatNumber(stages.checks.total)} read, ${formatNumber(stages.checks.in)} in.` : ""
+				}${
+					stages.values?.total ? ` Corrected values (a second round for the sheets AI marked): ${formatNumber(stages.values.read)}/${formatNumber(stages.values.total)} read, ${formatNumber(stages.values.in)} in.` : ""
 				} Checked ${ago(batch.lastChecked, now)}.`,
 			};
 		}
@@ -133,9 +135,20 @@ export function checksText(batch: AiBatch): string[] {
 	if (!result || (result.checks === undefined && !batch.checks)) return [];
 	const checked = result.checks ?? 0;
 	const lines = [`AI checked the correction window of ${plural(checked, "sheet")} the check found a mark on: ${formatNumber(result.checksMarked ?? 0)} with a correction.`];
-	if (result.checksNow) lines.push(`${plural(result.checksNow, "window")} Google did not answer ${result.checksNow === 1 ? "was" : "were"} read at once, at the full price.`);
+	if (result.checksNow && batch.mode !== "now")
+		lines.push(`${plural(result.checksNow, "window")} Google did not answer ${result.checksNow === 1 ? "was" : "were"} read at once, at the full price.`);
 	const kept = (result.checksFailed ?? 0) + (batch.checksNotSent ?? 0) + (result.checksSkipped ?? 0);
 	if (kept) lines.push(`${plural(kept, "sheet")} without AI's answer ${kept === 1 ? "keeps" : "keep"} the check's own Correction.`);
+	// The corrected values (ADR-068): asked in a second round for the sheets AI marked.
+	if (result.valueSheets !== undefined || result.valuesFailed) {
+		const read = result.valueSheets ?? 0;
+		lines.push(
+			`AI read the corrected values of ${plural(read, "sheet")} it marked${
+				result.valuesNone ? `: on ${formatNumber(result.valuesNone)} none of the five details was corrected (the correction is elsewhere)` : ""
+			}${result.valuesUnclear ? `${result.valuesNone ? ";" : ":"} ${formatNumber(result.valuesUnclear)} with a value it could not read for sure (listed in Handwriting To Check)` : ""}.`,
+		);
+		if (result.valuesFailed) lines.push(`${plural(result.valuesFailed, "sheet")} without AI's values ${result.valuesFailed === 1 ? "keeps its" : "keep their"} value columns blank.`);
+	}
 	return lines;
 }
 
@@ -143,6 +156,12 @@ export function checksText(batch: AiBatch): string[] {
 export function doneText(batch: AiBatch): string {
 	const result = batch.result;
 	if (!result) return "AI's answers are in.";
+	// A run read with AI while reading (ADR-068): only its correction windows were checked, at once.
+	if (batch.mode === "now") {
+		const lines = checksText(batch);
+		if (result.costUsd) lines.push(`Cost about ${costText(result.costUsd)} (read at once, at the full price).`);
+		return lines.join(" ") || "No correction window to check with AI.";
+	}
 	const parts = [`AI read ${plural(result.sheets, "sheet")} (${plural(result.values, "value")} from AI).`];
 	if (result.now) parts.push(`${plural(result.now, "sheet")} Google did not answer ${result.now === 1 ? "was" : "were"} read at once, at the full price.`);
 	if (result.failed) parts.push(`${plural(result.failed, "sheet")} could not be read with AI and ${result.failed === 1 ? "keeps its" : "keep their"} offline readings.`);
