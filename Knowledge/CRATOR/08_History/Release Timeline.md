@@ -241,7 +241,7 @@ tags: [crator, history/releases]
   then read the check's state and followed its job (the source agent, asked three times, never dropped it; not seen
   on the morning's build). The real AI check (the same 100 EBDL006 sheets): Rs 3.46, 204 s, the same results as the
   morning's (50 flagged, 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100).
-- **24 November 2026: CRATOR 2.5.1 compiled and checked, waiting for the owner's signing.** `launch` `8c4b87e`
+- **24 November 2026: CRATOR 2.5.1 compiled and checked; published by the owner at 00:27 IST.** `launch` `8c4b87e`
   (`int-251` from `53c0555` = the published 2.5.0: `wp-u` with `wp-s`, the processor split for 2.5.0's workload,
   ADR-059 addendum, and the Process tab made plain, ADR-067; `wp-gd`, the Guide rewritten for it; both merges without
   a conflict). Full suite 12,966 tests: 12,926 passed and the 8 updater redirect tests that fail under the dead proxy
@@ -269,5 +269,34 @@ tags: [crator, history/releases]
   workers and 7 readers without JPG copies, 10 and 7 with 4 JPG workers at normal priority). The real AI check (the
   same 100 EBDL006 sheets through the package's own Google batch): Rs 3.46, 204 s, 50 flagged (equal to the frozen
   round-3 copy), 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100.
+- **29 November 2026: CRATOR 2.6.0 compiled and checked, waiting for the owner's signing.** `launch` `9def441`
+  (`int-260` from `95c18cd` = the published 2.5.1: `wp-v` 541a762 squashed into one commit, `5dda5b4`: the corrected
+  values of five printed details, ADR-068, with WP-REL's review findings fixed (a value column another zone writes is
+  refused; a values request with no answer names the verdict's details); version 2.6.0; UI build). Full suite 13,012
+  tests: 12,971 passed, the 8 updater redirect tests (dead proxy) passed alone, and one test that fails
+  only after `test_integrity` in the same process (it leaves the thread below normal; both unchanged since 2.5.1) passed
+  alone; 30 skipped, 2 expected failures; web tests 9 + 156, `tsc` and the Guide check clean; names check and leak scan
+  clean. A headless and agent check on a copy of the owner's template migrated by `migrate_owner_values.py`, 35 of 35:
+  the drawer's corrected-value fields, a value column of the contact box's refused by the agent and shown in the drawer,
+  a 160-sheet run without AI (75 columns, the five blank, Correction the local check's, `.mdb` = CSV = Excel, JPG
+  copies), stand-in AI values in the files (CSV = Excel = `.mdb` with non-English letters, the unclear one named),
+  a values request with no answer naming the verdict's details, a batch made by 2.5.1 re-saved unchanged; its readings
+  equal 2.5.1's on the same 160 sheets. The owner's template migrated by the task master the same day (backup "before
+  the corrected values"). Build `2.6.0-9def441-20261129T112435Z`, unsigned (`build_release.ps1 -Production -Unsigned
+  -Version 2.6.0 -ReleaseKeyId rel-2026a`, at below normal priority, Nuitka 11 min 52 s; the compiler cache checked
+  first: 1,938 entries, none damaged), 1,908 files, 646,449,374 bytes, seven encrypted models, the frozen launcher;
+  Defender found nothing (definitions 1.463.520.0). Pre-signing check (scratchpad `presign_check_260.py`, at below
+  normal priority), every row passed: every row of 2.5.1's (MBDL001 package = source cell for cell with the card and
+  without, `M1_2727.mdb` Jet 4 = CSV = Excel, an older `.accdb` untouched, Check now ready with 0 of 1,536 values
+  different, the twins, Handwriting Off, the moves, the counted names, the ZIP within the updater's limits at
+  257,023,333 bytes, healthy `/health` in 3.2 s, JPG copies in the default and a chosen folder byte for byte the same,
+  the processor split in the run's status), the owner's migrated template copied as it is (75 columns, Correction then
+  the five), the five blank on every sheet of the ten runs without AI, a batch made by 2.5.1 re-saved by the package
+  with every cell unchanged (70 columns). The real AI check (the same 100 EBDL006 sheets through the package's own
+  Google batch, now with its second round): Rs 4.01, 244 s; 50 flagged (equal to the frozen round-3 copy), 12 marked,
+  49 of 49 equal to WP-AI's frozen answers; the contact values and AI's verdicts equal 2.5.1's step on all 100 (0
+  verdicts, 0 Correction cells different); the values round asked 12 sheets: 10 with values (13 values), 2 with none of
+  the five corrected, 3 details unclear, blank and named in Handwriting To Check, none failed; values only on sheets
+  AI marked, each as laid; the batch's `E6_100.mdb` Jet 4 = CSV = Excel cell for cell with the values.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

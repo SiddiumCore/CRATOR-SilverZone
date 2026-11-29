@@ -29,8 +29,9 @@ Read this file first when continuing the project. It contains the current design
   installed on the owner's office PC (ADR-056); 2.4.0 published on 16 November 2026 (build
   `2.4.0-5894717-20261115T222334Z`); 2.5.0 published on 23 November 2026, 15:31 IST (build
   `2.5.0-4c93cb9-20261123T090708Z`, the Access file as a Jet 4 `.mdb`; the morning's `2.5.0-51c053a-20261123T002610Z`
-  superseded, never signed); 2.5.1 compiled on 24 November 2026 (build `2.5.1-8c4b87e-20261123T182205Z`), checked,
-  waiting for the owner's signing.
+  superseded, never signed); 2.5.1 published on 24 November 2026, 00:27 IST (build `2.5.1-8c4b87e-20261123T182205Z`);
+  2.6.0 compiled on 29 November 2026 (build `2.6.0-9def441-20261129T112435Z`), checked, waiting for the owner's
+  signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -487,8 +488,9 @@ Read this file first when continuing the project. It contains the current design
     copies by the package into the default folder and into a chosen folder (100 each, byte for byte the same, the
     scans unchanged, then moved) and the processor split in the run's own status equal to `cpu_budget.py` for this PC
     (28 processors: 2.5.0's split, the new one applies up to 16). The real AI check through the package's Google
-    batch, the same 100 EBDL006 sheets: Rs 3.46, 204 s, the same results as 2.5.0's. Waiting for the owner's signing.
-  - **Corrected values of the printed details** (29 November 2026, branch `wp-v` from `95c18cd`, not merged; owner's
+    batch, the same 100 EBDL006 sheets: Rs 3.46, 204 s, the same results as 2.5.0's. Published by the owner on
+    24 November 2026, 00:27 IST.
+  - **Corrected values of the printed details** (29 November 2026, branch `wp-v` from `95c18cd`, merged; owner's
     decisions of 29 November 2026; [[Knowledge/CRATOR/05_Decisions/ADR-068 - Corrected Values of the Printed Details|ADR-068]]):
     five columns right after `Correction` (`Name_Corrected`, `Class_Corrected`, `Section_Corrected`, `Subject_Corrected`,
     `Parent_Name_Corrected`) with the whole corrected value AI reads on the sheets whose window it marked; the verdict's
@@ -499,6 +501,20 @@ Read this file first when continuing the project. It contains the current design
     dropped AI's verdict (the Correction fell back to the local check's). DEV: 95 % of the values shown right; 70 % of the
     clear corrections get their value, 25 % are named for the team, 3.6 % a wrong value, 1.7 % lost. The owner's template
     is migrated by the task master (`migrate_owner_values.py`, WP-V's work folder).
+  - **Build 2.6.0 (29 November 2026; WP-REL).** `launch` `9def441` = `int-260` (`95c18cd` with `wp-v` 541a762 squashed
+    as `5dda5b4`, the corrected values, ADR-068, WP-REL's review findings fixed; version 2.6.0; UI build). Full suite
+    12,971 passed, the 8 redirect tests alone and one test that fails only after `test_integrity` in the same process
+    alone, 30 skipped, 2 expected failures; web 9 + 156, `tsc`, the Guide; headless and agent check 35 of 35 on a
+    migrated copy of the owner's template. Compiled unsigned at below normal priority (`build_release.ps1 -Production
+    -Unsigned -Version 2.6.0 -ReleaseKeyId rel-2026a`): build `2.6.0-9def441-20261129T112435Z`, Nuitka 11 min 52 s,
+    `dist/nuitka/package-2.6.0`, 1,908 files, 646 MB, seven encrypted models, the frozen launcher (`99f911ac...a49162`),
+    Defender found nothing, the compiler cache had no damaged entry. Pre-signing check (scratchpad
+    `presign_check_260.py`), every row passed: every row of 2.5.1's, the owner's migrated template copied as it is (75
+    columns), the five blank without AI, a 2.5.1 batch re-saved unchanged (70 columns). The real AI check through the
+    package's Google batch with its second round, the same 100 EBDL006 sheets: Rs 4.01, 244 s; the contact values and
+    AI's verdicts equal 2.5.1's step on all 100; 12 sheets asked for their values, 10 with values, 3 details unclear
+    and named in Handwriting To Check; values only on sheets AI marked; `.mdb` = CSV = Excel with the values. Waiting
+    for the owner's signing.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's
