@@ -269,7 +269,10 @@ tags: [crator, history/releases]
   workers and 7 readers without JPG copies, 10 and 7 with 4 JPG workers at normal priority). The real AI check (the
   same 100 EBDL006 sheets through the package's own Google batch): Rs 3.46, 204 s, 50 flagged (equal to the frozen
   round-3 copy), 12 marked by AI, 49 of 49 equal to WP-AI's frozen answers, contact values equal on all 100.
-- **29 November 2026: CRATOR 2.6.0 compiled and checked, waiting for the owner's signing.** `launch` `9def441`
+- **29 November 2026: CRATOR 2.6.0 compiled and checked; published by the owner at 18:09 IST** (Latest, tag `v2.6.0`
+  on `93ea305`; the ZIP, the Setup and `release.json` equal to GitHub's digests, the signature verified with the
+  updater's own check; the migrated template exported as "Final_Template for 2.6.0 (mbdl0012332)" for the office PCs,
+  which need 2.6.0 before they import it). `launch` `9def441`
   (`int-260` from `95c18cd` = the published 2.5.1: `wp-v` 541a762 squashed into one commit, `5dda5b4`: the corrected
   values of five printed details, ADR-068, with WP-REL's review findings fixed (a value column another zone writes is
   refused; a values request with no answer names the verdict's details); version 2.6.0; UI build). Full suite 13,012
