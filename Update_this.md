@@ -25,7 +25,8 @@ the shared result folders (ADR-054), the printed-details check (ADR-055), printe
 on the printed-details check), moving scans to Processed_files / Error_files and the sheet count in the result file
 names (ADR-057), the owner's template and his column order. **Also item 47** (23 November 2026): a generic bug, the Access database garbled every
 non-English letter (one line of `access_export.py`). **And item 48** (23 November 2026, for SilverZone 2.5.1): the
-offline handwriting reader gets 3/8 of the processors and Maximum is Balanced beside it (`cpu_budget.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+offline handwriting reader gets 3/8 of the processors and Maximum is Balanced beside it (`cpu_budget.py`). **And item 50** (1 December
+2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -3294,6 +3295,42 @@ copies in (`copies_folder_problem`, `copiesDir`), the JPG stage, the `--noFiles`
 `web/tests/ProcessPlain.test.ts` (requests old against new for every saved choice; the split; the run panel's parts,
 clock and words), `tests/test_process_tab.py` (times, stage line, the offline split from the agent). In the main CRATOR
 rebuild the request table from its own earlier screen.
+
+---
+
+## 50. A cell that names a column names it by its title in the files (a generic bug)
+
+### What the owner asked
+
+1 December 2026 (SilverZone 2.6.1, ADR-069, work package WP-W): his ERP reads the result files' columns by the titles he
+gave them ("Please change the column name to these, make no mistake."): `Parent_Name_Handwritten`, `OMRStatus`,
+`Review_Notes`, `Handwriting_To_Check` and others, set as titles in his template (`resultTitles`, item 32), the columns'
+own names unchanged.
+
+### What was wrong
+
+The titles changed the header only. `Handwriting To Check` and `Review Notes` named a column by its own name
+(`export.to_check`, `export.notes_for`), so a renamed column was called one thing in the header and another in the
+cells: `Parent_Name_Handwritten` over a cell saying `Parent's_Name_Handwritten`, and "Class/Sec/Serial_No_barcode: Code
+not read" under a `Class S No` header. The main CRATOR has the same code (item 32's titles, the same two functions).
+
+### The fix
+
+`src/generic/export.py`: `column_titles(summary)` (the template columns' titles as the header cleans them,
+`result_layout.clean_titles(...)["columns"]`); `notes_for(sheet, titles)` and `to_check(sheet, zone_columns, titles)`
+name a column by `titles.get(column, column)` ("column: note", "Edited: ..."); `table_rows` passes them. Every writer
+goes through `table_rows` (CSV, Excel, Access from the CSV, the streaming writer, the export of selected sheets), so one
+change covers them. A note that names columns in its words gets them too: SilverZone's settled-letter note
+(`name_hint.note_text`, `titled_note`, item 42 later); in the main, look for any other issue message built from a column
+name. Results on screen keeps the columns' own names. Without titles nothing changes.
+
+### Verified
+
+SilverZone `tests/test_titled_cells.py` (without titles as before; with titles every writer, every named column a header
+column, the record keeping the names). On three real batches, 2.6.0 against 2.6.1: without titles CSV byte for byte,
+Excel and Access cell for cell; with titles only the Review Notes cells naming a titled column differ, each by the name
+turned into its title. In the main CRATOR there is no Handwriting To Check column (in-house); port `notes_for` and the
+test without it.
 
 ---
 

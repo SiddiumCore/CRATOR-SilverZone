@@ -515,6 +515,15 @@ Read this file first when continuing the project. It contains the current design
     AI's verdicts equal 2.5.1's step on all 100; 12 sheets asked for their values, 10 with values, 3 details unclear
     and named in Handwriting To Check; values only on sheets AI marked; `.mdb` = CSV = Excel with the values.
     Published by the owner on 29 November 2026, 18:09 IST.
+  - **The owner's ERP column names (1 December 2026, branch `wp-w` from `635a0d9`; for 2.6.1;
+    [[Knowledge/CRATOR/05_Decisions/ADR-069 - Cells Name a Column by Its Title in the Files|ADR-069]]).** His list of the
+    files' last 15 columns, as titles in his template (`resultTitles`: `Parent_Name_Handwritten`,
+    `Whatsapp_Username_Handwritten`, `OMRStatus`, `Review_Notes`, `Handwriting_To_Check`; added to his live template by the
+    task master, revision 483d2decb1f51c40, backed up first; the columns' own names unchanged). Fixed (generic,
+    `Update_this.md` item 50): Handwriting To Check and Review Notes named a column by its own name under a header with its
+    title; now by its title, in every writer. Without titles the files of the owner's three earlier batches are 2.6.0's
+    byte for byte; with his titles only the Review Notes cells naming a titled column change, by the title. The ERP sample
+    remade with his titles (WP-V's work folder `erp_sample_261`).
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

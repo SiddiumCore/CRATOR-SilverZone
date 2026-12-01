@@ -52,17 +52,31 @@ def result_stem(output_dir: Path) -> str:
     return "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in name)
 
 
-def notes_for(sheet: Dict[str, Any]) -> str:
-    from src.generic.assemble import OWN_COLUMN
+def column_titles(summary: Dict[str, Any]) -> Dict[str, str]:
+    """The template columns' titles in the result files (``resultTitles``' columns: {name: title}; {} without any). A cell
+    that names a column (Review Notes, Handwriting To Check) names it by its title there, as the header does (owner,
+    1 December 2026: his ERP reads the titles); inside CRATOR (Results, the record) a column keeps its name."""
+    return dict(result_layout.clean_titles(summary.get("resultTitles")).get("columns") or {})
 
+
+def notes_for(sheet: Dict[str, Any], titles: Optional[Dict[str, str]] = None) -> str:
+    """Review Notes: the sheet's issues, each "column: note", then the columns a reviewer edited; a column under its title
+    in the files (``column_titles``), else its name."""
+    from src.generic.assemble import OWN_COLUMN
+    from src.generic.name_hint import NOTE_CODE, titled_note
+
+    titles = titles or {}
     notes = []
     for item in sheet.get("issues", []):
         if item.get("code") in OWN_COLUMN:  # a note, not a problem: its own column says it (Correction)
             continue
         column = item.get("col") or ""
-        notes.append(f"{column}: {item.get('msg')}" if column else str(item.get("msg")))
+        message = str(item.get("msg"))
+        if item.get("code") == NOTE_CODE and titles:  # a settled letter's note names two columns in its words
+            message = titled_note(message, titles)
+        notes.append(f"{titles.get(column, column)}: {message}" if column else message)
     if sheet.get("edited"):
-        notes.append("Edited: " + ", ".join(sheet["edited"]))
+        notes.append("Edited: " + ", ".join(titles.get(column, column) for column in sheet["edited"]))
     if sheet.get("verified"):
         notes.append("Verified by reviewer")
     return "; ".join(notes)
@@ -88,10 +102,12 @@ def zone_columns_to_check(summary: Dict[str, Any], columns: Sequence[str]) -> Li
     return [column for column in columns if column in zones]
 
 
-def to_check(sheet: Dict[str, Any], zone_columns: Sequence[str]) -> str:
-    """The sheet's zone values that are still flagged, as the Handwriting To Check column lists them."""
+def to_check(sheet: Dict[str, Any], zone_columns: Sequence[str], titles: Optional[Dict[str, str]] = None) -> str:
+    """The sheet's zone values that are still flagged, as the Handwriting To Check column lists them: each under its
+    title in the files (``column_titles``), else its name."""
     flagged = {item.get("col") for item in sheet.get("issues", [])}
-    return ", ".join(column for column in zone_columns if column in flagged)
+    titles = titles or {}
+    return ", ".join(titles.get(column, column) for column in zone_columns if column in flagged)
 
 
 def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
@@ -152,6 +168,7 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout
     # of the files cannot be checked there. Status and Review Notes describe the sheet and stay as they are.
     zone_columns = [column for column in zone_columns if column in set(item for item in layout if isinstance(item, str))]
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
+    titles = column_titles(summary)  # the cells that name a column name it as the header does
     rows = []
     for sheet in sheets:
         values = sheet.get("values") or {}
@@ -160,10 +177,10 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], layout
             "file": sheet.get("file", ""),
             "error": "1" if error else "0",
             "status": STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
-            "notes": notes_for(sheet),
+            "notes": notes_for(sheet, titles),
             "folder": sheet.get("folder", ""),
             "path": sheet.get("path", ""),
-            "check": to_check(sheet, zone_columns) if zone_columns else "",
+            "check": to_check(sheet, zone_columns, titles) if zone_columns else "",
             "correction": correction(sheet) if printed else "",
         }
         row = []

@@ -296,11 +296,29 @@ def settle(row: Dict[str, Any], values: Dict[str, str], uncertain: Sequence[str]
     return out
 
 
+def note_text(column: str, now: Any, was: Any, by: Any) -> str:
+    """The words of one settled letter's note: the value's column, the two letters, the column that lent the hint."""
+    return f'{column} has "{now}" where AI read "{was}", as in {by}'
+
+
+_NOTE_WORDS = re.compile(r'^(?P<column>.+?) has "(?P<now>.*)" where AI read "(?P<was>.*)", as in (?P<by>.+)$', re.S)
+
+
 def note(column: str, hint: Dict[str, Any]) -> Dict[str, str]:
     """The Review Notes note of one settled letter (a sheet note: not a problem, not in Handwriting To Check)."""
     from src.generic.assemble import issue
 
-    return issue("", NOTE_CODE, f'{column} has "{hint.get("now", "")}" where AI read "{hint.get("was", "")}", as in {hint.get("by", "")}')
+    return issue("", NOTE_CODE, note_text(column, hint.get("now", ""), hint.get("was", ""), hint.get("by", "")))
+
+
+def titled_note(message: str, titles: Dict[str, str]) -> str:
+    """A settled letter's note (the issue's whole message, ``note``) with its two columns under their titles in the result
+    files (``titles``: {column: title}; owner, 1 December 2026); any other message as it is."""
+    found = _NOTE_WORDS.match(message.split(": ", 1)[-1]) if titles else None
+    if not found:
+        return message
+    prefix = message[: len(message) - len(message.split(": ", 1)[-1])]
+    return prefix + note_text(titles.get(found["column"], found["column"]), found["now"], found["was"], titles.get(found["by"], found["by"]))
 
 
 def notes(written: Optional[Dict[str, Any]], values: Dict[str, Any]) -> List[Dict[str, str]]:
