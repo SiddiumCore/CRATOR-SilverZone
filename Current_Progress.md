@@ -31,7 +31,8 @@ Read this file first when continuing the project. It contains the current design
   `2.5.0-4c93cb9-20261123T090708Z`, the Access file as a Jet 4 `.mdb`; the morning's `2.5.0-51c053a-20261123T002610Z`
   superseded, never signed); 2.5.1 published on 24 November 2026, 00:27 IST (build `2.5.1-8c4b87e-20261123T182205Z`);
   2.6.0 published on 29 November 2026, 18:09 IST (build `2.6.0-9def441-20261129T112435Z`; the ZIP, the Setup and
-  `release.json` equal to GitHub's digests, the signature verified).
+  `release.json` equal to GitHub's digests, the signature verified); 2.6.1 compiled on 1 December 2026 (build
+  `2.6.1-80df6b7-20261201T012956Z`), checked, waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -524,6 +525,18 @@ Read this file first when continuing the project. It contains the current design
     title; now by its title, in every writer. Without titles the files of the owner's three earlier batches are 2.6.0's
     byte for byte; with his titles only the Review Notes cells naming a titled column change, by the title. The ERP sample
     remade with his titles (WP-V's work folder `erp_sample_261`).
+  - **Build 2.6.1 (1 December 2026; WP-REL).** `launch` `80df6b7` = `int-261` (`635a0d9` with `wp-w` ea55a05
+    squashed as `bb54231`, ADR-069; version 2.6.1; UI build). Full suite 12,974 passed, the 8 redirect tests and two
+    timing tests that failed under load alone, 30 skipped, 2 expected failures; web 9 + 156, `tsc`, the Guide; headless
+    and agent check 16 of 16 on a copy of his live template. Compiled unsigned at below normal priority
+    (`build_release.ps1 -Production -Unsigned -Version 2.6.1 -ReleaseKeyId rel-2026a`): build
+    `2.6.1-80df6b7-20261201T012956Z`, Nuitka 10 min 25 s, `dist/nuitka/package-2.6.1`, 1,908 files, 646 MB, seven
+    encrypted models, the frozen launcher (`99f911ac...a49162`), Defender found nothing. Pre-signing check (scratchpad
+    `presign_check_261.py`), every row passed: every row of 2.6.0's, his ERP column names on the MBDL001 runs and the AI
+    step (the header ends with his list, every Handwriting_To_Check name a header column, Review_Notes by the titles,
+    the `.mdb`'s fields = the header), a 2.5.1 batch re-saved with only the Review Notes cells naming a titled column
+    changed (by the title). The real AI check, the same 100 EBDL006 sheets: Rs 4.01, the contact values, AI's verdicts
+    and its corrected values equal 2.6.0's step. Waiting for the owner's signing.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

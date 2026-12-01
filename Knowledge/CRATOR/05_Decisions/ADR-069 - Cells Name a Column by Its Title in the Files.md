@@ -39,7 +39,9 @@ read" under a `Class S No` header. An ERP that matches the cells to the header c
 2. **One place, every writer**: `export.table_rows` gives both cells their titles, and every result file is made by it:
    the CSV, the Excel workbook, the Access database (made from the CSV), the writer that streams the rows at the end of
    a run and for Save result files (`finish.write_result_files`), the export of selected sheets and of the other
-   reading. A batch keeps the titles of its record, so Save result files on an earlier batch writes what it wrote.
+   reading. A batch keeps the titles of its record: Save result files on an earlier batch writes its own header, and its
+   Review Notes cells that name a column titled in that batch now name it by that title; every other cell is as it
+   was (WP-REL, 1 December 2026: a 2.6.0 batch 16 such cells of 160 sheets, a 2.5.1 batch 17 of 400).
 3. **Without titles nothing changes**: the files are those of 2.6.0, byte for byte.
 4. **Inside CRATOR a column keeps its name**: Results (the sheet table, its filters, a sheet's issues), the record, the
    corrections, AI's requests, grading. Results on screen shows the columns' names as before (a choice: the screen is

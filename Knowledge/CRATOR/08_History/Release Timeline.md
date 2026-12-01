@@ -301,5 +301,33 @@ tags: [crator, history/releases]
   verdicts, 0 Correction cells different); the values round asked 12 sheets: 10 with values (13 values), 2 with none of
   the five corrected, 3 details unclear, blank and named in Handwriting To Check, none failed; values only on sheets
   AI marked, each as laid; the batch's `E6_100.mdb` Jet 4 = CSV = Excel cell for cell with the values.
+- **1 December 2026: CRATOR 2.6.1 compiled and checked, waiting for the owner's signing.** `launch` `80df6b7`
+  (`int-261` from `635a0d9` = the published 2.6.0: `wp-w` ea55a05 squashed as `bb54231`, a cell that names a column
+  names it by its title, ADR-069, `Update_this.md` item 50; version 2.6.1; UI build). The owner's ERP column names are
+  titles in his template (the task master, revision 483d2decb1f51c40). Full suite 13,016 tests: 12,974 passed, the 8
+  updater redirect tests (dead proxy) and two timing tests that failed under load (unchanged since 2.6.0) passed alone,
+  30 skipped, 2 expected failures; web tests 9 + 156, `tsc` and the Guide check clean; names check and leak scan clean.
+  The file rows of three batches built by 2.6.0's and 2.6.1's code: without titles every cell the same; with titles
+  only Review Notes and Handwriting To Check differ. A headless and agent check on a copy of his live template, 16 of
+  16: a 160-sheet run without AI ends with his list, every Handwriting_To_Check name a header column, Review_Notes by
+  the titles, CSV = Excel = `.mdb` with the `.mdb`'s fields equal to the header, Results on screen under the columns'
+  own names; a 2.6.0 and a 2.5.1 batch re-saved: the header as before, only their Review Notes cells naming a titled
+  column changed, each by that title. Build `2.6.1-80df6b7-20261201T012956Z`, unsigned (`build_release.ps1 -Production
+  -Unsigned -Version 2.6.1 -ReleaseKeyId rel-2026a`, at below normal priority, Nuitka 10 min 25 s; the compiler cache
+  checked first: 2,026 entries, none damaged), 1,908 files, 646,475,168 bytes, seven encrypted models, the frozen
+  launcher; Defender found nothing (definitions 1.463.548.0). Pre-signing check (scratchpad `presign_check_261.py`, at
+  below normal priority), every row passed: every row of 2.6.0's (MBDL001 package = source cell for cell with the card
+  and without, `M1_2727.mdb` Jet 4 = CSV = Excel, an older `.accdb` untouched, Check now ready with 0 of 1,536 values
+  different, the twins, Handwriting Off, the moves, the counted names, the ZIP within the updater's limits at
+  257,031,470 bytes, healthy `/health` in 3.7 s, JPG copies in the default and a chosen folder, the processor split,
+  the five blank without AI); his ERP column names on the four MBDL001 runs (the header ends with his list, 3,930
+  Handwriting_To_Check names all header columns, 2,100 Review_Notes notes by title and none by a titled column's own
+  name, the Excel header and the `.mdb`'s fields equal the CSV header) and on the AI step's files; a 2.5.1 batch
+  re-saved with only its 17 Review Notes cells naming a titled column changed, each by that title. Check now's answer
+  was dropped on its way to the check script once (`WinError 10053`); the script followed the check's job, which ended
+  ready. The real AI check (the same 100 EBDL006 sheets through the package's own Google batch, with its values
+  round): Rs 4.01, 365 s, the same tokens as 2.6.0's step; 50 flagged, 12 marked, 49 of 49 equal to WP-AI's frozen
+  answers; the contact values and AI's verdicts equal 2.6.0's step on all 100, and so do its 13 corrected values; 3
+  details unclear, blank and named in Handwriting_To_Check; the batch's `E6_100.mdb` = CSV = Excel with the values.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
