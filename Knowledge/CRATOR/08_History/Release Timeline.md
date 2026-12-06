@@ -301,7 +301,8 @@ tags: [crator, history/releases]
   verdicts, 0 Correction cells different); the values round asked 12 sheets: 10 with values (13 values), 2 with none of
   the five corrected, 3 details unclear, blank and named in Handwriting To Check, none failed; values only on sheets
   AI marked, each as laid; the batch's `E6_100.mdb` Jet 4 = CSV = Excel cell for cell with the values.
-- **1 December 2026: CRATOR 2.6.1 compiled and checked, waiting for the owner's signing.** `launch` `80df6b7`
+- **1 December 2026: CRATOR 2.6.1 compiled and checked; published by the owner at 12:33 IST** (tag `v2.6.1` on
+  `967b742`; the ZIP, the Setup and `release.json` equal to the local build's digests). `launch` `80df6b7`
   (`int-261` from `635a0d9` = the published 2.6.0: `wp-w` ea55a05 squashed as `bb54231`, a cell that names a column
   names it by its title, ADR-069, `Update_this.md` item 50; version 2.6.1; UI build). The owner's ERP column names are
   titles in his template (the task master, revision 483d2decb1f51c40). Full suite 13,016 tests: 12,974 passed, the 8
@@ -329,5 +330,39 @@ tags: [crator, history/releases]
   round): Rs 4.01, 365 s, the same tokens as 2.6.0's step; 50 flagged, 12 marked, 49 of 49 equal to WP-AI's frozen
   answers; the contact values and AI's verdicts equal 2.6.0's step on all 100, and so do its 13 corrected values; 3
   details unclear, blank and named in Handwriting_To_Check; the batch's `E6_100.mdb` = CSV = Excel with the values.
+- **6 December 2026: CRATOR 2.6.2 compiled and checked, waiting for the owner's signing.** `launch` `dffd3e1`
+  (`int-262` from `967b742` = the published 2.6.1: `wp-co` 6a478f8 squashed as `6585878`, corrections only, ADR-070,
+  SilverZone only, with the review's fixes F1-F4 and B1 in it; version 2.6.2; UI build). A template with no handwriting
+  box whose correction window is checked with AI (the owner's Corrections_Only, for his old 1.27 lakh sheets) now sends
+  the windows the check on this computer flags to AI with With AI check: the Google batch and its values round, or at
+  once during the reading. Full suite 13,028 tests: 12,987 passed, the 8 updater redirect tests (dead proxy) passed
+  alone, one 2.6.0 test failed once under load (a batch's check still marked running after 30 s; unchanged code) and
+  passed alone 3 of 3 and with its file 45 of 45, 30 skipped, 2 expected failures; web tests 9 + 160, `tsc` and the
+  Guide check clean; names check and leak scan clean (scratchpad `leak_scan_262.py`: the earlier scripts' sources were
+  removed in the 4 December clean-up). A headless and agent check, 38 of 38, on private agents of 2.6.2 and of 2.6.1
+  (160 MBDL001 sheets, a copy of his live template, a copy of the Corrections_Only zip, a plain bubble copy): the
+  requests, worker split, files, records and the Google batch's 201 request lines of his full template and of the
+  plain copy the same as 2.6.1's, and so are the full template's batch screens; Corrections_Only: 16 columns, FILENM,
+  FILE, Folder, the barcodes and Correction equal to the full template's run, its batch only the 41 flagged windows
+  (each request byte for byte the full template's), the screens counting and naming the windows, a run whose every
+  window was refused saying so; 2.6.1 reads that template as Don't read and opens and re-saves its batches unchanged.
+  Build `2.6.2-dffd3e1-20261206T102808Z`, unsigned (`build_release.ps1 -Production -Unsigned -Version 2.6.2
+  -ReleaseKeyId rel-2026a`, at below normal priority, Nuitka 21 min 26 s: the compiler cache had 101 entries left after
+  the clean-up, none damaged), 1,908 files, 646,493,483 bytes, seven encrypted models, the frozen launcher; Defender
+  found nothing (definitions 1.463.631.0). The first attempt stopped before compiling: the clean-up had also removed
+  the Dependency Walker cache (`CRATOR-nuitka\cache\downloads\depends\x86_64`), which a build must have.
+  `depends22_x64.zip` was fetched again from dependencywalker.com (the file Nuitka fetches), taken only because its
+  SHA-256 equals the build's pin, `depends.exe` and `depends.dll` unpacked from it; Defender found nothing in them.
+  Pre-signing check (scratchpad `presign_check_262.py`, at below normal priority), every row passed: every row of
+  2.6.1's, with the inputs the clean-up removed replaced (MBDL001 linked from Downloads, the 300 twins made again, a
+  stand-in `.accdb` left byte for byte by a plain run, a 2.6.0 batch re-saved as 2.6.1 re-saved it, 2.6.1's recorded AI
+  step for WP-AI's lists and answers); Corrections_Only imported from a copy of the zip (sha256 40567a41...): on the
+  whole MBDL001 16 columns, 353 sheets flagged (= the full template's), FILENM, FILE, Folder, the barcodes and
+  Correction equal sheet for sheet, the five blank without AI, `.mdb` = CSV = Excel. Two real AI steps on the same 100
+  EBDL006 sheets, Rs 5.67 in all: Corrections_Only started as the Process screen starts it (With AI check, after the
+  reading): a batch of the 50 flagged windows only, then the values of the 12 AI marked, Rs 1.66, 225 s, equal to
+  2.6.1's step on every sheet (the flag, AI's verdict, Correction, the five corrected values, the unclear ones named in
+  Handwriting_To_Check); the full template's Google batch: Rs 4.01, 264 s, the same tokens as 2.6.1's step, the contact
+  values, AI's verdicts and the 13 corrected values equal.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
