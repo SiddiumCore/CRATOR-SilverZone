@@ -55,6 +55,11 @@ const ACTIVE_RUN = new Set(["running", "queued", "finalizing", "stopping"]);
 const ACTIVE_COPIES = new Set(["running", "queued", "stopping"]);
 const AI_WAITING = new Set(["packing", "sending", "waiting", "reading", "finishing"]);
 
+/** ADR-070: a corrections-only run none of whose correction windows AI could check (all refused, or none could be packed). */
+function windowsNotChecked(ai: AiBatch): string {
+	return `AI could not check the correction windows: Correction is this computer's own check${ai.values !== undefined ? ", and the corrected values are blank" : ""}.`;
+}
+
 function iso(value: string | null | undefined): number | null {
 	if (!value) return null;
 	const time = Date.parse(value);
@@ -154,12 +159,14 @@ export function runParts(input: RunInputs): Part[] {
 			// ADR-068: a run read with AI while reading has no sheets at Google: its correction windows (then their values)
 			// are read at once; counted as requests.
 			const now = ai.mode === "now";
-			const requests = now ? { in: (stages?.checks?.in ?? 0) + (stages?.values?.in ?? 0), total: (stages?.checks?.total ?? 0) + (stages?.values?.total ?? 0) } : null;
+			// ADR-070: a batch of correction windows only (a template with no handwriting box): counted in windows too.
+			const windows = now || (!ai.sheets && Boolean(ai.checks ?? stages?.checks?.total));
+			const requests = windows ? { in: (stages?.checks?.in ?? 0) + (stages?.values?.in ?? 0), total: (stages?.checks?.total ?? 0) + (stages?.values?.total ?? 0) } : null;
 			// The corrected values' round (ADR-068): the windows' verdicts are in and their values are at Google.
 			const valuesRound = Boolean(stages?.values?.total && stages.checks && stages.checks.in >= stages.checks.total && stages.values.in < stages.values.total);
 			if (ai.state === "packing") {
 				state = "run";
-				words = now ? "Packing the correction windows for AI" : "Packing the sheets for Google";
+				words = now ? "Packing the correction windows for AI" : ai.windowsOnly ? "Packing the correction windows for Google" : "Packing the sheets for Google";
 				done = ai.packed?.total ? ai.packed.done : null;
 				total = ai.packed?.total || null;
 				timed = Boolean(total);
@@ -167,13 +174,14 @@ export function runParts(input: RunInputs): Part[] {
 				state = "run";
 				const sending = ai.progress?.what === "send" && ai.progress.total ? ai.progress : null;
 				words = ai.full ? "Google's queue is full: sent when there is room" : sending ? `Sending to Google: ${megabytes(sending.done)} of ${megabytes(sending.total)}` : ai.message || "Sending to Google";
-				done = valuesRound ? stages?.values?.sent ?? null : stages?.sent ?? null;
-				total = valuesRound ? stages?.values?.total ?? null : stages?.total ?? ai.sheets;
+				done = valuesRound ? stages?.values?.sent ?? null : windows ? stages?.checks?.sent ?? null : stages?.sent ?? null;
+				total = valuesRound ? stages?.values?.total ?? null : windows ? stages?.checks?.total ?? null : stages?.total ?? ai.sheets;
 			} else if (ai.state === "waiting") {
 				state = "run";
-				words = valuesRound ? "Google is reading the corrected values (a second round for the sheets AI marked). Usually a few minutes" : "Google is reading. Usually a few minutes";
-				done = valuesRound ? stages?.values?.read ?? null : stages?.read ?? null;
-				total = valuesRound ? stages?.values?.total ?? null : stages?.total ?? ai.sheets;
+				words = valuesRound ? "Google is reading the corrected values (a second round for the sheets AI marked). Usually a few minutes"
+					: windows ? "Google is checking the correction windows. Usually a few minutes" : "Google is reading. Usually a few minutes";
+				done = valuesRound ? stages?.values?.read ?? null : windows ? stages?.checks?.read ?? null : stages?.read ?? null;
+				total = valuesRound ? stages?.values?.total ?? null : windows ? stages?.checks?.total ?? null : stages?.total ?? ai.sheets;
 			} else if (ai.state === "reading" || ai.state === "finishing") {
 				state = "run";
 				words = now && ai.state === "reading" ? ai.message || "Checking the correction windows with AI now" : "Putting AI's answers in";
@@ -183,13 +191,16 @@ export function runParts(input: RunInputs): Part[] {
 			} else if (ai.state === "done") {
 				state = "done";
 				words = null;
-				done = now ? ai.result?.checks ?? 0 : ai.result?.sheets ?? ai.sheets;
+				done = windows ? ai.result?.checks ?? 0 : ai.result?.sheets ?? ai.sheets;
 				total = null;
 				const marked = ai.result?.checksMarked;
 				note = typeof marked === "number" && (ai.result?.checks ?? 0) > 0 ? `${formatNumber(marked)} ${marked === 1 ? "correction" : "corrections"} found` : null;
+				// ADR-070: a corrections-only run whose every window failed (Google refused them all): said, never a quiet "0".
+				if (ai.windowsOnly && !(ai.result?.checks ?? 0) && (ai.result?.checksFailed ?? 0) + (ai.checksNotSent ?? 0) > 0) problem = windowsNotChecked(ai);
 			} else if (ai.state === "nothing") {
 				state = "done";
 				words = "Nothing to send";
+				if (ai.windowsOnly && (ai.checksNotSent ?? 0) > 0) problem = windowsNotChecked(ai);  // none could be packed
 			} else if (ai.state === "cancelled") {
 				state = "stopped";
 				words = "Cancelled on the Results screen";
@@ -200,13 +211,15 @@ export function runParts(input: RunInputs): Part[] {
 			}
 		} else if (sentToAi?.started) {
 			state = "run";
-			words = "Packing the sheets for Google";
+			words = !sentToAi.batch?.windowsOnly ? "Packing the sheets for Google"
+				: sentToAi.batch.mode === "now" ? "Packing the correction windows for AI" : "Packing the correction windows for Google";
 		} else if (stopped || failed) {
 			state = "stopped";
 			words = "Not started";
 		}
 		parts.push({
-			key: "ai", name: ai?.mode === "now" ? "AI check" : "AI check (Google)", state, done, total, unit: ai?.mode === "now" ? "windows" : "sheets",
+			key: "ai", name: ai?.mode === "now" ? "AI check" : "AI check (Google)", state, done, total,
+			unit: ai?.mode === "now" || (ai && !ai.sheets && Boolean(ai.checks ?? ai.stages?.checks?.total)) ? "windows" : "sheets",
 			started: times.aiStart ?? null, stage: ai?.state ?? (sentToAi?.started ? "packing" : null),
 			ended: ai?.state === "done" || ai?.state === "nothing" ? iso(ai.finished) : null, words, note, timed, problem,
 		});

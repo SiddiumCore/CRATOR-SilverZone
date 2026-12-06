@@ -537,6 +537,17 @@ Read this file first when continuing the project. It contains the current design
     the `.mdb`'s fields = the header), a 2.5.1 batch re-saved with only the Review Notes cells naming a titled column
     changed (by the title). The real AI check, the same 100 EBDL006 sheets: Rs 4.01, the contact values, AI's verdicts
     and its corrected values equal 2.6.0's step. Waiting for the owner's signing.
+  - **Corrections only (6 December 2026, branch `wp-co` from `967b742`; for 2.6.2;
+    [[Knowledge/CRATOR/05_Decisions/ADR-070 - Corrections Only Runs|ADR-070]]).** The owner's old 1.27 lakh sheets get
+    Correction, the five corrected values and Handwriting_To_Check without reading anything else again. A template with no
+    handwriting box whose correction window is checked with AI was never sent to AI (the Process screen made it "Don't
+    read"; the agent needed a box for the key, the batch and the at-once check). Now With AI check sends its flagged
+    windows to AI as on his full template (the Google batch and its values round, or at once during the reading); the
+    Process screen calls the choice **Corrections**; the run panel counts windows. His "Corrections_Only" template (a copy
+    of his live template: the window, the three barcodes, his titles; no bubbles, no contact box) gives, on MBDL001,
+    EBDL002 and EBDL004, the same straightening, the same flagged set and the same window pictures for AI as his full
+    template, sheet for sheet, and the same FILE and Folder. Nothing changes for a template with a box (the Google batch's
+    requests byte for byte, the files). The merge into his old files: designed, questions listed, waiting for his sample.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

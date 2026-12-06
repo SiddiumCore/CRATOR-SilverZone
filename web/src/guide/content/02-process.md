@@ -432,7 +432,7 @@ Batches processed before 23 November 2026 have an `.accdb` file instead (for exa
 
 ![The Output panel of a template with handwriting boxes, with an AI key on this computer: Result files, and Handwriting with its three choices, With AI check (Recommended) chosen, Without AI and Don’t read, each with its line; Use defaults at the top right](shot:process-output-panel)
 
-**Handwriting** appears when the template has handwriting boxes (free handwriting such as a name, a mobile number or an e-mail address). It has three choices, each with one line under it:
+**Handwriting** appears when the template has handwriting boxes (free handwriting such as a name, a mobile number or an e-mail address); a template with only a correction window checked with AI shows **Corrections** instead (see [Corrections: a template with only a correction window](guide:process-corrections-only)). It has three choices, each with one line under it:
 
 | Choice | The line under it | What the run does |
 |---|---|---|
@@ -463,6 +463,19 @@ CRATOR remembers your choice; **Use defaults** puts back **With AI check**.
 
 > [!NOTE]
 > A choice saved by CRATOR 2.5.0 or earlier is changed once, when this version's Process screen first opens (see [Where preferences are kept](guide:settings-storage)); every run reads as before. Only **Unsure sheets now** is no longer offered: it became **With AI check**, and the Process screen says so once, "Your handwriting setting changed": "“Unsure sheets now” is no longer offered here: the sheets now go to Google AI after the reading, at half price. Results still offers Read with AI." **Got it** closes the note.
+
+### Corrections: a template with only a correction window {#process-corrections-only}
+<!-- keywords: corrections only, correction window only, no handwriting box, old sheets, read again, corrected values only, Correction column, corrections choice, check the corrections with ai -->
+
+A template with no handwriting or ICR box whose correction window is set to **Check with AI** (for example a template made to add `Correction` and the corrected values to sheets read before, with nothing else read again) shows the same three choices under the title **Corrections**:
+
+| Choice | The line under it | What the run does |
+|---|---|---|
+| **With AI check** | "Google AI checks the corrections. Paid; files a few minutes later." | The check on this computer looks at every sheet's window; the windows where it finds a mark go to Google after the reading, and Google's answer becomes the sheet's `Correction`; for a sheet AI says yes to, a second request reads the corrected values. Exactly as on a template with boxes. The result files are written when Google's answers are in. With **During the reading** in Settings the line says "Google AI checks the corrections right after the reading. Paid." and the windows are read at once right after the reading. |
+| **Without AI** | "Free. The corrections are checked on this computer." | The check on this computer decides the `Correction`; the corrected-value columns stay blank. The files are written at once. |
+| **Don’t read** | "As Without AI: this template has no handwriting box." | The same as **Without AI**. |
+
+The run panel's **AI check (Google)** row counts the windows sent (*windows*, not sheets) and says "Google is checking the correction windows. Usually a few minutes"; when it is done, how many corrections it found. The result files have `Handwriting To Check` for the corrected values AI could not read for sure. When no window has a mark, nothing goes to Google and the files are written at once.
 
 ### Boxes that hold several values {#process-handwriting-several}
 <!-- keywords: several values, contact band, only ai can read, stays empty, left blank, set up ai, value boxes, every box here needs ai -->

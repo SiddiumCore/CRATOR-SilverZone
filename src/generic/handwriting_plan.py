@@ -115,6 +115,18 @@ def printed_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
     return [column for zone in handwriting_zones(meta) if printed_zone(zone) for column in zone_values(zone)]
 
 
+def corrections_only(meta: Optional[Dict[str, Any]]) -> bool:
+    """A template whose only AI work is its correction window (ADR-070, SilverZone; owner, 6 December 2026: Correction and
+    the corrected values for sheets read long ago, nothing else read again): a window set "Check with AI"
+    (``ai_correction.ai_window``) and no handwriting or boxed-character zone, so no value is ever asked of AI. With AI,
+    its run sends the windows the check on this computer flags to AI, as a run of a template with boxes does."""
+    if not meta or any(zone.get("kind") in ("handwriting", "icr") for zone in meta.get("zones") or []):
+        return False
+    from src.generic.ai_correction import ai_window
+
+    return ai_window(meta) is not None
+
+
 def ai_unsure_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Candidate handwriting and boxed-character zones for an explicit AI pass (never printed details, never a value
     set "Do not read": its zone is not sent when it holds nothing else)."""

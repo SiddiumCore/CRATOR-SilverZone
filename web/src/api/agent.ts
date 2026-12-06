@@ -137,7 +137,7 @@ export type Status = {
 	/** After the batch: whether its unsure handwriting was sent to AI (a handwriting job Results follows), or why not. */
 	aiUnsure?: { started: boolean; jobId?: string; reason?: string };
 	/** The Google batch started when the batch was done ("batch" choice), or why it could not start. */
-	aiBatch?: { started: boolean; reason?: string };
+	aiBatch?: { started: boolean; reason?: string; batch?: { mode?: "now"; windowsOnly?: boolean } | null };
 	returnCode?: number;
 	progress?: RunProgress;
 	contactProgress?: ContactProgress;

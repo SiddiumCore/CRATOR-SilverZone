@@ -271,6 +271,85 @@ test("the corrected values' round keeps the AI row and the clock going, and says
 	assert.equal(runTitle(nowParts, done), "Checking with AI");
 });
 
+test("a corrections-only template: With AI check sends its windows, the others leave them to this computer (ADR-070)", () => {
+	// No handwriting box, a correction window checked with AI (the owner's Corrections_Only, 6 December 2026).
+	const only = template({ ai: 0, local: 0 }, { correctionAi: true, zones: { barcode: 3, qr: 0, icr: 0, handwriting: 0, image: 0, correction: 1 } });
+	const batch = runPlan(only, "ai", "batch", true, FEATURES);
+	assert.equal(batch.checksOnly, true);
+	assert.deepEqual(batch.request, { handwritingEngine: "template", extractContactInfo: true, aiUnsureAfter: false, aiAfter: "batch" });
+	assert.deepEqual([batch.effective, batch.aiWhileReading, batch.budget], ["ai", false, { gemini: false, offline: false }]);  // the plain split
+	const now = runPlan(only, "ai", "now", true, FEATURES);
+	assert.deepEqual(now.request, { handwritingEngine: "template", extractContactInfo: true, aiUnsureAfter: false, aiAfter: "off" });
+	assert.equal(now.aiWhileReading, true);
+	for (const mode of ["computer", "off"] as const) {
+		const plan = runPlan(only, mode, "batch", true, FEATURES);
+		assert.deepEqual([plan.effective, plan.request], [mode, { handwritingEngine: "off", extractContactInfo: false, aiUnsureAfter: false, aiAfter: "off" }]);
+	}
+	const noKey = runPlan(only, "ai", "batch", false, FEATURES);
+	assert.deepEqual([noKey.effective, noKey.aiUnavailable, noKey.request.aiAfter], ["computer", true, "off"]);
+	const { rows, notes } = handwritingRows(batch, true, "batch", only);
+	assert.deepEqual(rows.map((row) => [row.label, row.line, row.disabled]), [
+		["With AI check", "Google AI checks the corrections. Paid; files a few minutes later.", false],
+		["Without AI", "Free. The corrections are checked on this computer.", false],
+		["Don’t read", "As Without AI: this template has no handwriting box.", false],
+	]);
+	assert.deepEqual(notes, []);
+	assert.equal(handwritingRows(now, true, "now", only).rows[0].line, "Google AI checks the corrections right after the reading. Paid.");
+	assert.equal(handwritingRows(noKey, false, "batch", only).rows[0].line, "Needs an AI key on this computer.");
+	// A template with no box and no window (plain bubbles), or a window without AI, or with a box: as before.
+	for (const other of [TEMPLATES.none, template({ ai: 0, local: 0 }, { correctionAi: false }), OWNER, template({ ai: 0, local: 0 }, { correctionAi: true, zones: { barcode: 0, qr: 0, icr: 1, handwriting: 0, image: 0, correction: 1 } })]) {
+		const plan = runPlan(other, "ai", "batch", true, FEATURES);
+		assert.equal(plan.checksOnly, false);
+	}
+	assert.deepEqual(runPlan(TEMPLATES.none, "ai", "batch", true, FEATURES).request, { handwritingEngine: "off", extractContactInfo: false, aiUnsureAfter: false, aiAfter: "off" });
+	// The run panel: a Google batch of windows only counts windows.
+	const done = status({ state: "done", omrState: "done", aiBatch: { started: true }, times: { start: NOW - 400, aiStart: NOW - 215 } });
+	const base = { id: "b", message: "", created: "", sheets: 0, checks: 353, notSent: 0, parts: 1, partsDone: 0, google: [], googleCounts: {}, full: false, lastChecked: NOW - 12, nextCheck: null, checkEvery: 120, checking: false, result: null, filesWritten: false, warnings: [], cancelRequested: false };
+	const waiting = { ...base, state: "waiting", stages: { total: 0, sent: 0, read: 0, in: 0, partsSent: 1, partsAtGoogle: 1, partsIn: 0, partsToSend: 0, checks: { total: 353, sent: 353, read: 120, in: 0 } } } as never;
+	const parts = runParts({ status: done, compress: null, moves: null, ai: waiting, expect: { copies: false, moves: false, ai: true, reading: true }, clickedAt: null });
+	const row = parts.find((part) => part.key === "ai");
+	assert.deepEqual([row?.name, row?.words, row?.done, row?.total, row?.unit], ["AI check (Google)", "Google is checking the correction windows. Usually a few minutes", 120, 353, "windows"]);
+	const finished = { ...base, state: "done", partsDone: 1, result: { sheets: 0, checks: 353, checksMarked: 41 } } as never;
+	const doneRow = runParts({ status: done, compress: null, moves: null, ai: finished, expect: { copies: false, moves: false, ai: true, reading: true }, clickedAt: null }).find((part) => part.key === "ai");
+	assert.deepEqual([doneRow?.state, doneRow?.done, doneRow?.unit, doneRow?.note], ["done", 353, "windows", "41 corrections found"]);
+});
+
+test("a corrections-only run says its windows while packing, and says plainly when AI could check none (ADR-070, review F2, F3)", () => {
+	const done = status({ state: "done", omrState: "done", aiBatch: { started: true }, times: { start: NOW - 400, aiStart: NOW - 215 } });
+	const expect = { copies: false, moves: false, ai: true, reading: true };
+	const row = (ai: unknown, at: Status = done) => runParts({ status: at, compress: null, moves: null, ai: ai as never, expect, clickedAt: null }).find((part) => part.key === "ai");
+	const base = { id: "b", message: "", created: "", sheets: 0, notSent: 0, parts: 1, partsDone: 1, google: [], googleCounts: {}, full: false, lastChecked: NOW - 12, nextCheck: null, checkEvery: 120, checking: false, result: null, filesWritten: true, warnings: [], cancelRequested: false };
+	// Packing: the windows, for Google or for AI at once; a batch of boxes says what 2.6.1 said.
+	const packing = { ...base, state: "packing", partsDone: 0, filesWritten: false, packed: { done: 0, total: 0 } };
+	assert.equal(row({ ...packing, windowsOnly: true })?.words, "Packing the correction windows for Google");
+	assert.equal(row({ ...packing, windowsOnly: true, mode: "now" })?.words, "Packing the correction windows for AI");
+	assert.equal(row({ ...packing, sheets: 2727 })?.words, "Packing the sheets for Google");
+	assert.equal(row({ ...packing, mode: "now" })?.words, "Packing the correction windows for AI");
+	// Before the batch's own state arrives: what the run's status says was started.
+	const started = (batch?: { mode?: "now"; windowsOnly?: boolean }) => status({ state: "done", omrState: "done", aiBatch: { started: true, batch }, times: { start: NOW - 400 } });
+	assert.equal(row(null, started({ windowsOnly: true }))?.words, "Packing the correction windows for Google");
+	assert.equal(row(null, started({ windowsOnly: true, mode: "now" }))?.words, "Packing the correction windows for AI");
+	assert.equal(row(null, started())?.words, "Packing the sheets for Google");
+	assert.equal(row(null, started({ mode: "now" }))?.words, "Packing the sheets for Google");  // 2.6.1's words
+	// Every window refused (it happened: 41 of 41): said, never a quiet "AI check 0 · Done".
+	const result = { sheets: 0, values: 0, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0, tokens: { batchIn: 0, batchOut: 0, nowIn: 0, nowOut: 0 }, notes: [], checks: 0, checksMarked: 0, checksNow: 0, checksFailed: 41 };
+	const refused = { ...base, state: "done", mode: "now", checks: 41, checksNotSent: 0, values: 0, windowsOnly: true, result,
+		stages: { total: 0, sent: 0, read: 0, in: 0, partsSent: 0, partsAtGoogle: 0, partsIn: 1, partsToSend: 0, checks: { total: 41, sent: 41, read: 41, in: 41 } } };
+	const said = "AI could not check the correction windows: Correction is this computer's own check, and the corrected values are blank.";
+	const failed = row(refused);
+	assert.deepEqual([failed?.name, failed?.state, failed?.done, failed?.unit, failed?.note, failed?.problem], ["AI check", "done", 0, "windows", null, said]);
+	assert.equal(row({ ...refused, mode: undefined })?.problem, said, "at Google too");
+	assert.equal(row({ ...refused, values: undefined })?.problem, "AI could not check the correction windows: Correction is this computer's own check.", "no value columns");
+	assert.equal(row({ ...base, state: "nothing", windowsOnly: true, checks: 0, checksNotSent: 3, values: 0 })?.problem, said, "none could be packed");
+	assert.equal(row({ ...base, state: "nothing", windowsOnly: true, values: 0 })?.problem, null, "no window flagged: nothing to say");
+	const some = row({ ...refused, result: { ...result, checks: 30, checksMarked: 5, checksFailed: 11 } });
+	assert.deepEqual([some?.done, some?.note, some?.problem], [30, "5 corrections found", null]);
+	// A template with a box whose windows were all refused: as in 2.6.1 (no note, no problem).
+	const box = row({ ...refused, windowsOnly: undefined });
+	assert.deepEqual([box?.name, box?.done, box?.note, box?.problem], ["AI check", 0, null, null]);
+	assert.equal(row({ ...base, state: "nothing", mode: "now", checks: 0, checksNotSent: 3, values: 0 })?.problem, null);
+});
+
 test("Google not reachable or nothing sent: said on its row, the run is not stuck", () => {
 	const done = status({ state: "done", omrState: "done", contactState: "done", aiBatch: { started: false, reason: "No AI key is set up on this computer." } });
 	const parts = runParts({ status: done, compress: null, moves: null, ai: null, expect: { copies: false, moves: false, ai: true, reading: true }, clickedAt: null });

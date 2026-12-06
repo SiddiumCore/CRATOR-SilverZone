@@ -225,6 +225,8 @@ def prepare_batch(
         manifest["valueColumns"] = value_columns(meta)
     if checks_only:
         manifest["checksOnly"] = True
+    if window is not None and not zones:
+        manifest["windowsOnly"] = True  # ADR-070: a template with no box (the run panel and its words count windows)
     from src.generic.name_hint import hint_columns
 
     hints = hint_columns(meta)  # e-mail values another value may settle a letter of (ADR-062); kept only when set

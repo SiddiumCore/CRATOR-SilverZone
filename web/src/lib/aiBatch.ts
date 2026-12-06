@@ -42,8 +42,16 @@ export function costText(usd: number): string {
 
 export type BatchLine = { tone: "ok" | "review" | "error" | "neutral"; text: string; detail: string };
 
-/** A batch's stages (an earlier agent sends none: worked out from what it does send). */
+/** A batch's stages (an earlier agent sends none: worked out from what it does send). A batch of correction windows only
+ * (ADR-070: a corrections-only template, no sheet of boxes) is counted in its windows' requests, then their corrected
+ * values' (the second round, asked of the same pictures): never in its 0 sheets. */
 export function stagesOf(batch: AiBatch): AiBatchStages {
+	if (batch.stages && batch.windowsOnly) {
+		const none = { total: 0, sent: 0, read: 0, in: 0 };
+		const checks = batch.stages.checks ?? none;
+		const values = batch.stages.values ?? none;
+		return { ...batch.stages, total: checks.total + values.total, sent: checks.sent + values.sent, read: checks.read + values.read, in: checks.in + values.in };
+	}
 	if (batch.stages) return batch.stages;
 	const done = batch.state === "done" ? batch.sheets : 0;
 	return { total: batch.sheets, sent: done, read: done, in: done, partsSent: 0, partsAtGoogle: 0, partsIn: batch.partsDone, partsToSend: 0 };
@@ -83,17 +91,20 @@ export function batchSteps(batch: AiBatch): Array<{ name: string; count: string;
 
 /** One line for a batch, for the Results list ("At Google · checked 2 min ago"), with a longer `detail`. */
 export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
-	const sheets = plural(batch.sheets, "sheet");
+	// ADR-070: a batch of correction windows only names its windows, never its 0 sheets.
+	const windows = Boolean(batch.windowsOnly);
+	const sheets = windows ? plural(batch.checks ?? 0, "correction window") : plural(batch.sheets, "sheet");
+	const what = windows ? "correction windows" : "sheets";
 	switch (batch.state) {
 		case "packing":
 			return {
 				tone: "neutral",
 				text: batch.packed?.total ? `Packing ${formatNumber(batch.packed.done)}/${formatNumber(batch.packed.total)}` : "Packing for Google",
-				detail: "The sheets are being packed for Google's batch.",
+				detail: `The ${what} are being packed for Google's batch.`,
 			};
 		case "sending": {
 			if (batch.full)
-				return { tone: "review", text: "Google's queue is full", detail: "Google's queue for this AI key is full: CRATOR sends the sheets when there is room (it tries every 2 minutes)." };
+				return { tone: "review", text: "Google's queue is full", detail: `Google's queue for this AI key is full: CRATOR sends the ${what} when there is room (it tries every 2 minutes).` };
 			const stages = stagesOf(batch);
 			return {
 				tone: "neutral",
@@ -103,12 +114,17 @@ export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 		}
 		case "waiting": {
 			const stages = stagesOf(batch);
+			const sent = batch.sent ? ` (sent ${formatDate(batch.sent)})` : "";
+			// ADR-070: the windows of a corrections-only batch, in the run panel's words ("Google is checking the correction windows").
+			const lead = windows
+				? `Google is checking ${sheets} at half price${sent}; ${formatNumber(stages.checks?.in ?? 0)} are in.`
+				: `Google is reading ${sheets} at half price${sent}; ${formatNumber(stages.in)} are in.${
+					stages.checks?.total ? ` Correction windows: ${formatNumber(stages.checks.read)}/${formatNumber(stages.checks.total)} read, ${formatNumber(stages.checks.in)} in.` : ""
+				}`;
 			return {
 				tone: "neutral",
 				text: `At Google · ${formatNumber(stages.read)}/${formatNumber(stages.total)} read`,
-				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}; ${formatNumber(stages.in)} are in.${
-					stages.checks?.total ? ` Correction windows: ${formatNumber(stages.checks.read)}/${formatNumber(stages.checks.total)} read, ${formatNumber(stages.checks.in)} in.` : ""
-				}${
+				detail: `${lead}${
 					stages.values?.total ? ` Corrected values (a second round for the sheets AI marked): ${formatNumber(stages.values.read)}/${formatNumber(stages.values.total)} read, ${formatNumber(stages.values.in)} in.` : ""
 				} Checked ${ago(batch.lastChecked, now)}.`,
 			};
@@ -156,10 +172,11 @@ export function checksText(batch: AiBatch): string[] {
 export function doneText(batch: AiBatch): string {
 	const result = batch.result;
 	if (!result) return "AI's answers are in.";
-	// A run read with AI while reading (ADR-068): only its correction windows were checked, at once.
-	if (batch.mode === "now") {
+	// A run read with AI while reading (ADR-068): only its correction windows were checked, at once. A batch of correction
+	// windows only (ADR-070) read no sheet either: its windows, never "AI read 0 sheets".
+	if (batch.mode === "now" || batch.windowsOnly) {
 		const lines = checksText(batch);
-		if (result.costUsd) lines.push(`Cost about ${costText(result.costUsd)} (read at once, at the full price).`);
+		if (result.costUsd) lines.push(`Cost about ${costText(result.costUsd)}${batch.mode === "now" ? " (read at once, at the full price)" : ""}.`);
 		return lines.join(" ") || "No correction window to check with AI.";
 	}
 	const parts = [`AI read ${plural(result.sheets, "sheet")} (${plural(result.values, "value")} from AI).`];

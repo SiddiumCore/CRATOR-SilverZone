@@ -132,3 +132,58 @@ test("the correction windows sent to AI are counted apart from the sheets (ADR-0
 	assert.equal(line.text, "At Google · 340/1,000 read");
 	assert.match(line.detail, /Correction windows: 70\/140 read, 0 in\./);
 });
+
+test("a batch of correction windows only counts and names its windows, never its 0 sheets (ADR-070, review F1)", () => {
+	const stages = { total: 0, sent: 0, read: 0, in: 0, partsSent: 1, partsAtGoogle: 1, partsIn: 0, partsToSend: 0,
+		checks: { total: 353, sent: 353, read: 120, in: 0 }, values: { total: 0, sent: 0, read: 0, in: 0, waiting: true } };
+	const windows = (fields: Partial<AiBatch>) => batch({ sheets: 0, checks: 353, checksNotSent: 0, values: 0, windowsOnly: true, stages, ...fields });
+	const waiting = aiBatchLine(windows({}), NOW);
+	assert.equal(waiting.text, "At Google · 120/353 read");
+	assert.equal(waiting.detail, "Google is checking 353 correction windows at half price; 0 are in. Checked 2 min ago.");
+	assert.equal(aiBatchLine(windows({ state: "sending", message: "Sending 353 correction windows to Google" }), NOW).detail, "Sending 353 correction windows to Google. Google has read 120 of 353 so far.");
+	assert.equal(aiBatchLine(windows({ state: "sending", stages: { ...stages, checks: { total: 353, sent: 0, read: 0, in: 0 } } }), NOW).detail, "Sending 353 correction windows to Google.");
+	assert.equal(aiBatchLine(windows({ state: "reading", stages: { ...stages, checks: { total: 353, sent: 353, read: 353, in: 200 } } }), NOW).text, "Laying answers in · 200/353");
+	assert.equal(aiBatchLine(windows({ state: "packing", checks: undefined, packed: { done: 0, total: 0 } }), NOW).detail, "The correction windows are being packed for Google's batch.");
+	assert.match(aiBatchLine(windows({ state: "sending", full: true }), NOW).detail, /CRATOR sends the correction windows when there is room/);
+	// One bar (the Results list; the Process screen's recent list says it as "AI 44%") and the steps.
+	const bar = batchProgress(windows({}))!;
+	assert.deepEqual([bar.max, Math.round(bar.value), Math.round((100 * bar.value) / bar.max)], [353, Math.round(0.2 * 353 + 0.7 * 120), 44]);
+	assert.deepEqual(batchSteps(windows({})).map((step) => [step.name, step.count, step.state]), [
+		["Packed", "353", "done"],
+		["Sent", "1/1 part", "done"],
+		["Read by Google", "120/353", "now"],
+		["In", "0/353", "now"],
+		["Result files", "", "todo"],
+	]);
+	// The corrected values' second round (the same pictures asked again): counted with the windows.
+	const second = windows({ values: 41, stages: { ...stages, checks: { total: 353, sent: 353, read: 353, in: 353 }, values: { total: 41, sent: 41, read: 12, in: 0, waiting: false } } });
+	assert.equal(aiBatchLine(second, NOW).text, "At Google · 365/394 read");
+	assert.equal(aiBatchLine(second, NOW).detail,
+		"Google is checking 353 correction windows at half price; 353 are in. Corrected values (a second round for the sheets AI marked): 12/41 read, 0 in. Checked 2 min ago.");
+	assert.equal(batchProgress(second)!.max, 394);
+	// Done: what AI found in the windows, never "AI read 0 sheets (0 values from AI)".
+	const result = { sheets: 0, values: 0, skipped: 0, now: 0, failed: 0, notSent: 0, costUsd: 0.05, tokens: { batchIn: 1, batchOut: 1, nowIn: 0, nowOut: 0 }, notes: [],
+		checks: 353, checksMarked: 41, valueSheets: 41, valuesUnclear: 2 };
+	const text = doneText(windows({ state: "done", result }));
+	assert.equal(text, "AI checked the correction window of 353 sheets the check found a mark on: 41 with a correction. AI read the corrected values of 41 sheets it marked: "
+		+ "2 with a value it could not read for sure (listed in Handwriting To Check). Cost about ₹4.70 ($0.0500).");
+	assert.equal(aiBatchLine(windows({ state: "done", result }), NOW).detail, text);
+	assert.equal(doneText(windows({ state: "done", mode: "now", result })), text.replace("($0.0500).", "($0.0500) (read at once, at the full price)."));
+});
+
+test("a batch of boxes keeps 2.6.1's words and counts, its windows beside it (review F1)", () => {
+	const stages = { total: 1000, sent: 1000, read: 340, in: 250, partsSent: 5, partsAtGoogle: 4, partsIn: 1, partsToSend: 0, checks: { total: 140, sent: 140, read: 70, in: 0 } };
+	const boxes = batch({ checks: 140, stages });
+	assert.equal(aiBatchLine(boxes, NOW).detail, "Google is reading 1,000 sheets at half price; 250 are in. Correction windows: 70/140 read, 0 in. Checked 2 min ago.");
+	assert.equal(aiBatchLine(batch({ state: "sending", checks: 140, stages }), NOW).detail, "Sending 1,000 sheets to Google. Google has read 340 of 1,000 so far.");
+	assert.equal(aiBatchLine(batch({ state: "packing" }), NOW).detail, "The sheets are being packed for Google's batch.");
+	assert.equal(aiBatchLine(batch({ state: "sending", full: true }), NOW).detail,
+		"Google's queue for this AI key is full: CRATOR sends the sheets when there is room (it tries every 2 minutes).");
+	assert.equal(aiBatchLine(batch({ state: "reading", checks: 140, stages }), NOW).text, "Laying answers in · 250/1,000");
+	assert.deepEqual(batchProgress(boxes), { value: 0.2 * 1000 + 0.7 * 340 + 0.1 * 250, max: 1000, label: "AI batch progress" });
+	assert.equal(batchSteps(boxes)[2].count, "340/1,000");
+	// A box batch that sent windows only because no sheet had a box value (sheets 0): 2.6.1's counts, unchanged.
+	const noSheets = batch({ sheets: 0, checks: 3, stages: { ...stages, total: 0, sent: 0, read: 0, in: 0, checks: { total: 3, sent: 3, read: 1, in: 0 } } });
+	assert.equal(aiBatchLine(noSheets, NOW).text, "At Google · 0/0 read");
+	assert.equal(batchProgress(noSheets), null);
+});

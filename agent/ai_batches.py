@@ -195,6 +195,8 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
         **({"checks": int(state.get("checks") or 0), "checksNotSent": int(state.get("checksNotSent") or 0)} if "checks" in state else {}),
         **({"values": int(state.get("values") or 0)} if "values" in state else {}),
         **({"mode": "now"} if state.get("mode") == "now" else {}),
+        # ADR-070: a corrections-only template's batch: correction windows only, no sheet of boxes (the screens count windows)
+        **({"windowsOnly": True} if state.get("windowsOnly") else {}),
         "parts": len(parts),
         "partsDone": sum(1 for part in parts if part.get("step") in ("merged", "cancelled")),
         "stages": stages,
@@ -525,10 +527,12 @@ class AiBatches:
 
     # ------------------------------------------------------------------ starting and packing
 
-    def start(self, folder: Path, formats: List[str], info_threads: int, origin: str = "results", mode: str = "batch") -> Dict[str, Any]:
+    def start(self, folder: Path, formats: List[str], info_threads: int, origin: str = "results", mode: str = "batch",
+              windows_only: bool = False) -> Dict[str, Any]:
         """Pack the run's sheets for Google and send them (in the background); the batch's state. ``mode`` "now" (ADR-068:
         a run that read its boxes with AI while reading): only its correction windows, read at once at the full price
-        (never sent as a Google batch), then their corrected values the same way."""
+        (never sent as a Google batch), then their corrected values the same way. ``windows_only`` (ADR-070: a
+        corrections-only template, no box): the batch holds correction windows only, and its state says so from the start."""
         if mode not in ("batch", "now"):
             raise ValueError("mode must be batch or now")
         from src.generic.patient_io import holding
@@ -554,6 +558,7 @@ class AiBatches:
                 "format": 1, "id": uuid.uuid4().hex[:12], "state": "packing", "message": "Packing the sheets for Google",
                 "created": now_text(), "origin": origin, "formats": list(formats), "infoThreads": int(info_threads),
                 "sheets": 0, "parts": [], "result": {}, "filesWritten": False, "warnings": [], "packStarted": time.time(),
+                **({"windowsOnly": True, "message": "Packing the correction windows for Google"} if windows_only else {}),
                 **({"mode": "now", "message": "Packing the correction windows for AI"} if mode == "now" else {}),
             }
             ai_batch.batch_root(folder).mkdir(parents=True, exist_ok=True)
@@ -591,7 +596,10 @@ class AiBatches:
                 state = read_state_now(folder)
                 if state is UNREAD or not active(state) or state.get("state") != "packing" or name in self._packing_now:
                     return  # not read just now: looked at again next round
-                state.update(message="Packing the sheets for Google", packStarted=time.time(), parts=[])
+                words = "Packing the sheets for Google"
+                if state.get("windowsOnly"):  # ADR-070: correction windows only
+                    words = "Packing the correction windows for AI" if state.get("mode") == "now" else "Packing the correction windows for Google"
+                state.update(message=words, packStarted=time.time(), parts=[])
                 state.pop("errorFrom", None)
                 self._save(folder, state)
                 self._packing_now.add(name)
@@ -680,12 +688,13 @@ class AiBatches:
             if manifest.get("valueColumns"):  # the corrected values of the sheets AI marks (ADR-068): asked after
                 state["values"] = 0
             if not state["parts"]:
-                state["message"] = ("No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google") if not now \
-                    else "No correction window to check with AI"
+                state["message"] = ("No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google") \
+                    if not (now or manifest.get("windowsOnly")) else "No correction window to check with AI"
                 self._finish(folder, state, nothing=True)
                 return
             state["state"] = "reading" if now else "sending"
-            state["message"] = "Checking the correction windows with AI now" if now else "Sending the sheets to Google"
+            state["message"] = "Checking the correction windows with AI now" if now \
+                else "Sending the correction windows to Google" if state.get("windowsOnly") else "Sending the sheets to Google"
             self._save(folder, state)
         except Exception as exc:
             log.exception("Packing a Google batch failed")
@@ -956,7 +965,9 @@ class AiBatches:
             part["attempt"] = int(part.get("attempt") or 0) + 1
             part["displayName"] = f"crator-{state['id']}-p{part['part']}-a{part['attempt']}"
             part["step"] = "sending" if part["step"] == "ready" else "creating"
-        state["message"] = f"Sending {sum(int(part['sheets']) for part in todo):,} sheets to Google"
+        sending = sum(int(part["sheets"]) for part in todo)
+        state["message"] = f"Sending {sending:,} correction window{'s' if sending != 1 else ''} to Google" if state.get("windowsOnly") \
+            else f"Sending {sending:,} sheets to Google"  # ADR-070: a corrections-only batch's requests are windows
         self._save(folder, state)  # named before anything is sent: never created twice
 
         guard = threading.Lock()

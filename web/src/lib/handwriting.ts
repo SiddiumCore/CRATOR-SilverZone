@@ -140,7 +140,16 @@ export type RunPlan = {
 	 * From the same engine as the request, so the two never disagree (owner's mode on 6-12 processors, ADR-067). */
 	budget: { gemini: boolean; offline: boolean };
 	offer: HandwritingOffer;
+	/** ADR-070: a template with no handwriting box whose correction window is checked with AI ("corrections only"): the
+	 * choice is AI's check of the windows; nothing else is read. */
+	checksOnly: boolean;
 };
+
+/** ADR-070: the template has no handwriting or boxed-character box and a correction window checked with AI: its only AI
+ * work is the windows (src/generic/handwriting_plan.py corrections_only). */
+export function correctionsOnly(template: TemplateSummary | null): boolean {
+	return Boolean(template?.correctionAi) && !(template?.zones?.handwriting ?? 0) && !(template?.zones?.icr ?? 0);
+}
 
 /**
  * The run a handwriting choice makes, for the request and for the worker count alike (ADR-067). Every earlier
@@ -153,6 +162,24 @@ export type RunPlan = {
 export function runPlan(template: TemplateSummary | null, mode: HandwritingMode, aiWhen: AiWhen, aiConfigured: boolean, features: AgentFeatures): RunPlan {
 	const offer = handwritingOffer(template, "template", aiConfigured);
 	const aiUnavailable = mode === "ai" && !aiConfigured;
+	if (correctionsOnly(template)) {
+		// ADR-070: no box to read; With AI check sends the windows the check on this computer flags to AI, after the reading
+		// (the Google batch, its second round for the values) or right after it (Settings: During the reading), as on a
+		// template with boxes. Without AI and Don't read leave the Correction to the check on this computer.
+		const effective: HandwritingMode = aiUnavailable ? "computer" : mode;
+		const sendsBatch = effective === "ai" && aiWhen === "batch" && features.aiBatch;
+		const engine: HandwritingChoice = effective === "ai" ? "template" : "off";
+		return {
+			effective,
+			aiUnavailable,
+			aiWhileReading: effective === "ai" && !sendsBatch,
+			engine,
+			request: { handwritingEngine: engine, extractContactInfo: engine !== "off", aiUnsureAfter: false, ...(features.aiBatch ? { aiAfter: sendsBatch ? "batch" as const : "off" as const } : {}) },
+			budget: { gemini: false, offline: false },  // no reader beside the bubble workers: the plain split
+			offer,
+			checksOnly: true,
+		};
+	}
 	let effective: HandwritingMode = !offer.zones ? "off" : aiUnavailable ? "computer" : mode;
 	// Without AI on a template whose every box needs AI (several values, no box for each) reads nothing: Don't read,
 	// as Offline only was there before (it was greyed and read as Off).
@@ -177,6 +204,7 @@ export function runPlan(template: TemplateSummary | null, mode: HandwritingMode,
 		request: { ...fields, aiUnsureAfter: false, ...(features.aiBatch ? { aiAfter: sendsBatch ? "batch" as const : "off" as const } : {}) },
 		budget: { gemini: reading.readsAi, offline: reading.readsOffline },
 		offer,
+		checksOnly: false,
 	};
 }
 
@@ -188,6 +216,20 @@ export type ChoiceRow = { value: HandwritingMode; label: string; line: string; d
  */
 export function handwritingRows(plan: RunPlan | null, aiConfigured: boolean, aiWhen: AiWhen, template: TemplateSummary | null): { rows: ChoiceRow[]; notes: string[] } {
 	const offer = plan?.offer ?? null;
+	if (plan?.checksOnly) {
+		// ADR-070: the three choices of a template with no handwriting box: AI checks the correction windows, or not.
+		const whileReading = plan.effective === "ai" ? plan.aiWhileReading : aiWhen === "now";
+		const aiLine = !aiConfigured ? "Needs an AI key on this computer."
+			: whileReading ? "Google AI checks the corrections right after the reading. Paid." : "Google AI checks the corrections. Paid; files a few minutes later.";
+		return {
+			rows: [
+				{ value: "ai", label: "With AI check", line: aiLine, disabled: !aiConfigured, tag: aiConfigured ? "Recommended" : undefined },
+				{ value: "computer", label: "Without AI", line: "Free. The corrections are checked on this computer.", disabled: false },
+				{ value: "off", label: "Don\u2019t read", line: "As Without AI: this template has no handwriting box.", disabled: false },
+			],
+			notes: [],
+		};
+	}
 	// What With AI check does (or would do, when another row is chosen): AI while reading, or the batch after it.
 	const whileReading = plan?.effective === "ai" ? plan.aiWhileReading : aiWhen === "now" || Boolean(offer && offer.zones > 0 && offer.offline === 0);
 	const noAiBox = Boolean(offer && offer.zones > 0 && offer.aiBoxes === 0);

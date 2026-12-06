@@ -211,6 +211,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	};
 	const hwPlan = runPlan(template, prefs.handwritingMode, prefs.aiWhen, ai.configured, features);
 	const hasHandwriting = hwPlan.offer.zones > 0;
+	const checksOnly = hwPlan.checksOnly;  // ADR-070: no handwriting box, a correction window checked with AI
 	// The recommended worker count leaves room for the handwriting readers this run starts (agent/cpu_budget.py).
 	const readsAi = hwPlan.budget.gemini;
 	const readsOffline = hwPlan.budget.offline;
@@ -280,7 +281,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	// "Use defaults" for the Output panel: the result files and the handwriting choice (Processing performance and When AI
 	// checks the handwriting are in Settings, with their own Use defaults; ADR-067).
 	const restoreDefaults = useRestoreDefaults();
-	const handwritingIsDefault = !hasHandwriting || prefs.handwritingMode === PROCESSING_DEFAULTS.handwritingMode;
+	const handwritingIsDefault = !(hasHandwriting || checksOnly) || prefs.handwritingMode === PROCESSING_DEFAULTS.handwritingMode;
 	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && handwritingIsDefault;
 	const restoreOutputDefaults = () => {
 		const previous = { formats: prefs.formats, handwritingMode: prefs.handwritingMode };
@@ -729,8 +730,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.mdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={busy} />
 									</div>
 								</Field>
-								{hasHandwriting && (
-									<Field label="Handwriting">
+								{(hasHandwriting || checksOnly) && (
+									<Field label={checksOnly ? "Corrections" : "Handwriting"}>
 										{prefs.handwritingNotice && (
 											<Notice
 												tone="info"

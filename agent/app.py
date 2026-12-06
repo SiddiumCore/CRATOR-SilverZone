@@ -2974,7 +2974,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		# offline: a run never fails for lack of a key. A caller that sends no choice
 		# keeps the earlier contract: extractContactInfo reads every box as the template
 		# sets it. The template itself is never changed (src/generic/handwriting_plan.py).
-		from src.generic.handwriting_plan import ai_boxes, normalize_choice, plan_zones, record_in_summary, run_note, run_record, worker_engine
+		from src.generic.handwriting_plan import ai_boxes, corrections_only, normalize_choice, plan_zones, record_in_summary, run_note, run_record, worker_engine
 
 		requested_engine = str(handwritingEngine or "").strip().lower()
 		if not requested_engine:
@@ -2985,7 +2985,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			except ValueError:
 				raise HTTPException(status_code=400, detail="handwritingEngine must be template, local or off.") from None
 		gemini_api_key = ""
-		if hw_choice == "template" and ai_boxes(meta):
+		# ADR-070: a template with no box whose correction window is checked with AI ("corrections only") needs the key too.
+		checks_template = corrections_only(meta)
+		if hw_choice == "template" and (ai_boxes(meta) or checks_template):
 			gemini_api_key, _key_source = get_gemini_api_key()
 		hw_engine = worker_engine(hw_choice, ai_ready=bool(gemini_api_key))
 		handwriting_zones, offline_zones, _skipped_zones = plan_zones(meta, hw_engine) if hw_engine else ([], [], [])
@@ -3005,8 +3007,18 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		# its result files are written; before ADR-068 the check on this computer decided them.
 		from src.generic.ai_correction import ai_window as correction_ai_window
 
-		checks_now = (after_choice == "off" and hw_engine == "template" and bool(gemini_api_key) and bool(handwriting_zones)
+		# ADR-070: on a corrections-only template, With AI check sends the windows to AI as on a template with boxes: after the
+		# reading in a Google batch ("batch"), or at once right after it ("During the reading": aiAfter "off").
+		checks_only = checks_template and hw_engine == "template" and bool(gemini_api_key)
+		checks_now = (after_choice == "off" and hw_engine == "template" and bool(gemini_api_key) and (bool(handwriting_zones) or checks_only)
 					  and correction_ai_window(meta) is not None)
+		# An AI batch follows the reading for a run that read its boxes, or for a corrections-only run (ADR-070). The result
+		# files wait for it. A corrections-only run whose request asked for a batch with nothing to send (no key, or Without
+		# AI: the Process screen never sends it) writes its files at once. A template with a box and a plain one keep 2.6.1's
+		# rule exactly: the files wait whenever the request asks for a batch (review B1).
+		ai_follows = after_choice == "batch" or checks_now
+		batch_after = ai_follows and (combined_mode or checks_only)
+		files_after_ai = ai_follows and (combined_mode or checks_only or not checks_template)
 		run_label = None
 		if runLabel is not None:
 			from src.generic.runstore import clean_label
@@ -3489,7 +3501,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			]
 			if combined_mode:
 				command += ["--handwritingFrom", str(handwriting_stage)]
-			if after_choice == "batch" or checks_now:
+			if files_after_ai:
 				command.append("--noFiles")  # the result files wait for AI's answers (ADR-068: also the windows read at once)
 			return command
 
@@ -3653,7 +3665,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				state = {"state": "done", "omrState": "done", "contactState": contact_state}
 				if combined_mode and (contact_rc != 0 or contact_cancelled) and not finished.get("handwritingStoppedNote"):
 					warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
-				if (after_choice == "batch" or checks_now) and finished.get("exit") == 0:
+				if files_after_ai and finished.get("exit") == 0:
 					under_files_lock(lambda: remove_replaced_files(warnings), warnings)
 				elif bundle_root is not None and finished.get("exit") == 0:
 					# Replace with another count of sheets: the replaced batch's files (E2_1900.*) go only once the finish
@@ -3704,7 +3716,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			files_written = state.get("state") == "done" and not state.get("finishError")
 			if after_choice == "now" and combined_mode and files_written:
 				state["aiUnsure"] = start_ai_unsure()
-			if (after_choice == "batch" or checks_now) and combined_mode and files_written:
+			if batch_after and files_written:
 				run_times["aiStart"] = time.time()
 				state["aiBatch"] = start_ai_batch(mode="now" if checks_now else "batch")
 				if not state["aiBatch"].get("started"):

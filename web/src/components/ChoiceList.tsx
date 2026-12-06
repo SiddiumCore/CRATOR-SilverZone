@@ -72,7 +72,7 @@ export function HandwritingChoice({
 	const shown = plan ? plan.effective : value === "ai" && !ai.configured ? "computer" : value;
 	return (
 		<div className="col gap-2">
-			<ChoiceList name="handwriting" ariaLabel="Handwriting" value={shown} options={options} onChange={onChange} disabled={disabled} />
+			<ChoiceList name="handwriting" ariaLabel={plan?.checksOnly ? "Corrections" : "Handwriting"} value={shown} options={options} onChange={onChange} disabled={disabled} />
 			{notes.map((note) => (
 				<p key={note} className="field-help hw-note">
 					<Info size={13} weight="fill" aria-hidden />

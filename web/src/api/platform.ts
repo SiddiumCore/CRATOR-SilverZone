@@ -326,6 +326,9 @@ export type AiBatch = {
 	values?: number;
 	/** "now" (ADR-068): a run read with AI while reading; its windows (then their values) are read at once, not at Google. */
 	mode?: "now";
+	/** ADR-070: the batch of a corrections-only template (no handwriting box): correction windows only, no sheet of boxes;
+	 * the screens count and name windows. Missing for every other batch. */
+	windowsOnly?: boolean;
 	parts: number;
 	partsDone: number;
 	packed?: { done: number; total: number } | null;
