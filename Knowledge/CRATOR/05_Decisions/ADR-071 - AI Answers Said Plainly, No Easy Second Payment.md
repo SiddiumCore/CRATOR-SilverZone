@@ -147,6 +147,10 @@ menu, questions and request bodies as 2.6.2, no extra request; only the errors c
   was); the test waits on the state.
 - The owner's second batch of 8 December (`942480cffa6d`) is still in his `state.json` with 4 parts refused for credit;
   when credit is back it finishes and its record will keep the first one under `earlier` only if 2.6.3 finishes it.
+- After a confirmed re-send cancelled before any answer, Results no longer names the earlier batch's sheets AI could not
+  read and no longer offers them on their own: that offer comes from a done batch only, and the cancelled one is now the
+  run's batch. Reading them takes a paid re-send. Seen in WP-REL2's headless check of 2.6.3; accepted as a known limit
+  on 9 December 2026, not for 2.6.3.
 
 ## Verification
 

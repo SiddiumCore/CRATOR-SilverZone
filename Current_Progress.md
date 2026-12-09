@@ -33,8 +33,8 @@ Read this file first when continuing the project. It contains the current design
   2.6.0 published on 29 November 2026, 18:09 IST (build `2.6.0-9def441-20261129T112435Z`; the ZIP, the Setup and
   `release.json` equal to GitHub's digests, the signature verified); 2.6.1 published on 1 December 2026, 12:33 IST
   (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
-  `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 (ADR-071: AI's answers said plainly, no easy second
-  payment, unattended signing) in source on branch `wp-g`, 9 December 2026.
+  `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
+  `2.6.3-d5e10a9-20261209T061204Z`), checked, waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -580,6 +580,20 @@ Read this file first when continuing the project. It contains the current design
     it does not open the key, asks as before without it; `Publish-CRATOR.ps1 -Unattended` (no prompt or pause, the
     variable only for the signing step, a log next to the evidence, the passphrase never in it). Generic: `Update_this.md`
     item 51.
+    Known limit (accepted 9 December 2026, not for 2.6.3): after a confirmed re-send cancelled before any answer,
+    Results no longer names the earlier batch's sheets AI could not read nor offers them on their own (only a done batch
+    offers them); reading them takes a paid re-send.
+  - **Build 2.6.3 (9 December 2026; WP-REL2).** `launch` `d5e10a9` = `int-263` (`378da78` with `wp-g` 7e67427
+    squashed as `af7abb4`, ADR-071 with the review's fix; version 2.6.3; UI build). Full suite 13,011 passed, the 8
+    redirect tests and one drawer timing test that missed its budget under load passed alone, 30 skipped, 2 expected
+    failures; web 9 + 169, `tsc`, the Guide; headless check of Results (the 8 December state, a first send, a confirmed
+    re-send cancelled before any answer). Compiled unsigned at below normal priority: build
+    `2.6.3-d5e10a9-20261209T061204Z`, Nuitka 13 min 32 s, `dist/nuitka/package-2.6.3`, 1,908 files, 647 MB, seven
+    encrypted models, the frozen launcher (`99f911ac...a49162`), Defender found nothing. Pre-signing check (scratchpad
+    `presign_check_263.py`), 45 of 45 rows passed: every row of 2.6.2's, two real AI steps on the same 100 EBDL006
+    sheets, Rs 5.67 in all (Corrections_Only Rs 1.66, the full template Rs 4.01, each equal to 2.6.2's step on every
+    sheet), and the re-send guard (a send without `resend: true` refused, nothing reached the stand-in Google).
+    Waiting for the owner's signing.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

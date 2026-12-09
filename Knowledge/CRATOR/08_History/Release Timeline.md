@@ -330,7 +330,8 @@ tags: [crator, history/releases]
   round): Rs 4.01, 365 s, the same tokens as 2.6.0's step; 50 flagged, 12 marked, 49 of 49 equal to WP-AI's frozen
   answers; the contact values and AI's verdicts equal 2.6.0's step on all 100, and so do its 13 corrected values; 3
   details unclear, blank and named in Handwriting_To_Check; the batch's `E6_100.mdb` = CSV = Excel with the values.
-- **6 December 2026: CRATOR 2.6.2 compiled and checked, waiting for the owner's signing.** `launch` `dffd3e1`
+- **6 December 2026: CRATOR 2.6.2 compiled and checked; published by the owner at 18:46 IST** (tag on `378da78`).
+  `launch` `dffd3e1`
   (`int-262` from `967b742` = the published 2.6.1: `wp-co` 6a478f8 squashed as `6585878`, corrections only, ADR-070,
   SilverZone only, with the review's fixes F1-F4 and B1 in it; version 2.6.2; UI build). A template with no handwriting
   box whose correction window is checked with AI (the owner's Corrections_Only, for his old 1.27 lakh sheets) now sends
@@ -364,5 +365,30 @@ tags: [crator, history/releases]
   2.6.1's step on every sheet (the flag, AI's verdict, Correction, the five corrected values, the unclear ones named in
   Handwriting_To_Check); the full template's Google batch: Rs 4.01, 264 s, the same tokens as 2.6.1's step, the contact
   values, AI's verdicts and the 13 corrected values equal.
+- **9 December 2026: CRATOR 2.6.3 compiled and checked, waiting for the owner's signing.** `launch` `d5e10a9`
+  (`int-263` from `378da78` = the published 2.6.2: `wp-g` 7e67427 squashed as `af7abb4`, ADR-071, AI's answers said
+  plainly on Results, no easy second payment, unattended signing, with the review's fix (a confirmed re-send cancelled
+  before any answer keeps the earlier answers in) and two wording points; version 2.6.3; UI build). Full suite 13,052
+  tests: 13,011 passed, the 8 updater redirect tests (dead proxy) passed alone without it (84 of 84), one drawer timing
+  test missed its budget under load (563 ms against 400) and passed alone 3 of 3 (with its file it misses it on 2.6.2's
+  code too, about 505 ms; no drawer code changed), 30 skipped, 2 expected failures; web tests 9 + 169, `tsc` and the
+  Guide check clean; names check and leak scan clean. A headless check of Results on private agents with a stand-in
+  Google (the 8 December state; a run with no AI answer; a confirmed re-send cancelled before any answer): **AI's
+  answers are in.** with the batch, its cost and the cancelled one; no plain send button; every paid send in the menu
+  behind its question, Cancel focused, Enter sends nothing, a yes says `resend: true`; a request without it refused
+  (409), the stand-in saw nothing. 2.6.2 and 2.6.3 write the same result files from runs 2.6.3 wrote (a re-send kept,
+  the failed sheets read). Build `2.6.3-d5e10a9-20261209T061204Z`, unsigned (`build_release.ps1 -Production -Unsigned
+  -Version 2.6.3 -ReleaseKeyId rel-2026a`, at below normal priority, the Dependency Walker cache checked first, Nuitka
+  13 min 32 s), 1,908 files, 646,758,543 bytes, seven encrypted models, the frozen launcher unchanged; Defender found
+  nothing (definitions 1.463.660.0). Pre-signing check (scratchpad `presign_check_263.py`, at below normal priority),
+  45 of 45 rows passed: every row of 2.6.2's and the re-send guard. Two real AI steps on the same 100 EBDL006 sheets,
+  Rs 5.67 in all (WP-AI's ledger Rs 279.36 to Rs 285.02), Google refused nothing: Corrections_Only (With AI check,
+  after the reading) Rs 1.66, 347 s, equal to 2.6.2's step on every sheet (the flag, AI's verdict, Correction, the
+  values, the unclear ones named); the full template's Google batch Rs 4.01, 323 s, the same tokens as 2.6.2's step, the
+  contact values, AI's verdicts and the 13 corrected values equal. The re-send guard, on copies of those two runs, the
+  package with a dummy key and a stand-in Google that records every connection and refuses it: a send without
+  `resend: true` refused (409, "Not sent. AI has already read this batch: ..."), nothing reached the stand-in, no file
+  and no batch changed; the control with `resend: true` reached `generativelanguage.googleapis.com`, then cancelled,
+  the earlier answers still in. The AI key in none of the 1,203 files the check wrote.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
