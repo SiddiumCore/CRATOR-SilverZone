@@ -44,6 +44,7 @@ import {
 	followJob,
 	forgetRun,
 	getAiBatch,
+	getAiResend,
 	listRuns,
 	openRun,
 	openRunPath,
@@ -57,6 +58,7 @@ import {
 	startRunHandwriting,
 	undoBulkEdit,
 	type AiBatch,
+	type AiResendWhat,
 	type BulkAction,
 	type BulkResult,
 	type HandwritingJobResult,
@@ -77,7 +79,8 @@ import {
 import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
 import { ScanMovesStatus } from "../components/ScanMoves";
-import { batchProgress } from "../lib/aiBatch";
+import { batchProgress, checksText } from "../lib/aiBatch";
+import { doneLines, errorsLine, failedWords, partlyAnswered, resendQuestion, stillUnsureLine } from "../lib/aiResend";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { hiddenOf, titlesOf, toLayout } from "../lib/resultColumns";
@@ -1931,12 +1934,12 @@ function ReviewView({
 	 * chooses the reader (it becomes the batch's reader): "template" reads each box as set in the
 	 * template (the boxes set to AI with AI, the boxes set to Offline offline), "local" everything offline.
 	 */
-	const readHandwriting = async (again = false, engine?: "local" | "template" | "ai-unsure") => {
+	const readHandwriting = async (again = false, engine?: "local" | "template" | "ai-unsure", resend = false) => {
 		if (hwStarting.current) return; // the second click of a double click
 		hwStarting.current = true;
 		let job: Job;
 		try {
-			job = await startRunHandwriting(dir, prefs.infoThreads, prefs.formats, again, engine);
+			job = await startRunHandwriting(dir, prefs.infoThreads, prefs.formats, again, engine, resend);
 		} catch (error) {
 			if (isLicenceBlocked(error)) return;
 			// Already running (started from another window): follow that reading instead.
@@ -1953,10 +1956,79 @@ function ReviewView({
 		await followHandwriting(job);
 	};
 
+	/**
+	 * A send that would ask AI again about sheets that already have its answers (ADR-071): the agent says what AI already
+	 * read, how many sheets would go and about what that costs; the question's default is Cancel. `send` runs only on a yes,
+	 * and its request says resend: true (the agent refuses a re-send without it). An agent that finds no AI answer after all
+	 * (the screen was older than the run) gets the ordinary question (`ordinary`).
+	 */
+	const confirmResend = async (what: AiResendWhat, send: () => void, ordinary: () => void) => {
+		let plan;
+		try {
+			plan = await getAiResend(dir, what);
+		} catch (error) {
+			toast("error", "Could not work out what would be sent to AI", errorMessage(error));
+			return;
+		}
+		if (!plan.already) {
+			ordinary();
+			return;
+		}
+		const question = resendQuestion(plan);
+		const ok = await confirm({
+			title: question.title,
+			body: (
+				<div className="col gap-2">
+					{question.lines.map((line) => (
+						<p key={line}>{line}</p>
+					))}
+				</div>
+			),
+			confirmLabel: question.confirmLabel,
+			danger: question.danger,
+		});
+		if (ok) send();
+	};
+
+	/** The sheets the run's finished batch could not read (ADR-071): they have no AI answer; read at once, nothing else. */
+	const readFailed = async (failed: NonNullable<AiBatch["failedRead"]>) => {
+		const words = failedWords(failed);
+		const ok = await confirm({
+			title: `Read ${failed.sheets === 1 ? "the sheet" : `the ${formatNumber(failed.sheets)} sheets`} AI could not read?`,
+			body: (
+				<div className="col gap-2">
+					<p>{words.line}</p>
+					<p>
+						{failed.sheets === 1 ? "It has" : "They have"} no AI answer yet: {failed.sheets === 1 ? "it is" : "they are"} read with AI now, at once and at the full price (about ₹{formatNumber(failed.costInr)}). No other sheet is sent.
+					</p>
+				</div>
+			),
+			confirmLabel: words.button.replace(/ \(about .*\)$/, ""),
+		});
+		if (!ok) return;
+		setSendingBatch(true);
+		try {
+			const answer = await startAiBatch(dir, prefs.infoThreads, prefs.formats, { failed: true });
+			setAiBatch(answer.batch);
+		} catch (error) {
+			if (!isLicenceBlocked(error)) toast("error", "Could not read those sheets with AI", errorMessage(error));
+		} finally {
+			setSendingBatch(false);
+		}
+	};
+
 	const confirmAiUnsure = async (hw: RunHandwriting) => {
 		const boxes = hw.unsureBoxes ?? 0;
 		const sheets = hw.unsureSheets ?? 0;
 		if (!boxes || !sheets) return;
+		if (summary?.aiDone) {
+			void confirmResend("unsure", () => void readHandwriting(false, "ai-unsure", true), () => void askAiUnsure(boxes, sheets));
+			return;
+		}
+		await askAiUnsure(boxes, sheets);
+	};
+
+	const askAiUnsure = async (boxes: number, sheets: number) => {
 		const ok = await confirm({
 			title: `Read ${formatNumber(boxes)} unsure handwriting ${boxes === 1 ? "box" : "boxes"} with AI?`,
 			body: (
@@ -1981,6 +2053,14 @@ function ReviewView({
 	/** Send the batch to AI in a Google batch (half price; owner, 9 November 2026): every sheet's boxes set to
 	 * AI go to Google, which answers later; CRATOR asks every 30 seconds while it reads and then writes the result files. */
 	const confirmAiBatch = async (hw: RunHandwriting) => {
+		if (summary?.aiDone) {
+			void confirmResend("batch", () => void sendAiBatch(true), () => void askAiBatch(hw));
+			return;
+		}
+		await askAiBatch(hw);
+	};
+
+	const askAiBatch = async (hw: RunHandwriting) => {
 		const names = hw.aiBoxes ?? [];
 		const ok = await confirm({
 			title: "Send this batch to AI in a Google batch?",
@@ -1997,9 +2077,14 @@ function ReviewView({
 			confirmLabel: "Send to Google",
 		});
 		if (!ok) return;
+		await sendAiBatch(false);
+	};
+
+	/** `resend`: confirmed for a run that already has AI's answers (ADR-071); the first send's request is as before. */
+	const sendAiBatch = async (resend: boolean) => {
 		setSendingBatch(true);
 		try {
-			const answer = await startAiBatch(dir, prefs.infoThreads, prefs.formats);
+			const answer = await startAiBatch(dir, prefs.infoThreads, prefs.formats, resend ? { resend: true } : undefined);
 			setAiBatch(answer.batch);
 		} catch (error) {
 			if (!isLicenceBlocked(error)) toast("error", "Could not send the batch to AI", errorMessage(error));
@@ -2047,6 +2132,16 @@ function ReviewView({
 	 * again), "local" (everything offline), or none = the batch's reader (an older agent).
 	 */
 	const confirmReading = async (hw: RunHandwriting, engine?: "local" | "template") => {
+		// ADR-071: every sheet read again with AI, on a run that already has AI's answers: the agent's count and cost first.
+		const paidAgain = engine === "template" ? !hw.aiBoxes || hw.aiBoxes.length > 0 : !engine && hw.engines.includes("gemini");
+		if (summary?.aiDone && paidAgain && (hw.read || hw.done + hw.failed > 0)) {
+			void confirmResend("template", () => void readHandwriting(true, engine, true), () => void askReading(hw, engine));
+			return;
+		}
+		await askReading(hw, engine);
+	};
+
+	const askReading = async (hw: RunHandwriting, engine?: "local" | "template") => {
 		const counts = summary?.summary.counts ?? { total: hw.sheets, error: 0 };
 		const aiOnly = (hw.aiOnly ?? []).map((zone) => zone.name);
 		// An older agent does not name the boxes set to AI: the dialog then says it without counting them.
@@ -2237,6 +2332,12 @@ function ReviewView({
 	const batchActive = aiBatchActive(aiBatch);
 	// An agent that knows Google batches sends "aiBatch" with the summary; a batch can go when a box is set to AI or a value is unsure.
 	const canBatch = summary.aiBatch !== undefined && Boolean(hw?.read) && !batchActive && ((hw?.aiBoxes ?? []).length > 0 || hwUnsureBoxes > 0);
+	// ADR-071: what AI already read in this run. Results says so (when, how many sheets, the cost); a send that would ask AI
+	// again is only in the menu, and asks first with the count and the cost (Cancel the default). Nothing here is a plain
+	// button that pays again.
+	const aiDone = summary.aiDone ?? null;
+	const failedRead = aiBatch?.state === "done" ? aiBatch.failedRead ?? null : null;
+	const errorSheets = summary.statusCounts?.error ?? summary.summary.counts.error ?? 0;
 
 	return (
 		<div className="page full">
@@ -2294,7 +2395,15 @@ function ReviewView({
 							<div className="review-counts">
 								<span className="badge ok">{formatNumber(counts.ok)} OK</span>
 								<span className="badge review">{formatNumber(counts.review)} to review</span>
-								{counts.error > 0 && <span className="badge error">{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}</span>}
+								{counts.error > 0 && (
+									<span
+										className="badge error"
+										data-tip="Error sheets: scan problems"
+										data-tip-desc="The corner markers were not found, the alignment is unsure, or the image could not be opened. AI cannot read these sheets: correct them on this screen or scan them again."
+									>
+										{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}
+									</span>
+								)}
 							</div>
 							{hwRunning ? (
 								<>
@@ -2382,7 +2491,7 @@ function ReviewView({
 									</>
 								)}
 							</Menu>
-							{((hw?.read && hwAgain.length > 0) || canBatch) && (
+							{((hw?.read && hwAgain.length > 0) || canBatch || (aiDone && hw && hwUnsureBoxes > 0)) && (
 								<Menu
 									trigger={(props) => (
 										<IconButton label="More actions" {...props}>
@@ -2394,13 +2503,25 @@ function ReviewView({
 										<>
 											{canBatch && hw && (
 												<button type="button" disabled={Boolean(hwRunning) || sendingBatch} onClick={() => (close(), offerAiBatch(hw))}>
-													<CloudArrowUp size={15} /> Send to AI in a Google batch (half price)…
+													<CloudArrowUp size={15} /> {aiDone ? "Send the whole batch to Google again (paid)…" : "Send to AI in a Google batch (half price)…"}
+												</button>
+											)}
+											{aiDone && hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && (
+												<button type="button" disabled={Boolean(hwRunning) || hwBusy || batchActive} onClick={() => (close(), offerAiUnsure(hw))}>
+													<Signature size={15} /> Read the unsure sheets with AI again (paid)…
 												</button>
 											)}
 											{hw?.read &&
 												hwAgain.map((engine) => (
 													<button key={engine ?? "again"} type="button" disabled={Boolean(hwRunning) || batchActive} onClick={() => (close(), void confirmReading(hw, engine))}>
-														<Signature size={15} /> {engine === "template" ? "Read the boxes set to AI with AI…" : engine === "local" ? "Read handwriting again offline…" : "Read handwriting again…"}
+														<Signature size={15} />{" "}
+														{engine === "template"
+															? aiDone
+																? "Read the boxes set to AI with AI again (paid)…"
+																: "Read the boxes set to AI with AI…"
+															: engine === "local"
+																? "Read handwriting again offline…"
+																: "Read handwriting again…"}
 													</button>
 												))}
 										</>
@@ -2412,7 +2533,36 @@ function ReviewView({
 				)}
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
-			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
+			{aiBatch && !(aiDone && aiBatch.state === "done") && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
+			{aiDone && (
+				<Notice
+					tone="success"
+					title="AI's answers are in."
+					action={
+						failedRead && !batchActive && !hwBusy ? (
+							<Button size="sm" icon={<Signature size={14} />} onClick={() => void readFailed(failedRead)} loading={sendingBatch} disabled={selecting}>
+								{failedWords(failedRead).button}
+							</Button>
+						) : undefined
+					}
+				>
+					<div className="col gap-1 ai-done">
+						{doneLines(aiDone).map((line) => (
+							<span key={line}>{line}</span>
+						))}
+						{aiBatch?.state === "done" && aiBatch.mode === "failed" && <span>{doneText(aiBatch)}</span>}
+						{failedRead && aiBatch?.mode !== "failed" && <span>{failedWords(failedRead).line}</span>}
+						{aiBatch?.state === "done" &&
+							aiBatch.mode !== "failed" &&
+							checksText(aiBatch).map((line) => (
+								<span key={line} className="secondary-text">
+									{line}
+								</span>
+							))}
+						{errorSheets > 0 && <span>{errorsLine(errorSheets)}</span>}
+					</div>
+				</Notice>
+			)}
 			{!exporting && finishNotice(summary.finish) && (
 				<Notice tone={summary.finish?.state === "running" || summary.finish?.state === "reading" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
 			)}
@@ -2427,7 +2577,13 @@ function ReviewView({
 					This batch could not be confirmed. Contact CRATOR support, or use a full licence to evaluate it.
 				</Notice>
 			)}
-			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && !batchActive && (
+			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && !batchActive && aiDone && (
+				<div className="hw-strip" role="note">
+					<Info size={15} weight="fill" aria-hidden />
+					<span className="grow">{stillUnsureLine(hwUnsureBoxes, hwUnsureSheets, partlyAnswered(aiDone))}</span>
+				</div>
+			)}
+			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && !batchActive && !aiDone && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
 					<span className="grow">
@@ -2450,7 +2606,7 @@ function ReviewView({
 					</Button>
 				</div>
 			)}
-			{hw && hwAiOnly.length > 0 && !hwRunning && !selecting && !batchActive && (
+			{hw && hwAiOnly.length > 0 && !hwRunning && !selecting && !batchActive && !aiDone && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
 					<span className="grow">

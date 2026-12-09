@@ -138,6 +138,64 @@ def active(state: Optional[Dict[str, Any]]) -> bool:
     return bool(state) and state.get("state") not in FINISHED
 
 
+def at_once(state: Dict[str, Any]) -> bool:
+    """Every request of the batch is read at once, at the full price, never sent to Google: a run's correction windows
+    after a reading with AI (ADR-068, mode "now"), or the sheets a finished batch could not read (ADR-071, mode "failed")."""
+    return state.get("mode") in ("now", "failed")
+
+
+def failed_sheets(state: Optional[Dict[str, Any]]) -> Dict[str, List[int]]:
+    """The sheets a finished (done) batch could not read with AI (ADR-071): ``boxes``, the sheet numbers whose boxes got no
+    answer from Google nor at once; ``windows``, those whose correction window or its corrected values got none (the
+    window is asked again, then its values). Empty for a batch that is not done (a cancelled one left them on purpose)."""
+    boxes, windows = set(), set()
+    if state and state.get("state") == "done":
+        for part in state.get("parts") or []:
+            for key in part.get("failed") or []:
+                found = re.fullmatch(r"s(\d+)([cv]?)", str(key))
+                if found:
+                    (windows if found.group(2) else boxes).add(int(found.group(1)))
+    return {"boxes": sorted(boxes), "windows": sorted(windows)}
+
+
+def failed_read(state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """What reading the sheets a finished batch could not read would send (ADR-071): how many sheets, and about what it
+    costs at once (a box request a sheet; a window and its values request a sheet). None: there are none."""
+    found = failed_sheets(state)
+    sheets = len(set(found["boxes"]) | set(found["windows"]))
+    if not sheets:
+        return None
+    usd = ai_batch.estimate_usd(len(found["boxes"]) + 2 * len(found["windows"]), batch=False)
+    return {"sheets": sheets, "costUsd": round(usd, 4), "costInr": ai_batch.about_rupees(usd)}
+
+
+def added_to_record(before: Dict[str, Any], state: Dict[str, Any], result: Dict[str, Any]) -> Dict[str, Any]:
+    """The run's record of its batch (run.json ``handwriting.aiBatch``) after the sheets it could not read were read at
+    once (ADR-071, mode "failed"): the same batch, its counts and cost grown; ``failed`` what is still not read;
+    ``failedRead`` what this reading read and cost."""
+    record = dict(before)
+    for name, add in (("sheetsRead", result["sheets"]), ("valuesFromAi", result["values"]), ("readNow", result["now"])):
+        record[name] = int(before.get(name) or 0) + int(add)
+    only = state.get("only") or {}
+    if only.get("boxes"):
+        record["failed"] = int(result["failed"])
+    record["costUsd"] = round(float(before.get("costUsd") or 0.0) + float(result["costUsd"]), 4)
+    if "checks" in result:
+        record["correctionChecks"] = int(before.get("correctionChecks") or 0) + int(result["checks"])
+        record["correctionMarked"] = int(before.get("correctionMarked") or 0) + int(result.get("checksMarked", 0))
+    if "valueSheets" in result:
+        for name, field in (("correctionValues", "valueSheets"), ("correctionValuesNone", "valuesNone"), ("correctionValuesUnclear", "valuesUnclear")):
+            record[name] = int(before.get(name) or 0) + int(result.get(field, 0))
+    if only.get("windows"):  # the windows asked again: what is still not read is this reading's
+        record.pop("correctionValuesNotRead", None)
+        if result.get("valuesNotRead"):
+            record["correctionValuesNotRead"] = result["valuesNotRead"]
+    record["failedRead"] = {"id": state.get("id"), "when": now_text(), "boxes": len(only.get("boxes") or []),
+                            "windows": len(only.get("windows") or []), "sheets": int(result["sheets"]),
+                            "failed": int(result["failed"]), "costUsd": float(result["costUsd"])}
+    return record
+
+
 def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, checking: bool = False, cancelling: bool = False) -> Optional[Dict[str, Any]]:
     """What the screens show of a batch (the Results list, the review screen, the Process screen)."""
     if not state:
@@ -195,6 +253,10 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
         **({"checks": int(state.get("checks") or 0), "checksNotSent": int(state.get("checksNotSent") or 0)} if "checks" in state else {}),
         **({"values": int(state.get("values") or 0)} if "values" in state else {}),
         **({"mode": "now"} if state.get("mode") == "now" else {}),
+        # ADR-071: a batch that read only the sheets the run's finished batch could not read, at once
+        **({"mode": "failed"} if state.get("mode") == "failed" else {}),
+        # ADR-071: a finished batch's sheets AI could not read (offered on their own on Results), and what reading them costs
+        **({"failedRead": failed_read(state)} if failed_read(state) else {}),
         # ADR-070: a corrections-only template's batch: correction windows only, no sheet of boxes (the screens count windows)
         **({"windowsOnly": True} if state.get("windowsOnly") else {}),
         "parts": len(parts),
@@ -532,9 +594,11 @@ class AiBatches:
         """Pack the run's sheets for Google and send them (in the background); the batch's state. ``mode`` "now" (ADR-068:
         a run that read its boxes with AI while reading): only its correction windows, read at once at the full price
         (never sent as a Google batch), then their corrected values the same way. ``windows_only`` (ADR-070: a
-        corrections-only template, no box): the batch holds correction windows only, and its state says so from the start."""
-        if mode not in ("batch", "now"):
-            raise ValueError("mode must be batch or now")
+        corrections-only template, no box): the batch holds correction windows only, and its state says so from the start.
+        ``mode`` "failed" (ADR-071): only the sheets the run's finished batch could not read (``failed_sheets``), read at
+        once; its answers are added to the run's record of that batch."""
+        if mode not in ("batch", "now", "failed"):
+            raise ValueError("mode must be batch, now or failed")
         from src.generic.patient_io import holding
 
         folder = Path(folder)
@@ -551,6 +615,9 @@ class AiBatches:
                 raise BatchBusy("This batch is already waiting for AI's answers from Google.")
             if self.handwriting_busy(folder):
                 raise BatchBusy("This batch's handwriting is being read now: send it to AI when that is done.")
+            only = failed_sheets(current) if mode == "failed" else None
+            if only is not None and not (only["boxes"] or only["windows"]):
+                raise BatchBusy("No sheet of this batch's last AI batch is left without AI's answer.")
             if current and current.get("id"):
                 shutil.rmtree(ai_batch.batch_root(folder) / str(current["id"]), ignore_errors=True)  # the large request files go
             cancel_path(folder).unlink(missing_ok=True)
@@ -560,8 +627,11 @@ class AiBatches:
                 "sheets": 0, "parts": [], "result": {}, "filesWritten": False, "warnings": [], "packStarted": time.time(),
                 **({"windowsOnly": True, "message": "Packing the correction windows for Google"} if windows_only else {}),
                 **({"mode": "now", "message": "Packing the correction windows for AI"} if mode == "now" else {}),
+                **({"mode": "failed", "message": "Packing the sheets AI could not read", "only": only} if only is not None else {}),
             }
             ai_batch.batch_root(folder).mkdir(parents=True, exist_ok=True)
+            if only is not None:  # the packing reads only these sheets (ai_batch.prepare_batch)
+                ai_batch.write_json(ai_batch.batch_root(folder) / state["id"] / ai_batch.ONLY_FILE, only)
             try:
                 self._add_index(folder)  # listed before its state says "packing": a list not written never loses the batch
             except OSError:
@@ -599,6 +669,8 @@ class AiBatches:
                 words = "Packing the sheets for Google"
                 if state.get("windowsOnly"):  # ADR-070: correction windows only
                     words = "Packing the correction windows for AI" if state.get("mode") == "now" else "Packing the correction windows for Google"
+                if state.get("mode") == "failed":  # ADR-071: the sheets the finished batch could not read
+                    words = "Packing the sheets AI could not read"
                 state.update(message=words, packStarted=time.time(), parts=[])
                 state.pop("errorFrom", None)
                 self._save(folder, state)
@@ -680,7 +752,7 @@ class AiBatches:
             state.update(
                 sheets=int(manifest.get("total") or 0) - int(manifest.get("notSent") or 0),
                 notSent=int(manifest.get("notSent") or 0),
-                parts=[self._new_part(part, manifest, now) for part in manifest.get("parts") or []],
+                parts=[self._new_part(part, manifest, at_once(state)) for part in manifest.get("parts") or []],
             )
             if manifest.get("checks"):  # correction windows sent to AI (ADR-066), counted apart from the sheets
                 state["checks"] = int(manifest.get("checks") or 0) - int(manifest.get("checksNotSent") or 0)
@@ -692,8 +764,9 @@ class AiBatches:
                     if not (now or manifest.get("windowsOnly")) else "No correction window to check with AI"
                 self._finish(folder, state, nothing=True)
                 return
-            state["state"] = "reading" if now else "sending"
+            state["state"] = "reading" if at_once(state) else "sending"
             state["message"] = "Checking the correction windows with AI now" if now \
+                else "Reading the sheets AI could not read, now" if state.get("mode") == "failed" \
                 else "Sending the correction windows to Google" if state.get("windowsOnly") else "Sending the sheets to Google"
             self._save(folder, state)
         except Exception as exc:
@@ -726,7 +799,7 @@ class AiBatches:
         between the two writes). Nothing for a batch that asks for no values, or that is being cancelled."""
         if not manifest.get("valueColumns"):
             return
-        now = state.get("mode") == "now"
+        now = at_once(state)
         parts = state.setdefault("parts", [])
         known = {int(part["part"]) for part in parts}
         missing = [part for part in manifest.get("parts") or [] if int(part["part"]) not in known and part.get("kind") == "correction-values"]
@@ -1234,6 +1307,8 @@ class AiBatches:
             values = sum(1 for key in keys if str(key).endswith("v"))
             state["message"] = (f"Reading the corrected values of {values:,} sheet{'s' if values != 1 else ''} with AI now" if values
                                 else f"Checking {len(keys):,} correction window{'s' if len(keys) != 1 else ''} with AI now")
+        elif state.get("mode") == "failed":  # ADR-071: the sheets the finished batch could not read, at once
+            state["message"] = f"Reading {len(keys):,} request{'s' if len(keys) != 1 else ''} of the sheets AI could not read, now (full price)"
         else:
             state["message"] = f"Reading {len(keys):,} sheet{'s' if len(keys) != 1 else ''} Google did not answer, now (full price)"
         self._save(folder, state)
@@ -1348,16 +1423,22 @@ class AiBatches:
             summary = runstore.read_summary(folder)
             previous = summary.get("handwriting") if isinstance(summary.get("handwriting"), dict) else {}
             updated = dict(previous)
-            updated["aiBatch"] = {
-                "id": state.get("id"), "sheetsRead": result["sheets"], "valuesFromAi": result["values"],
-                "readNow": result["now"], "failed": result["failed"], "costUsd": result["costUsd"],
-                "cancelled": cancelled, "when": now_text(),
-                **({"correctionChecks": result["checks"], "correctionMarked": result.get("checksMarked", 0)} if "checks" in result else {}),
-                **({"correctionValues": result["valueSheets"], "correctionValuesNone": result.get("valuesNone", 0),
-                    "correctionValuesUnclear": result.get("valuesUnclear", 0)} if "valueSheets" in result else {}),
-                **({"correctionValuesNotRead": result["valuesNotRead"]} if result.get("valuesNotRead") else {}),
-                **({"mode": "now"} if state.get("mode") == "now" else {}),
-            }
+            before = previous.get("aiBatch") if isinstance(previous.get("aiBatch"), dict) else None
+            if state.get("mode") == "failed" and before:
+                updated["aiBatch"] = added_to_record(before, state, result)  # ADR-071: the same batch's sheets, read now
+            else:
+                updated["aiBatch"] = {
+                    "id": state.get("id"), "sheetsRead": result["sheets"], "valuesFromAi": result["values"],
+                    "readNow": result["now"], "failed": result["failed"], "costUsd": result["costUsd"],
+                    "cancelled": cancelled, "when": now_text(),
+                    **({"correctionChecks": result["checks"], "correctionMarked": result.get("checksMarked", 0)} if "checks" in result else {}),
+                    **({"correctionValues": result["valueSheets"], "correctionValuesNone": result.get("valuesNone", 0),
+                        "correctionValuesUnclear": result.get("valuesUnclear", 0)} if "valueSheets" in result else {}),
+                    **({"correctionValuesNotRead": result["valuesNotRead"]} if result.get("valuesNotRead") else {}),
+                    **({"mode": "now"} if state.get("mode") == "now" else {}),
+                }
+                if before:  # ADR-071: a batch sent again keeps what the earlier one read and cost (8 December lost it)
+                    updated["aiBatch"]["earlier"] = list(before.get("earlier") or []) + [{k: v for k, v in before.items() if k != "earlier"}]
             record_in_summary(folder, updated)
             self.invalidate(folder)
 

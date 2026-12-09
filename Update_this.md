@@ -3334,6 +3334,66 @@ test without it.
 
 ---
 
+## 51. Once AI has read a run: say so, and never an easy second payment (a generic bug)
+
+### What the owner asked
+
+9 December 2026 (SilverZone 2.6.3, ADR-071, work package WP-G). On 8 December an office PC sent a bundle of 90,846 sheets
+to Google in one batch; Results then still showed the batch's unsure values with **Google batch** and **Read with AI**
+beside the error count, so the unsure sheets were read at once (6,930 sheets, full price) and the whole run went to Google
+a second time ($27.93) until the prepaid credit ran out: about Rs 3,000 for answers the run already had. The owner:
+"anyone can make this simple mistake ... It still said errors hai read with ai ... better communicate to the user."
+The main CRATOR has the same Results screen and the same Google batch (item 33 and after).
+
+### What was wrong
+
+After a finished batch the review screen offered the same paid buttons as before it (the unsure strip's **Google batch**
+and **Read with AI**, the menu's batch and "Read the boxes set to AI with AI"); "unsure" then means AI's own doubts. The
+only sentence saying AI had read the run was a strip that could be closed for good; no question said the sheets already
+had AI's answers, how many would go, or the cost, and Enter confirmed. The agent sent a second batch of the whole run on
+any request, and its record replaced the first's in `run.json`. Error sheets were never sent or counted (`batch_columns`,
+`unsure_columns`), but the screen did not say they are scan problems AI cannot read.
+
+### Behaviour
+
+- Once a run has AI's answers (its Google batch, its unsure sheets read at once, or a reading of the boxes set to AI with
+  AI: `run.json` only), Results shows a notice **AI's answers are in.** for as long as it has them: when, how many sheets,
+  the cost (measured, or *about* where CRATOR recorded none), the sheets AI could not read, and, when there are error
+  sheets, that they are scan problems AI cannot read (also the errors count's tooltip).
+- The sheets a finished batch could not read are offered on their own (**Read this sheet with AI (about ₹1)**): read at
+  once, only those, added to the batch's record; no re-send.
+- Nothing that pays again is a plain button: the unsure line says *still unsure after AI read them ... for a person*,
+  without buttons; the sends stay in the ⋯ menu marked *(paid)*, each behind a question with what AI already did, that
+  the sheets already have answers, how many would go and about what cost, Cancel the default. The agent refuses such a
+  send (409, in words with the count and the cost) unless the request says `resend: true`. First sends are as before.
+- Estimates: the product's price for 1,600 tokens in and 80 out a request (half in a batch), the screens' rupee rate,
+  rounded up and said "about"; the main CRATOR shows dollars or its own currency as it does today.
+
+### Code to port
+
+- `src/generic/ai_resend.py` (new: `answers_in`, `done_words`, `refusal`, `local_time`).
+- `src/generic/ai_batch.py`: `INR_PER_USD`, `REQUEST_TOKENS`, `estimate_usd`, `about_rupees`, `spent_rupees`, `ONLY_FILE`,
+  `read_only`, and the `only` filter in `prepare_batch`.
+- `src/generic/results_index.py`: `Index.count_sheets`.
+- `agent/ai_batches.py`: `at_once`, `failed_sheets`, `failed_read`, `added_to_record`; mode "failed" in `start`,
+  `_repack`, `_pack`, `_values_round`, `_merge_parts`; `brief()`'s `failedRead` and mode; `_finish` keeps an earlier
+  record under `earlier`.
+- `agent/api.py`: `ai_done` (the summary's `aiDone`), `resend_plan`, `refuse_resend`, `GET /api/runs/ai-resend`, the guard
+  in `POST /api/runs/ai-batch` (with `failed: true`) and in `start_handwriting(..., guard=True)` from
+  `POST /api/runs/handwriting`; `begin_ai_batch` mode "failed".
+- `web/src/lib/aiResend.ts` (new), `web/src/lib/aiBatch.ts` (`doneText` for mode "failed"), `web/src/api/platform.ts`
+  (`AiDone`, `AiResendPlan`, `getAiResend`, `startAiBatch`'s and `startRunHandwriting`'s optional fields: without them
+  the requests are byte for byte as before), `web/src/pages/ResultsPage.tsx` (the notice, the menu, the question).
+  The main CRATOR has no `Handwriting To Check` column (in-house): word the still-unsure line for its own files.
+
+### Verified
+
+SilverZone `tests/test_ai_resend.py`, `web/tests/AiResend.test.tsx`; a headless check of Results in the 8 December state;
+against 2.6.2, the same first sends (the Process screen's and Results', a run with a correction window, corrections only)
+give the same requests to Google byte for byte, the same results.csv and handwriting.jsonl, the same record.
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests

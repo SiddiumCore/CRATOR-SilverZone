@@ -1142,6 +1142,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             for key in [result_layout.fixed_key(item)]
         ]
 
+    def ai_done(summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """``ai_resend.answers_in`` with its words (ADR-071); None when AI has no answer in the run."""
+        from src.generic.ai_resend import answers_in, done_words
+
+        done = answers_in(summary)
+        return {**done, "words": done_words(done)} if done else None
+
     def summary_answer(folder: Path, summary: Dict[str, Any], batch: Any) -> Dict[str, Any]:
         """The parts of the summary that read no sheet."""
         meta = batch.meta
@@ -1182,6 +1189,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
             # Its Google batch (AI at half price): waiting, finished, or None.
             "aiBatch": ai_state,
+            # What AI already read in this run, when and at what cost (ADR-071): Results says so, and asks before a re-send.
+            "aiDone": ai_done(summary),
             # Every column of the result files in order, CRATOR's own among the template's (Column order).
             "resultColumns": result_columns(summary),
             "files": files,
@@ -1902,15 +1911,20 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if waiting:
             raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
         # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
-        return await run_in_threadpool(start_handwriting, folder, body)
+        return await run_in_threadpool(start_handwriting, folder, body, True)
 
-    def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
+    def start_handwriting(folder: Path, body: Dict[str, Any], guard: bool = False) -> Dict[str, Any]:
         """Start reading an existing run's handwriting as POST /runs/handwriting describes (``body``
         without ``dir``); the agent also calls it after a batch read offline whose unsure boxes are
-        to be sent to AI automatically (the Process screen's choice, owner, 1 November 2026)."""
+        to be sent to AI automatically (the Process screen's choice, owner, 1 November 2026).
+        ``guard`` (POST /runs/handwriting, ADR-071): a reading that would ask AI again about sheets that already have its
+        answers (the unsure sheets at once, or every sheet read again with AI) is refused unless ``resend`` is true."""
         again = body.get("again", False)
         if not isinstance(again, bool):
             raise _error(400, "again must be true or false.")
+        resend = body.get("resend", False)
+        if not isinstance(resend, bool):
+            raise _error(400, "resend must be true or false.")
         try:
             put_kept_answers_first(folder)  # paid answers a Read with AI could not put in: in first, never read again
         except RuntimeError as exc:
@@ -1959,6 +1973,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             api_key, _source = ctx.gemini_key()
             if not api_key:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
+        if guard and ai_zones and (ai_unsure or again) and not resend:
+            refuse_resend(folder, "unsure" if ai_unsure else "template", summary)  # ADR-071: never a silent second payment
         if ai_unsure:
             # From the batch's index, stopping at the first unsure box (ADR-056 stage 2: never the whole batch here).
             with indexes.use(folder, wait=ACTION_WAIT_S) as index:  # waits for a list being built while that goes on (ADR-060)
@@ -2189,13 +2205,80 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
+        for name in ("resend", "failed"):
+            if not isinstance(body.get(name, False), bool):
+                raise _error(400, f"{name} must be true or false.")
+        if body.get("failed"):
+            # ADR-071: only the sheets the run's finished batch could not read (they have no AI answer), read at once.
+            return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results", "failed")
+        if not body.get("resend"):
+            await run_in_threadpool(refuse_resend, folder, "batch")  # ADR-071: never a silent second payment
         # Off the event loop: the start may wait for the batch's list (its index) while it is being built (ADR-060).
         return await run_in_threadpool(begin_ai_batch, folder, body.get("formats"), body.get("infoThreads"), "results")
+
+    def resend_plan(folder: Path, what: str, summary: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """What a send of ``what`` (``ai_resend.WHAT``) would ask AI now (ADR-071): ``already``, what AI already read in the
+        run (None: nothing), ``sheets`` (counted as the send counts them; error sheets never), ``windows`` (a Google batch:
+        the correction windows the earlier batch checked), the estimated ``costUsd`` and ``costInr`` (rounded up)."""
+        from src.generic import ai_batch
+        from src.generic.ai_correction import ai_window
+        from src.generic.fields import compile_template
+        from src.generic.handwriting_plan import ai_unsure_zones, batch_columns
+
+        summary = runstore.read_summary(folder) if summary is None else summary
+        done = ai_done(summary)
+        try:
+            meta = compile_template(read_template(template_file(folder / ".crator" / "template"))).get("crator") or {}
+        except TemplateLocked:
+            raise
+        except Exception:
+            raise _error(400, "The template saved with this run could not be read.") from None
+        earlier = (done or {}).get("batch") or {}
+        windows = values = 0
+        with indexes.use(folder, wait=ACTION_WAIT_S) as index:
+            if what == "batch":
+                zones = ai_unsure_zones(meta)
+                sheets = index.count_sheets(lambda sheet: bool(batch_columns(sheet, zones))) if zones else 0
+                if ai_window(meta) is not None:  # not in the index: as many as the earlier batch checked
+                    windows, values = int(earlier.get("windows") or 0), int(earlier.get("values") or 0)
+                usd = ai_batch.estimate_usd(sheets + windows + values, batch=True)
+            elif what == "unsure":
+                sheets = index.unsure()[1]
+                usd = ai_batch.estimate_usd(sheets, batch=False)
+            else:  # every sheet that was read, once (the dialog's "up to N AI requests")
+                counts = index.counts()
+                sheets = max(0, int(counts.get("total") or 0) - int(counts.get("error") or 0))
+                usd = ai_batch.estimate_usd(sheets, batch=False)
+        return {"what": what, "already": done, "sheets": sheets, "windows": windows, "costUsd": round(usd, 4),
+                "costInr": ai_batch.about_rupees(usd)}
+
+    def refuse_resend(folder: Path, what: str, summary: Optional[Dict[str, Any]] = None) -> None:
+        """409 when the run already has AI's answers and the request does not say ``resend: true`` (ADR-071): a stale screen
+        or a script never pays twice by accident. The words say why, how many sheets and about what cost."""
+        from src.generic.ai_resend import answers_in, refusal
+
+        summary = runstore.read_summary(folder) if summary is None else summary
+        done = answers_in(summary)
+        if not done:
+            return
+        plan = resend_plan(folder, what, summary)
+        raise _error(409, refusal(done, plan["sheets"], plan["costInr"], plan["windows"], what))
+
+    @router.get("/runs/ai-resend")
+    def ai_resend(dir: str, what: str = "batch"):
+        """What a send to AI would ask again, before the screen asks (ADR-071). Reads only: never sends anything."""
+        from src.generic.ai_resend import WHAT
+
+        folder = known_run(dir)
+        if what not in WHAT:
+            raise _error(400, f"what must be one of {', '.join(WHAT)}.")
+        return resend_plan(folder, what)
 
     def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str, mode: str = "batch") -> Dict[str, Any]:
         """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
         "Google batch" choice when a batch is done); raises an HTTP error when it cannot start. ``mode`` "now" (ADR-068,
-        the Process screen after a run read with AI while reading): only the correction windows, read at once."""
+        the Process screen after a run read with AI while reading): only the correction windows, read at once. ``mode``
+        "failed" (ADR-071, Results): only the sheets the run's finished batch could not read, at once."""
         from src.generic.fields import compile_template
         from src.generic.handwriting_plan import ai_unsure_zones, batch_columns
 
@@ -2226,7 +2309,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         if not scans_reachable(folder):
             raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
-        if mode != "now" and not windows_only:  # the windows flagged are known to the packing (none: "nothing to send")
+        if mode == "batch" and not windows_only:  # the windows flagged are known to the packing (none: "nothing to send")
             # From the index, stopping at the first (ADR-056 stage 2); waits for a list being built while that goes on: right
             # after a run the list is built (45 s at 1 lakh here, minutes on a slow PC) and the Google batch must not give up
             # (ADR-060).

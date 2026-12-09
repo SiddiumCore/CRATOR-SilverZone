@@ -1054,6 +1054,17 @@ class Index:
                     return True
             last = rows[-1][0]
 
+    def count_sheets(self, test: Callable[[Dict[str, Any]], Any]) -> int:
+        """How many sheets ``test`` holds for, as Results shows them (streamed from the index; ADR-071: the sheets a send
+        to AI would ask, counted before it is confirmed)."""
+        last, found = -1, 0
+        while True:
+            rows = self.conn.execute("SELECT i, final FROM sheets WHERE i>? ORDER BY i LIMIT 2000", (last,)).fetchall()
+            if not rows:
+                return found
+            found += sum(1 for _i, blob in rows if test(_unpack(blob)))
+            last = rows[-1][0]
+
     def counts(self, stats: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
         """``runstore.write_current_counts``'s counts (counts.json) from the status counts, not from every sheet."""
         status_counts = (stats or self.stats())["statusCounts"]

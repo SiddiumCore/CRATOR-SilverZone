@@ -179,6 +179,14 @@ export function doneText(batch: AiBatch): string {
 		if (result.costUsd) lines.push(`Cost about ${costText(result.costUsd)}${batch.mode === "now" ? " (read at once, at the full price)" : ""}.`);
 		return lines.join(" ") || "No correction window to check with AI.";
 	}
+	// ADR-071: only the sheets the run's finished batch could not read, read at once.
+	if (batch.mode === "failed") {
+		const parts = result.sheets ? [`AI read ${plural(result.sheets, "sheet")} it could not read before (${plural(result.values, "value")} from AI), at once.`] : [];
+		if (result.failed) parts.push(`${plural(result.failed, "sheet")} still could not be read with AI and ${result.failed === 1 ? "keeps its" : "keep their"} offline readings.`);
+		parts.push(...checksText(batch));
+		if (result.costUsd) parts.push(`Cost about ${costText(result.costUsd)} (read at once, at the full price).`);
+		return parts.join(" ");
+	}
 	const parts = [`AI read ${plural(result.sheets, "sheet")} (${plural(result.values, "value")} from AI).`];
 	if (result.now) parts.push(`${plural(result.now, "sheet")} Google did not answer ${result.now === 1 ? "was" : "were"} read at once, at the full price.`);
 	if (result.failed) parts.push(`${plural(result.failed, "sheet")} could not be read with AI and ${result.failed === 1 ? "keeps its" : "keep their"} offline readings.`);

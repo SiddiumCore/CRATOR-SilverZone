@@ -58,6 +58,16 @@ REQUEST_BYTES = 18 * 1024 * 1024
 # US dollars per million tokens (Google's price page, 9 November 2026): a batch costs half.
 PRICES = {"gemini-3.1-flash-lite": {"in": 0.25, "out": 1.50}}
 BATCH_DISCOUNT = 0.5
+# Rupees for a dollar in the costs the screens show (web/src/lib/aiBatch.ts INR_PER_USD: keep them equal). Google's bill
+# in rupees ran about 5% higher (about Rs 99 a dollar on 8 December 2026): an estimate before a paid send is rounded up
+# and said "about" (``about_rupees``, ADR-071).
+INR_PER_USD = 94
+# One request's tokens, for the estimate shown before a paid send (ADR-071): the office PC's Google batch of 8 December
+# 2026 (90,780 sheets of the owner's contact box, 1,545 tokens in and 77 out a request), rounded up.
+REQUEST_TOKENS = {"in": 1600, "out": 80}
+# A batch that reads only some sheets (ADR-071: the sheets a finished batch could not read): their numbers, written in the
+# batch's folder before it is packed: {"boxes": [sheet numbers], "windows": [sheet numbers]}.
+ONLY_FILE = "only.json"
 
 
 def now_text() -> str:
@@ -164,6 +174,37 @@ def cost_usd(model: str, tokens_in: int, tokens_out: int, batch: bool) -> float:
     return total * (BATCH_DISCOUNT if batch else 1.0)
 
 
+def estimate_usd(requests: int, batch: bool, model: str = "") -> float:
+    """About what ``requests`` AI requests cost (``REQUEST_TOKENS`` each), in a Google batch (half price) or at once."""
+    count = max(0, int(requests))
+    return cost_usd(model, count * REQUEST_TOKENS["in"], count * REQUEST_TOKENS["out"], batch)
+
+
+def about_rupees(usd: float) -> int:
+    """The rupees of a screen's "about Rs X" before a paid send: rounded UP to two significant figures (2,625 -> 2,700,
+    47.3 -> 48), at least 1 (ADR-071: Google's bill in rupees runs a little higher than ``INR_PER_USD``)."""
+    import math
+
+    rupees = max(0.0, float(usd)) * INR_PER_USD
+    if rupees <= 1:
+        return 1
+    step = 10 ** max(0, len(str(int(rupees))) - 2)
+    return int(math.ceil(rupees / step - 1e-9) * step)
+
+
+def spent_rupees(usd: float) -> int:
+    """The rupees of a cost AI's answers already had (measured: rounded, not up)."""
+    return int(round(max(0.0, float(usd)) * INR_PER_USD))
+
+
+def read_only(batch_dir: Path) -> Optional[Dict[str, set]]:
+    """The sheets a batch reads when it reads only some (``ONLY_FILE``): {"boxes": set, "windows": set}, or None (all)."""
+    data = read_json(Path(batch_dir) / ONLY_FILE)
+    if data is None:
+        return None
+    return {kind: {int(item) for item in data.get(kind) or []} for kind in ("boxes", "windows")}
+
+
 # --------------------------------------------------------------------------- packing (the worker)
 
 
@@ -215,6 +256,10 @@ def prepare_batch(
 
     window = ai_correction.ai_window(meta)  # ADR-066: the window of a sheet the finder sends goes to AI, a request of its own
     checks = [sheet for sheet in sheets if ai_correction.asked(sheet)] if window is not None else []
+    only = read_only(batch_dir)
+    if only is not None:  # ADR-071: only the sheets a finished batch could not read (their boxes, their windows)
+        selected = [item for item in selected if int(item[0]["i"]) in only["boxes"]]
+        checks = [sheet for sheet in checks if int(sheet["i"]) in only["windows"]]
     total = len(selected)
     manifest: Dict[str, Any] = {
         "format": 1, "model": GEMINI_MODEL, "created": now_text(), "run": str(summary.get("created") or ""),

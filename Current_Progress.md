@@ -32,8 +32,9 @@ Read this file first when continuing the project. It contains the current design
   superseded, never signed); 2.5.1 published on 24 November 2026, 00:27 IST (build `2.5.1-8c4b87e-20261123T182205Z`);
   2.6.0 published on 29 November 2026, 18:09 IST (build `2.6.0-9def441-20261129T112435Z`; the ZIP, the Setup and
   `release.json` equal to GitHub's digests, the signature verified); 2.6.1 published on 1 December 2026, 12:33 IST
-  (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 compiled on 6 December 2026 (build
-  `2.6.2-dffd3e1-20261206T102808Z`), checked, waiting for the owner's signing.
+  (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
+  `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 (ADR-071: AI's answers said plainly, no easy second
+  payment, unattended signing) in source on branch `wp-g`, 9 December 2026.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -562,6 +563,23 @@ Read this file first when continuing the project. It contains the current design
     flagged set, Correction, FILE, Folder and the barcodes equal to the full template's), and two real AI steps on the
     same 100 EBDL006 sheets, Rs 5.67 in all: Corrections_Only (windows only, Rs 1.66) and the full template (Rs 4.01),
     each equal to 2.6.1's step on every sheet. Waiting for the owner's signing.
+  - **2.6.3: AI's answers said plainly, no easy second payment, unattended signing (9 December 2026, branch `wp-g` from
+    `378da78`; [[Knowledge/CRATOR/05_Decisions/ADR-071 - AI Answers Said Plainly, No Easy Second Payment|ADR-071]]).**
+    8 December, office PC: after the Google batch of a 90,846-sheet bundle was done (90,779 read, 1 failed), Results still
+    showed its unsure values with **Google batch** and **Read with AI** beside the error count; 6,930 unsure sheets were read
+    at once and the whole run went to Google again ($27.93) until the prepaid credit ran out (about Rs 3,000 wasted).
+    Reproduced on 2.6.2 with a private agent and the stand-in Google (the second batch re-sent every sheet, the same keys,
+    and its record replaced the first). Now: a notice **AI's answers are in.** (when, sheets, cost; the sheets AI could
+    not read; error sheets named scan problems AI cannot read); the sheets AI could not read offered on their own (**Read
+    this sheet with AI (about ₹1)**, at once, only those, added to the batch's record); every send that would pay again only
+    in the ⋯ menu, marked *(paid)*, behind a question with what AI already did, the count and the cost (rounded up), Cancel
+    the default; the agent refuses such a send without `resend: true`; an earlier batch's record is kept under `earlier`.
+    First sends, readings, files, the Process tab and corrections only: 0 differences against 2.6.2 (request lines,
+    results.csv, handwriting.jsonl, record, state; first-send screens and request bodies). Unattended signing:
+    `release_build.py` takes the passphrase from `CRATOR_Signing` (process, then the user's registry), stops at once when
+    it does not open the key, asks as before without it; `Publish-CRATOR.ps1 -Unattended` (no prompt or pause, the
+    variable only for the signing step, a log next to the evidence, the passphrase never in it). Generic: `Update_this.md`
+    item 51.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

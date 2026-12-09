@@ -324,8 +324,12 @@ export type AiBatch = {
 	/** Their corrected values (ADR-068): requests made for the windows AI marked, in a second round; missing when the
 	 * template names no value column. */
 	values?: number;
-	/** "now" (ADR-068): a run read with AI while reading; its windows (then their values) are read at once, not at Google. */
-	mode?: "now";
+	/** "now" (ADR-068): a run read with AI while reading; its windows (then their values) are read at once, not at Google.
+	 * "failed" (ADR-071): only the sheets the run's finished batch could not read, read at once. */
+	mode?: "now" | "failed";
+	/** A finished (done) batch's sheets AI could not read (ADR-071): how many, and about what reading them at once costs.
+	 * Missing when there are none (and from older agents). */
+	failedRead?: { sheets: number; costUsd: number; costInr: number };
 	/** ADR-070: the batch of a corrections-only template (no handwriting box): correction windows only, no sheet of boxes;
 	 * the screens count and name windows. Missing for every other batch. */
 	windowsOnly?: boolean;
@@ -376,6 +380,26 @@ export type AiBatch = {
 	warnings: string[];
 	cancelRequested: boolean;
 };
+
+/** What AI already read in a run (ADR-071, src/generic/ai_resend.py): a Google batch (or a run's correction windows read at
+ * once, mode "now"), the unsure sheets read at once, the boxes set to AI read by a reading. Times are ISO texts; a cost
+ * CRATOR did not record is `estimated` (one request a sheet at the full price). `words`: the agent's sentence. */
+export type AiDone = {
+	batch?: {
+		when: string | null; sheets: number; windows: number; values: number; failed: number; readNow: number; costUsd: number; costInr: number; mode: "batch" | "now"; cancelled: boolean;
+		/** Batches of the run sent before this one (a confirmed re-send): their money was spent too. */
+		earlier?: Array<{ when: string | null; sheets: number; windows?: number; costUsd: number; costInr: number; mode?: "batch" | "now"; cancelled?: boolean }>;
+		/** The latest batch, sent again, read nothing (cancelled before any answer): this one is the last that read. */
+		noAnswer?: { when: string | null; cancelled: boolean };
+	};
+	unsure?: { when: string | null; sheets: number; costUsd: number; costInr: number; estimated: true };
+	reading?: { when: string | null; sheets: number; boxes: string[]; costUsd: number; costInr: number; estimated: true };
+	words: string;
+};
+
+/** What a send to AI would ask again (GET /api/runs/ai-resend, ADR-071): read before the screen asks. */
+export type AiResendWhat = "batch" | "unsure" | "template";
+export type AiResendPlan = { what: AiResendWhat; already: AiDone | null; sheets: number; windows: number; costUsd: number; costInr: number };
 
 export type AiBatchStages = {
 	total: number;
@@ -464,6 +488,8 @@ export type RunSummary = {
 	aiBatch?: AiBatch | null;
 	/** Its Google batch's state could not be read just now (aiBatch null): the screen asks for it again. */
 	aiBatchUnread?: boolean;
+	/** What AI already read in this run (ADR-071): null when nothing (older agents: missing). */
+	aiDone?: AiDone | null;
 	/** Every column of the result files in order, CRATOR's own among the template's (older agents: missing). */
 	resultColumns?: ResultColumn[];
 	files: Record<string, string>;
@@ -569,9 +595,13 @@ export const openRun = (body: { dir?: string; pick?: boolean }) => {
 export const forgetRun = (dir: string) => sendJson<{ ok: boolean }>("/api/runs/forget", { dir });
 /** Name a batch ("" removes the name); the folder and the result files keep theirs. */
 export const setRunLabel = (dir: string, label: string) => sendJson<{ ok: boolean; label: string }>("/api/runs/label", { dir, label });
-/** Send a processed batch to AI in a Google batch (half price; the answers come later). */
-export const startAiBatch = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"]) =>
-	sendJson<{ batch: AiBatch | null }>("/api/runs/ai-batch", { dir, infoThreads, formats });
+/** Send a processed batch to AI in a Google batch (half price; the answers come later). `resend`: the person confirmed
+ * sending a run that already has AI's answers again; `failed`: only the sheets its finished batch could not read, at once
+ * (ADR-071). Without them the request is as before. */
+export const startAiBatch = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], extra?: { resend?: true; failed?: true }) =>
+	sendJson<{ batch: AiBatch | null }>("/api/runs/ai-batch", { dir, infoThreads, formats, ...(extra ?? {}) });
+/** What a send would ask AI again, and about what it costs (reads only; ADR-071). */
+export const getAiResend = (dir: string, what: AiResendWhat) => getJson<AiResendPlan>("/api/runs/ai-resend", { dir, what });
 export const getAiBatch = (dir: string) => getJson<{ batch: AiBatch | null }>("/api/runs/ai-batch", { dir });
 /** Check now: this batch at Google, or every waiting batch (no `dir`). */
 export const checkAiBatch = (dir?: string) => sendJson<{ checking: number; batch: AiBatch | null }>("/api/runs/ai-batch/check", dir ? { dir } : {});
@@ -699,8 +729,9 @@ export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "acc
 /** `again`: read every sheet, not only the ones not read yet or that failed. */
 /** `engine`: read offline or with AI (it becomes the batch's reader); omitted = the batch's reader. */
 /** `engine`: "template" reads each box as set in the template (the boxes set to AI with AI), "local" everything offline; none = the batch's reader. */
-export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template" | "ai-unsure") =>
-	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}), handwritingDevice: storedCardChoice() });
+/** `resend`: the person confirmed asking AI again about sheets that already have its answers (ADR-071). */
+export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template" | "ai-unsure", resend = false) =>
+	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}), handwritingDevice: storedCardChoice(), ...(resend ? { resend: true } : {}) });
 /** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
 export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });
 /** `result` of a finished handwriting job. `kept`: sheets that kept their earlier values because reading them again failed. */

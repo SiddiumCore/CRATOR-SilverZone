@@ -52,6 +52,8 @@ a pause before upload, the GitHub release in `SiddiumCore/CRATOR-releases`, a ch
 `release.json`, and the website download switch, build, tests and deploy from `website/`. The passphrase is never
 written to a file or given to Claude. Details: `build/nuitka/README.md`.
 
+In-house edition, 9 December 2026 ([[Knowledge/CRATOR/05_Decisions/ADR-071 - AI Answers Said Plainly, No Easy Second Payment|ADR-071]]): the owner saved the passphrase in his user environment variable `CRATOR_Signing` and asked Claude to sign and publish while he sleeps: `Publish-CRATOR.ps1 -Unattended` (no prompt, no pause, a log next to the evidence; the value is never read into a test, a log or an output). Details: `build/nuitka/README.md`.
+
 **Launcher (since 25 October 2026):** the root `CRATOR.exe` is frozen
 ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). A production build stops when the
 launcher would change. The first release after 2.0.0 (2.1.0) adds `-NewLauncher` once, because U2 and U4 changed the

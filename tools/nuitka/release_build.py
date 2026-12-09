@@ -2,7 +2,9 @@
 
 Production can be split so the long compile runs unattended and the owner signs afterwards:
 `--unsigned` stops before signing and writes pending-signature.json in the evidence folder;
-`--sign <that file>` asks for the passphrase once, then signs, packages and (optionally) builds the installer.
+`--sign <that file>` asks for the passphrase once, then signs, packages and (optionally) builds the installer. A passphrase
+saved in the user environment variable CRATOR_Signing is used without asking (the owner, 9 December 2026: signing while
+he sleeps); one that does not open the key stops the signing at once.
 """
 
 import argparse
@@ -340,10 +342,68 @@ def package_release(builder, state, mode, sign_feed, *, installer=False):
             builder.run("installer", arguments)
 
 
-def sign_pending(pending, release_key, *, installer=False):
-    """Sign an --unsigned production build: the passphrase is asked once and opens the key for both signatures."""
+# The release key's passphrase, saved by the owner as a Windows user environment variable so a release can be signed while
+# he sleeps (9 December 2026). Its value is never printed, logged or stored by CRATOR's tools.
+SIGNING_VARIABLE = "CRATOR_Signing"
+
+
+def user_environment(name):
+    """A variable of the Windows user's environment (HKCU\\Environment, as saved), or None. A process started before the
+    variable was saved does not have it in its own environment."""
+    if sys.platform != "win32":
+        return None
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _kind = winreg.QueryValueEx(key, name)
+    except OSError:
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def saved_passphrases(name=SIGNING_VARIABLE):
+    """The saved passphrase as this process has it, then as the user's environment holds it (different only when the
+    process started before it was saved, or Windows expanded a % in it): the distinct non-empty values, in that order."""
+    found = []
+    for value in (os.environ.get(name), user_environment(name)):
+        if value and value not in found:
+            found.append(value)
+    return found
+
+
+def release_passphrase(key_bytes, *, saved=saved_passphrases, ask=getpass.getpass):
+    """The passphrase that opens the release key. A saved one (``SIGNING_VARIABLE``) is used without asking; when none
+    opens the key, signing stops at once with a clear message (an unattended release must never wait at a prompt).
+    Without a saved one it is asked, up to three times, as before."""
     from cryptography.hazmat.primitives import serialization
 
+    def opens(value):
+        try:
+            serialization.load_pem_private_key(key_bytes, value.encode("utf-8"))
+            return True
+        except (ValueError, TypeError):
+            return False
+
+    candidates = saved()
+    if candidates:
+        for value in candidates:
+            if opens(value):
+                print(f"Using the release-key passphrase saved in the environment variable {SIGNING_VARIABLE}.", flush=True)
+                return value
+        raise ValueError(f"The passphrase saved in the environment variable {SIGNING_VARIABLE} does not open the release key. "
+                         "Nothing was signed. Correct the variable (or remove it to be asked), then sign again.")
+    for _ in range(3):
+        passphrase = ask("Release-key passphrase (hidden while you type or paste): ")
+        if opens(passphrase):
+            return passphrase
+        print("That passphrase does not open the release key. Try again.", flush=True)
+    raise ValueError("The release key could not be opened with that passphrase")
+
+
+def sign_pending(pending, release_key, *, installer=False):
+    """Sign an --unsigned production build: the passphrase (saved in ``SIGNING_VARIABLE``, else asked once) opens the key
+    for both signatures."""
     pending = pending.resolve()
     state = json.loads(pending.read_text(encoding="utf-8"))
     production_preflight()
@@ -354,15 +414,7 @@ def sign_pending(pending, release_key, *, installer=False):
         raise ValueError("The pending build must be this checkout's dist/nuitka package")
     payload = package / state["reference"]
     key_bytes = release_key.read_bytes()
-    for _ in range(3):
-        passphrase = getpass.getpass("Release-key passphrase (hidden while you type or paste): ")
-        try:
-            serialization.load_pem_private_key(key_bytes, passphrase.encode("utf-8"))
-            break
-        except (ValueError, TypeError):
-            print("That passphrase does not open the release key. Try again.", flush=True)
-    else:
-        raise ValueError("The release key could not be opened with that passphrase")
+    passphrase = release_passphrase(key_bytes)
     ask = lambda _prompt: passphrase  # noqa: E731
     builder = Builder(pending.parent, "sign-timings.json")
     with builder.step("07b-sign-verify"):

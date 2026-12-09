@@ -109,9 +109,9 @@ From left to right:
 | Columns icon (*Column order*) | The order and titles of the columns in the result files, CRATOR's own too. See [Column order](guide:results-column-order). |
 | Two-pages icon (*Save readings*) | On batches read with Second mark **Decide**: saves the batch with the intelligent answers, the standard reading or both, as Excel or CSV files of their own. See [Save readings](guide:results-save-readings). |
 | Folder icon (*Open files*) | Opens the results folder or one of its files. |
-| **⋯** (*More actions*) | **Read handwriting again offline…** and **Read the boxes set to AI with AI…** (when a box is set to AI and AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). |
+| **⋯** (*More actions*) | **Read handwriting again offline…** and **Read the boxes set to AI with AI…** (when a box is set to AI and AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). Once AI has read the batch, the paid sends are only here, marked *(paid)*, and each asks first with what it would cost; see [When AI has already read the batch](guide:results-ai-answers-in). |
 
-Under the top bar a line may say that a handwriting box holds several values, which only AI can read, with **Read with AI** (or **Add an AI key**); see [Boxes only AI can read](guide:results-handwriting-ai).
+Under the top bar a line may say that a handwriting box holds several values, which only AI can read, with **Read with AI** (or **Add an AI key**); see [Boxes only AI can read](guide:results-handwriting-ai). Once AI has read the batch, a green notice says so instead: when, for how many sheets, and what it cost; see [When AI has already read the batch](guide:results-ai-answers-in).
 
 While you have sheets ticked, the top bar turns into the bulk-action bar (same height, so nothing jumps). See [Act on several sheets at once](guide:results-bulk).
 
@@ -120,7 +120,7 @@ While you have sheets ticked, the top bar turns into the bulk-action bar (same h
 
 - **N OK**: sheets with no problem left, including verified sheets.
 - **N to review**: sheets with at least one flag (status *Needs review*).
-- **N errors**: sheets CRATOR could not read at all (corner markers not found, or the image could not be opened). Hidden when there are none.
+- **N errors**: sheets CRATOR could not read at all (corner markers not found, or the image could not be opened). Hidden when there are none. These are scan problems: AI cannot read them and they are never sent to AI, so they are never a reason to read with AI. Correct them on this screen or scan them again (pointing at the count says so).
 
 The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*. They also follow the **Intelligence** switch.
 
@@ -249,7 +249,7 @@ If the Access file cannot be written (for example because it is open in Access),
 ### Read only unsure handwriting with AI {#results-handwriting-unsure-ai}
 <!-- keywords: unsure handwriting, crossed out, overwritten, read with ai, gemini key dialog, paid confirmation, one request per sheet -->
 
-The offline reader flags handwriting it is unsure of, including writing that may be crossed out or overwritten (a hint: check the image) and ink it found but could not read. This includes mobile numbers, dates, roll numbers, class boxes and other boxed-character fields flagged **Unclear handwriting**, even in a template with no other handwriting boxes. So are an e-mail address and a mobile number that are not in their form, when the template checks them (**Not an e-mail address**, **Not a mobile number**; see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)). When any such values still need review and no handwriting reading is running, a strip under the top bar says, for example, **12 handwriting boxes on 9 sheets are unsure, crossed out or not in their form.** Click **Read with AI** to send only those sheets to AI.
+The offline reader flags handwriting it is unsure of, including writing that may be crossed out or overwritten (a hint: check the image) and ink it found but could not read. This includes mobile numbers, dates, roll numbers, class boxes and other boxed-character fields flagged **Unclear handwriting**, even in a template with no other handwriting boxes. So are an e-mail address and a mobile number that are not in their form, when the template checks them (**Not an e-mail address**, **Not a mobile number**; see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)). When any such values still need review and no handwriting reading is running, a strip under the top bar says, for example, **12 handwriting boxes on 9 sheets are unsure, crossed out or not in their form.** Click **Read with AI** to send only those sheets to AI. Once AI has read the batch (a Google batch, this action, or a reading with AI), the values still flagged are AI's own doubts: the strip then says *4 handwriting boxes on 4 sheets are still unsure after AI read them: AI's own doubts, listed in Handwriting To Check for a person.*, without buttons (see [When AI has already read the batch](guide:results-ai-answers-in)).
 
 Nothing is sent when the strip appears. CRATOR sends the images only after you click the button and complete the paid-request confirmation:
 
@@ -264,7 +264,7 @@ This action is separate from the template's Offline/AI setting. It starts only w
 ### Google batch: AI at half price {#results-google-batch}
 <!-- keywords: google batch, batch api, half price, cheaper, waiting for ai, check now, every 30 seconds, every 2 minutes, at google, queue full, expired, cancel batch, ai answers in, progress, how far, parts -->
 
-Google reads a batch of requests at half its usual price when you can wait for the answers: within hours, at most a day. CRATOR sends a batch this way after the reading when **Handwriting** is **With AI check** on the Process screen (the default, with **When AI checks the handwriting** on **After the reading** in Settings), or when you choose **Send to AI in a Google batch (half price)…** in the **⋯** menu of the Results screen, or **Google batch** in the unsure-handwriting strip; you confirm first.
+Google reads a batch of requests at half its usual price when you can wait for the answers: within hours, at most a day. CRATOR sends a batch this way after the reading when **Handwriting** is **With AI check** on the Process screen (the default, with **When AI checks the handwriting** on **After the reading** in Settings), or when you choose **Send to AI in a Google batch (half price)…** in the **⋯** menu of the Results screen, or **Google batch** in the unsure-handwriting strip; you confirm first. Those two are for a batch AI has not read yet; once it has, see [When AI has already read the batch](guide:results-ai-answers-in).
 
 What is sent: every sheet's handwriting boxes set to AI, every value of them, the sure ones too; boxes set to Offline and boxed-character fields send only their unsure values. Values you corrected and verified sheets are not sent. With a correction window set to **Check with AI**, the window of each sheet the check found a mark on goes too, in a request of its own, and AI's answer becomes the sheet's `Correction` (see [The correction window](guide:drawer-printed-details)); the strip counts these *correction windows* apart from the sheets. When the window's print boxes name corrected values, the windows AI said yes to go once more, in a second round, for how each detail reads after the correction; the strip says so (*Corrected values (a second round for the sheets AI marked): 12/40 read*) and the files are written when those are in too. It is one request per sheet, the same request **Read with AI** sends, so AI reads it the same way.
 
@@ -277,7 +277,7 @@ While Google reads, a strip under the top bar of the batch says what is happenin
 | **Google's queue is full** | Google takes only so much waiting work for one AI key at a time (about 6,500 sheets on the lowest paid tier). CRATOR sends the sheets when there is room, trying every 2 minutes; nothing is lost and nothing is paid twice. |
 | **At Google · 1,800/2,726 read** | Google is reading: the numbers are its own count of the sheets it has read. CRATOR asks every 30 seconds while a part is new (every 2 minutes after half an hour); **Check now** asks at once. The strip says when it was last checked and when it checks next. |
 | **Laying answers in · 1,250/2,726** | The answers of the parts that are in are laid over the offline readings (and what Google did not answer is read at once, see below); the review shows them at once. The result files are written when all are in. |
-| **AI's answers in** | Done. The strip says how many sheets AI read, how many values came from AI, how many correction windows it checked and how many of them hold a correction, of how many sheets it read the corrected values (on how many none of the five details was corrected, the correction being elsewhere, and how many have a value it could not read for sure, listed in `Handwriting To Check`), and what the batch cost (about, at Google's list price). Close it with **×**. |
+| **AI's answers in** | Done. On the review screen the strip gives way to the green notice **AI's answers are in.**: when the batch was read, how many sheets AI read and what it cost, how many sheets it could not read, how many correction windows it checked and how many of them hold a correction, of how many sheets it read the corrected values (and how many have a value it could not read for sure, listed in `Handwriting To Check`). It stays as long as the batch has AI's answers. See [When AI has already read the batch](guide:results-ai-answers-in). |
 | **AI batch stopped** | Something needs you, for example no AI key: the strip says what. Fix it and click **Try again**: the batch goes on from where it stopped. |
 
 Under the strip's sentence, a line of steps says how far the batch is, with a bar for the whole of it: **Packed** (the sheets), **Sent** (parts at Google, of all the parts), **Read by Google** (sheets, Google's own count), **In** (sheets whose answers are laid over the readings) and **Result files**. A step that is done is ticked, the step going on is in bold. The Results list shows the same in its **AI** column, with a thin bar under it, and the Process screen's recent results say how far each batch is (*AI 45%*).
@@ -289,6 +289,29 @@ Sheets Google could not answer, and every sheet of a batch Google did not finish
 The result files are written when the answers are in, with every format the batch had. A batch sent from the Process screen has no result files until then (the run panel's **AI check (Google)** row shows how far it is while the screen shows that run; see [AI check (Google)](guide:process-progress-ai)); **Save result files** gives you the offline version early if you need it (it is written again when the answers are in). If a result file is open in Excel at that moment, the strip says so: close it and click **Save result files**.
 
 While a batch waits, its handwriting cannot be read again (both would change the same values), but you can review and correct sheets. **Cancel** stops the batch: Google stops reading, answers already received are still used, nothing is read at the full price, and the result files are written with what there is. Processing the same folder again cancels its waiting batch. Closing CRATOR does not cancel anything: Google goes on reading, and CRATOR checks again when it is opened. Google keeps the answers for 2 days; if CRATOR is closed longer than that, the sheets are read again when it is opened, at the full price.
+
+### When AI has already read the batch {#results-ai-answers-in}
+<!-- keywords: ai answers are in, already read, paid twice, send again, resend, cost, rupees, sheets ai could not read, failed sheets, read this sheet with ai, error sheets, scan problems -->
+
+Once AI has read a batch, the review screen says so in a green notice under the top bar, for as long as the batch has AI's answers, for example:
+
+> **AI's answers are in.** Google batch of 8 Dec 2026, 2:26 pm: AI read 90,779 sheets, ₹2,662 ($28.32). 1 sheet could not be read with AI and keeps its offline reading. The 66 error sheets are scan problems (corner markers not found, alignment unsure, image not opened): AI cannot read them. Correct them here or scan them again.
+
+It names each time AI read the batch: the Google batch (or a batch's correction windows read at once), the unsure sheets read at once (*Unsure sheets read at once on …: 6,930 sheets, about ₹330.*) and the boxes set to AI read with AI by a reading. A cost CRATOR measured is shown as it was; one it did not measure (the unsure sheets, a reading) is *about*, one request a sheet at the full price.
+
+**The sheets AI could not read.** When a finished Google batch left sheets without AI's answer (Google did not answer them and reading them at once failed too), the notice has a button for those sheets only: **Read this sheet with AI (about ₹1)**, or **Read these 12 sheets with AI (about ₹…)**. They have no AI answer yet, so this pays for nothing twice: after a confirmation they are read at once, at the full price, and no other sheet is sent. The notice then counts them in.
+
+**Nothing else that pays again is a plain button.** The strip of unsure values no longer offers **Google batch** or **Read with AI** (what is still unsure are AI's own doubts, listed in `Handwriting To Check` for a person), and the line about boxes only AI can read is not shown. Sending again is still possible, from the **⋯** menu only, each item marked *(paid)*:
+
+- **Send the whole batch to Google again (paid)…**
+- **Read the unsure sheets with AI again (paid)…**
+- **Read the boxes set to AI with AI again (paid)…**
+
+Each opens a question before anything is sent, with **Cancel** as the default (Enter cancels): what AI already did (when, how many sheets, the cost), that these sheets already have AI's answers, exactly how many sheets would go now and about what that costs, for example *This sends 90,780 sheets and about 17,532 correction windows to Google again, in a new Google batch: about ₹2,800.* The red button names the count and the cost (*Send 90,780 sheets again (about ₹2,800)*). Costs before a send are worked out from Google's list price at CRATOR's rate of ₹94 a dollar and rounded up, because Google's bill in rupees runs a little higher (about ₹99 a dollar in December 2026).
+
+CRATOR itself also refuses such a send unless the question was answered: a screen left open from before, or a script, is told *Not sent. AI has already read this batch: …*, with how many sheets and about what cost, and nothing is sent. A batch AI has not read yet is sent exactly as before, with the usual confirmation.
+
+> On 8 December 2026 a batch of 90,846 sheets was read by Google in one batch. Results still showed **Google batch** and **Read with AI** under the error count, so the unsure sheets were read at once and then the whole batch went to Google a second time: about ₹3,000 for answers it already had. Now that screen says *AI's answers are in*, with the date, the sheets and the cost, and offers only the one sheet AI could not read.
 
 ### Name a batch {#results-batch-name}
 <!-- keywords: name, rename, label, batch name, keep track -->
