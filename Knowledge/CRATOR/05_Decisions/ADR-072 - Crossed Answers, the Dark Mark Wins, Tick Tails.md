@@ -10,8 +10,8 @@ tags: [crator, decision/adr, accuracy, omr, decide, marking-rules, silverzone-on
 
 - Status: accepted by the owner and built in source on 22 and 23 December 2026 (rules: branch `wp-m` from `launch` 7a5429b =
   2.6.3: first version `8903a8d`, second `6850a88`, third and final `ef6d63d`; pictures, texts, Guide and these notes: branch
-  `wp-m-docs`). Planned as SilverZone 2.7.0.
-  MEASURE-ME: the build, its pre-signing check and the day it was published.
+  `wp-m-docs`). SilverZone 2.7.0: build `2.7.0-495592e-20261222T222200Z` of 23 December 2026; its pre-signing check had no
+  failed row (40 passed, 9 not run). The day it was published stands in the Release Timeline.
 - Scope: Second mark **Decide** only, so SilverZone only. The main CRATOR has no Decide policy: nothing for
   `Update_this.md`.
 - Supersedes in part [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] and
@@ -122,9 +122,11 @@ two fills: AI models labelled the answers from the pictures and an examiner agen
   Weighted: each kind of mark counted as often as it occurs in the 22 batches. It rests on few questions of each kind, so read
   it as a rough size. **Only the first version's score is blind**: mistakes found with this key were used for the second round.
   Of the 13 still wrong, two were right in 2.6.3.
-- **Every answer of all 22 batches, old against new.** MEASURE-ME (the final commit, `ef6d63d`): sheets; answers changed and
-  on how many sheets; how many lose letters, gain letters, change letter or become blank; how many of them are Paper Type;
-  answers with several letters before and after; status, flags and the standard reading unchanged.
+- **Every answer of all 22 batches, old against new** (2.6.3 against the final commit, `ef6d63d`). 23,651 sheets, 719,078
+  answers. 2,205 answers on 1,307 sheets change: 2,129 lose letters, 54 gain letters, 21 change letter, 1 becomes blank (a
+  faint line). 32 of them are Paper Type. Answers with several letters: 4,937 before, 2,954 after. Status, flags, the standard
+  reading and the barcodes are the same on every sheet. By the verdicts below 2,061 of the changes are right, 93 unsure and
+  51 wrong. Against `6850a88` exactly two answers differ, the two the third round mends.
 - **The review of the changed answers, and the second round.** Three AI reviewers who had not written the code judged
   all 2,183 answers that `8903a8d` changed, without knowing which answer was new: the new one right in 2,006, wrong in 53, both
   wrong in 32, 92 cannot be told; 97.4% of the clear ones. They agree with the keys on 235 of 237 shared questions. Another went

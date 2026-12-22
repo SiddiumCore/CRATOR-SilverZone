@@ -398,7 +398,19 @@ tags: [crator, history/releases]
   release if everything passes.
   The hidden key (738 clear questions, labelled by AI models, checked by no person): 588 right in 2.6.3, 719 in the first
   version (the only blind score), 725 in the final one.
-  MEASURE-ME: the merged commit; the full comparison of `ef6d63d` with 2.6.3 on all 22 batches; the full suite, web
-  tests, `tsc` and Guide check; the build id, size and Defender result; the pre-signing check; when it was published.
+- **23 December 2026: 2.7.0 compiled and checked.** `launch` `495592e` = `int-270`: `7a5429b` with `wp-m-docs` 652419f squashed
+  (`d1d36a4`), version 2.7.0 (`4d64a24`), UI build. All 22 batches against 2.6.3: 2,205 of 719,078 answers change, on 1,307 of
+  23,651 sheets; status, flags, standard reading and barcodes the same on every sheet (ADR-072). Full suite 13,016 passed, 31
+  skipped, 10 failed: the 8 known redirect tests under the dead proxy (without it the file passes 84 of 84) and two that
+  passed alone, 3 of 3 each. Web 9 and 170, `tsc` and Guide check clean. Build `2.7.0-495592e-20261222T222200Z`, unsigned
+  (`-Production -Unsigned -Version 2.7.0 -ReleaseKeyId rel-2026a`, at idle priority with an empty compiler cache, 35 min),
+  1,908 files, 647,722,767 bytes, the frozen launcher unchanged; Defender found nothing (definitions 1.467.121.0).
+  Pre-signing check: 40 rows passed, none failed, 9 not run. Passed among others: MBDL001 read by the package differs from
+  2.6.3 in exactly the 253 reviewed answers (148 sheets) and in nothing else; package = source on all 2,727 sheets, with and
+  without the graphics card; a batch read by 2.6.3 and saved again keeps every cell. Not run: the rows that compare an AI
+  step on 100 sheets with 2.6.2's, and the re-send guard on the package, because the records they need were lost from the
+  scratchpad; no AI code changed since 2.6.3, and the guard is covered by `tests/test_ai_resend.py` and
+  `web/tests/AiResend.test.tsx`. A small real AI step instead: 3 sheets at once and the same 3 as a Google batch, both
+  answered, about Rs 0.51 (ledger Rs 285.02 to about Rs 285.53). The AI key in none of the 358 files the check wrote.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

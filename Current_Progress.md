@@ -36,7 +36,8 @@ Read this file first when continuing the project. It contains the current design
   `release.json` equal to GitHub's digests, the signature verified); 2.6.1 published on 1 December 2026, 12:33 IST
   (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
   `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
-  `2.6.3-d5e10a9-20261209T061204Z`) and published the same day.
+  `2.6.3-d5e10a9-20261209T061204Z`) and published the same day; 2.7.0 compiled on 23 December 2026 (build
+  `2.7.0-495592e-20261222T222200Z`), checked, to be signed and published from the commit that adds this line.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -597,7 +598,7 @@ Read this file first when continuing the project. It contains the current design
     sheets, Rs 5.67 in all (Corrections_Only Rs 1.66, the full template Rs 4.01, each equal to 2.6.2's step on every
     sheet), and the re-send guard (a send without `resend: true` refused, nothing reached the stand-in Google).
     Published on 9 December 2026.
-  - **Planned 2.7.0: new marking rules (22 December 2026; [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]; SilverZone only, nothing for `Update_this.md`).** The
+  - **2.7.0: new marking rules (22 December 2026; [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]; SilverZone only, nothing for `Update_this.md`).** The
     owner: "don't take the crossed option only take the filled circle", also when two, three or four are filled and three
     crossed; "if two bubbles are filled fully then select both"; a darker answer beside three light ones: "give the
     prefrence to the dark"; "in the tics it did some wrong"; "Rest should be same."
@@ -625,8 +626,17 @@ Read this file first when continuing the project. It contains the current design
     - **Open for the next update, not fixed in 2.7.0 (2.6.3 has it too):** in the Paper Type block, where a column has only two
       bubbles, a filled one can be taken for clean print (`CLEAN_RANK` in `decide.py`). About 34 Paper Type values on 30 of
       23,651 sheets come out blank although a mark is there, and 2 read the wrong letter.
-    - MEASURE-ME: the comparison of every answer on all 22 batches for `ef6d63d`; full suite, build id, pre-signing check,
-      published when.
+    - All 22 batches with `ef6d63d` against 2.6.3 (23,651 sheets, 719,078 answers): 2,205 answers on 1,307 sheets change (2,129
+      lose letters, 54 gain, 21 change letter, 1 blank), 32 of them Paper Type; answers with several letters 4,937 -> 2,954;
+      status, flags, standard reading and barcodes the same on every sheet.
+  - **Build 2.7.0 (23 December 2026; WP-REL2).** `launch` `495592e` = `int-270` (`7a5429b` with `wp-m-docs` 652419f squashed as
+    `d1d36a4`; version 2.7.0; UI build). Full suite 13,016 passed, 31 skipped, 10 failed: the 8 known redirect tests under the
+    dead proxy, and two that passed when run alone, 3 of 3 each (`test_demo_marks_paid_and_dev_outputs`, a time limit under
+    load; `test_read_again_keeps_earlier_values_where_the_new_reading_failed`, very likely the Results list answering "still
+    preparing", which 2.6.3 does too). Build `2.7.0-495592e-20261222T222200Z`, 1,908 files, 647,722,767 bytes, launcher the
+    same file as in 2.6.3, Defender found nothing. Pre-signing check: 40 rows passed, 9 not run, none failed (Release Timeline).
+    **Open:** the AI records and the ledger of earlier rounds were lost from the scratchpad; a later release that changes the
+    AI code needs new ones.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's
