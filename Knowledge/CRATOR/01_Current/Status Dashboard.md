@@ -85,9 +85,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   the last tip 12,765 passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean.
   Next: the merge into `launch`, then the build and the owner's signing. For the main CRATOR: `Update_this.md` items
   37-45.
-- **Latest published: 2.6.3 (9 December 2026). 2.7.0 compiled and checked on 23 December 2026, to be signed next:** new marking rules
+- **Latest: 2.7.0, published on 23 December 2026:** new marking rules
   for Decide ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]): a crossed-out answer does not count beside one that is not crossed, a clearly lighter mark does not count
-  beside a darker one, a tick's tail is no answer. Releases between 2.4.0 and 2.6.3: [[Current_Progress]] and
+  beside a darker one, a tick's tail is no answer. Releases between 2.4.0 and 2.7.0: [[Current_Progress]] and
   [[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]].
 - The sections below are the product's history up to the copy (product 2.1.0).
 

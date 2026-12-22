@@ -36,8 +36,8 @@ Read this file first when continuing the project. It contains the current design
   `release.json` equal to GitHub's digests, the signature verified); 2.6.1 published on 1 December 2026, 12:33 IST
   (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
   `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
-  `2.6.3-d5e10a9-20261209T061204Z`) and published the same day; 2.7.0 compiled on 23 December 2026 (build
-  `2.7.0-495592e-20261222T222200Z`), checked, to be signed and published from the commit that adds this line.
+  `2.6.3-d5e10a9-20261209T061204Z`) and published the same day; 2.7.0 published on 23 December 2026, 04:48 IST (build
+  `2.7.0-495592e-20261222T222200Z`, tag `v2.7.0` on `39e490d`).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet

@@ -412,5 +412,8 @@ tags: [crator, history/releases]
   scratchpad; no AI code changed since 2.6.3, and the guard is covered by `tests/test_ai_resend.py` and
   `web/tests/AiResend.test.tsx`. A small real AI step instead: 3 sheets at once and the same 3 as a Google batch, both
   answered, about Rs 0.51 (ledger Rs 285.02 to about Rs 285.53). The AI key in none of the 358 files the check wrote.
+  **Published on 23 December 2026, 04:48 IST** with `Publish-CRATOR.ps1 -Unattended`, as the owner had asked: tag `v2.7.0` on
+  `39e490d`, marked Latest; the signature verified, the signed copy started and its pages loaded before the upload; all six
+  files on GitHub equal the local ones by SHA-256 (ZIP `c90961c1...cd309b`, Setup `21c69b0f...8ab615`).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

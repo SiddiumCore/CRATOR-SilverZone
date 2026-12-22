@@ -11,7 +11,7 @@ tags: [crator, decision/adr, accuracy, omr, decide, marking-rules, silverzone-on
 - Status: accepted by the owner and built in source on 22 and 23 December 2026 (rules: branch `wp-m` from `launch` 7a5429b =
   2.6.3: first version `8903a8d`, second `6850a88`, third and final `ef6d63d`; pictures, texts, Guide and these notes: branch
   `wp-m-docs`). SilverZone 2.7.0: build `2.7.0-495592e-20261222T222200Z` of 23 December 2026; its pre-signing check had no
-  failed row (40 passed, 9 not run). The day it was published stands in the Release Timeline.
+  failed row (40 passed, 9 not run). Published on 23 December 2026, 04:48 IST.
 - Scope: Second mark **Decide** only, so SilverZone only. The main CRATOR has no Decide policy: nothing for
   `Update_this.md`.
 - Supersedes in part [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] and
