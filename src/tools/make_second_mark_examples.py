@@ -4,7 +4,12 @@ The table shows two candidate marks; Ignore's crossing protection applies
 only when the default reads both. A single default mark keeps its value and
 flags, including fills that spill outside the ring or have a pen tail.
 The table must agree on 12 small scan variants and flag a run from the
-strongest example. --check 100 additionally requires 98/100 per cell.
+first example on. --check 100 additionally requires 98/100 per cell.
+
+Three pairs show the owner's rules of 22 December 2026 (ADR-072) under Decide:
+a crossed-out fill beside a clean one, a clearly lighter fill (and one only a
+little lighter, which still counts) and a tick whose tail runs into the next
+bubble.
 """
 
 from __future__ import annotations
@@ -25,16 +30,34 @@ MODES = ("decide", "ignore", "strong", "always")
 OUT_DIR = ROOT / "web" / "src" / "components" / "second-mark"
 EXAMPLES = [
     ("two-fills", "Two pen fills", "pen_fill", 1.0),
+    # 0.85 as filled: under Decide a second fill counts from 0.67 (decide.LIGHTER).
+    ("lighter-fill", "Pen fill + slightly lighter fill", "pen_fill", 0.85),
     ("crossed-fill", "Pen fill + crossed-out fill", "crossed_fill", 1.0),
+    # The first mark is the tick itself; its long arm ends inside the second bubble.
+    ("tick-tail", "Tick with a tail in the next bubble", "tick_tail", 1.0),
     # Keep this example on the default's two-mark side of the threshold;
     # Ignore must preserve any default single-mark Unclear flag. At 1.35,
     # both default options are stable while the lighter fill stays below 62%.
     ("half-fill", "Pen fill + half-filled bubble", "half_fill", 1.35),
-    ("light-pencil", "Pen fill + light pencil", "light_pencil", 1.0),
+    ("light-pencil", "Pen fill + light pencil fill", "light_pencil", 1.0),
     ("tick", "Pen fill + tick", "tick", 1.0),
     ("dot", "Pen fill + small dot", "dot", 1.0),
 ]
 _PAGE = None
+
+
+def draw_pair(page, first, second, mark, strength, rng):
+    """The answer in the first bubble and the second mark in the next one."""
+    if mark != "tick_tail":
+        draw_mark(page, *first, "pen_fill", 1.0, rng)
+        draw_second(page, second, mark, strength, rng)
+        return
+    (x, y, diameter), (end_x, end_y, _) = ([value * DPI / 25.4 for value in bubble] for bubble in (first, second))
+    radius = diameter / 2
+    points = [(x - 0.55 * radius, y - 0.05 * radius), (x - 0.12 * radius, y + 0.5 * radius),
+              (end_x + 0.35 * radius, end_y - 0.55 * radius)]
+    cv2.polylines(page, [np.array([[round(px * 8), round(py * 8)] for px, py in points], np.int32)], False, 60, 2,
+                  cv2.LINE_AA, shift=3)
 
 
 def draw_second(page, bubble, mark, strength, rng):
@@ -71,8 +94,7 @@ def render_scan(seed=SEED, blur=0.7, quality=86):
     placed = {}
     for index, (example_id, _label, mark, strength) in enumerate(EXAMPLES):
         column = f"Q{index + 1}"
-        draw_mark(page, *mapping[column]["values"]["B"], "pen_fill", 1.0, rng)
-        draw_second(page, mapping[column]["values"]["C"], mark, strength, rng)
+        draw_pair(page, mapping[column]["values"]["B"], mapping[column]["values"]["C"], mark, strength, rng)
         placed[example_id] = column
     return scan(page, rng, blur, quality), design, placed
 
@@ -102,7 +124,7 @@ def read_settings(image, design):
         straight = template.straighten(image, sheet)
         if straight is None:
             raise RuntimeError("The example sheet could not be aligned")
-        # The nine settings change only bubble reading: use the same real
+        # The settings change only bubble reading: use the same real
         # alignment, then the normal reader and result assembly for each.
         matrix = geometry.invert(geometry.original_to_page(straight.matrix, straight.shape, template.page_size))
         for mode in MODES:
@@ -140,7 +162,7 @@ def build_table(seed=SEED, blur=0.7, quality=86):
                     if len(default_value) == 1 and (value, codes) != (default_value, default_codes):
                         raise RuntimeError(f"{label}/{level}: Ignore changed a single default mark")
                 if mode == "decide":
-                    # Decide never flags: it counts the fill alone, or both marks (BC).
+                    # Decide never flags: it counts the first mark alone, or both (BC).
                     if codes or value not in ("B", "BC"):
                         raise RuntimeError(f"{label} at decide/{level}: unexpected {value!r}, {codes}")
                     outcome = "one" if value == "B" else "both"
@@ -168,7 +190,7 @@ def check_order(table):
             flags = [e["outcomes"][mode][level] != "one" for e in table["examples"]]
             count = sum(flags)
             if flags != [True] * count + [False] * (len(flags) - count):
-                problems.append(f"{mode}/{level}: flagged examples do not run from the strongest")
+                problems.append(f"{mode}/{level}: flagged examples do not run from the first")
     return problems
 
 

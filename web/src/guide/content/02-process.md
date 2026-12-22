@@ -63,13 +63,13 @@ Under the current template, click **How marks are read** to open or close the se
 The section has two settings with pictures from a test scan:
 
 - **Light marks**: "How faint a mark can be and still count. It only fills in blank answers." Choose **Standard**, **Sensitive** or **Very sensitive**. With **Decide** a line under the levels says "With Decide: used for roll numbers and other codes only; the marking rules read the questions." See [Light marks](guide:drawer-light-marks).
-- **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. With **Decide** the line under it says "Answers every question by the team's marking rules, and never stops to ask. The Guide lists the rules.": the rules are in [Second mark](guide:drawer-second-mark).
+- **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. With **Decide** the line under it says "Answers every question by the team's marking rules, and never stops to ask. The Guide lists the rules." In short: bubbles filled alike all count; a clearly lighter one, a crossed-out one and the tail of a tick do not. The rules are in [Decide: which marks count](guide:drawer-decide-rules), the other choices in [Second mark](guide:drawer-second-mark).
 
 A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
 
 For a built-in template, a change is saved as your own copy and that copy is selected for processing. **Use defaults** restores Light marks to **Standard** and Second mark to **Decide**; the message offers **Undo**.
 
-Each picture says what happens: **Counted**, **Left out** or **Shown to you**. For a pair, **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide** a pair says **Fill only** (the second mark is left out) or **Both count** (the answer has both letters). The lines below the pictures show the number counted or shown, for example **Counts 7 of these 13 example marks.**, **Shows you 3 of these 6 examples.** or, with Decide, **Counts both marks in 3 of these 6 examples and never shows you the question.**
+Each picture says what happens: **Counted**, **Left out** or **Shown to you**. For a pair, **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide** a pair says **One counts** (the bubble with the teal circle; the other mark is left out) or **Both count** (the answer has both letters), and pointing at it says why. The lines below the pictures show the number counted or shown, for example **Counts 7 of these 13 example marks.**, **Shows you 5 of these 8 examples.** or, with Decide, **Counts both marks in 2 of these 8 examples and never shows you the question.**
 
 ### Choose a template {#process-template-change}
 <!-- keywords: change template, choose template, pick template, select template, search templates, template picker, manage templates -->
@@ -223,7 +223,7 @@ It changes only which marks are flagged, not which bubble is read as marked. To 
 
 Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**): "How faint a mark can be and still count. It only fills in blank answers." Each example says **Counted** or **Left out**. The line below says, for example, **Counts 7 of these 13 example marks.** Choose **Sensitive** when you can see a light answer on a sample scan but its value says "blank". The same samples are read again and any extra answers are shown to you to check. See [Light marks](guide:drawer-light-marks).
 
-You can also change **Second mark** here. Its pictures say **Fill only** or **Both count** with **Decide**, **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
+You can also change **Second mark** here. Its pictures say **One counts** or **Both count** with **Decide**, **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
 
 ### Save, discard or use defaults {#process-calibrate-save}
 <!-- keywords: save calibration, discard, calibrated copy, built-in copy, use defaults calibration -->

@@ -18,8 +18,10 @@ Read this file first when continuing the project. It contains the current design
   the team's workbook `OMR_Junior_Senior_Decision_Workbook_Final.xlsx` (Decision Review, Final Decision) and the
   owner's answers (a fill beside a dot, slash, drawn circle or curve: fill only; a lone dot counts), with no review
   flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], `src/engine/decide.py`). Ordinary
-  rows read exactly as before; code positions (roll number, paper type, date) keep the ordinary reading. A template
-  saved with another Second mark keeps it (the owner's "Testing it now" is on Ignore it).
+  rows read exactly as before; the positions of a code combined into one value (roll number, date) keep the ordinary
+  reading. A template saved with another Second mark keeps it (the owner's "Testing it now" is on Ignore it).
+  **The marking rules as they are now: [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]** (22 December 2026): a crossed-out answer does not count beside one that
+  is not crossed, a clearly lighter mark does not count beside a darker one, a tick's tail is no answer.
 - **Error column.** CSV, Excel and Access get `Error` after the template's columns: 1 for an error sheet (unreadable,
   markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
@@ -34,7 +36,7 @@ Read this file first when continuing the project. It contains the current design
   `release.json` equal to GitHub's digests, the signature verified); 2.6.1 published on 1 December 2026, 12:33 IST
   (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
   `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
-  `2.6.3-d5e10a9-20261209T061204Z`), checked, waiting for the owner's signing.
+  `2.6.3-d5e10a9-20261209T061204Z`) and published the same day.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -52,7 +54,7 @@ Read this file first when continuing the project. It contains the current design
   follow the drawer's Layers order; Results can reorder them (batch, and the template by default). Markers: crop check
   folds line angles, a corner matched on a filled bubble is repaired when the print confirms it (MBDL001: 386 to 1 error
   sheets; [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]]). Decide: three or more
-  marks at least half as dark as the darkest all count (ADR-040). Auto-detect circle size left as it is (owner).
+  marks at least half as dark as the darkest all count (ADR-040; replaced on 22 December 2026, ADR-072). Auto-detect circle size left as it is (owner).
 - **Owner's second list of 1 November 2026 (after making a template and running MBDL001)** (`Update_this.md` items
   13-18; [[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043]]). A blank box drawn
   taller than its printed box is blank, not unclear (offline: MBDL001 2,146 boxes; the unsure-AI pass clears a blank AI
@@ -177,7 +179,8 @@ Read this file first when continuing the project. It contains the current design
   - a doubtful second mark (at least 0.6 as dark as the answer) counts when its pencil lines are sharp and stays out
     when smeared as an eraser leaves them (the smear test: 93% right on marks judged by eye, leaving each out in turn);
     pencil answers only (beside a pen-dark answer it stays out);
-  - a cross beside another mark cancels its bubble (workbook); a lone cross is the answer; a crossed fill is a fill;
+  - a cross beside another mark cancels its bubble (workbook); a lone cross is the answer; a crossed fill is a fill
+    (the last replaced on 22 December 2026, ADR-072);
   - no flags on decided answers; no "many erased" flag (owner: no).
   - Old (`86157a2`) against new, every change looked at: MBDL001 41 (26 right, 5 wrong, 9 cannot be told), EBSR002 2,
     EBSR125 3, RBSR018 2; standard reading unchanged. MBDL001 to review 71 → 20 (spare sheets without barcodes);
@@ -593,7 +596,37 @@ Read this file first when continuing the project. It contains the current design
     `presign_check_263.py`), 45 of 45 rows passed: every row of 2.6.2's, two real AI steps on the same 100 EBDL006
     sheets, Rs 5.67 in all (Corrections_Only Rs 1.66, the full template Rs 4.01, each equal to 2.6.2's step on every
     sheet), and the re-send guard (a send without `resend: true` refused, nothing reached the stand-in Google).
-    Waiting for the owner's signing.
+    Published on 9 December 2026.
+  - **Planned 2.7.0: new marking rules (22 December 2026; [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]; SilverZone only, nothing for `Update_this.md`).** The
+    owner: "don't take the crossed option only take the filled circle", also when two, three or four are filled and three
+    crossed; "if two bubbles are filled fully then select both"; a darker answer beside three light ones: "give the
+    prefrence to the dark"; "in the tics it did some wrong"; "Rest should be same."
+    - Rules (`src/engine/decide.py`, branch `wp-m`, first version `8903a8d`, second `6850a88`, final `ef6d63d`): a filled bubble crossed by an X, a star, a scribble or one
+      line sticking out on both sides does not count beside a real mark that is not crossed (alone, or when all are
+      crossed, it still does); a mark counts beside a darker one only from 0.67 as filled (his pictures: 69% counts, 65%
+      does not; small rings and blobs beside a fill keep 0.75), alike marks all count; a tick belongs to the bubble with its corner, its tail to none. Replaced: "a crossed
+      fill is a fill" (7 November) and "three or more marks at least half as dark all count" (1 November).
+      A student's own way of filling (hatching, loops, short ends their other answers show too) is no cross; in doubt both
+      count; an eraser's rest or a passing line never replaces a crossed fill.
+    - Pictures, texts and Guide (branch `wp-m-docs`): eight Second mark examples made by the engine, each saying under Decide
+      what counts and why; the Guide's *Decide: which marks count*, *A crossed-out answer still counts* and *An older batch
+      still has the old answers*.
+    - A batch read earlier keeps its answers until its scans are read again (free without the AI). Paper Type is not
+      combined in the owner's template, so these rules read it too.
+    - Measured on two answer keys, labelled by two AI models and settled by an examiner agent; no person checked them. The
+      engineer's key (555 clear questions): 108 wrong in 2.6.3, 6 in the final version. The hidden key (738 clear of 853): 150
+      wrong in 2.6.3, 19 in the first version (99.64% weighted, the only blind score), 13 in the final one (99.69%).
+    - Three AI reviewers judged all 2,183 answers the first version changed, without knowing which was new: 97.4% of the clear
+      ones right. The second version kept 2,003 of the 2,006 right ones and repaired 27 of 85 mistakes and 41 of 75 crosses still
+      missed. Of the 2,207 answers it changes against 2.6.3, 2,061 are right, 94 unsure, 52 wrong (no person checked them). The
+      final version changes two more: a ring round the printed letter and a squiggle beside a fill had passed for a small X.
+    - Known, not solved: some squiggles beside a fill in pen are still taken for an X; a small X in pen on the outer side of the
+      first or last option is seen less often than in the second version. The full list is in ADR-072.
+    - **Open for the next update, not fixed in 2.7.0 (2.6.3 has it too):** in the Paper Type block, where a column has only two
+      bubbles, a filled one can be taken for clean print (`CLEAN_RANK` in `decide.py`). About 34 Paper Type values on 30 of
+      23,651 sheets come out blank although a mark is there, and 2 read the wrong letter.
+    - MEASURE-ME: the comparison of every answer on all 22 batches for `ef6d63d`; full suite, build id, pre-signing check,
+      published when.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

@@ -155,19 +155,24 @@ def test_a_doubtful_mark_is_judged_by_its_pencil_lines():
 
 
 def test_which_marks_are_doubtful():
-    """A fill left out though nearly as dark as the answer; a drawn mark beside an answer that is not a solid fill
-    (MBDL0011819 Q15: a ring scribble in B beside a faint smudge in D read D), if it shades its bubble at least
-    DRAWN_SHADE; a loop, ring or arc beside a solid fill stays out (owner, 27 October 2026)."""
+    """A fill left out though nearly as dark as the answer and, since 22 December 2026 (the dark mark wins), at least
+    LIGHTER (0.67) as filled (the half fill, 90 beside 160, was doubtful before); a drawn mark beside an answer that is
+    not a solid fill (MBDL0011819 Q15: a ring scribble in B beside a faint smudge in D read D), if it shades its bubble
+    at least DRAWN_SHADE; a loop, ring or arc beside a solid fill stays out (owner, 27 October 2026)."""
     fill, half = Mark("fill", "", 160.0, 160.0, 180.0), Mark("fill", "", 90.0, 150.0, 170.0)
+    most = Mark("fill", "", 110.0, 150.0, 170.0)
     erased = Mark("fill", "", 40.0, 45.0, 70.0)
     loop = Mark("stroke", "drawn", 55.0, 90.0, 150.0)
-    assert _lighter([fill, half, marks_none(), marks_none()], [True, False, False, False]) == [1]
+    assert _lighter([fill, most, marks_none(), marks_none()], [True, False, False, False]) == [1]
+    assert _lighter([fill, half, marks_none(), marks_none()], [True, False, False, False]) == []
     assert _lighter([fill, erased, marks_none(), marks_none()], [True, False, False, False]) == []  # residue
     assert _lighter([fill, loop, marks_none(), marks_none()], [True, False, False, False]) == []  # beside a solid fill
-    assert _lighter([fill, half, marks_none(), marks_none()], [True, True, False, False]) == []  # both kept
+    assert _lighter([fill, most, marks_none(), marks_none()], [True, True, False, False]) == []  # both kept
     smudge, ring = Mark("fill", "", 35.0, 40.0, 46.0), Mark("stroke", "drawn", 71.0, 90.0, 108.0)
     arc = Mark("stroke", "drawn", DRAWN_SHADE - 30, 90.0, 108.0)
-    assert _choose([marks_none(), ring, marks_none(), smudge]) == [False, False, False, True]
+    # The rules themselves choose the ring scribble since 22 December 2026 (twice as filled as the smudge); before, the
+    # smudge, a fill, and the ring scribble was doubtful.
+    assert _choose([marks_none(), ring, marks_none(), smudge]) == [False, True, False, False]
     assert _lighter([marks_none(), ring, marks_none(), smudge], [False, False, False, True]) == [1]
     assert _lighter([marks_none(), arc, marks_none(), smudge], [False, False, False, True]) == []
 
@@ -210,21 +215,23 @@ def marks_none():
     return Mark("none", "", 0.0, 0.0, 0.0)
 
 
-def test_a_sharp_partial_second_fill_counts_on_a_page(bench):
-    """A pencil fill and a partial fill drawn as sharply: both count, no flag. Beside a fill as dark as pen the
-    partial fill stays out (PEN_PEAK: pen cannot be erased, so a lighter mark beside it is scribbled out or stray)."""
+def test_a_partial_second_fill_counts_when_it_fills_enough_of_the_circle(bench):
+    """A pencil fill and one that covers nearly three quarters of its circle, drawn as sharply: both count, no flag. One
+    covering half does not (owner, 22 December 2026: under 0.67 as filled is not an answer; from 7 November a half fill
+    with sharp lines counted in pencil), in pencil or in pen."""
     template, clean, geo = bench
     g = geo["q11_20"]
     label = _block(template, "q11_20").rows[4][0].label
     try:
-        for pen, seed, value, expected in ((False, 8, 95, "AC"), (True, 1, 30, "A")):
+        for pen, seed, value, sweep, expected in ((False, 8, 95, 180, "A"), (True, 1, 30, 180, "A"), (False, 8, 95, 270, "AC"),
+                                                  (True, 1, 30, 300, "AC")):
             cases.ROW_PEN[0] = pen  # the instrument of every drawing below
             rng = random.Random(seed)
             page = _answered_page(template, clean, geo, rng, skip={("q11_20", 4)})
             cases.full_fill(page, g.centre(4, 0), g, rng, value=value, scale=1.1)
-            cases.partial_fill(page, g.centre(4, 2), g, rng)
+            cases.partial_fill(page, g.centre(4, 2), g, rng, sweep)
             answers, stats, _normal = _read(template, page)
-            assert answers[label] == expected and stats[label][4] is False and stats[label][6] is True, (pen, answers[label])
+            assert answers[label] == expected and stats[label][4] is False and stats[label][6] is True, (pen, sweep, answers[label])
             _values, issues, _ = assemble_values(_meta(), answers, stats)
             assert not [item for item in issues if item["col"] == label]
     finally:

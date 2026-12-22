@@ -2,12 +2,17 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-11-07
+last_verified: 2026-12-22
 tags: [crator, decision/adr, accuracy, omr, engine, edition]
 ---
 
 # ADR-040: Second mark "Decide": the team's marking policy answers every question
 
+- **Superseded in part on 22 December 2026 by [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]**: a
+  crossed-out fill no longer counts beside a mark that is not crossed (table row D25, decision 4, the section of
+  7 November); three or more marks at least half as dark no longer all count, the dark mark wins (the section of
+  1 November); 0.67 replaces 0.70 for fills, solid ones too (decision 4; 0.75
+  stays for drawn marks); a tick's tail is no answer. The rest stands.
 - Status: accepted and in source on 27 October 2026 (in-house edition, [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]); revised the same day after the owner's real batches (EBSR002, EBSR125, RBSR018: every changed answer looked at, see Validation); waiting for the owner's own test before the first build.
 - Date: 2026-10-27
 - Platforms: shared engine; this edition is built for Windows only
@@ -184,6 +189,10 @@ keeps it (the owner's "Testing it now" is saved on **Ignore it**; switch it to D
 
 ## Three or more marks (1 November 2026)
 
+**Superseded by [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]**
+(22 December 2026): a mark clearly lighter than the darkest does not count, however many there are; alike marks still all
+count. `MANY_SHARE` is left for rows without a fill and very pale rows. What follows is the reasoning of 1 November.
+
 Owner, testing 2.2.0 on a new batch (MBDL001, 2,727 sheets, olympiad-50): "one student filled all four bubbles in
 squiggly way and CRATOR only took one as an answer". Confirmed: on MBDL0010079 questions 36-49 (pen squiggles and loops
 in every option) and MBDL0011798 (pencil loops) 2.2.0 gave one or two letters, because beside a fill only fills of 70%
@@ -222,6 +231,9 @@ rules give every question its final answer without flags. A cross beside another
 workbook); a cross that is the question's only mark is the answer; a filled bubble with an X over it is a fill. A
 mark the rules leave out though nearly as dark as the answer counts when its pencil lines are sharp and stays out
 when they are smeared as an eraser leaves them (the smear test; pencil answers only). Workbook D19 reads *A* again.
+
+"A filled bubble with an X over it is a fill" is superseded by [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]
+(22 December 2026): beside a mark that is not crossed it does not count. D25 reads *B*.
 
 ## Related code and notes
 

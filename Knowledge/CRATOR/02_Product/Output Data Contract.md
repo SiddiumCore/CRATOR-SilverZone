@@ -22,7 +22,7 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
   unsure) and `0` otherwise; Excel writes it as a number. An Error row leaves every bubble column blank
   (`fields.answer_columns`: every output column that is not a zone's); barcode, ICR and handwriting columns stay.
   A reviewer's verify or edit resolves the error (`Error` 0, answers exported).
-- With Second mark **Decide** (the edition's default, [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]) a single-answer question with several marks exports
+- With Second mark **Decide** (the edition's default, [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]) a single-answer question with several marks exports
   the letters the policy keeps (for example `AB`) and raises no review issue.
 - For the built-in Olympiad template the template columns are `F001`–`F050`,
   the barcode columns, then `Parent_Name`, `Mobile_No`, `Email`,

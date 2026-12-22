@@ -92,7 +92,7 @@ def drawer_workspace():
 def drawer_light_marks():
 	"""How marks are read opened, with Light marks on Sensitive and Second mark on Always flag."""
 	storage = {"crator-prefs-v2": P, "crator-drawer-layers-height": "150"}
-	with session(scale=2, height=1500, storage=storage) as page:
+	with session(scale=2, height=1700, storage=storage) as page:
 		start_drawing(page, autodetect=False)
 		page.keyboard.press("Escape")
 		section = page.locator(".inspector-section", has=page.locator("h4", has_text="Reading")).first

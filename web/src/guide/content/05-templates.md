@@ -340,7 +340,7 @@ The Calibrate bar has **How marks are read**. Click it to open or close **Light 
 
 Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): "How faint a mark can be and still count. It only fills in blank answers." The example pictures say **Counted** or **Left out**, and the line below says, for example, **Counts 7 of these 13 example marks.** Choose a level and the same sample sheets are read again. Extra answers found at a higher level are shown to you to check. **Save calibration** keeps the level with the template. See [Light marks](guide:drawer-light-marks).
 
-**Second mark** is beside it: "When a question has more than one mark, or a mark that is hard to judge." Each pair says **Fill only** or **Both count** with **Decide**, and **Counted** or **Shown to you** with the other choices. The line below says, for example, **Shows you 3 of these 6 examples.** See [Second mark](guide:drawer-second-mark).
+**Second mark** is beside it: "When a question has more than one mark, or a mark that is hard to judge." Each pair says **One counts** or **Both count** with **Decide**, and **Counted** or **Shown to you** with the other choices. The line below says, for example, **Shows you 5 of these 8 examples.** See [Second mark](guide:drawer-second-mark).
 
 > [!EXAMPLE]
 > A student drew a thin pen circle inside the bubble for the fourth digit of the roll number, and the test shows the roll number as `004?11` (*Incomplete*). Choose **Sensitive**: the roll number is read as `004311` and flagged as a light mark, so a reviewer confirms it.

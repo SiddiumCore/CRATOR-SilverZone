@@ -640,7 +640,7 @@ Some students mark very lightly. With **Standard** such an answer can come out b
 
 The pictures go from dark marks to light marks, ending with an erased mark and an empty bubble. Each picture says **Counted** or **Left out**. Counted marks have a teal border and a tick; the rest are dimmed. Point at a picture to see its name and outcome. The line below says, for example, **Counts 9 of these 13 example marks.** These pictures come from a made-up test sheet that CRATOR has read at each level.
 
-![Light marks set to Sensitive, and Second mark set to Always flag: all six paired examples are flagged](shot:drawer-light-marks)
+![Light marks set to Sensitive, and Second mark set to Always flag: all eight paired examples are flagged](shot:drawer-light-marks)
 
 What a higher level never does:
 
@@ -666,43 +666,31 @@ In short: **Light marks** is how faint a mark CRATOR can still see; **Unclear-ma
 A changed level applies to batches processed after you save the template; results that already exist keep the reading they were made with.
 
 ### Second mark {#drawer-second-mark}
-<!-- keywords: second mark, decide, marking rules, cancel, cross, erased answer, double mark, ignore it, flag if strong, always flag, strict exams -->
+<!-- keywords: second mark, decide, marking rules, erased answer, double mark, ignore it, flag if strong, always flag, strict exams -->
 
 **Second mark** decides what happens "When a question has more than one mark, or a mark that is hard to judge." Open **How marks are read** to choose:
 
 | Value | Behaviour |
 |---|---|
-| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts, and a cross beside another mark cancels its bubble (alone it is the answer). A lighter mark nearly as dark as the answer counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. Of two letters in pencil, a mark under 60% as dark as the other is left out (an erasure, a stray stroke, a light tick). No flags. |
+| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Bubbles filled alike all count. A clearly lighter one, a crossed-out one and the tail of a tick do not. The rules are in [Decide: which marks count](guide:drawer-decide-rules). No flags. |
 | **Ignore it** | Keeps the darker answer when the other mark is clearly lighter. If the marks look alike, or the darker answer looks crossed out, it still shows you the question. |
 | **Flag if strong** | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
 | **Always flag** | Shows you questions with a second mark it can see, even a small dot or tick. More to check, fewer misses. Very small or faint marks can still be missed. |
 
-Each picture shows a filled bubble beside another mark. **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide**, **Fill only** means only the filled bubble counts and **Both count** means the answer has both letters. The teal tick and amber flag also show these outcomes. Point at a pair for its name and outcome. The line below says, for example, **Shows you 3 of these 6 examples.**
+Each picture shows a question with two marks. **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide**, **One counts** means the answer has one letter, the bubble with the teal circle, and **Both count** means it has both. The teal tick and amber flag also show these outcomes. Point at a pair for its name and outcome; with **Decide** it also says why. The line below says, for example, **Shows you 5 of these 8 examples.**
 
-These six pairs come from a made-up test sheet that CRATOR has read. Their outcomes are the same at Standard, Sensitive and Very sensitive:
+These eight pairs come from a made-up test sheet that CRATOR has read. Their outcomes are the same at Standard, Sensitive and Very sensitive:
 
 | Example | Decide | Ignore it | Flag if strong | Always flag |
 |---|---|---|---|---|
 | Two filled bubbles | Both count | Shown to you | Shown to you | Shown to you |
-| Filled bubble and crossed-out answer | Both count | Shown to you | Shown to you | Shown to you |
-| Filled bubble and half-filled bubble | Fill only | Counted | Shown to you | Shown to you |
-| Filled bubble and light pencil mark | Fill only | Counted | Counted | Shown to you |
-| Filled bubble and tick | Fill only | Counted | Counted | Shown to you |
-| Filled bubble and small dot | Fill only | Counted | Counted | Shown to you |
-
-**Decide** follows the team's decision workbook, the same for every class:
-
-- Any deliberate mark inside one bubble selects it: a full, light or half fill, a tick, a slash, a dot, a loop, a scribble or star, a circle drawn around the bubble, or what is left of an erased answer.
-- A cross (two strokes crossing over the bubble, and little else) beside another mark cancels its bubble: the student changed their mind. A cross that is the question's only mark is its answer (small children answer with an X too), unless it is as faint as what an eraser leaves. A cross over a filled bubble does not cancel: the fill still counts.
-- With marks in several bubbles every one counts (*AB*, *ABC*, *ABCD*), with two exceptions. Beside a fill, only another fill as dark (not an erased or half-hearted one) and a tick count: a dot, a line, or a circle or curve drawn in another bubble is left out. Without a fill, a mark much fainter than the darkest one is left out.
-- A second mark that is lighter than the answer but at least 0.6 as dark is judged by its pencil lines: sharp lines are a real answer (*AB*), smeared ones, with soft edges and thinned ink, are what an eraser leaves (left out). This covers a lighter fill beside the answer, and a scribble beside an answer that is not a solid fill (a scribble that barely shades its bubble stays out). On a sheet filled with a pen the lighter mark always stays out: pen cannot be erased, so it is a scribbled-out mark, a stray stroke or a blot.
-- An answer of two letters in pencil keeps only the darker one when the other is under 60% as dark: an erasure, a stray stroke, a pen-rest dot, handwriting run into a bubble, or a tick drawn much lighter than the fill (the tick in the pictures above). Three or more marks keep the rule above, and a lighter pen tick beside a pen fill still counts.
-- Neither exception applies when three or more bubbles hold marks at least half as dark as the darkest one: all of them count, whatever their shape, so a squiggle in every bubble reads *ABCD*. What is left of an erased answer stays out, because an eraser leaves less than half the darkness of the answer filled after it; so does a tiny pen touch beside a solid pen fill.
-- Ink between bubbles, a fill's tail or bar running into the next bubble, and a long line struck through the row or across several rows belong to no answer. A scanner shadow or fold over the paper is not a mark.
-- Each sheet is also read the standard way (as **Flag if strong**). Results shows the marking rules' answers while **Intelligence** is on there (how a new batch opens) and the standard reading when it is off; the result files hold the reading the switch shows (see [Intelligence](guide:results-intelligence)).
-- Nothing is flagged: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for these answers; the rules' answer is final. The standard reading (**Intelligence** off) shows every problem, a faint mark beside an answer included. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character. To stop a code such as the paper type sending sheets to review, untick its **Flag unclear or double marks for review** (see [Several marks and blank answers](guide:drawer-field-flags)).
-
-A cross must be large and clear to cancel: a small *x* drawn inside the bubble, or a cross with a tick drawn heavily over it, can be read as a mark instead. A stray stroke that starts outside a bubble and ends inside it can be read as a mark there, like a slash.
+| Filled bubble and one a little lighter | Both count | Shown to you | Shown to you | Shown to you |
+| Filled bubble and crossed-out filled bubble | One counts: the one not crossed out | Shown to you | Shown to you | Shown to you |
+| Tick with its tail in the next bubble | One counts: the bubble with the corner of the tick | Shown to you | Shown to you | Shown to you |
+| Filled bubble and half-filled bubble | One counts: the full one | Counted | Shown to you | Shown to you |
+| Filled bubble and one much lighter | One counts: the dark one | Counted | Counted | Shown to you |
+| Filled bubble and small, thin tick | One counts: the filled one | Counted | Counted | Shown to you |
+| Filled bubble and small dot | One counts: the filled one | Counted | Counted | Shown to you |
 
 **Always flag** looks for extra marks by comparing bubbles with empty ones elsewhere on the sheet. It needs enough empty examples to make that comparison. Very small or faint marks, or marks hidden by the bubble's label, can still be missed. Try it on sample sheets first.
 
@@ -710,9 +698,50 @@ A question with an extra second mark is shown as **Multiple marks**. If the mark
 
 **Ignore it** keeps the usual answer when only one mark counts. With two marks, it keeps the darker answer only when the other is clearly lighter. Close marks still need your check, even when Unclear-mark sensitivity is zero.
 
-Before keeping the darker answer, CRATOR looks for signs that it was crossed out. A cross hidden inside a filled bubble can look like a darker answer and be missed. If the sheet does not give a clear enough comparison, the usual answers are kept for you to check. Use **Flag if strong** when students cross out answers instead of erasing them.
+Before keeping the darker answer, CRATOR looks for signs that it was crossed out. A cross hidden inside a filled bubble can look like a darker answer and be missed. If the sheet does not give a clear enough comparison, the usual answers are kept for you to check. Use **Decide** or **Flag if strong** when students cross out answers instead of erasing them.
 
 This setting applies only to single-answer questions with at least two options; with **Decide**, a question that has too few clean bubbles on the sheet to compare with (for example a single **Absent** bubble) is read the usual way, with its flags in both readings. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
+
+### Decide: which marks count {#drawer-decide-rules}
+<!-- keywords: marking rules, decide, which answer counts, crossed out, crossed answer, cancelled answer, cross, X, line through, scribbled out, two answers, two bubbles filled, three bubbles, lighter, darker, dark answer, faint second mark, tick, tail of a tick, dot, erased answer, AB, ABCD -->
+
+With **Decide**, CRATOR looks at every mark in a question and writes the letters that count. The rules are the same for every class:
+
+| What the student marked | The answer |
+|---|---|
+| Only one bubble, in any way: filled, half filled, filled lightly, or with a tick, a cross, a dot, a line, a circle or a scribble | That bubble, even when it is crossed out |
+| Two or more bubbles filled alike | All of them: *AB*, *ABC*, *ABCD* |
+| One dark bubble, and one or more that are clearly lighter | The dark one |
+| One filled bubble, and others that are filled and crossed out | The one that is not crossed out |
+| A tick with a long tail | The bubble with the corner of the tick |
+| A filled bubble, and a dot, a line, a circle or a curve in another one | The filled one |
+
+The details, for a sheet that is hard to judge:
+
+- **Clearly lighter.** A second bubble counts unless it is clearly lighter. The limit is about two thirds as filled as the darkest one: at 70% it still counts, at 65% it does not. It makes no difference how many lighter ones there are. CRATOR measures how dark the whole circle is, so a half-filled bubble beside a full one does not count, and neither does a small black spot beside a full light one. The two thirds are for filled bubbles: a small blob or a thick little ring beside a filled bubble counts only from about three quarters.
+- **Every bubble marked.** Nobody presses evenly four times. When every bubble is marked and they look about alike, all of them count: a squiggle in every bubble reads *ABCD*.
+- **Crossed out.** An X, a star of lines or a scribble over a filled bubble is a cross. So is one straight line through it. The lines must come out of the bubble on both sides. A line that comes out on one side only is the tail of the pen, not a cross. In pen, a small X right beside or above a filled bubble crosses it out too, when it is clear which bubble it belongs to. The new answer counts even when it is lighter than the crossed-out one.
+- **Untidy filling is not a cross.** The ends of the strokes a bubble is filled with, or loops that swing out of it, do not cross it out. When a pen X shows only short ends, CRATOR also looks at the student's other answers on the sheet: it is a cross only if those are filled neatly. When CRATOR cannot tell, both bubbles count.
+- **When a cross makes no difference.** If the crossed-out bubble is the only one marked, it is the answer. If every marked bubble is crossed out, CRATOR reads them as if nothing were crossed. A speck, the faint trace of an erased answer or a line passing by is no new answer: the crossed-out bubble beside it still counts.
+- **A cross in an empty bubble.** A large, clear X counts as the answer when it is the only mark (small children answer with an X). Beside any other mark it does not count.
+- **Ticks.** A tick belongs to the bubble that holds its corner, the lowest point. Its tail never counts, not in the next bubble and not in the row above or below. Ticks in two bubbles are two answers. Beside a filled bubble a tick counts only when it is large and about as dark as the fill. A speck, a dot or a small light dash beside a tick or another drawn mark does not count.
+- **Erased answers.** What an eraser leaves is lighter, smeared or patchy. It does not count beside a real answer. In pencil, of two marks, one under 60% as dark as the other does not count either.
+- **Ink that is no answer.** Ink between bubbles, the tail of a fill in the next bubble, and a long line through a row or through several rows belong to no answer. A shadow or a fold in the paper is not a mark.
+
+> [!NOTE]
+> **What CRATOR may still miss.** Some crosses are too small to be sure of:
+>
+> - a small X in pencil beside or above a bubble, or one in pen that touches the bubble,
+> - an X inside a filled bubble, dark or pale, whose ends do not come out,
+> - an X or a line with very short ends, above all when the student fills untidily.
+>
+> The crossed-out bubble then still counts and the answer has two letters, as before. The other way round, a bubble filled with lines far out on both sides can look crossed out beside a neat one. A small x in an empty bubble, or an X with a tick drawn over it, reads as a mark. A stray stroke that ends inside a bubble can be read as a mark there. A second bubble very close to the two-thirds limit can go either way.
+
+Nothing is flagged for these questions: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for them, and the answer is final. Each sheet is also read the standard way (as **Flag if strong**). To see every question with two marks yourself, turn **Intelligence** off in Results and choose **Multiple marks** (see [Intelligence](guide:results-intelligence)). The result files hold the reading the switch shows.
+
+A code that is combined into one value (a roll number, a name, a date, or a paper type such as *BB*) is not read by these rules, because each position can hold only one character. A position with two marks is still listed. To stop such a code sending sheets to review, untick its **Flag unclear or double marks for review** (see [Several marks and blank answers](guide:drawer-field-flags)). A paper type that is not combined has a column for each answer and is read by the rules like a question: a crossed-out bubble does not count there either.
+
+Batches read with CRATOR 2.6.3 or earlier keep the answers of the earlier rules until their sheets are read again. Then a crossed-out bubble still counted, and so did three or more lighter marks. See [An older batch still has the old answers](guide:troubleshooting-old-answers).
 
 ## Use defaults {#drawer-use-defaults}
 <!-- keywords: use defaults, reset, restore defaults, default settings -->

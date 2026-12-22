@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [shared]
-last_verified: 2026-10-04
+last_verified: 2026-12-22
 tags: [crator, runbook/guide, documentation]
 ---
 
@@ -171,6 +171,11 @@ agent running `agent_client.py corrections`, before any capture, including
 `cap_process.py`, so the Results badge reads 11 in every shot (the Results
 chapter uses this number). `process-finished` shows a run that has just
 finished and keeps its own counts.
+
+**In a worktree whose `web/node_modules` is a junction, Vite refuses the app's fonts** (403, "outside of Vite serving allow
+list") and every shot silently comes out in Segoe UI (found 22 December 2026). Start Vite with a scratch config that spreads
+`web/vite.config.ts` and adds the worktree and the junction's target to `server.fs.allow` (`--config <file>`), and look for
+403s in the capture's page errors before converting.
 
 To undo state changes, stop the agent and run `make_copy.py` and `prep_data.py`
 again. Stop the agent and Vite when done (find them with `Get-NetTCPConnection -LocalPort

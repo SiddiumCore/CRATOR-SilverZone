@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-15
+last_verified: 2026-12-22
 tags: [crator, status/current]
 ---
 
@@ -20,7 +20,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]). **2.3.1** (2.3.0 plus one marker search per sheet,
   ADR-041: a batch read with a template that does not fit it is fast again) published the same day (13:29 IST, build
   `6c39330`); it is the edition's latest release. Second mark **Decide** answers every bubble
-  question by the team's workbook without review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); result files have an `Error` column (1 = goes to a
+  question by the team's workbook without review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]; its marking rules as of 22 December 2026: [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]); result files have an `Error` column (1 = goes to a
   person, answers blank); alignment-unsure sheets are errors; builds need no licence and update only from the
   edition's own repository. Checked on the owner's real batches on 27 October 2026 (review pile 276 to 67 sheets on
   EBSR002; reading 11-16% slower). In source since 2.3.1 (owner's list of 4 November 2026, waiting for his test, then
@@ -85,6 +85,10 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   the last tip 12,765 passed (9 skipped, 2 expected failures), web tests 9 + 136, `tsc` and the Guide check clean.
   Next: the merge into `launch`, then the build and the owner's signing. For the main CRATOR: `Update_this.md` items
   37-45.
+- **Latest: 2.6.3, published on 9 December 2026. In source since 22 December 2026, planned as 2.7.0:** new marking rules
+  for Decide ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]): a crossed-out answer does not count beside one that is not crossed, a clearly lighter mark does not count
+  beside a darker one, a tick's tail is no answer. Releases between 2.4.0 and 2.6.3: [[Current_Progress]] and
+  [[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]].
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)

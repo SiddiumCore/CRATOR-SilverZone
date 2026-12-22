@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-04
+last_verified: 2026-12-23
 tags: [crator, status/questions]
 ---
 
@@ -46,15 +46,19 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   the main CRATOR the same day: batches read with a template that does not fit them are fast again). Done 2 November
   2026: build `2.3.1-6c39330-20261102T073518Z` signed by the owner and published at 13:29 IST
   ([[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]]).
-- [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
-  strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
-  wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
+- [ ] **Guide screenshots.** `process-reading` and `drawer-light-marks` were taken again on 22 December 2026 with the
+  synthetic demo (Decide the default, ADR-045's wording, the eight Second mark examples of ADR-072). Still to retake: the
+  Results screenshots miss the **Save readings** icon (ADR-045).
   Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
 - [x] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): owner, 8 November 2026: "get all its
   values from AI". Built; its real run on 1,000 MBDL001 sheets: 56 to 41 silent errors, ₹36.6 to ₹41.8.
 - [x] **Flag a value when the two readers disagree?** (ADR-050 finding 6): owner, 9 November 2026: for mobile numbers
   only ("we make that option for mobile numbers"), AI's number in the cell. Built (ADR-051 decision 5, `hw_disagree`):
   in the real 1,000-sheet batch it fired 14 times, 8 of them where AI was wrong.
+- [ ] **Paper Type: a filled bubble taken for clean print** (found 23 December 2026, not fixed in 2.7.0, in 2.6.3 too): the
+  block's columns have two bubbles each, so the darker one sets the clean level. About 34 values on 30 of 23,651 sheets come out
+  blank although a mark is there, and 2 read the wrong letter. For the next update
+  ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Known limits").
 - [ ] **Owner's tier at Google** (ADR-051): on Tier 1 at most 10 million tokens wait in batches at once (about 6,500
   sheets); more waits in CRATOR ("Google's queue is full") and goes when there is room. A higher tier would let more
   batches wait at Google at once; nothing to change in CRATOR.

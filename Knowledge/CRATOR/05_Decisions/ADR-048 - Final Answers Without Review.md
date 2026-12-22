@@ -2,13 +2,17 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-11-07
+last_verified: 2026-12-22
 tags: [crator, decision/adr, accuracy, omr, decide, review, smear-test, silverzone-only]
 ---
 
 # ADR-048: Decide gives final answers without review; a doubtful mark is judged by its pencil lines
 
 - Status: built and tested in source on 7 November 2026. SilverZone only (the main CRATOR has no Decide policy).
+- **Superseded in part on 22 December 2026 by [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]**: "a
+  filled bubble with an X over it is a fill" (decision 2, and "Both: AC" under Crosses) and the third-mark rule
+  (decision 4, and "three or more letters keep the rule of 1 November"). The smear test, the 60% for two letters in
+  pencil, the lone mark and the absence of flags stand.
 - Supersedes [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]] decisions 1 (doubt
   written as two letters), 2 (a cross beside an answer counts; an X drawn over a circle counts) and 5 (the CRATOR flag);
   keeps its lone cross (decision 2) and decisions 3-4. Builds on

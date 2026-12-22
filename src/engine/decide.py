@@ -2,28 +2,39 @@
 
 The policy is the team's decision workbook (``OMR_Junior_Senior_Decision_Workbook_Final.xlsx``,
 sheet "Decision Review", column "Final Decision"; Junior and Senior alike, the correct
-option ignored), plus the owner's answers for cases it does not cover: a full fill beside
-a small dot or a thin slash keeps only the fill (27 October 2026); a fill beside a circle or
-arc drawn in another bubble keeps only the fill, and a lone dot counts however small
-(27 October 2026, after the first real batches).
+option ignored) with the owner's decisions since. Those of 22 December 2026 are the latest
+and replace the earlier ones named below.
 
 - Any deliberate mark inside one bubble selects it: a fill (full, light or partial), a
-  tick, a slash, a dot, a loop, a scribble or star, a circle drawn around it, erasure residue.
-- A cross (two strokes crossing in the middle, and little else) over an unfilled bubble or
-  a tick cancels it. A cross over a fill does not: the fill still counts. A cross that is the
-  question's only mark is its answer (owner, 4 November 2026: small children answer with an X).
-- With marks in several bubbles every one counts (AB, ABC, ABCD), except: beside a fill
-  only another fill (not clearly lighter: an erased or half-hearted answer is left out) and
-  a tick count; and without a fill, a mark much fainter than the other is left out. Three or
-  more marks at least half as dark as the row's darkest all count, whatever their shape: a
-  squiggle or loop in every option is ABCD (owner, 1 November 2026); erasure residue and a
-  pen-rest dot beside a solid fill stay out.
-- A fill left out beside the answer though nearly as dark as it, or a drawn mark that dark
-  beside an answer that is not a solid fill, counts when its pencil lines are sharp and stays
-  out when they are smeared as an eraser leaves them (owner, 7 November 2026: nobody reviews
-  the answers any more, so the rules give every question its final answer, without flags).
-- Of two letters in pencil, a mark under 60% as dark as the other is left out (owner,
-  8 November 2026); three or more marks keep the rule above.
+  tick, a slash, a dot, a loop, a scribble or star, a circle drawn around it, erasure
+  residue. The question's only mark is its answer however light, small or crossed out
+  (owner, 27 October and 4 November 2026: small children answer with an X).
+- Crossed out (owner, 22 December 2026): a filled bubble crossed by an X, a star or a
+  scribble whose lines stick out of it, by one line sticking out on both sides, or by a small
+  X drawn right beside it, does not count beside another real mark that is not crossed. A
+  pen's tail on one side is no cross, nor are the ends of the strokes a fill is made of, nor a
+  student's own way of filling: when in doubt both fills count. A rest under half as dark as
+  the crossed fill and a line running past are no answer beside it. When every mark is
+  crossed, or only a speck stands beside the crossed one, all is read as if nothing were
+  crossed. This replaces the workbook's "a cross over a fill still counts". A cross over an
+  unfilled bubble or a tick cancels it beside any other mark, as before.
+- The dark mark wins (owner, 22 December 2026): a mark clearly lighter than the row's
+  darkest, under ``LIGHTER`` as filled, does not count, however many lighter ones there
+  are. Marks alike all count: two full fills are AB, equal squiggles in every option ABCD.
+  A small ring or blob beside a fill is measured over the whole bubble as well.
+  This replaces "three or more marks at least half as dark as the darkest all count"
+  (1 November 2026) and the former limits for fills (0.70 and 0.75, none for solid ones).
+- Beside a fill only another fill or a tick counts, not a dot, a slash, a circle, an arc or
+  a loop (owner, 27 October 2026). Without a fill, a mark much fainter or much smaller
+  than the other is left out.
+- Ticks (owner, 22 December 2026): a tick belongs to the bubble that holds its corner. Its
+  tail never counts in another option of its row, nor in the row above or below. Specks,
+  dots and small light dashes beside a tick, a fill or a drawn mark do not count; a tick
+  beside a fill as dark as it does.
+- Nobody reviews the answers (owner, 7 November 2026), so every question gets its final
+  answer without flags. A mark nearly as dark as the answer that the rules left out counts
+  when its pencil lines are sharp and stays out when an eraser smeared them. Of two
+  letters in pencil, a mark under 60% as dark as the other is left out (8 November 2026).
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a line that
   runs straight through the bubble's surroundings (a long stroke across rows or options)
   belong to no answer of their own. A shadow or curl over the paper is not a mark.
@@ -33,7 +44,8 @@ or every option clean) keep its answer, so ordinary sheets read exactly as befor
 fast. Every other row is decided here from what the student added to this page's own
 clean print: each option's window minus the median window of the same option in the
 block's clean rows (the printed ring, letters and scan level cancel out), after the
-window's paper is brought back to the reference's level (a shadow over a few rows).
+window's paper is brought back to the reference's level (a shadow over a few rows). An option
+the student marked in every row borrows the same option of another block (``_donor``).
 """
 
 from __future__ import annotations
@@ -98,33 +110,193 @@ AREA_DEPTH = 0.4
 FILL_SHARE = 0.12
 CIRCLE_COVER = 0.6  # share of directions a drawn circle must cover
 
-KEEP_FILL = 0.7  # a fill weaker than this share of the strongest fill is left out...
-SOLID_FILL = 120.0  # ...unless it is a solid fill itself (two solid fills both count)
-# A loose scribble or narrow pencil fill that shades the bubble at least SCRIBBLE_FILL (mean darkness
-# inside the ring) fails the fill test but is a fill for the rules beside a fill, kept only when it
-# shades at least SCRIBBLE_KEEP of the row's strongest mark (no solid-fill exception). Owner's scans: a
-# narrow pencil fill 91 beside a fill 106 (both count); dense small rings, blobs and scribbled-out
-# crosses 106-132 beside solid fills 151-219 (left out); a scribble 129 beside a dot (the dot is left out).
+# -- The dark mark wins (owner, 22 December 2026) --
+# A mark counts beside a stronger one only when it is at least LIGHTER as filled: the mean darkness inside the printed ring
+# (``Mark.strength``), which a small dark blot and a full light fill share fairly, not the darkest ink. The owner's own
+# pictures put this limit between 65% (does not count) and 69% (counts). It is the limit between fills; for a mark that is
+# not a fill see DRAWN_KEEP. Of 555 questions of the owner's batches 0.67 and 0.70 read 6 wrong and 0.64 reads 11. (Their
+# right answers were labelled by two AI models from the pictures and settled by an examiner agent, also an AI; no person
+# checked them.)
+LIGHTER = 0.67
+# The owner's 0.67 is about two filled bubbles. A mark that is not a fill counts beside one from DRAWN_KEEP, the limit it had
+# before, or from LIGHTER when it shades the whole bubble as much too (``Mark.cover``): a small ring, a slim loop or a blob
+# shades the middle alone (between the two limits the 8 that were no answers measure 0.36-0.61 over the whole bubble, the 4
+# that were answers 0.71-0.90).
+DRAWN_KEEP = 0.75
+# "Alike marks all count": when every option holds an uncrossed mark, two of them at least LIGHTER alike and none under
+# EVERY_OPTION of the strongest, the whole row counts, as a student who marks every option never presses evenly. In 13
+# batches (about 10,500 sheets) every such row was on a sheet of a student who marks everything; clear single answers with
+# something in every other option had a weakest mark of at most 0.53.
+EVERY_OPTION = 0.55
+# A solid fill (mean darkness inside the ring): beside one, loops and rings stay out (``_lighter``). A mark that fails the
+# fill test is looked at for being crossed out when it is STRIKE_LEAST dark, or has SCRIBBLE_FILL ink in all: crossed squiggles
+# and small crossed blots measure 113-174 or have ink 95; long-tailed ticks and zigzags, whose lines leave the bubble too, at
+# most 93 and 76.
+SOLID_FILL = 120.0
+STRIKE_LEAST = 100.0
+# A loose scribble or narrow pencil fill that shades the bubble at least SCRIBBLE_FILL fails the fill test but is a fill
+# for the rules (the owner's scans: a narrow pencil fill 91 beside a fill 106). A fill under it is never left out as crossed
+# (nor is it the real mark beside a crossed one when lines leave it): in the 827 answers of 13
+# batches that the rule changes, the lightest crossed fill measures 103; a tick between two others' tails, a light
+# squiggle on a sheet of squiggles and a smear of dirt 61-84.
 SCRIBBLE_FILL = 85.0
-SCRIBBLE_KEEP = 0.75
-# Marks are compared by their peak (the darkest tenth of their ink): a thin pencil line is
-# blurred to a light median but keeps a dark core; erasure residue has no dark core.
-STROKE_BESIDE_FILL = 0.45  # a tick beside a fill counts when its peak reaches this share of the fill's darkness
-STROKE_FLOOR = 70.0  # ...and at least this (residue never does)
+# A thin pencil line is blurred to a light median but keeps a dark core; erasure residue has no dark core. A mark's peak
+# (the darkest tenth of its ink) tells them apart: residue never reaches STROKE_FLOOR.
+STROKE_FLOOR = 70.0
+# A row whose darkest mark peaks under PALE holds only rubbed or very faint marks: read as before 22 December 2026.
+PALE = 75.0
+# A fill beside a stronger one is a rubbed-out remain, not an answer, when it is patchy (standard deviation inside the ring
+# at least RUBBED[0] of its mean) and its edge is at most RUBBED[1] as sharp as the answer's. Pencil only. Few remains
+# reach LIGHTER at all (MBDL0012704 Q4 does); real light fills are even and sharp.
+RUBBED = (0.4, 0.7)
+# A solid fill placed largely outside its circle is measured around its own middle instead (``_recentred``): one round
+# piece of ink at least OFF_AREA of a bubble large (ink at least OFF_SOLID of its peak, thinner parts than OFF_DEPTH outer
+# radii taken off), its middle OFF_CENTRE to one outer radius from the bubble's, holding OFF_WHOLE of the mark's ink (a
+# scribble spreads further: IBDL0010037 Q2). One row in 13 batches (HBDL0070670 Q3).
+OFF_CENTRE = 0.5
+OFF_AREA = 0.45
+OFF_SOLID = 0.6
+OFF_DEPTH = 0.3
+OFF_WHOLE = 0.95
+
+# -- Crossed out (owner, 22 December 2026; ``_outline``, ``_struck``), lengths in outer radii --
+# The fill's body is its ink (at INK_SHARE_OF_PEAK) with gaps and enclosed paper up to STRIKE_HOLE of a bubble closed (the
+# loops of a careless fill are no lines: MBDL0011977 Q21) and everything thinner than STRIKE_ARMS[0] taken off. What sticks
+# out of the body, down to STRIKE_INK of the mark's peak, is a line when it starts within ARM_ROOT pixels of it (nearer than
+# the first is the body's blurred edge; further than the second is another mark); its directions from the body's middle are
+# told apart at ARM_GAP degrees.
+# CROSSED: two lines at least STRIKE_REACH long whose tips are STRIKE_OUT from the bubble's middle (past the printed ring; a
+# line of STRIKE_LONG over a small blot need only reach STRIKE_NEAR), at least STRIKE_OPPOSITE degrees apart: an X, a star or
+# one line drawn through. In pen also lines as thick as STRIKE_ARMS[1], and four such ends (followed down to END_INK) past
+# STRIKE_NEAR. A pen's tail, or a tick of the wrist, leaves a fill on one side only (IBDL0080252 Q5). SPOILT: a body of SPRAWL
+# bubbles, a scribble-out.
+# Measured on 3,975 rows with two fills, about 1,600 of them with a crossed one: the values tried around each number (reach
+# 0.24-0.33, out 1.0-1.2, 100-135 degrees) turn 0 to 11 rows and none reads more of them right. No person checked these
+# answers: AI models looking at the pictures and an examiner agent settled 1,688 of them, and the 2,287 that no version read
+# differently count as right.
+STRIKE_ARMS = (0.5, 0.75)
+STRIKE_INK = 0.3
+STRIKE_HOLE = 0.25
+STRIKE_REACH = 0.28
+STRIKE_OUT = 1.1
+STRIKE_LONG = 0.35
+STRIKE_NEAR = 0.8
+STRIKE_OPPOSITE = 120.0
+SPRAWL = 1.9
+ARM_GAP = 20.0
+ARM_ROOT = (1.5, 3.5)
+CROSSED, SPOILT = 2, 1
+# Hatching is no cross (``_hatched``): a student who fills with strokes to and fro leaves their ends outside the bubble on both
+# sides too (EBDL0040176 Q24). The ends then run along the strokes, within HATCH_ALONG degrees (in pencil, in pen), and the
+# strokes one way (HATCH_GRAIN: 0 for ink without a direction, 1 for parallel lines): as in another fill of the row, at most
+# HATCH_ALIKE degrees apart, or in pencil plainly by themselves (HATCH_PLAIN; an X in pencil over a fill has at most 0.35)
+# in a body no larger than the bubble (a scribble-out is larger).
+HATCH_ALONG = (45.0, 30.0)
+HATCH_ALIKE = 30.0
+HATCH_GRAIN = 0.25
+HATCH_PLAIN = 0.4
+# A cross in the same pen over a fill may show only short ends (``_short_ends``): three of END_REACH or two of STRIKE_REACH, tips
+# END_OUT from the bubble's middle, END_SPREAD degrees apart, followed down to END_INK grey levels (a thin line beside solid
+# ink is lighter than STRIKE_INK of it). A careless fill shows such ends as well, so they are only looked at among two or more
+# fills not crossed yet, and only when they are not the student's way of filling: of up to OWN_FILLS of the sheet's single
+# answers at most one in eight shows even two ends of END_REACH, and the ends are at least twice as long (``_depth``) as those
+# of the row's cleanest fill. Only in pen: the mark, or half of those answers, peaks at PEN_PEAK (for two ends the answers) and
+# the mark itself at END_PEN. Such a fill is SPOILT, not CROSSED.
+END_REACH = 0.17
+END_OUT = 0.9
+END_SPREAD = 75.0
+END_INK = 40.0
+END_PEN = 205.0
+OWN_FILLS = 16
+# A crossed bubble filled again, larger, over its cross: a body of SPRAWL bubbles as round as REFILLED[0] of its hull and
+# evenly dark (its lightest tenth at least REFILLED[1] of its peak). It counts beside a plainly crossed fill (HBDL0090629
+# Q26), but not beside a clean one: some careful scribble-outs look the same.
+REFILLED = (0.95, 0.7)
+# A pen X inside a paler fill, nothing sticking out: in the bubble the ink's INNER_LEVELS percentiles (the X, the fill) are
+# at least INNER_STEP apart and the first as dark as pen (INNER_PEN), and the ink above INNER_SHARES of the way between
+# them is an upright X (as for an unfilled bubble, CROSS_*) at two of the three levels. Drawn cases only: no such mark, and
+# no false one, was found in 13 batches.
+INNER_LEVELS = (97, 40)
+INNER_PEN = 200.0
+INNER_STEP = 50.0
+INNER_SHARES = (0.4, 0.55, 0.7)
+# A small X drawn beside the fill, not over it (``_crosslets``), its middle CROSSLET_NEAR from the bubble's: points at least
+# STRIKE_INK of the fill's peak dark from which four strokes leave at right places (two straight lines within CROSSLET_SLACK
+# degrees) on two of the circles CROSSLET_ARMS, inked at least CROSSLET_INK of the middle: CROSSED. An X that touches the fill
+# has one of its strokes in it, so there one of the circles CROSSLET_WIDE will do (straight within CROSSLET_TOUCH degrees, the
+# fill without anything thinner than CROSSLET_BODY): SPOILT. The widest of them reaches past the fill's edge and counts only
+# for ink joined to the fill, as a squiggle standing apart has such a point too (GBDL0071256 Q19). It belongs to the nearest
+# marked bubble; a bubble that is its row's only mark has none, as nobody crosses out the only answer. It is looked for only
+# where the print is known, inside the bubbles' windows (``_surroundings``): a ring round the letter or number printed beside a
+# bubble meets it in four strokes as well (EBDL0060142, paper type). Above a block's first row it is looked for only as far as
+# CROSSLET_HEAD, where the printed letters begin. Only in pen and only between two or more fills, none of them plainly
+# crossed. A tick beside a fill has three strokes at most. Of 2,196 rows with two honest fills in pen none is misread (in
+# pencil 5 were).
+CROSSLET_NEAR = (0.9, 1.9)
+CROSSLET_ARMS = (0.24, 0.3, 0.36)
+CROSSLET_WIDE = (0.3, 0.36, 0.45)
+CROSSLET_INK = 0.5
+CROSSLET_SLACK = 40.0
+CROSSLET_TOUCH = 30.0
+CROSSLET_BODY = 1.0
+CROSSLET_HEAD = 1.4
+# What counts as the other, real mark beside a crossed one (``_real``): it peaks at CROSSED_SHARE of the crossed one (a
+# rubbed-out rest is paler: EBDL0040177 Q13, MBDL0011343 Q1) or shades its bubble as a fill does. Dots do not, as a speck
+# beside a crossed answer is where the pen rested (27 such rows in 13 batches, every one shading 2-6), unless solid: SOLID_DOT
+# shading, LIGHTER as dark (GBDL0070356 Q29, a student who answers with small spots).
+CROSSED_SHARE = 0.5
+SOLID_DOT = 20.0
+
+# -- Ticks (owner, 22 December 2026) --
+# A tick beside a fill counts from TICK_BESIDE_FILL of the fill's peak (as before) when it is drawn full size: its ink at
+# least TICK_DRAWN of its peak (nine of ten ticks in rows without a fill) and TICK_SHADE inside the ring. Smaller ones, the
+# curls an eraser leaves, count from LIGHTER: in 13 batches none of the 20 small tick-shaped marks between the two shares
+# was a tick.
+TICK_BESIDE_FILL = 0.45
+TICK_DRAWN = 0.135
+TICK_SHADE = 12.0
+# Without a fill in the row, a mark with less than SPECK_SHARE of the ink of the row's largest is a speck, dot or dash
+# beside it and does not count (another tick always does).
+SPECK_SHARE = 0.37
+# A tick belongs to the bubble that holds its corner (``_corner``): the lowest point of the ink, within CORNER_REACH (across,
+# down) of the bubble's middle, further off it is between two bubbles and belongs to neither; two strokes leave it upwards
+# (at least CORNER_LEVEL degrees above level), CORNER_GAP degrees apart on one of the circles CORNER_ARMS or together
+# CORNER_WIDTH wide.
+CORNER_REACH = (0.85, 1.4)
+CORNER_INSIDE = 1.05  # ...or the lowest ink inside this, where the tail of a tick below crosses the bubble (EBDL0071124 Q2)
+CORNER_ARMS = (0.4, 0.55, 0.7)
+CORNER_GAP = 15.0
+CORNER_WIDTH = 0.5
+CORNER_LEVEL = 15.0
+# A mark's ink that leaves the bubble (beyond TAIL_RIM[0]; its direction from the ink within TAIL_RIM[1]) is followed along
+# the stroke, TAIL_STEP pixels at a time and TAIL_SIDE to both sides, at most TAIL_LENGTH far. When it comes within
+# TAIL_HOME of another bubble's corner, or TAIL_BODY of a fill, it is that mark's tail and taken out, TAIL_WIDTH to both
+# sides; not when the line leads to this bubble's own corner or bends by more than TAIL_BEND inside the bubble (something
+# drawn there: a zigzag over two options).
+TAIL_RIM = (1.2, 0.6)
+TAIL_HOME = 0.75
+TAIL_BODY = 0.9
+TAIL_WIDTH = 0.25
+TAIL_SIDE = 0.35
+TAIL_LENGTH = 9.0
+TAIL_STEP = 1.5
+TAIL_BEND = 0.35
+# The tail of the tick below can run in line with the long arm of this bubble's own tick (EBDL0071126 Q49). What tells them
+# from a tail alone is the short arm: ink that leaves the line inside the bubble, at least SIDE_ARM to the side.
+SIDE_ARM = 0.5
+
+# -- Lighter and doubtful marks --
 FAINT_SHARE = 0.45  # without a fill, a mark whose peak is below this share of the darkest peak is left out
-# Three or more marks whose peak is at least MANY_SHARE of the row's darkest all count, whatever the
-# rules above say (owner, 1 November 2026). MBDL001, 53 rows judged by eye: squiggles and loops drawn in
-# every option measure 0.50-0.97 (three loops drawn mostly outside the ring 0.27-0.49); erasure residue
-# beside the refilled answer 0.17-0.55, nearly all at most 0.46 (an eraser lifts most of the graphite);
-# EBSR002 pen-rest dots beside a solid pen fill mostly under 0.6, which the owner wants left out.
+# Three or more marks whose peak is at least MANY_SHARE of the row's darkest were all counted from 1 November 2026. Since
+# 22 December 2026 this holds only in rows without a fill (squiggles and loops in every option: 0.50-0.97 on MBDL001) and
+# in PALE rows; beside a fill each must also be LIGHTER as filled.
 MANY_SHARE = 0.5
-# A fill the rules leave out beside the answer, or a drawn mark beside an answer that is not a solid fill, whose
-# peak is at least DOUBT_SHARE of the answer's is doubtful (``_lighter``): an erased answer or a real lighter
-# one (owner, 4 November 2026: "This cannot happen as this will cause problem", MBDL0010012 Q6 and Q12;
-# MBDL0010344 Q16). Below 0.5 nearly all such marks are erasure residue. A loop, ring or arc beside a solid fill
-# stays out (owner, 27 October 2026: fill only), however sharp its lines; beside a fainter answer a drawn mark must
-# shade its bubble at least DRAWN_SHADE (MBDL001: the loop scribbles that were real answers 42-81; single arcs,
-# curls, faint circles and smeared erasures 8-39).
+# A mark LIGHTER as filled that the rules still left out beside the answer, or a drawn mark beside an answer that is not a
+# solid fill, whose peak is at least DOUBT_SHARE of the answer's is doubtful (``_lighter``): an erased answer or a real one
+# (owner, 4 November 2026: "This cannot happen as this will cause problem", MBDL0010012 Q6 and Q12; MBDL0010344 Q16). A
+# loop, ring or arc beside a solid fill stays out (owner, 27 October 2026: fill only), however sharp its lines; beside a
+# fainter answer a drawn mark must shade its bubble at least DRAWN_SHADE (MBDL001: the loop scribbles that were real
+# answers 42-81; single arcs, curls, faint circles and smeared erasures 8-39).
 DOUBT_SHARE = 0.6
 DRAWN_SHADE = 40.0
 # The smear test (``_sharp``, owner, 7 November 2026: no review, "make the smeared test"): a doubtful mark counts
@@ -228,9 +400,43 @@ class Mark(NamedTuple):
     strength: float  # mean darkness above print inside the ring (how filled it is)
     darkness: float  # median darkness of the mark's ink above print
     peak: float  # the darkness of its darkest tenth
+    ink: float = 0.0  # strokes: all its ink, as darkness spread over one bubble's area (how much was drawn)
+    cover: Optional[float] = None  # mean darkness above print over the whole bubble, the printed ring included
 
 
 NONE = Mark("none", "", 0.0, 0.0, 0.0)
+
+
+class _Row(NamedTuple):
+    """One row as its bubbles' windows show it."""
+
+    added: List[np.ndarray]  # darkness above print
+    prints: List[np.ndarray]
+    inks: List[Tuple[np.ndarray, np.ndarray, float]]  # strokes, all ink, ink level
+    marks: List[Mark]
+    strokes: List[np.ndarray]
+    neighbours: List[List[Tuple[int, int]]]
+
+
+class _Arm(NamedTuple):
+    """A line that leaves a filled bubble's body (lengths in outer radii)."""
+
+    at: float  # where its tip is, in degrees around the body's middle
+    reach: float  # how far the tip is from the body
+    out: float  # ...and from the bubble's middle
+    way: float  # the direction it runs in, 0 to 180 degrees
+
+
+class _Outline(NamedTuple):
+    """A filled bubble's body and the lines that leave it (see STRIKE_ARMS)."""
+
+    peak: float
+    size: float  # the body, in bubbles
+    body: np.ndarray
+    lines: List[_Arm]
+    thick: List[_Arm]  # in pen: the lines when thicker ones are left out of the body too
+    ends: List[_Arm]  # the lines followed down to END_INK
+    grain: Tuple[float, float]  # which way its strokes run (``_grain``)
 
 
 class _Line(NamedTuple):
@@ -250,6 +456,7 @@ class _Geometry(NamedTuple):
     ory: float
     half: int
     interior: np.ndarray
+    whole: np.ndarray
     core: np.ndarray
     collar: np.ndarray
     band: np.ndarray
@@ -272,6 +479,7 @@ def _geometry(size: Sequence[int], ring) -> _Geometry:
     return _Geometry(
         dx, dy, orx, ory, half,
         interior=(xx / rx) ** 2 + (yy / ry) ** 2 <= 1,
+        whole=outer_distance <= 1,
         core=outer_distance <= CORE_RADIUS,
         collar=outer_distance <= COLLAR_RADIUS,
         band=(outer_distance >= CIRCLE_BAND[0]) & (outer_distance <= CIRCLE_BAND[1]),
@@ -419,14 +627,16 @@ class PageDecider:
     """Decides the unsettled rows of one page; references are built once per block, when first needed."""
 
     def __init__(self, image: np.ndarray, totals: np.ndarray, ring_of, find_ring, measurements: Dict[int, tuple],
-                 debug: Optional[list] = None):
+                 debug: Optional[list] = None, siblings: Sequence = ()):
         self.image = image
         self.totals = totals  # cv2.integral of ``image``
         self.ring_of = ring_of  # block -> RingInside or None (shared with the ink looks)
         self.find_ring = find_ring  # src.engine.marks.ring_inside
         self.measurements = measurements  # id(block) -> (bubbles, averages, centre ink)
+        self.siblings = list(siblings)  # the page's blocks (a column with no clean bubble borrows from one: ``_donor``)
         self.blocks: Dict[int, dict] = {}
         self.debug = debug
+        self.own: Dict[tuple, Tuple[Optional[float], bool]] = {}  # option values -> how the student fills (``_own_fills``)
 
     # -- per block -------------------------------------------------------------
     def _block(self, block) -> dict:
@@ -468,7 +678,7 @@ class PageDecider:
                  & (clean_mean[None, :] - centre_mean < QUIET_CENTRE)
                  & (clean_low[None, :] - centre_low < QUIET_LOW))
         # A block with too few clean bubbles (a one-question block, every row marked) can never be judged here.
-        data = {"ink": centre_ink, "quiet": quiet, "references": {}, "geometry": None,
+        data = {"ink": centre_ink, "quiet": quiet, "level": clean, "references": {}, "rows": {}, "geometry": None,
                 "judged": int(np.count_nonzero(quiet)) >= MIN_REFERENCES}
         self.blocks[key] = data
         return data
@@ -501,13 +711,15 @@ class PageDecider:
         pixels and their paper level, or None."""
         if column in data["references"]:
             return data["references"][column]
-        quiet = data["quiet"]
-        bubbles = [row[column] for r, row in enumerate(block.rows) if column < len(row) and quiet[r, column]]
+        source, option = self._donor(block, data, column)
+        quiet = self._block(source)["quiet"]
+        bubbles = [row[option] for r, row in enumerate(source.rows) if option < len(row) and quiet[r, option]]
         if len(bubbles) < MIN_REFERENCES:
+            source, quiet = block, data["quiet"]
             bubbles = [b for r, row in enumerate(block.rows) for c, b in enumerate(row) if quiet[r, c]]
         result = None
         if len(bubbles) >= MIN_REFERENCES:
-            windows = np.stack([_window(self.image, *self._centre(block, b, geometry), geometry.half) for b in bubbles])
+            windows = np.stack([_window(self.image, *self._centre(source, b, geometry), geometry.half) for b in bubbles])
             reference = np.median(windows, axis=0).astype(np.float32)
             paper = _percentile(reference, 90)
             printed = cv2.dilate(np.maximum(paper - reference, 0), np.ones((3, 3), np.uint8))
@@ -515,6 +727,24 @@ class PageDecider:
             result = (printed, paper, blank, _paper_level(reference[blank]))
         data["references"][column] = result
         return result
+
+    def _donor(self, block, data, column: int) -> tuple:
+        """(block, option) whose clean bubbles stand for this option's print: its own, unless it has none (a student who
+        marks this option in every row; see COLUMN_GUARD). Then the same option in another block of the same bubbles,
+        or, when no block has it clean, the page's cleanest option."""
+        least = data["level"][column] + COLUMN_GUARD
+        found = []
+        for other in self.siblings or [block]:
+            if tuple(other.bubble_size) == tuple(block.bubble_size) and id(other) in self.measurements:
+                candidate = self._block(other)
+                if candidate["judged"]:
+                    same = [b.value for b in other.rows[0]] == [b.value for b in block.rows[0]]
+                    found += [(same and c == column, level, other, c) for c, level in enumerate(candidate["level"])
+                              if level >= least]
+        if not found:
+            return block, column
+        cleanest = max(level for _, level, _, _ in found)
+        return max((item for item in found if item[1] > cleanest - COLUMN_GUARD), key=lambda item: item[:2])[2:]
 
     # -- per row ---------------------------------------------------------------
     def settled(self, block, row_index: int, dark_marks: Sequence[bool]) -> bool:
@@ -540,19 +770,71 @@ class PageDecider:
         if not data["judged"]:
             return None
         geometry = self._geometry(block, data)
+        read = self._row(block, row_index)
+        if read is None:
+            return None
+        row = block.rows[row_index]
+        marks, strokes = list(read.marks), list(read.strokes)
+        fills = {c for c, mark in enumerate(marks)
+                 if mark.strength >= SCRIBBLE_FILL and mark.kind != "cancel" and mark.shape != "tick"}
+        ticks = [c for c, mark in enumerate(marks) if mark.shape == "tick"]
+        for c, mark in enumerate(marks):
+            if mark.kind in ("stroke", "cancel"):
+                tail, own = self._foreign(block, row_index, c)
+                if tail is not None:  # the tail of a tick or fill in another bubble
+                    ink, area, level = read.inks[c]
+                    strokes[c] = strokes[c] & ~tail
+                    marks[c] = _classify(np.where(tail, 0, read.added[c]), strokes[c], area & ~tail, level, read.prints[c],
+                                         geometry)
+                # An X has no corner; beside other ticks one that has is a tick crossed by a tail.
+                own = own or ticks and marks[c].kind == "cancel" and _corner(strokes[c], geometry) is not None
+                other = marks[c].kind == "cancel" or marks[c].kind == "stroke" and marks[c].shape != "tick"
+                if own and other and not fills - {c} and marks[c].peak >= PALE:
+                    marks[c] = _as_tick(read.added[c], strokes[c], geometry)
+        struck = [0] * len(marks)
+        if sum(mark.kind != "none" for mark in marks) > 1:
+            struck = self._crossed_out(block, row_index, marks, read)
+            strongest = max(mark.strength for mark in marks)
+            for c, mark in enumerate(marks):
+                if mark.kind == "fill" and not struck[c] and mark.strength < LIGHTER * strongest:
+                    marks[c] = _recentred(mark, read.added[c], self._open(data, geometry, read.neighbours[c]), geometry)
+        passing = {c for c, mark in enumerate(marks) if any(struck) and mark.kind == "stroke" and mark.shape != "dot"
+                   and len(_exits(strokes[c], geometry)) > 1 and _corner(strokes[c], geometry) is None}
+        chosen = _choose(marks, struck, passing)
+        doubtful = _lighter(marks, chosen, struck)
+        kept = [c for c, keep in enumerate(chosen) if keep]
+        if doubtful or len(kept) > 1:
+            # Compared with the row's strongest answer, so the scan's sharpness and the pencil cancel out.
+            answer = max(kept, key=lambda c: marks[c].strength)
+            if marks[answer].peak < PEN_PEAK:
+                reference = _smear(read.added[answer], strokes[answer], geometry)
+                for c in doubtful:
+                    chosen[c] = _sharp(_smear(read.added[c], strokes[c], geometry), reference)
+                for c in kept:
+                    if c != answer and marks[c].kind == "fill" and _rubbed(
+                            read.added[c][geometry.interior], _smear(read.added[c], strokes[c], geometry), reference):
+                        chosen[c] = False
+        chosen = _pair(marks, chosen)
+        if self.debug is not None:
+            self.debug.append((row[0].label, marks, chosen))
+        return chosen
+
+    def _row(self, block, row_index: int) -> Optional[_Row]:
+        """What each option of one row holds, each bubble looked at through its own window (kept: the rows above and
+        below ask for it too, ``_foreign``)."""
+        data = self._block(block)
+        if row_index in data["rows"]:
+            return data["rows"][row_index]
+        geometry = self._geometry(block, data)
         row = block.rows[row_index]
         added, prints = [], []
         for column, bubble in enumerate(row):
-            reference = self._reference(block, data, column, geometry)
-            if reference is None:
+            seen = self._added(block, data, bubble, column, geometry)
+            if seen is None:
+                data["rows"][row_index] = None
                 return None
-            printed, paper, blank, blank_paper = reference
-            window = _window(self.image, *self._centre(block, bubble, geometry), geometry.half).astype(np.float32)
-            local = _paper_level(window[blank])
-            if local < blank_paper:  # a shadow over this part of the page
-                window *= min(MAX_GAIN, blank_paper / max(local, 1.0))
-            added.append(np.maximum(np.maximum(paper - window, 0) - printed, 0))
-            prints.append(printed)
+            added.append(seen[0])
+            prints.append(seen[1])
         neighbours = self._neighbours(block, row_index)
         inks = [_ink(added[c], self._region(data, geometry, neighbours[c])) for c in range(len(row))]
         marks = [_classify(added[c], *inks[c], prints[c], geometry) for c in range(len(row))]
@@ -566,20 +848,191 @@ class PageDecider:
             ink, area = (_without_tails(mask, towards) for mask in inks[c][:2])
             if ink is not inks[c][0] or area is not inks[c][1]:
                 marks[c] = _classify(added[c], ink, area, inks[c][2], prints[c], geometry)
+                inks[c] = (ink, area, inks[c][2])
                 strokes[c] = ink
-        chosen = _choose(marks)
-        doubtful = _lighter(marks, chosen)
-        if doubtful:
-            # Compared with the row's strongest answer, so the scan's sharpness and the pencil cancel out.
-            answer = max((c for c, keep in enumerate(chosen) if keep), key=lambda c: marks[c].strength)
-            if marks[answer].peak < PEN_PEAK:
-                reference = _smear(added[answer], strokes[answer], geometry)
-                for c in doubtful:
-                    chosen[c] = _sharp(_smear(added[c], strokes[c], geometry), reference)
-        chosen = _pair(marks, chosen)
-        if self.debug is not None:
-            self.debug.append((row[0].label, marks, chosen))
-        return chosen
+        data["rows"][row_index] = _Row(added, prints, inks, marks, strokes, neighbours)
+        return data["rows"][row_index]
+
+    def _added(self, block, data, bubble, column: int, geometry: _Geometry) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+        """One bubble's window as (darkness above print, print), or None without a clean reference."""
+        reference = self._reference(block, data, column, geometry)
+        if reference is None:
+            return None
+        printed, paper, blank, blank_paper = reference
+        window = _window(self.image, *self._centre(block, bubble, geometry), geometry.half).astype(np.float32)
+        local = _paper_level(window[blank])
+        if local < blank_paper:  # a shadow over this part of the page
+            window *= min(MAX_GAIN, blank_paper / max(local, 1.0))
+        return np.maximum(np.maximum(paper - window, 0) - printed, 0), printed
+
+    def _foreign(self, block, row_index: int, column: int) -> Tuple[Optional[np.ndarray], bool]:
+        """(The ink in one option's window that is the tail of a tick or fill in another bubble, or None; whether the mark is
+        a tick of its own whose long arm ends at another bubble's mark).
+
+        Every place where the mark leaves the bubble is followed outwards along the stroke (``_follow``); when that
+        leads to the stroke's corner or to a fill in another bubble of this row, the row above or the row below, the
+        stroke is followed back inwards and its ink is that bubble's, unless it leads to this bubble's own corner."""
+        data = self._block(block)
+        geometry = data["geometry"]
+        unit = geometry.unit
+        ink, _, level = data["rows"][row_index].inks[column]
+        exits = _exits(ink, geometry)
+        if not exits:
+            return None, False
+        bubble = block.rows[row_index][column]
+        homes = []  # (x, y, how near a stroke must come) of the other bubbles' corners and fills, from this bubble's centre
+        for r in range(max(0, row_index - 1), min(len(block.rows), row_index + 2)):
+            read = self._row(block, r)
+            for c, mark in enumerate(read.marks if read is not None else ()):
+                if (r, c) == (row_index, column) or mark.kind == "none":
+                    continue
+                ox, oy = block.rows[r][c].x - bubble.x, block.rows[r][c].y - bubble.y
+                if mark.kind == "fill" or mark.strength >= SCRIBBLE_FILL:
+                    homes.append((ox, oy, TAIL_BODY * unit))
+                else:
+                    corner = _corner(read.inks[c][0], geometry)
+                    if corner is not None:
+                        homes.append((ox + corner[0], oy + corner[1], TAIL_HOME * unit))
+        if not homes:
+            return None, False
+        own = _corner(ink, geometry)
+        around = self._surroundings(block, row_index, column, geometry)
+        threshold = max(CONTINUE_FLOOR, CONTINUE_SHARE * level)
+        tail, reaches = np.zeros(ink.shape, np.uint8), False
+        for start, (dx, dy) in exits:
+            out = _follow(around, start, (dx, dy), threshold, unit)
+            if not any(math.hypot(x - hx, y - hy) <= near for x, y in out for hx, hy, near in homes):
+                continue
+            back = _follow(around, start, (-dx, -dy), threshold, unit)
+            if own is not None and any(math.hypot(x - own[0], y - own[1]) <= TAIL_HOME * unit for x, y in back):
+                reaches = True
+                continue  # this bubble's own tick: its long arm reaches the other bubble
+            if _bend([(x, y) for x, y in back if math.hypot(x, y) <= unit]) > TAIL_BEND * unit:
+                continue  # it turns inside the bubble: something drawn there, not a line on its way
+            points = np.rint(np.array([start] + back, np.float32) + geometry.half).astype(np.int32).reshape(-1, 1, 2)
+            if _side_arm(ink, points, geometry):
+                reaches = True
+                continue  # a tick of this bubble, its long arm in line with the tail of the tick below
+            cv2.polylines(tail, [points], False, 1, max(1, int(round(2 * TAIL_WIDTH * unit))))
+        return tail.astype(bool) if tail.any() else None, reaches
+
+    def _crossed_out(self, block, row_index: int, marks: Sequence[Mark], read: _Row) -> List[int]:
+        """How plainly each option of one row is crossed out, over the mark or beside it (0, SPOILT or CROSSED); only fills
+        and heavy drawn marks are."""
+        data = self._block(block)
+        geometry = data["geometry"]
+        lines = {}
+        for c, mark in enumerate(marks):
+            if mark.kind == "fill" or mark.kind == "stroke" and mark.shape != "tick" and (
+                    mark.strength >= STRIKE_LEAST or mark.ink >= SCRIBBLE_FILL):
+                lines[c] = _outline(read.added[c], self._open(data, geometry, read.neighbours[c]), geometry)
+        struck = [0] * len(marks)
+        strongest = max(mark.strength for mark in marks)
+        for c, outline in lines.items():
+            alike = [lines[o].grain for o in lines if o != c and marks[o].strength >= strongest / 2]
+            struck[c] = _struck(outline, alike, read.added[c], geometry)
+        left = [c for c in lines if not struck[c] and lines[c].ends]
+        if left and sum(mark.kind == "fill" and not struck[c] for c, mark in enumerate(marks)) > 1:
+            usual, tidy = self._own_fills(block)
+            least = min(_depth(outline.ends) for c, outline in lines.items() if not struck[c])
+            for c in left:
+                ends, peak = lines[c].ends, lines[c].peak
+                if (tidy and peak >= END_PEN and _depth(ends) >= 2 * least
+                        and _short_ends(ends, max(peak, usual) >= PEN_PEAK, usual >= PEN_PEAK)):
+                    struck[c] = SPOILT
+        full = [c for c, mark in enumerate(marks) if mark.kind == "fill" and mark.strength >= LIGHTER * strongest]
+        if len(full) > 1 and max(struck[c] for c in full) < CROSSED and max(marks[c].peak for c in full) >= PEN_PEAK:
+            for c in full:
+                struck[c] = max(struck[c], self._crosslet(block, row_index, c, marks[c].peak))
+        return struck
+
+    def _own_fills(self, block) -> Tuple[float, bool]:
+        """How the student fills when nothing else is marked: (the median peak of up to OWN_FILLS single answers of this page;
+        whether there are some and at most one in eight of them shows short ends on two sides)."""
+        values = tuple(bubble.value for bubble in block.rows[0])
+        if values not in self.own:
+            peaks, ends = [], 0
+            for other in [block] + [other for other in self.siblings if other is not block]:
+                if (tuple(other.bubble_size) != tuple(block.bubble_size) or id(other) not in self.measurements
+                        or tuple(bubble.value for bubble in other.rows[0]) != values or not self._block(other)["judged"]):
+                    continue
+                data = self._block(other)
+                geometry = self._geometry(other, data)
+                for r in np.flatnonzero(np.count_nonzero(~data["quiet"], axis=1) == 1):
+                    c = int(np.flatnonzero(~data["quiet"][r])[0])
+                    if len(peaks) >= OWN_FILLS or data["ink"][r, c] < SOLID_CENTRE_INK:
+                        continue
+                    added = self._added(other, data, other.rows[r][c], c, geometry)
+                    if added is not None:
+                        outline = _outline(added[0], self._open(data, geometry, self._neighbours(other, r)[c]), geometry)
+                        peaks.append(outline.peak)
+                        ends += _spread(_tips(outline.ends, END_REACH, END_OUT)) >= END_SPREAD
+            self.own[values] = (float(np.median(peaks)) if peaks else 0.0, bool(peaks) and ends <= len(peaks) / 8)
+        return self.own[values]
+
+    def _crosslet(self, block, row_index: int, column: int, peak: float) -> int:
+        """Whether a small cross is drawn beside a filled bubble, not over it, and nearer to it than to any other mark's
+        bubble: CROSSED, SPOILT (it touches the fill) or 0 (see CROSSLET_NEAR)."""
+        geometry = self._block(block)["geometry"]
+        unit = geometry.unit
+        around = self._surroundings(block, row_index, column, geometry)
+        if row_index == 0:  # the printed letters over the block
+            around[:max(0, (around.shape[0] - 1) // 2 - int(CROSSLET_HEAD * unit))] = 0
+        bubble = block.rows[row_index][column]
+        others = []  # the other bubbles near this one that the cross may belong to, from its centre
+        for r in range(max(0, row_index - 1), min(len(block.rows), row_index + 2)):
+            read = self._row(block, r)
+            marked = [c for c, mark in enumerate(read.marks if read is not None else ()) if mark.kind != "none"]
+            if len(marked) > 1:
+                others += [(block.rows[r][c].x - bubble.x, block.rows[r][c].y - bubble.y)
+                           for c in marked if (r, c) != (row_index, column)]
+        for grade, found in zip((CROSSED, SPOILT), _crosslets(around, geometry, STRIKE_INK * peak)):
+            if any(all(math.hypot(x - ox, y - oy) > math.hypot(x, y) for ox, oy in others) for x, y in found):
+                return grade
+        return 0
+
+    def _surroundings(self, block, row_index: int, column: int, geometry: _Geometry) -> np.ndarray:
+        """Darkness above print around one bubble as far as its neighbours' far sides: every pixel from the window of
+        the bubble nearest to it, and plain darkness below the paper between windows. Beyond the outermost windows, where
+        letters and numbers are printed that no window shows, there is nothing. Its middle is the bubble's centre."""
+        cx, cy = self._centre(block, block.rows[row_index][column], geometry)
+        around = {}
+        for r in range(max(0, row_index - 1), min(len(block.rows), row_index + 2)):
+            read = self._row(block, r)
+            if read is not None:
+                for c, bubble in enumerate(block.rows[r]):
+                    x, y = self._centre(block, bubble, geometry)
+                    around[int(round(x)) - int(round(cx)), int(round(y)) - int(round(cy))] = read.added[c]
+        near = [at for at in around if max(abs(at[0]), abs(at[1])) <= TAIL_LENGTH * geometry.unit]
+        half = max(max(abs(ox), abs(oy)) for ox, oy in near) + geometry.half
+        page = _window(self.image, cx, cy, half).astype(np.float32)
+        result = np.maximum(_percentile(page, 90) - page, 0)
+        yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
+        nearest = np.full(result.shape, np.inf)
+        for ox, oy in near:
+            y0, x0 = oy + half - geometry.half, ox + half - geometry.half
+            place = (slice(y0, y0 + 2 * geometry.half + 1), slice(x0, x0 + 2 * geometry.half + 1))
+            distance = (xx[place] - ox) ** 2 + (yy[place] - oy) ** 2
+            closer = distance < nearest[place]
+            result[place][closer] = around[ox, oy][closer]
+            nearest[place][closer] = distance[closer]
+        known = np.zeros(result.shape, bool)
+        left, top = np.min(near, axis=0) + half - geometry.half
+        right, bottom = np.max(near, axis=0) + half + geometry.half + 1
+        known[top:bottom, left:right] = True
+        return np.where(known, result, 0)
+
+    @staticmethod
+    def _open(data: dict, geometry: _Geometry, neighbours) -> np.ndarray:
+        """The whole window without the nearby bubbles (the arms of a cross run past the collar)."""
+        kept = data.setdefault("open", {})
+        key = tuple(neighbours)
+        if key not in kept:
+            free = np.ones(geometry.collar.shape, bool)
+            for ox, oy in neighbours:
+                free &= ((geometry.xx - ox) / geometry.orx) ** 2 + ((geometry.yy - oy) / geometry.ory) ** 2 > NEIGHBOUR_RADIUS ** 2
+            kept[key] = free
+        return kept[key]
 
     @staticmethod
     def _neighbours(block, row_index: int) -> List[List[Tuple[int, int]]]:
@@ -664,6 +1117,390 @@ def _ink(added: np.ndarray, region: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
     if specks.size:
         strokes[np.isin(labels, specks)] = 0
     return strokes.astype(bool), (added >= FILL_INK) & region, level
+
+
+def _disc(radius: float) -> np.ndarray:
+    size = max(1, int(round(radius)))
+    yy, xx = np.mgrid[-size:size + 1, -size:size + 1]
+    return (xx * xx + yy * yy <= radius * radius + 0.5).astype(np.uint8)
+
+
+def _bearings(angles: np.ndarray) -> List[np.ndarray]:
+    """Groups of neighbouring directions (degrees), as index arrays."""
+    order = np.argsort(angles)
+    ordered = angles[order]
+    groups = np.split(order, np.flatnonzero(np.diff(ordered) > ARM_GAP) + 1)
+    if len(groups) > 1 and ordered[0] + 360 - ordered[-1] <= ARM_GAP:
+        groups[0] = np.concatenate((groups.pop(), groups[0]))
+    return groups
+
+
+def _spread(bearings: Sequence[float]) -> float:
+    """The widest angle between two of some directions (0 to 180)."""
+    return max((180 - abs(180 - abs(a - b) % 360) for i, a in enumerate(bearings) for b in bearings[i + 1:]), default=0.0)
+
+
+def _outline(added: np.ndarray, free: np.ndarray, geometry: _Geometry) -> _Outline:
+    """A filled bubble's body and the lines that leave it (see STRIKE_ARMS)."""
+    bubble = math.pi * geometry.orx * geometry.ory
+    peak = _percentile(added[free & geometry.collar], 99)
+    radius = np.hypot(geometry.xx / geometry.orx, geometry.yy / geometry.ory)
+    solid = ((added >= max(INK_FLOOR, INK_SHARE_OF_PEAK * peak)) & free).astype(np.uint8)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, _disc(SCRIBBLE_GAP / 2)) > 0
+    seen = []
+    for level in (STRIKE_INK * peak, min(STRIKE_INK * peak, END_INK)):
+        ink = (added >= max(INK_FLOOR, level)) & free
+        seen.append((_closed(solid, ink, free, bubble), ink))
+    body, lines = _arms(*seen[0], radius, STRIKE_ARMS[0], geometry)
+    if not body.any():
+        return _Outline(peak, 0.0, body, [], [], [], (0.0, 0.0))
+    thick = _arms(*seen[0], radius, STRIKE_ARMS[1], geometry)[1] if peak >= PEN_PEAK else []
+    ends = lines
+    if STRIKE_INK * peak > END_INK:
+        solid, ink = seen[1]
+        # A smudge is as pale as a thin line but wide.
+        smudge = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, _disc(STRIKE_ARMS[0] * geometry.unit / 2)) > 0
+        smudge &= cv2.dilate(body.astype(np.uint8), _disc(ARM_ROOT[1])) == 0
+        ends = _arms(solid, ink & ~smudge, radius, STRIKE_ARMS[0], geometry)[1]
+    return _Outline(peak, np.count_nonzero(body) / bubble, body, lines, thick, ends, _grain(added, body))
+
+
+def _closed(solid: np.ndarray, ink: np.ndarray, free: np.ndarray, bubble: float) -> np.ndarray:
+    """A mark's solid ink with the paper its lines enclose (holes up to STRIKE_HOLE of a bubble) filled in."""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((~(solid | ink)).astype(np.uint8), connectivity=4)
+    open_ = np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1], labels[~free],
+                            np.flatnonzero(stats[:, cv2.CC_STAT_AREA] > STRIKE_HOLE * bubble)))
+    holes = (labels > 0) & ~np.isin(labels, np.unique(open_))
+    if not holes.any():
+        return solid.astype(np.uint8)
+    rim = cv2.dilate(holes.astype(np.uint8), _disc(3)) > 0  # with the lines around them
+    return (solid | holes | (rim & ink)).astype(np.uint8)
+
+
+def _grain(added: np.ndarray, body: np.ndarray) -> Tuple[float, float]:
+    """Which way a fill's strokes run: (how much they share one direction, 0 to 1; that direction in degrees)."""
+    inner = cv2.erode(body.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    inner = inner if np.count_nonzero(inner) > MIN_CORE_PIXELS else body
+    gx, gy = cv2.Sobel(added, cv2.CV_32F, 1, 0, ksize=3)[inner], cv2.Sobel(added, cv2.CV_32F, 0, 1, ksize=3)[inner]
+    xx, yy, xy = float((gx * gx).sum()), float((gy * gy).sum()), float((gx * gy).sum())
+    # Darkness changes across a stroke, so the stroke runs at right angles to it.
+    return math.hypot(xx - yy, 2 * xy) / max(xx + yy, 1e-6), (math.degrees(math.atan2(2 * xy, xx - yy)) / 2 + 90) % 180
+
+
+def _struck(outline: _Outline, others: Sequence[Tuple[float, float]], added: np.ndarray, geometry: _Geometry) -> int:
+    """How plainly a filled bubble is crossed out: CROSSED (lines leave its body on opposite sides, or a pen X lies inside
+    a paler fill), SPOILT (scribbled over far beyond the bubble) or 0. ``others``: the grain of the row's other fills."""
+    if not outline.body.any():
+        return 0
+    if _inner_cross(added, geometry):
+        return CROSSED
+    four = outline.peak >= PEN_PEAK and len(_tips(outline.ends, STRIKE_REACH, STRIKE_NEAR)) >= 4
+    if (_opposite(outline.lines) or _opposite(outline.thick) or four) and not _hatched(outline, others):
+        # A bubble crossed and then filled again, larger and evenly, over the cross is less plainly crossed than another.
+        return SPOILT if _refilled(added, outline, geometry) else CROSSED
+    return SPOILT if outline.size >= SPRAWL else 0
+
+
+def _hatched(outline: _Outline, others: Sequence[Tuple[float, float]]) -> bool:
+    """Whether the lines that leave a fill are the ends of the strokes it is filled with (see HATCH_ALONG)."""
+    grain, way = outline.grain
+    along = HATCH_ALONG[outline.peak >= PEN_PEAK]
+    if grain < HATCH_GRAIN or any(_turned(arm.way, way) > along for arm in outline.lines if arm.out >= 1):
+        return False
+    return (grain >= HATCH_PLAIN and outline.peak < PEN_PEAK and outline.size <= 1
+            or any(other >= HATCH_GRAIN and _turned(at, way) <= HATCH_ALIKE for other, at in others))
+
+
+def _turned(first: float, second: float) -> float:
+    """Degrees between two undirected lines (0 to 90)."""
+    return abs((first - second + 90) % 180 - 90)
+
+
+def _arms(solid: np.ndarray, ink: np.ndarray, radius: np.ndarray, width: float,
+          geometry: _Geometry) -> Tuple[np.ndarray, List[_Arm]]:
+    """A filled bubble's body (``solid`` without anything thinner than ``width``) and the lines that leave it."""
+    unit = geometry.unit
+    _, labels = cv2.connectedComponents(cv2.morphologyEx(solid, cv2.MORPH_OPEN, _disc(width * unit / 2)))
+    inside = np.unique(labels[geometry.core])
+    body = np.isin(labels, inside[inside > 0])
+    arms: List[_Arm] = []
+    if not body.any():
+        return body, arms
+    cx, cy = float(geometry.xx[body].mean()), float(geometry.yy[body].mean())
+    distance = cv2.distanceTransform((~body).astype(np.uint8), cv2.DIST_L2, 5)
+    count, labels = cv2.connectedComponents((ink & (distance > ARM_ROOT[0])).astype(np.uint8), connectivity=8)
+    for index in range(1, count):
+        arm = labels == index
+        reach = distance[arm]
+        if reach.min() > ARM_ROOT[1] or reach.max() < END_REACH * unit:
+            continue
+        x, y = geometry.xx[arm], geometry.yy[arm]
+        root = reach <= reach.min() + 1.5
+        rx, ry = x[root], y[root]
+        far = reach >= END_REACH * unit
+        x, y, out, reach = x[far], y[far], radius[arm][far], reach[far]
+        bearing = np.degrees(np.arctan2(y - cy, x - cx)) % 360
+        for group in _bearings(bearing):
+            tip = group[np.argmax(reach[group])]
+            near = np.argsort(np.hypot(rx - x[tip], ry - y[tip]))[:4]
+            way = math.degrees(math.atan2(y[tip] - ry[near].mean(), x[tip] - rx[near].mean())) % 180
+            arms.append(_Arm(float(bearing[tip]), float(reach[tip]) / unit, float(out[tip]), way))
+    return body, arms
+
+
+def _tips(arms: Sequence[_Arm], reach: float, out: float) -> List[float]:
+    """The directions of the lines that reach far enough from the body and from the bubble's middle."""
+    return [arm.at for arm in arms if arm.reach >= reach
+            and (arm.out >= out or arm.reach >= STRIKE_LONG and arm.out >= STRIKE_NEAR)]
+
+
+def _opposite(arms: Sequence[_Arm]) -> bool:
+    """Whether two lines stick out of the bubble on opposite sides."""
+    return _spread(_tips(arms, STRIKE_REACH, STRIKE_OUT)) >= STRIKE_OPPOSITE
+
+
+def _depth(arms: Sequence[_Arm]) -> float:
+    """How far a fill's ends reach on two sides: the longest reach that two of them END_SPREAD apart have (0 without)."""
+    return max((min(a.reach, b.reach) for a in arms for b in arms
+                if min(a.out, b.out) >= STRIKE_NEAR and _spread((a.at, b.at)) >= END_SPREAD), default=0.0)
+
+
+def _short_ends(arms: Sequence[_Arm], three: bool, two: bool) -> bool:
+    """Whether a fill shows the short ends of a cross: three of them, or two longer ones (see END_REACH)."""
+    short, long_ = _tips(arms, END_REACH, END_OUT), _tips(arms, STRIKE_REACH, END_OUT)
+    return (three and len(short) >= 3 and _spread(short) >= END_SPREAD) or (two and _spread(long_) >= END_SPREAD)
+
+
+def _refilled(added: np.ndarray, outline: _Outline, geometry: _Geometry) -> bool:
+    """Whether a fill is a large, even, round blob (a scribble over a bubble is ragged or shows its lines; see REFILLED)."""
+    if outline.size < SPRAWL:
+        return False
+    edges, _ = cv2.findContours(outline.body.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    edge = max(edges, key=cv2.contourArea)
+    round_ = cv2.contourArea(edge) >= REFILLED[0] * cv2.contourArea(cv2.convexHull(edge))
+    return bool(round_ and _percentile(added[outline.body], 10) >= REFILLED[1] * outline.peak)
+
+
+def _inner_cross(added: np.ndarray, geometry: _Geometry) -> bool:
+    """Whether a pen X lies inside a paler fill without sticking out (see INNER_LEVELS)."""
+    values = added[geometry.core]
+    dark, pale = _percentile(values, INNER_LEVELS[0]), _percentile(values, INNER_LEVELS[1])
+    if dark < INNER_PEN or dark - pale < INNER_STEP:
+        return False
+    found = 0
+    for share in INNER_SHARES:
+        mask = (added >= pale + share * (dark - pale)) & geometry.collar
+        _, labels = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
+        inside = np.unique(labels[mask & geometry.core])
+        mask = np.isin(labels, inside[inside > 0])
+        ys, xs = np.nonzero(mask)
+        points = np.column_stack((xs - geometry.half, ys - geometry.half)).astype(np.float32)
+        found += len(points) >= MIN_CORE_PIXELS and _Strokes(points).crossed(mask, geometry.unit)
+    return found >= 2
+
+
+def _recentred(mark: Mark, added: np.ndarray, free: np.ndarray, geometry: _Geometry) -> Mark:
+    """A solid fill placed largely outside its bubble, with its strength measured around its own middle (see OFF_CENTRE)."""
+    solid = ((added >= OFF_SOLID * mark.peak) & free).astype(np.uint8)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, _disc(OFF_DEPTH * geometry.unit))
+    count, _, stats, middles = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    if count < 2:
+        return mark
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    dx, dy = middles[largest] - geometry.half
+    if (stats[largest, cv2.CC_STAT_AREA] < OFF_AREA * math.pi * geometry.orx * geometry.ory
+            or not OFF_CENTRE * geometry.unit <= math.hypot(dx, dy) <= geometry.unit):
+        return mark
+    around = np.hypot((geometry.xx - dx) / geometry.orx, (geometry.yy - dy) / geometry.ory)
+    ink = (added >= INK_SHARE_OF_PEAK * mark.peak) & free
+    if np.count_nonzero(ink & (around <= NEIGHBOUR_RADIUS)) < OFF_WHOLE * np.count_nonzero(ink):
+        return mark  # a scribble, not one fill
+    own = np.roll(geometry.interior, (int(round(dy)), int(round(dx))), axis=(0, 1))
+    return mark._replace(strength=max(mark.strength, float(np.mean(added[own]))))
+
+
+def _crosslets(shade: np.ndarray, geometry: _Geometry, level: float) -> Tuple[np.ndarray, np.ndarray]:
+    """The middles of small crosses in the picture around a filled bubble (x, y from its centre): those that stand free, and
+    those that touch the fill (see CROSSLET_NEAR)."""
+    unit, half = geometry.unit, (shade.shape[0] - 1) // 2
+    ys, xs = np.nonzero(shade >= level)
+    away = np.hypot(xs - half, ys - half)
+    near = (away >= CROSSLET_NEAR[0] * unit) & (away <= CROSSLET_NEAR[1] * unit)
+    xs, ys = xs[near].astype(np.float32), ys[near].astype(np.float32)
+    if not xs.size:
+        return np.empty((0, 2)), np.empty((0, 2))
+    solid = (shade >= INK_SHARE_OF_PEAK / STRIKE_INK * level).astype(np.uint8)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, _disc(SCRIBBLE_GAP / 2))
+    _, labels = cv2.connectedComponents(cv2.morphologyEx(solid, cv2.MORPH_OPEN, _disc(CROSSLET_BODY * unit / 2)))
+    middle = labels[half - int(unit / 2):half + int(unit / 2) + 1, half - int(unit / 2):half + int(unit / 2) + 1]
+    body = cv2.dilate(np.isin(labels, np.unique(middle[middle > 0])).astype(np.float32), np.ones((3, 3), np.uint8))
+    ink = CROSSLET_INK * cv2.remap(cv2.blur(shade, (3, 3)), xs.reshape(1, -1), ys.reshape(1, -1), cv2.INTER_NEAREST).ravel()
+    outside = body[ys.astype(int), xs.astype(int)] == 0
+    free = sum(_four_ways(shade, xs, ys, radius * unit, ink, CROSSLET_SLACK).astype(int) for radius in CROSSLET_ARMS) >= 2
+    seen = np.array([_four_ways(shade, xs, ys, radius * unit, ink, CROSSLET_TOUCH, body) for radius in CROSSLET_WIDE])
+    _, pieces = cv2.connectedComponents((shade >= level).astype(np.uint8), connectivity=8)
+    seen[-1] &= np.isin(pieces[ys.astype(int), xs.astype(int)], np.unique(pieces[body > 0]))
+    touching = outside & seen.any(axis=0)
+    points = np.column_stack((xs - half, ys - half))
+    return points[free], points[touching]
+
+
+def _four_ways(shade: np.ndarray, xs: np.ndarray, ys: np.ndarray, radius: float, ink: np.ndarray, slack: float,
+               body: Optional[np.ndarray] = None) -> np.ndarray:
+    """For each point whether four strokes cross the circle around it in two straight lines; one of them may be the fill's
+    ``body``, which is wider than a stroke."""
+    at = np.arange(0, 360, 10)
+    px = xs[:, None] + radius * np.cos(np.radians(at), dtype=np.float32)
+    py = ys[:, None] + radius * np.sin(np.radians(at), dtype=np.float32)
+    inked = cv2.remap(shade, px, py, cv2.INTER_LINEAR) >= ink[:, None]
+    filled = np.zeros(inked.shape, bool)
+    if body is not None:
+        filled = cv2.remap(body, px, py, cv2.INTER_NEAREST) > 0
+        inked |= filled
+    rises = inked & ~np.roll(inked, 1, axis=1)
+    found = np.zeros(xs.size, bool)
+    for index in np.flatnonzero(rises.sum(axis=1) == 4):
+        starts = np.flatnonzero(rises[index])
+        ends = np.flatnonzero(inked[index] & ~np.roll(inked[index], -1))
+        if ends[0] < starts[0]:
+            ends = np.roll(ends, -1)
+        widths = (ends - starts) % at.size
+        arms = (starts + widths / 2) * 10
+        wide = [bool(filled[index][np.arange(start, start + width + 1) % at.size].any()) for start, width in zip(starts, widths)]
+        gaps = np.diff(np.append(arms, arms[0] + 360))
+        found[index] = sum(wide) <= 1 and gaps.min() >= CROSSLET_SLACK and all(
+            abs(arms[i + 2] - arms[i] - 180) <= (max(slack, 5 * max(widths[i], widths[i + 2])) if wide[i] or wide[i + 2] else slack)
+            for i in (0, 1))
+    return found
+
+
+def _corner(ink: np.ndarray, geometry: _Geometry) -> Optional[Tuple[float, float]]:
+    """The corner of a tick in this bubble, from its centre: the lowest point of the mark's ink when two strokes leave it
+    (a loop, letter or scribble has one too; a slash or a tail passing through has none), or None. When the ink's lowest
+    point is none, the tail of a tick below may run through: then the lowest point inside the bubble is looked at."""
+    _, labels = cv2.connectedComponents(ink.astype(np.uint8), connectivity=8)
+    inside = np.unique(labels[ink & geometry.core])
+    mark = np.isin(labels, inside[inside > 0])
+    for part in (mark, mark & (np.hypot(geometry.xx / geometry.orx, geometry.yy / geometry.ory) <= CORNER_INSIDE)):
+        found = _corner_of(part, geometry)
+        if found is not None:
+            return found
+    return None
+
+
+def _corner_of(mark: np.ndarray, geometry: _Geometry) -> Optional[Tuple[float, float]]:
+    ys, xs = np.nonzero(mark)
+    if not ys.size:
+        return None
+    lowest = xs[ys >= ys.max() - 1]
+    if np.diff(np.unique(lowest)).max(initial=0) > CORNER_WIDTH * geometry.unit:
+        return None  # two feet on one level: an X or a letter
+    x, y = float(np.median(lowest)) - geometry.half, float(ys.max() - geometry.half)
+    if abs(x) > CORNER_REACH[0] * geometry.orx or abs(y) > CORNER_REACH[1] * geometry.ory:
+        return None
+    distance = np.hypot(geometry.xx - x, geometry.yy - y)
+    for radius in CORNER_ARMS:
+        ring = mark & (np.abs(distance - radius * geometry.unit) <= 1.0)
+        at = np.sort(np.degrees(np.arctan2(y - geometry.yy[ring], geometry.xx[ring] - x)))  # 90 is straight up
+        if not at.size:
+            continue
+        arms = np.split(at, np.flatnonzero(np.diff(at) > CORNER_GAP) + 1)
+        if len(arms) == 1:
+            two = np.radians(at[-1] - at[0]) * radius >= CORNER_WIDTH  # two strokes close together
+        else:
+            two = sum(CORNER_LEVEL <= arm.mean() <= 180 - CORNER_LEVEL for arm in arms) >= 2
+        if two:
+            return x, y
+    return None
+
+
+def _side_arm(ink: np.ndarray, path: np.ndarray, geometry: _Geometry) -> bool:
+    """Whether a stroke at least SIDE_ARM long leaves a line through the bubble sideways: the short arm of a tick."""
+    away = np.ones(ink.shape, np.uint8)
+    cv2.polylines(away, [path], False, 0, 1)
+    away = cv2.distanceTransform(away, cv2.DIST_L2, 5)
+    beside = ink & geometry.core & (away > TAIL_WIDTH * geometry.unit)
+    _, labels = cv2.connectedComponents(beside.astype(np.uint8), connectivity=8)
+    touching = np.unique(labels[(labels > 0) & (away <= TAIL_WIDTH * geometry.unit + 2)])
+    return bool(touching.size and away[np.isin(labels, touching)].max() >= SIDE_ARM * geometry.unit)
+
+
+def _as_tick(added: np.ndarray, ink: np.ndarray, geometry: _Geometry) -> Mark:
+    """A mark known to be a tick (``_foreign``), however much another tick's tail hides its shape."""
+    values = added[ink & geometry.core]
+    return Mark("stroke", "tick", float(np.mean(added[geometry.interior])), _percentile(values, 50), _percentile(values, 90),
+                float(added[ink].sum()) / (math.pi * geometry.orx * geometry.ory))
+
+
+def _exits(ink: np.ndarray, geometry: _Geometry) -> List[Tuple[Tuple[float, float], Tuple[float, float]]]:
+    """Where a mark's ink leaves the bubble's surroundings: (point, direction outwards) for each place."""
+    distance = np.hypot(geometry.xx / geometry.orx, geometry.yy / geometry.ory)
+    rim = ink & (distance >= TAIL_RIM[0])
+    if not rim.any():
+        return []
+    count, labels = cv2.connectedComponents(rim.astype(np.uint8), connectivity=8)
+    found = []
+    for index in range(1, count):
+        place = labels == index
+        if np.count_nonzero(place) < MIN_PIECE:
+            continue
+        x, y = float(geometry.xx[place].mean()), float(geometry.yy[place].mean())
+        near = ink & (distance < TAIL_RIM[0]) & (np.hypot(geometry.xx - x, geometry.yy - y) <= TAIL_RIM[1] * geometry.unit)
+        if not near.any():
+            continue
+        dx, dy = x - float(geometry.xx[near].mean()), y - float(geometry.yy[near].mean())
+        length = math.hypot(dx, dy)
+        if length > 0:
+            found.append(((x, y), (dx / length, dy / length)))
+    return found
+
+
+def _follow(shade: np.ndarray, start: Tuple[float, float], direction: Tuple[float, float], level: float,
+            unit: float) -> List[Tuple[float, float]]:
+    """The points of a pen line from ``start`` on, TAIL_STEP pixels at a time, looking a little to both sides; it ends
+    where the ink breaks for more than LINE_GAP pixels or widens to more than a pen line. ``shade`` is darkness above
+    print, its middle the origin."""
+    half = (shade.shape[0] - 1) // 2
+    side = np.arange(-max(2, round(TAIL_SIDE * unit)), max(2, round(TAIL_SIDE * unit)) + 1)
+    (x, y), (dx, dy) = start, direction
+    points, trail, gap = [], [start], 0.0
+    for _ in range(int(TAIL_LENGTH * unit / TAIL_STEP)):
+        x, y = x + dx * TAIL_STEP, y + dy * TAIL_STEP
+        px, py = np.rint(x - dy * side).astype(int) + half, np.rint(y + dx * side).astype(int) + half
+        if min(px.min(), py.min()) < 0 or max(px.max(), py.max()) > 2 * half:
+            break
+        values = shade[py, px]
+        inked = values >= level
+        if inked.all():
+            break  # a blob, not a line
+        if not inked.any():
+            gap += TAIL_STEP
+            if gap > LINE_GAP:
+                break
+            continue
+        runs = np.split(np.flatnonzero(inked), np.flatnonzero(np.diff(np.flatnonzero(inked)) > 1) + 1)
+        run = min(runs, key=lambda found: np.min(np.abs(side[found])))  # the ink nearest the expected point
+        offset = float(np.average(side[run], weights=values[run]))
+        x, y, gap = x - dy * offset, y + dx * offset, 0.0
+        points.append((x, y))
+        trail.append((x, y))
+        back = trail[-min(len(trail), 5)]
+        length = math.hypot(x - back[0], y - back[1])
+        if length > 0:
+            dx, dy = (x - back[0]) / length, (y - back[1]) / length
+    return points
+
+
+def _bend(points: Sequence[Tuple[float, float]]) -> float:
+    """How far a followed line strays from the straight line between its ends."""
+    if len(points) < 3:
+        return 0.0
+    path = np.array(points)
+    along = path[-1] - path[0]
+    length = float(np.hypot(*along))
+    if length < 1:
+        return float(np.hypot(*(path - path[0]).T).max())
+    return float(np.abs(along[0] * (path[:, 1] - path[0, 1]) - along[1] * (path[:, 0] - path[0, 0])).max()) / length
 
 
 def _paper_level(values: np.ndarray) -> float:
@@ -777,13 +1614,13 @@ def _classify(added: np.ndarray, ink: np.ndarray, area: np.ndarray, level: float
         ink = np.isin(labels, inside[inside > 0])
     values = added[ink & geometry.core]
     darkness, peak = _percentile(values, 50), _percentile(values, 90)
-    strength = float(np.mean(added[geometry.interior]))
+    strength, cover = float(np.mean(added[geometry.interior])), float(np.mean(added[geometry.whole]))
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (SCRIBBLE_GAP, SCRIBBLE_GAP))
     closed = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_CLOSE, kernel)
     for mask, depth in ((closed, FILL_DEPTH), (area.astype(np.uint8), AREA_DEPTH)):
         distance = cv2.distanceTransform(mask, cv2.DIST_L2, 3)
         if np.mean(distance[geometry.core] >= depth * geometry.unit) >= FILL_SHARE:
-            return Mark("fill", "", strength, darkness, peak)
+            return Mark("fill", "", strength, darkness, peak, 0.0, cover)
     ys, xs = np.nonzero(ink)
     points = np.column_stack((xs - geometry.half, ys - geometry.half)).astype(np.float32)
     strokes = _Strokes(points)
@@ -809,18 +1646,21 @@ def _classify(added: np.ndarray, ink: np.ndarray, area: np.ndarray, level: float
         shape = "tick"
     else:
         shape = "drawn"
-    return Mark("stroke", shape, strength, darkness, peak)
+    drawn = float(added[ink].sum()) / (math.pi * geometry.orx * geometry.ory)
+    return Mark("stroke", shape, strength, darkness, peak, drawn, cover)
 
 
-def _lighter(marks: Sequence[Mark], chosen: Sequence[bool]) -> List[int]:
-    """The doubtful marks the rules left out beside their answer (DOUBT_SHARE): a fill, or a drawn mark beside an
-    answer that is not a solid fill (MBDL0011819 Q15: a ring scribble beside a faint smudge read D)."""
+def _lighter(marks: Sequence[Mark], chosen: Sequence[bool], struck: Sequence[int] = ()) -> List[int]:
+    """The doubtful marks the rules left out beside their answer (DOUBT_SHARE), though filled at least LIGHTER as much: a
+    fill, or a drawn mark beside an answer that is not a solid fill."""
     kept = [c for c, keep in enumerate(chosen) if keep]
     if not kept or len(marks) != len(chosen):
         return []
     top = max(marks[c].peak for c in kept)
-    solid = any(marks[c].strength >= SOLID_FILL for c in kept)
-    return [c for c, mark in enumerate(marks) if not chosen[c] and mark.peak >= DOUBT_SHARE * top
+    strongest = max(marks[c].strength for c in kept)
+    solid = strongest >= SOLID_FILL
+    return [c for c, mark in enumerate(marks) if not chosen[c] and not (struck and struck[c])
+            and mark.peak >= DOUBT_SHARE * top and (mark.strength >= LIGHTER * strongest or top < PALE)
             and (mark.kind == "fill" or (mark.shape == "drawn" and not solid and mark.strength >= DRAWN_SHADE))]
 
 
@@ -863,28 +1703,91 @@ def _sharp(mark: Optional[Tuple[float, float, float]], answer: Optional[Tuple[fl
             + SMEAR_CRISP * crisp) >= SMEAR_LEVEL
 
 
-def _choose(marks: Sequence[Mark]) -> List[bool]:
-    """The rules' answer from a row's marks (see the module notes), before the doubtful ones are judged (``_sharp``)."""
+def _rubbed(inside: np.ndarray, mark: Optional[Tuple[float, float, float]],
+            answer: Optional[Tuple[float, float, float]]) -> bool:
+    """Whether a fill beside a stronger one is partly rubbed out: patchy inside the ring and soft-edged (see RUBBED)."""
+    if mark is None or answer is None or answer[1] <= 0:
+        return False
+    return float(inside.std()) >= RUBBED[0] * float(inside.mean()) and mark[1] <= RUBBED[1] * answer[1]
+
+
+def _real(mark: Mark, crossed: Mark, grade: int) -> bool:
+    """Whether a mark is a real answer beside a crossed-out one: a fill, a tick, something drawn or a solid dot, not a
+    speck or a line running past; beside one that is only SPOILT it must also be filled as much (LIGHTER) or a full tick."""
+    if mark.shape == "dot":
+        return grade == CROSSED and mark.strength >= SOLID_DOT and mark.peak >= max(STROKE_FLOOR, LIGHTER * crossed.peak)
+    drawn = mark.strength >= TICK_SHADE and max(mark.strength, mark.ink) >= DRAWN_SHADE
+    return ((mark.kind == "fill" or mark.shape == "tick" or drawn)
+            and mark.peak >= STROKE_FLOOR
+            and (_full_tick(mark) or mark.peak >= CROSSED_SHARE * crossed.peak or mark.strength >= SCRIBBLE_FILL)
+            and (_full_tick(mark) or grade == CROSSED or mark.strength >= LIGHTER * crossed.strength))
+
+
+def _full_tick(mark: Mark) -> bool:
+    """A tick drawn as large as the bubble, not a curl or crumb with two strokes (see TICK_DRAWN)."""
+    return mark.shape == "tick" and mark.ink >= TICK_DRAWN * mark.peak
+
+
+def _covers(mark: Mark, others: Sequence[Mark]) -> bool:
+    """Whether a drawn mark shades the whole bubble at least LIGHTER as much as the fullest of the others."""
+    covers = [other.cover for other in others if other.cover is not None]
+    return mark.cover is None or not covers or mark.cover >= LIGHTER * max(covers)
+
+
+def _choose(marks: Sequence[Mark], struck: Sequence[int] = (), passing: Sequence[int] = ()) -> List[bool]:
+    """The rules' answer from a row's marks (see the module notes), before the doubtful ones are judged (``_sharp``).
+    ``passing``: the options where only lines on their way elsewhere were found; they are no answer beside a crossed one."""
     live = [c for c, mark in enumerate(marks) if mark.kind not in ("none", "cancel")]
     if not live:
         # A cross that is the question's only mark is its answer (owner, 4 November 2026); a faint one is residue.
         return [mark.kind == "cancel" and mark.peak >= STROKE_FLOOR for mark in marks]
+    if struck:
+        # A bubble crossed out does not count beside another real mark that is not (or less plainly) crossed.
+        for grade in (CROSSED, SPOILT):
+            crossed = [c for c in live if struck[c] >= grade and not (
+                marks[c].kind == "fill" and marks[c].strength < SCRIBBLE_FILL)]
+            if crossed:
+                darkest = max((marks[c] for c in crossed), key=lambda mark: mark.peak)
+                if any(struck[c] < grade and c not in passing and _real(marks[c], darkest, grade) for c in live):
+                    live = [c for c in live if c not in crossed]
     if len(live) > 1:
         top_peak = max(marks[c].peak for c in live)
+        strongest = max(marks[c].strength for c in live)
+        fills = [marks[c].strength for c in live if marks[c].kind == "fill"]
+        fills = [c for c in live if marks[c].kind == "fill"
+                 or marks[c].strength >= (SOLID_FILL if marks[c].shape == "tick" else min(fills + [SCRIBBLE_FILL]))]
+        filled = {c for c in live if marks[c].strength >= LIGHTER * strongest}
         many = {c for c in live if marks[c].peak >= MANY_SHARE * top_peak}
-        solid = [c for c in live if marks[c].kind == "fill"]
-        scribbles = [c for c in live if marks[c].shape == "drawn" and marks[c].strength >= SCRIBBLE_FILL]
-        fills = solid + scribbles
         if fills:
-            top = max(marks[c].strength for c in fills)
-            top_darkness = max(marks[c].darkness for c in fills)
-            keep = {c for c in solid if marks[c].strength >= min(KEEP_FILL * top, SOLID_FILL)}
-            keep |= {c for c in scribbles if marks[c].strength >= SCRIBBLE_KEEP * top}
-            keep |= {c for c in live if marks[c].shape == "tick"
-                     and marks[c].peak >= max(STROKE_FLOOR, STROKE_BESIDE_FILL * top_darkness)}
+            top_ink = max(marks[c].peak for c in fills)
+            keep = {c for c in fills if c in filled and (marks[c].kind == "fill" or marks[c].strength >= DRAWN_KEEP * strongest
+                                                         or _covers(marks[c], [marks[f] for f in fills]))}
+            for c in live:
+                if marks[c].shape == "tick" and marks[c].strength >= TICK_SHADE:
+                    least = TICK_BESIDE_FILL if _full_tick(marks[c]) else LIGHTER
+                    if marks[c].peak >= max(STROKE_FLOOR, least * top_ink):
+                        keep.add(c)
+            if len(many) >= 3:
+                keep |= many & filled if top_peak >= PALE else many
+            if len(live) == len(marks) > 2 and len(filled) > 1 and all(
+                    mark.strength >= EVERY_OPTION * strongest for mark in marks):
+                keep = set(live)
         else:
             keep = {c for c in live if marks[c].peak >= FAINT_SHARE * top_peak}
-        if len(many) >= 3:
-            keep |= many
+            drawn = max((marks[c] for c in live), key=lambda mark: mark.ink)
+            specks = set()
+            if drawn.shape != "dot":
+                specks = {c for c in live if c not in filled and marks[c].kind == "stroke" and marks[c].shape != "tick"
+                          and marks[c].ink < SPECK_SHARE * drawn.ink}
+                if drawn.peak < PALE and not (drawn.peak >= DOT_PEAK and drawn.strength < DRAWN_SHADE / 2):
+                    # Beside a very light mark only dots are specks, and only when it is no mere line.
+                    specks = {c for c in specks if marks[c].shape == "dot" and drawn.shape == "drawn"}
+            dots = {c for c in specks if marks[c].shape == "dot"}
+            if len(many - dots) >= 3:
+                keep = (keep | many) - dots
+            else:
+                keep -= specks
+                if strongest >= DRAWN_SHADE and top_peak >= PALE:
+                    keep = {c for c in keep if c in filled or marks[c].shape == "tick" or marks[c].peak >= LIGHTER * top_peak}
         live = sorted(keep)
     return [c in live for c in range(len(marks))]

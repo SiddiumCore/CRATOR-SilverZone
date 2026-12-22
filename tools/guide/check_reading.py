@@ -10,6 +10,9 @@ from playwright.sync_api import expect
 from common import SCANS_EXAM, DEMO, goto, prefs, session, wait_images
 
 
+DEFAULTS = "Light marks: Standard · Second mark: Decide (every answer by the marking rules)"
+
+
 def check_words(section):
     text = section.inner_text()
     descriptions = section.locator("[alt], [data-tip], [data-tip-desc], [aria-label]").evaluate_all(
@@ -17,10 +20,11 @@ def check_words(section):
     )
     assert not re.search(r"\b[A-D]\b", text + descriptions), text
     assert not re.search(r"\b(ring|column|print|threshold|spills)\b", text + descriptions, re.I), text
-    assert section.locator(".mark-outcome").count() == 19
-    assert set(section.locator(".mark-outcome").all_inner_texts()) <= {"Counted", "Left out", "Shown to you"}
+    assert section.locator(".mark-outcome").count() == 21
+    assert set(section.locator(".mark-outcome").all_inner_texts()) == {"Counted", "Left out", "One counts", "Both count"}
     expect(section.locator(".light-marks figcaption")).to_have_text("Counts 7 of these 13 example marks.")
-    expect(section.locator(".second-mark figcaption")).to_have_text("Shows you 3 of these 6 examples.")
+    expect(section.locator(".second-mark figcaption")).to_have_text(
+        "Counts both marks in 2 of these 8 examples and never shows you the question.")
 
 
 def process_and_test():
@@ -33,7 +37,7 @@ def process_and_test():
         toggle = section.get_by_role("button", name="How marks are read", exact=True)
         expect(toggle).to_have_attribute("aria-expanded", "false")
         expect(section.locator(".reading-body")).to_be_hidden()
-        expect(section.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Flag if strong")
+        expect(section.locator(".reading-summary")).to_have_text(DEFAULTS)
         toggle.focus()
         page.keyboard.press("Enter")
         expect(toggle).to_have_attribute("aria-expanded", "true")
@@ -57,7 +61,7 @@ def process_and_test():
         with page.expect_response(lambda response: "/api/templates/test" in response.url and response.request.method == "POST") as tested:
             reading.get_by_role("button", name="Always flag", exact=True).click()
         assert tested.value.request.post_data_json["calibration"]["secondMark"] == "always"
-        expect(reading.locator(".second-mark figcaption")).to_have_text("Shows you 6 of these 6 examples.")
+        expect(reading.locator(".second-mark figcaption")).to_have_text("Shows you 8 of these 8 examples.")
         expect(dialog.get_by_role("button", name="Save calibration", exact=True)).to_be_visible()
         dialog.get_by_role("button", name="Save calibration", exact=True).click()
         expect(dialog.get_by_role("button", name="Save calibration", exact=True)).to_have_count(0)
@@ -66,7 +70,7 @@ def process_and_test():
         expect(section.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Always flag")
         # Calibration defaults include Second mark and can be undone/discarded.
         dialog.get_by_role("button", name="Use defaults", exact=True).click()
-        expect(reading.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Flag if strong")
+        expect(reading.locator(".reading-summary")).to_have_text(DEFAULTS)
         dialog.get_by_role("button", name="Save calibration", exact=True).click()
         expect(dialog.get_by_role("button", name="Save calibration", exact=True)).to_have_count(0)
         dialog.get_by_role("button", name="Close", exact=True).first.click()
@@ -75,9 +79,9 @@ def process_and_test():
         expect(section.locator("[role=status]")).to_have_text("Saved")
         expect(section.locator(".light-marks figcaption")).to_have_text("Counts 9 of these 13 example marks.")
         toggle.click()
-        expect(section.locator(".reading-summary")).to_have_text("Light marks: Sensitive · Second mark: Flag if strong")
+        expect(section.locator(".reading-summary")).to_have_text(DEFAULTS.replace("Standard", "Sensitive"))
         section.get_by_role("button", name="Use defaults", exact=True).click()
-        expect(section.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Flag if strong")
+        expect(section.locator(".reading-summary")).to_have_text(DEFAULTS)
 
         # The same profile carries the preference into the drawer, using a synthetic scan.
         goto(page, "#/templates/draw")
@@ -87,11 +91,11 @@ def process_and_test():
         expect(page.locator(".ed-stage")).to_be_visible(timeout=30000)
         drawer = page.locator(".inspector-section .reading-settings")
         expect(drawer.locator(".reading-toggle")).to_have_attribute("aria-expanded", "false")
-        expect(drawer.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Flag if strong")
+        expect(drawer.locator(".reading-summary")).to_have_text(DEFAULTS)
         drawer.locator(".reading-toggle").click()
         check_words(drawer)
         drawer.get_by_role("button", name="Ignore it", exact=True).click()
-        expect(drawer.locator(".second-mark figcaption")).to_have_text("Shows you 2 of these 6 examples.")
+        expect(drawer.locator(".second-mark figcaption")).to_have_text("Shows you 4 of these 8 examples.")
         drawer.locator(".reading-toggle").click()
         expect(drawer.locator(".reading-summary")).to_have_text("Light marks: Standard · Second mark: Ignore it")
         assert not errors, errors

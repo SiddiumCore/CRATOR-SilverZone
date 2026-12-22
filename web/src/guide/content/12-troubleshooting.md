@@ -9,7 +9,19 @@ keywords: [problem, help, faq, error, not working, flagged, fix, why, question, 
 ## A badly erased answer is flagged as two marks {#troubleshooting-erased-second}
 <!-- keywords: erased answer, badly erased, two marks, second mark, ignore it -->
 
-Open [How marks are read](guide:process-reading), choose **Second mark: Ignore it**, then test on samples. A clearly lighter erased mark is left out. Marks close in darkness and visibly crossed-out answers are still shown to you; check those sheets. Keep **Flag if strong** when students cross out answers instead of erasing them: a cross hidden inside a filled bubble can look like a darker answer.
+With **Second mark: Decide** (the default), turn **Intelligence** on in Results: the marking rules leave out what an eraser leaves (see [Decide: which marks count](guide:drawer-decide-rules)). To check close cases yourself instead, open [How marks are read](guide:process-reading), choose **Second mark: Ignore it**, then test on samples. A clearly lighter erased mark is left out. Marks close in darkness and visibly crossed-out answers are still shown to you; check those sheets. Keep **Flag if strong** when students cross out answers instead of erasing them: a cross hidden inside a filled bubble can look like a darker answer.
+
+## A crossed-out answer still counts {#troubleshooting-crossed-out}
+<!-- keywords: crossed out, crossed answer, cancelled answer, two letters, AB, both answers, X, line through, scribbled out, wrong answer, student changed the answer -->
+
+A student filled two bubbles and crossed one out, but the answer has both letters. With **Second mark: Decide** a crossed-out bubble does not count beside another marked one, so check these points:
+
+- **Intelligence** is off for this batch. The standard reading shows every mark: turn the switch on in Results.
+- The batch was read with CRATOR 2.6.3 or earlier, when a crossed-out filled bubble still counted. See [An older batch still has the old answers](guide:troubleshooting-old-answers).
+- The cross is too small. The lines should come out of the bubble clearly on both sides. An X inside a filled bubble, very short ends, or a small X in pencil beside the bubble can be missed (see [Decide: which marks count](guide:drawer-decide-rules)).
+- The batch's template has another **Second mark** choice. **Ignore it**, **Flag if strong** and **Always flag** show you the question instead of deciding it.
+
+To correct one answer, click the right bubble in Results.
 
 ## How to use this page {#troubleshooting-start}
 <!-- keywords: faq, questions, help, where to start -->
@@ -230,6 +242,20 @@ To apply a template change to scans you already processed:
 
 > [!WARNING]
 > Processing again into the same results folder replaces reviewer corrections. Finish reviewing after the final processing, not before.
+
+### An older batch still has the old answers {#troubleshooting-old-answers}
+<!-- keywords: old batch, old answers, new rules, marking rules changed, read again, reprocess, crossed out still counts, free, no cost, without ai, processed_files, update -->
+
+An update can change the marking rules (see [Decide: which marks count](guide:drawer-decide-rules)). Batches that were already read keep their answers. Opening, saving or grading an old batch does not change them. To get the answers of the new rules, read the sheets again:
+
+1. On the Process screen, choose the folder where the scans are now. After a run they are usually in **Processed_files** inside the scans folder; you can choose that folder itself. Its scans stay where they are.
+2. Choose the same template, with **Second mark** on **Decide**.
+3. Under **Handwriting** choose **Without AI**. Nothing is sent to Google and nothing is paid. **Don’t read** is free too and faster, when you only need the answers.
+4. Click **Start processing**. CRATOR says that the output folder already has this batch. Choose **Keep both**: the new reading is saved as, for example, “E2_E4_M3_M5 (2)”.
+5. If you grade in CRATOR, grade the new batch.
+
+> [!WARNING]
+> Reading again without AI does not bring back what AI read before: in the new batch the handwriting is read on this computer, and the corrected values of the printed details stay blank. They are still in the earlier batch, so do not choose **Replace it** for a batch AI has read. **With AI check** would send the sheets to Google again, and you would pay again.
 
 ### My corrections are not in the CSV or Excel file {#troubleshooting-corrections-missing}
 <!-- keywords: corrections missing, excel not updated, csv old values, edits not exported -->

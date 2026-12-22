@@ -2,13 +2,13 @@
 type: challenge
 status: current
 platforms: [shared]
-last_verified: 2026-11-01
+last_verified: 2026-12-23
 tags: [crator, challenge, omr, accuracy, edition]
 ---
 
 # Challenge — Deciding every answer by the team's policy
 
-- Status: solved in source (27 October 2026); revised after the owner's real batches the same day (causes 13-19) and on 1 November 2026 (cause 20)
+- Status: solved in source (27 October 2026); revised after the owner's real batches the same day (causes 13-19) on 1 November 2026 (cause 20) and on 22 December 2026 (causes 21-30, new marking rules)
 - Platforms: shared engine
 - First seen / resolved: 27 October 2026
 
@@ -100,7 +100,38 @@ Found on the owner's MBDL001 batch (2,727 sheets, olympiad-50; 1 November 2026):
    classifier. Absolute floors did not separate them either: erased pencil fills peak 30-100, light pencil loops
    50-100 (MBDL0011798). What does is the share of the row's darkest mark: an eraser lifts most of the graphite, so the
    residue stays under about half the refilled answer (17-55%, nearly all at most 46%), while squiggles in every
-   option are 50-97%. Rule: three or more marks at least half as dark as the row's darkest all count (ADR-040).
+   option are 50-97%. Rule: three or more marks at least half as dark as the row's darkest all count (ADR-040;
+   replaced on 22 December 2026, cause 22).
+
+Found with the owner's rules of 22 December 2026 ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]), on all 22 of his batches:
+
+21. **A crossed fill was never looked at for a cross.** The fill test comes first in `_classify`, so an X over a fill was a
+    fill. The cross test for empty bubbles cannot be used on it: inside a fill the lines cannot be seen. What can be seen is
+    what sticks out of the fill's body. Both ends must stick out, on opposite sides: a pen's tail does so on one side only.
+22. **The darkest ink is not how filled a mark is.** A thin ring drawn round every option is as dark as the fill, so an
+    outlined row read ABCD. The mean darkness inside the ring tells a ring from a fill, and a light fill from a full one.
+23. **A tick is bigger than its bubble.** Its tail ends in the next option or in the row above or below. A mark is now
+    followed out of the bubble along its stroke; when it leads to another tick's corner or to a fill it is that mark's tail.
+24. **An option marked in every row has no clean print of its own.** Its reference picture held the marks, so they
+    cancelled. It borrows the same option's clean print from another block of the page (`_donor`).
+25. **A light fill and a rubbed answer look alike at two thirds.** Patchiness and soft edges tell most of them apart; an
+    evenly rubbed one still passes. Known limit.
+26. **A cross that only touches the bubble's edge leaves nothing to see outside it.** Drawn X marks in pen reaching the edge are
+    never seen, at 1.1 ring radii about half, at 1.2 always. Known limit, said in the Guide.
+27. **Honest filling leaves the bubble on both sides too.** Hatching to and fro, and loops drawn round and round, end outside
+    the bubble, so the first version dropped real second answers. AI reviewers who judged every changed answer, not knowing which was new, found it; the
+    drawn cases had only neat fills. The ends of hatching run along its strokes, and a careless student's other answers show
+    the same short ends: neither is a cross. When in doubt both count.
+28. **A dropped fill can hand the answer to rubbish.** When the crossed fill goes, an erased rest or a passing line became the
+    answer, a wrong letter in place of a right one. What stands beside a crossed fill must itself be a real mark (at least half
+    as dark, not running past), or the crossed fill stays.
+29. **Print that no window shows counts as ink.** The page's clean print is known only inside the bubbles' windows. The search for
+    a small X beside a fill looked further out, where the row's letter or number is printed: a pen ring round it met it in four
+    strokes, like an X. The search now ends with the outermost windows. Its widest circle, meant for an X stuck to the fill, also
+    took a squiggle standing apart; it now counts only for joined ink. Some squiggles still pass for an X. Known limit.
+30. **A block of two rows has no third lightest bubble.** The clean level of a column is its third lightest bubble, or its darkest
+    when it has fewer than three. In the Paper Type block that can be a filled one, and the value comes out blank (about 34 values
+    on 30 of 23,651 sheets) or, twice, as the wrong letter. **Not solved** (2.6.3 has it too): open for the next update.
 
 ## Rejected approaches and why
 
@@ -121,7 +152,8 @@ own clean print and decided by `_choose` (ADR-040).
 - Synthetic fills are more solid than real ones (centre ink 0.99 against 0.76-0.85 on real pen fills): a fast-path
   limit tuned on synthetic fills (0.8) would have sent most real rows to the 2 ms slow path. Check speed limits on
   real scans.
-- A cancel needs a clear, large, slender X; anything doubtful counts as a mark.
+- A cancel (a cross over an empty bubble) needs a clear, large, slender X; anything doubtful counts as a mark. Since
+  22 December 2026 a crossed **fill** beside a mark about as filled is also left out on less certain signs (ADR-072).
 - Without clean references the ordinary reader answers (never a guess from an empty reference).
 
 ## Regression tests and evidence
@@ -133,12 +165,13 @@ assembly without flags, Error column), `tests/test_second_mark.py` (examples tab
 
 Before changing a threshold in `decide.py`, run the bench on normal, harsh and shifted scans (10 pages each), both
 real scans and the second-mark examples, and look at every changed row. Never tune on one sheet design only; when
-unsure, a mark should count rather than cancel. Then run the owner's real batches old against new through
+unsure, a mark should count rather than cancel, but a mark clearly lighter than the darkest should not (ADR-072). Then run the owner's real batches old against new through
 `main.py --generic` and look at every changed answer on crops of the scans (bubble rows only, kept outside the
 repository and deleted afterwards): synthetic sheets miss shadows, folds, stray lines and real pens.
 
 ## Related code, ADRs, and release
 
 [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]],
+[[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]],
 [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]],
 [[Knowledge/CRATOR/06_Challenges/OMR Detection Challenges|OMR Detection Challenges]].

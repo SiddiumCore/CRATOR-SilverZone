@@ -633,7 +633,8 @@ def read_marks(
             rings[key] = ring_inside(image, bubbles, averages, block.bubble_size)
         return rings[key]
 
-    decider = PageDecider(image, totals, ring_of, ring_inside, block_measurements, decide_details) if mode == "decide" else None
+    decider = PageDecider(image, totals, ring_of, ring_inside, block_measurements, decide_details,
+                          template.blocks) if mode == "decide" else None
     # Under Decide the ordinary path below is the "Flag if strong" reading (it differs only for
     # Ignore and Always flag), so one pass gives both readings.
     if decider is None:

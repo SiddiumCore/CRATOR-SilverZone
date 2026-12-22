@@ -71,7 +71,7 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
    (`src/generic/orientation.py`, ADR-063; `"turned": 1` in its record).
 2. Bubble reading by `SheetTemplate.read` (`src/engine/marks.py`, per-field
    stats). With Second mark **Decide** (in-house edition default) rows the ordinary reader does not settle are
-   answered by `src/engine/decide.py` ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); their stats carry a seventh value, `decided`.
+   answered by `src/engine/decide.py` ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]); their stats carry a seventh value, `decided`.
 3. Zones cut from the **original** scan through the inverse transform (they
    may extend beyond the marker frame by up to `fields.ZONE_MARGIN` = 0.5, half
    the page width/height): barcodes/QR (zxing-cpp), boxed ICR,

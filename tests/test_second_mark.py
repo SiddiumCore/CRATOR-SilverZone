@@ -524,16 +524,19 @@ def test_second_mark_pictures_match_the_real_engine():
     assert all(outcome in (("one", "both") if mode == "decide" else ("one", "flagged"))
                for example in table["examples"] for mode, levels in example["outcomes"].items() for outcome in levels.values())
     by_id = {example["id"]: example for example in table["examples"]}
-    # Decide (ADR-040): both fills count, a cross over a fill still counts; a half fill, light pencil or dot beside a
-    # fill is left out; and since 8 November 2026 (ADR-048) the pictures' tick too: of two letters, a mark under
-    # 60% as dark as the other is left out, and this tick is drawn lighter than its fill (a tick as dark counts).
-    decide = {"two-fills": "both", "crossed-fill": "both", "half-fill": "one", "light-pencil": "one", "tick": "one", "dot": "one"}
+    # Decide (ADR-040, ADR-072): fills alike count both, also one 0.85 as filled (from 0.67); a crossed-out fill beside a
+    # clean one does not (owner, 22 December 2026; until then "both"), nor does a tick's tail in the next bubble; a half
+    # fill, a light pencil fill or a dot beside a fill is left out, and since 8 November 2026 (ADR-048) the pictures' tick
+    # too: of two letters, a mark under 60% as dark as the other is left out, and this tick is drawn small and thin.
+    decide = {"two-fills": "both", "lighter-fill": "both", "crossed-fill": "one", "tick-tail": "one", "half-fill": "one",
+              "light-pencil": "one", "tick": "one", "dot": "one"}
+    assert set(by_id) == set(decide)
     for level in table["levels"]:
         for example_id, outcome in decide.items():
             assert by_id[example_id]["outcomes"]["decide"][level] == outcome
         for mode in ("ignore", "strong", "always"):
-            assert by_id["two-fills"]["outcomes"][mode][level] == "flagged"
-            assert by_id["crossed-fill"]["outcomes"][mode][level] == "flagged"
+            for example_id in ("two-fills", "lighter-fill", "crossed-fill", "tick-tail"):
+                assert by_id[example_id]["outcomes"][mode][level] == "flagged"
         assert by_id["half-fill"]["outcomes"]["ignore"][level] == "one"
         assert by_id["half-fill"]["outcomes"]["strong"][level] == "flagged"
         for example_id in ("light-pencil", "tick", "dot"):

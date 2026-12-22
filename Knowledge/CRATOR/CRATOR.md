@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-23
+last_verified: 2026-12-22
 tags: [crator, map/home]
 ---
 
@@ -12,7 +12,7 @@ tags: [crator, map/home]
 > This folder, `D:\AI_Models\OMR_SILVERZONE\OMR_launch`, is a separate project since 27 October 2026: the owner's
 > in-house edition of CRATOR for SilverZone, backed up to the private `SiddiumCore/CRATOR-SilverZone` and never pushed
 > to the product repository, feed or website ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]). Every bubble answer is decided by the team's marking policy
-> (Second mark **Decide**, [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); only error sheets go to people, with `Error` 1 and blank answers in the result
+> (Second mark **Decide**, [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], its rules as of 22 December 2026 in [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]); only error sheets go to people, with `Error` 1 and blank answers in the result
 > files. Notes below that describe the product's releases, shop, website and Mac app are history for this edition.
 
 This is the durable knowledge map for CRATOR. For the latest version, artifacts, active work, and release state, begin with [[Current_Progress]]. Source code and tests override documentation when they disagree; record and correct any disagreement.
@@ -49,7 +49,7 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 - [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]: opening the Cashfree checkout and the GST invoices, step by step.
 - [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]]: tools, conda environments, services and data needed to rebuild the setup on a new PC.
 - [[Knowledge/CRATOR/05_Decisions/Decision Index|Decision Index]]
-- In-house edition: [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]] (separate project, no licence, own update feed, Error column) and [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] (Decide).
+- In-house edition: [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]] (separate project, no licence, own update feed, Error column) [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] (Decide) and [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]] (Decide's current marking rules).
 
 ## Diagnose and learn
 

@@ -2,7 +2,7 @@
 type: governance
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-25
+last_verified: 2026-12-22
 tags: [crator, governance/rules]
 ---
 
@@ -20,7 +20,10 @@ tags: [crator, governance/rules]
 - A build of this edition contains no licence key and works on any PC without activation ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]); it contains no
   Gemini key either (ADR-026 still applies).
 - Every bubble answer is decided by the team's workbook `OMR_Junior_Senior_Decision_Workbook_Final.xlsx` (sheet
-  "Decision Review", Final Decision; Junior and Senior alike; the correct option ignored) ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]). Only error
+  "Decision Review", Final Decision; Junior and Senior alike; the correct option ignored) ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]])
+  and the owner's later decisions, which win over the workbook. The latest are those of 22 December 2026: "don't take
+  the crossed option only take the filled circle", "if two bubbles are filled fully then select both", "give the
+  prefrence to the dark" ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]). Only error
   sheets (unreadable, markers not found, alignment unsure) go to people, with `Error` 1 and blank answers.
 - The PC may be busy with the owner's other work: ask before running the real batches or benchmarks (owner,
   27 October 2026: "first lets make it perfect and then we will test or improve on benchmarks").

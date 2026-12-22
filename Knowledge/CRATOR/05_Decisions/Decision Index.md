@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-15
+last_verified: 2026-12-22
 tags: [crator, map/decisions]
 ---
 
@@ -47,7 +47,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037: The Windows launcher is frozen; a changed launcher ships only on purpose]] (builds on ADR-006 and ADR-026)
 - [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038: Each batch tries its own marker size first]] (builds on ADR-024)
 - [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039: The in-house (SilverZone) edition is a separate project: no licence, own update feed, Error column]]
-- [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040: Second mark "Decide": the team's marking policy answers every question]] (builds on ADR-030)
+- [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040: Second mark "Decide": the team's marking policy answers every question]] (builds on ADR-030; superseded in part by ADR-048 and ADR-072)
 - [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041: A corner matched on a filled bubble is repaired; upright sheets with many vertical lines pass the crop check]] (builds on ADR-024, ADR-035)
 - [[Knowledge/CRATOR/05_Decisions/ADR-042 - AI Key in Settings and Unsure-only AI|ADR-042: The AI key is pasted where it is needed; instructions for AI; only unsure sheets go to AI]] (builds on ADR-023)
 - [[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043: An empty printed box is blank in a taller zone; the Layers can be put in any order; review with Enter]] (builds on ADR-023, ADR-042)
@@ -55,7 +55,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045: "Flag for review" on a bubble block; Unclear-mark sensitivity 10; plain words for both reading settings]] (builds on ADR-019; default 10 withdrawn the same evening)
 - [[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046: Drawer templates read inside the printed circle; faint and doubtful marks are shown; alike blank questions are never unclear]] (builds on ADR-019, ADR-040, ADR-044; decision 4 superseded by ADR-047)
 - [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047: Decide writes doubt into the answer (BC) for the ERP; a cross counts]] (SilverZone only; supersedes ADR-046 decision 4 and ADR-040's cross rule; itself superseded by ADR-048)
-- [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048: Decide gives final answers without review; a doubtful mark is judged by its pencil lines (the smear test)]] (SilverZone only; supersedes ADR-047 decisions 1, 2 and 5)
+- [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048: Decide gives final answers without review; a doubtful mark is judged by its pencil lines (the smear test)]] (SilverZone only; supersedes ADR-047 decisions 1, 2 and 5; superseded in part by ADR-072)
 - [[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049: An e-mail address and a mobile number are checked; a box for each value lets a contact band be read offline first; Results lists every sheet]] (builds on ADR-023, ADR-042, ADR-048; the Handwriting To Check column is SilverZone only)
 - [[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050: Blank boxes are no longer "unclear" for a scanner streak or a box's side; a long dash means "none"; what AI costs a sheet, old way against new; a sheet sent to AI gets all its values from AI]] (amends ADR-049, ADR-042's unsure-only pass and the empty-box rule of 1 November 2026)
 - [[Knowledge/CRATOR/05_Decisions/ADR-051 - Google Batch, Readers Disagree, Batch Names|ADR-051: AI in a Google batch at half price for every sheet's boxes set to AI, checked every 2 minutes; a sure mobile number AI reads differently is flagged; a batch can be named]] (builds on ADR-050; the SilverZone Process defaults are not to be ported)
@@ -79,5 +79,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-069 - Cells Name a Column by Its Title in the Files|ADR-069: a cell of the result files that names a column (Handwriting To Check, Review Notes) names it by its title in the files when it has one, as the header does, in every writer; without titles the files as before; inside CRATOR the column keeps its name]] (generic)
 - [[Knowledge/CRATOR/05_Decisions/ADR-070 - Corrections Only Runs|ADR-070: a template with no handwriting box whose correction window is checked with AI ("corrections only") sends its flagged windows to AI with With AI check as a template with boxes does (the Google batch and its values round, or at once); the Process screen's Corrections choice; the owner's Corrections_Only template; the merge into his old files designed, not built]] (SilverZone only)
 - [[Knowledge/CRATOR/05_Decisions/ADR-071 - AI Answers Said Plainly, No Easy Second Payment|ADR-071: once AI has read a run, Results says so (when, sheets, cost), error sheets are named scan problems AI cannot read, the sheets AI could not read are offered on their own, a send that would pay again is only in the menu behind a question with the count and the cost (Cancel the default) and the agent refuses it without resend: true; unattended signing from CRATOR_Signing]] (generic: Update_this.md item 51; the unattended publish script SilverZone only)
+- [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072: Decide's marking rules of 22 December 2026: a crossed-out fill does not count beside a mark that is not crossed; a mark under two thirds as filled as the darkest does not count, however many there are; a tick belongs to the bubble with its corner, its tail is no answer]] (SilverZone only; supersedes in part ADR-040 and ADR-048)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

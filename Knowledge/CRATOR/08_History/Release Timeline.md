@@ -2,7 +2,7 @@
 type: history
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-15
+last_verified: 2026-12-23
 tags: [crator, history/releases]
 ---
 
@@ -390,5 +390,15 @@ tags: [crator, history/releases]
   `resend: true` refused (409, "Not sent. AI has already read this batch: ..."), nothing reached the stand-in, no file
   and no batch changed; the control with `resend: true` reached `generativelanguage.googleapis.com`, then cancelled,
   the earlier answers still in. The AI key in none of the 1,203 files the check wrote.
+- **22 December 2026: 2.7.0 planned, the new marking rules ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]).** 2.6.3 was published on
+  9 December. From it (`launch` 7a5429b): the rules (`wp-m`: `8903a8d`; `6850a88` after AI
+  reviewers judged every changed answer without knowing which was new; `ef6d63d`, final, which mends two answers), then their pictures, texts, Guide and notes
+  (`wp-m-docs`). Decide leaves out a crossed-out fill beside a mark that is not crossed, a mark under two thirds as filled
+  as the darkest, and a tick's tail. Everything else reads as in 2.6.3. The owner allowed signing and publishing this
+  release if everything passes.
+  The hidden key (738 clear questions, labelled by AI models, checked by no person): 588 right in 2.6.3, 719 in the first
+  version (the only blind score), 725 in the final one.
+  MEASURE-ME: the merged commit; the full comparison of `ef6d63d` with 2.6.3 on all 22 batches; the full suite, web
+  tests, `tsc` and Guide check; the build id, size and Defender result; the pre-signing check; when it was published.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

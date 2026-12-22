@@ -4,8 +4,10 @@ The policy is the team's decision workbook (OMR_Junior_Senior_Decision_Workbook_
 "Decision Review", Final Decision) plus the owner's answers of 27 October 2026 (a full fill
 beside a dot or a thin slash keeps only the fill), 1 November 2026 (three or more marks at
 least half as dark as the darkest all count), 4 November 2026 (a cross that is the question's
-only mark is its answer) and 7 November 2026 (no review: a mark nearly as dark as the answer
-counts when its pencil lines are sharp, no flags). tests/decide_cases.py draws every case on the
+only mark is its answer), 7 November 2026 (no review: a mark nearly as dark as the answer
+counts when its pencil lines are sharp, no flags) and 22 December 2026 (a crossed-out fill does
+not count beside another real mark; the dark mark wins, which replaces the rule of 1 November; a
+tick belongs to the bubble that holds its corner). tests/decide_cases.py draws every case on the
 built-in olympiad-50 sheet.
 """
 
@@ -18,6 +20,7 @@ import cv2
 import pytest
 
 from src.engine import marks
+from src.engine.decide import CROSSED, EVERY_OPTION, LIGHTER, NONE, SPOILT, Mark, _choose
 from src.generic import export
 from src.generic.assemble import assemble_values
 from src.generic.calibrate import apply_calibration
@@ -25,7 +28,7 @@ from src.generic.fields import DEFAULT_SECOND_MARK, answer_columns, compile_temp
 from tests import decide_cases as cases
 
 ROOT = Path(__file__).resolve().parents[1]
-ORDER = list(cases.EXPECTED) + list(cases.EXTRA)
+ORDER = list(cases.EXPECTED) + list(cases.EXTRA) + list(cases.DECEMBER) + list(cases.CHECKED)
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +62,13 @@ def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, 
     and two ticks joined by a line ending at a ring beside printed text (D28), each 42-43 of 45.
     1 Nov 2026, every case 60 times (seeds 1-5, plain, harsh and shifted scans): 2,783 of 2,820 right; the
     same pages under the earlier rule 2,666, every case the same except X10 (0 of 60) and X11 (0 of 60).
-    4 and 7 Nov 2026: a cross that is the only mark is the answer (D05, D10); beside a fill it cancels (D19)."""
+    4 and 7 Nov 2026: a cross that is the only mark is the answer (D05, D10); beside a fill it cancels (D19).
+    22 Dec 2026, with the owner's new rules (D25, X10, X11, S, L and T cases), every case 18 times: 2,240 of 2,250
+    right; the same pages under 2.6.3 1,989, every new kind of answer wrong nearly every time. The weakest case:
+    a small thin tick beside a dark fill (D18, 13 of 18; 2.6.3 14).
+    23 Dec 2026, with the H and K cases and T06, every case 18 times: 2,218 of 2,250 right; the same pages under the rules
+    of 22 December 2,132, under 2.6.3 1,909. D18 and D28 13 of 18, D17, H03 and H05 15. A squiggle above a fill (H09) and a
+    ring round the printed number (H10), 18 of 18, were taken for small crosses at first (5 and 8 of 18)."""
     template, clean = bench
     _use(template, "decide")
     score = collections.defaultdict(lambda: [0, 0])
@@ -75,6 +84,131 @@ def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, 
     for case in ORDER:
         good, count = score[case]
         assert good >= (1 if case == "D10" else 2) * count / 3, (case, good, count)
+
+
+def _fill(strength, peak=None):
+    return Mark("fill", "", strength, strength, peak or strength * 1.1)
+
+
+def _drawn(strength):
+    return Mark("stroke", "drawn", strength, strength, strength * 1.6, strength * 0.4)
+
+
+def _letters(row, struck=(), passing=()):
+    return "".join(letter for letter, keep in zip("ABCDE", _choose(row, struck, passing)) if keep)
+
+
+def test_the_dark_mark_wins():
+    """Owner, 22 December 2026: under LIGHTER (0.67) as filled as the darkest mark does not count, however many lighter
+    ones there are (the owner's pictures: 69% counts, 65% does not); alike marks all count. From 1 to 22 December the
+    third row read ABCD."""
+    assert LIGHTER == 0.67
+    assert _letters([_fill(200), _fill(138), NONE, NONE]) == "AB"
+    assert _letters([_fill(200), _fill(130), NONE, NONE]) == "A"
+    assert _letters([_fill(200), _fill(110), _fill(120), _fill(130)]) == "A"  # all more than half as dark
+    assert _letters([_fill(200), _fill(130), _fill(130), _fill(196)]) == "ABCD"  # every option, two of them alike
+    assert _letters([_fill(200), _fill(EVERY_OPTION * 200 - 2), _fill(130), _fill(196)]) == "AD"
+    assert _letters([_drawn(60), _drawn(55), _drawn(50), _drawn(58)]) == "ABCD"  # squiggles
+    # How filled, not how dark: a small black blot beside a full light fill, and a full light fill beside a dark one.
+    assert _letters([_fill(100, 115), _fill(60, 220), NONE, NONE]) == "A"
+    assert _letters([_fill(100, 115), _fill(120, 220), NONE, NONE]) == "AB"
+
+
+def test_a_crossed_out_fill_does_not_count_beside_another_mark():
+    """Owner, 22 December 2026 (the workbook: a cross over a fill still counts)."""
+    fill, tick = _fill(200), Mark("stroke", "tick", 40, 120, 150, 40)
+    speck, spot = Mark("stroke", "dot", 4, 60, 90, 4), Mark("stroke", "dot", 28, 180, 200, 11)
+    assert _letters([fill, fill, NONE, NONE], [CROSSED, 0, 0, 0]) == "B"
+    assert _letters([fill, tick, NONE, NONE], [CROSSED, 0, 0, 0]) == "B"
+    assert _letters([fill, _fill(110), NONE, NONE], [CROSSED, 0, 0, 0]) == "B"  # the new answer may be lighter
+    assert _letters([fill, spot, NONE, NONE], [CROSSED, 0, 0, 0]) == "B"
+    assert _letters([fill, speck, NONE, NONE], [CROSSED, 0, 0, 0]) == "A"  # where the pen rested
+    assert _letters([fill, NONE, NONE, NONE], [CROSSED, 0, 0, 0]) == "A"  # the only mark
+    assert _letters([fill, fill, NONE, NONE], [CROSSED, CROSSED, 0, 0]) == "AB"
+    assert _letters([fill, fill, NONE, NONE], [CROSSED, SPOILT, 0, 0]) == "B"  # the less plainly crossed one
+    assert _letters([fill, _fill(110), NONE, NONE], [SPOILT, 0, 0, 0]) == "A"  # not plainly crossed: darkness decides
+    # Lines leave light squiggles too: such a fill is neither left out nor the new answer beside a crossed one.
+    assert _letters([_fill(80), _fill(78), NONE, NONE], [CROSSED, 0, 0, 0]) == "AB"
+    assert _letters([fill, _fill(62), NONE, NONE], [CROSSED, CROSSED, 0, 0]) == "A"
+    assert _letters([fill, fill, NONE, NONE], [0, 0, 0, 0]) == "AB"
+
+
+def test_a_rest_or_a_line_running_past_is_no_answer_beside_a_crossed_fill():
+    """23 December 2026, every changed answer of 22 batches looked at: the crossed fill was left out for what an eraser left
+    of another (EBDL0040177 Q13) or for a long line on its way elsewhere (IBDL0010667 Q45), a wrong letter for a right one."""
+    fill, line = _fill(200, 220), Mark("stroke", "drawn", 49, 120, 174, 57)
+    assert _letters([fill, _fill(70, 104), NONE, NONE], [CROSSED, 0, 0, 0]) == "A"
+    assert _letters([fill, _fill(75, 115), NONE, NONE], [CROSSED, 0, 0, 0]) == "B"
+    assert _letters([fill, NONE, line, NONE], [CROSSED, 0, 0, 0], passing={2}) == "A"
+    assert _letters([fill, NONE, line, NONE], [CROSSED, 0, 0, 0]) == "C"
+
+
+def test_small_marks_beside_a_fill():
+    """23 December 2026: a small ring, loop or blob counts beside a fill from 0.75 of its shading as before, or from 0.67 when
+    it shades the whole bubble as much too. A bold tick is no fill (EBDL0071125 Q2), a dot beside a light mark no answer."""
+    fill = _fill(200, 220)._replace(cover=180)
+    ring = Mark("stroke", "drawn", 140, 150, 215, 40, cover=70)
+    assert _letters([fill, ring, NONE, NONE]) == "A"
+    assert _letters([fill, ring._replace(cover=130), NONE, NONE]) == "AB"
+    assert _letters([fill, ring._replace(strength=152), NONE, NONE]) == "AB"
+    tick = Mark("stroke", "tick", 65, 100, 123, 30, cover=30)
+    assert _letters([NONE, tick._replace(strength=88, peak=168), NONE, tick]) == "BD"
+    light, dot = Mark("stroke", "drawn", 30, 50, 65, 12), Mark("stroke", "dot", 4, 50, 58, 1)
+    assert _letters([NONE, light, NONE, dot]) == "B"
+    assert _letters([NONE, light._replace(shape="line"), NONE, dot]) == "BD"
+
+
+@pytest.mark.parametrize("untidy,expected", [(False, "B"), (True, "AB")])
+def test_short_ends_are_a_cross_unless_the_student_fills_that_way(bench, untidy, expected):
+    """23 December 2026: a pen X over a fill in the same pen shows only its ends (EBDL0042119 Q12), and so does the careless
+    fill of a student whose other answers show them too (EBDL0040764 Q4). A lost second answer is worse than a kept cross."""
+    import random
+
+    template, clean = bench
+    _use(template, "decide")
+    rings = cases.block_geometry(template, clean)
+    for seed in range(3):
+        rng, img, rows = random.Random(seed), clean.copy(), []
+        for block in (b for b in template.blocks if b.name in rings):
+            g = rings[block.name]
+            for row in range(10):
+                two = row in (3, 7)
+                for option in ((0, 1) if two else (rng.randrange(4),)):
+                    cases.full_fill(img, g.centre(row, option), g, rng, value=15, scale=1.0)
+                    if untidy or two and option == 0:
+                        cases.strike(img, g.centre(row, option), g, rng, 15, 2, reach=(1.18, 1.22), width=2)
+                rows += [block.rows[row][0].label] if two else []
+        answers, _ = marks.read_marks(template, cases.scan(img, rng), {})
+        read = [answers[label] for label in rows]
+        assert read.count(expected) >= 0.9 * len(read), read
+
+
+def test_a_ring_round_the_printed_number_is_no_cross(bench):
+    """23 December 2026 (EBDL0060142, paper type): a ring round the letter or number printed beside a filled bubble meets the
+    print in four strokes, like a small X. The print outside the bubbles' windows is unknown, so nothing is looked for there."""
+    import random
+
+    template, clean = bench
+    _use(template, "decide")
+    rings = cases.block_geometry(template, clean)
+    read = []
+    for seed in range(4):
+        rng, img, rows = random.Random(seed), clean.copy(), []
+        for block in [b for b in template.blocks if b.name in rings][1:]:  # the numbers from 11, two digits wide
+            g = rings[block.name]
+            for row in range(10):
+                two = row in (2, 5, 8)
+                for option in ((0, 1) if two else (rng.randrange(4),)):
+                    cases.full_fill(img, g.centre(row, option), g, rng, value=15, scale=rng.uniform(0.85, 1.0))
+                if two:
+                    (x, y), r = g.centre(row, 0), g.r_out
+                    axes = int(rng.uniform(0.6, 0.95) * r * 8), int(rng.uniform(0.8, 1.0) * r * 8)
+                    cv2.ellipse(img, (int((x - rng.uniform(2.0, 2.15) * r) * 8), int((y + 1) * 8)), axes, rng.uniform(-15, 15),
+                                0, 360, 15, rng.choice((2, 3)), cv2.LINE_AA, shift=3)
+                    rows.append(block.rows[row][0].label)
+        answers, _ = marks.read_marks(template, cases.scan(img, rng), {})
+        read += [answers[label] for label in rows]
+    assert read.count("AB") >= 0.95 * len(read), read
 
 
 def test_ordinary_sheets_read_exactly_as_before(bench):

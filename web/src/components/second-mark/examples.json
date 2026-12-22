@@ -39,13 +39,65 @@
       }
     },
     {
-      "id": "crossed-fill",
-      "label": "Pen fill + crossed-out fill",
+      "id": "lighter-fill",
+      "label": "Pen fill + slightly lighter fill",
       "outcomes": {
         "decide": {
           "standard": "both",
           "sensitive": "both",
           "very-sensitive": "both"
+        },
+        "ignore": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "strong": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "crossed-fill",
+      "label": "Pen fill + crossed-out fill",
+      "outcomes": {
+        "decide": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "ignore": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "strong": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "tick-tail",
+      "label": "Tick with a tail in the next bubble",
+      "outcomes": {
+        "decide": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
         },
         "ignore": {
           "standard": "flagged",
@@ -92,7 +144,7 @@
     },
     {
       "id": "light-pencil",
-      "label": "Pen fill + light pencil",
+      "label": "Pen fill + light pencil fill",
       "outcomes": {
         "decide": {
           "standard": "one",

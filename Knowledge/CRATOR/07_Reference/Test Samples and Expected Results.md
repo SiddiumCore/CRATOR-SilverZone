@@ -2,14 +2,14 @@
 type: reference
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-07
+last_verified: 2026-12-22
 tags: [crator, reference/tests]
 ---
 
 # Test samples and expected results
 
 In-house edition, Second mark **Decide** ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], `tests/test_decide_policy.py`): `Input_2.jpeg` reads
-`DDCCBBAADD`, questions 11-19 blank (crosses over empty bubbles cancel), 20 `A` (a small x inside the bubble),
+`DDCCBBAADD`, questions 11-19 `A` (a lone cross is the answer, ADR-048), 20 `A` (a small x inside the bubble),
 `ABCDABCDAB` (scribbles), `BBBBBCCCCC` (hashes), `C` x10 (loops); `Input_1.jpeg` reads exactly as the ordinary reader.
 `tests/test_current_omr_samples.py` reads the legacy `templates/main` without Decide and keeps the values below.
 

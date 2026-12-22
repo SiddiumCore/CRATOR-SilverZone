@@ -157,18 +157,44 @@ test("all light levels have accurate counts and word captions", () => {
 
 test("second-mark outcomes and counts are accurate at every light level", () => {
 	for (const level of ["standard", "sensitive", "very-sensitive"] as const) {
-		for (const [value, count] of [["ignore", 2], ["strong", 3], ["always", 6]] as const) {
+		for (const [value, count] of [["ignore", 4], ["strong", 5], ["always", 8]] as const) {
 			const renderer = mount(<SecondMarkPicker value={value} level={level} onChange={() => {}} />);
-			assert.match(textOf(renderer.toJSON()), new RegExp(`Shows you ${count} of these 6 examples\\.`));
+			assert.match(textOf(renderer.toJSON()), new RegExp(`Shows you ${count} of these 8 examples\\.`));
 			const captions = renderer.root.findAllByProps({ className: "mark-outcome" }).map(textOf);
 			assert.equal(captions.filter((caption) => caption === "Shown to you").length, count);
-			assert.equal(captions.filter((caption) => caption === "Counted").length, 6 - count);
+			assert.equal(captions.filter((caption) => caption === "Counted").length, 8 - count);
 		}
 	}
 });
 
+test("Decide says for every picture what counts and why, as the engine read it", () => {
+	const renderer = mount(<SecondMarkPicker value="decide" level="standard" onChange={() => {}} />);
+	assert.match(textOf(renderer.toJSON()), /Counts both marks in 2 of these 8 examples and never shows you the question\./);
+	const items = renderer.root.findAll((node) => node.type === "li");
+	assert.equal(items.length, 8);
+	const outcomes: Record<string, string> = {};
+	for (const item of items) {
+		const caption = textOf(item.findByProps({ className: "mark-outcome" }));
+		const reason = item.props["data-tip-desc"] as string;
+		assert.ok(["One counts", "Both count"].includes(caption), caption);
+		assert.ok(reason.startsWith(`${caption}: `), reason); // the reason can never say another outcome than the picture
+		assert.equal(item.findByType("img").props.alt, `${item.props["data-tip"]}: ${reason}`);
+		outcomes[item.props["data-tip"]] = caption;
+	}
+	assert.deepEqual(outcomes, {
+		"Two filled bubbles": "Both count",
+		"Filled bubble and one a little lighter": "Both count",
+		"Filled bubble and crossed-out filled bubble": "One counts",
+		"Tick with its tail in the next bubble": "One counts",
+		"Filled bubble and half-filled bubble": "One counts",
+		"Filled bubble and one much lighter": "One counts",
+		"Filled bubble and small, thin tick": "One counts",
+		"Filled bubble and small dot": "One counts",
+	});
+});
+
 test("text, image descriptions and tooltips use everyday words without option letters", () => {
-	for (const value of ["ignore", "strong", "always"] as const) {
+	for (const value of ["decide", "ignore", "strong", "always"] as const) {
 		const renderer = mount(<ReadingSettings {...props} second={value} light="sensitive" />);
 		const descriptions = renderer.root.findAll((node) => typeof node.type === "string")
 			.flatMap((node) => [node.props.alt, node.props["data-tip"], node.props["data-tip-desc"], node.props["aria-label"]]).filter(Boolean);
