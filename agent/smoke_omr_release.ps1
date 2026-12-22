@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$ZipPath,
-    [string]$ExpectedVersion = '2.6.3',
+    [string]$ExpectedVersion = '2.7.0',
     [Parameter(Mandatory)][string]$InputPath,
     [Parameter(Mandatory)][string]$LicenceKey,
     [int]$ExpectedSheets = 2,
