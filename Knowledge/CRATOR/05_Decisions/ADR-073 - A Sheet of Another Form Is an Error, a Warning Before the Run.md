@@ -11,7 +11,7 @@ tags: [crator, decision/adr, accuracy, alignment, process-screen, wrong-template
 - Status: agreed by the owner on 22 December 2026, built in source on 22 and 23 December (branch `wp-other-form`, from
   `launch` at `7a5429b` = 2.6.3; the review's findings: branch `wp-of2`; on `int-280` as `747c5e2` and `73550b9`). SilverZone
   2.8.0. Generic: [[Update_this]] item 52.
-  Build `2.8.0-27721b4-20261223T030915Z`; its pre-signing check had no failed row (51 passed, 7 not run).
+  Build `2.8.0-27721b4-20261223T030915Z`; its pre-signing check had no failed row (51 passed, 7 not run). Published on 23 December 2026, 09:05 IST.
 - Builds on [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035]] (the frame check
   and its "flag") and [[Knowledge/CRATOR/05_Decisions/ADR-063 - Sheets Scanned Upside Down Read Upright|ADR-063]] (the
   comparison with the template's picture, made for every sheet).

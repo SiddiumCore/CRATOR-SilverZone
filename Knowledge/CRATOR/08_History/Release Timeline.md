@@ -440,5 +440,8 @@ tags: [crator, history/releases]
   before a run (right, wrong and mixed folders; nothing left behind), batches read by 2.7.0 and saved again keep every cell. A small
   real AI step (3 sheets at once and as a Google batch) was answered, Rs 0.51 (ledger Rs 286.03); the AI key is in none of the 504
   files the check wrote.
+  **Published on 23 December 2026, 09:05 IST** with `Publish-CRATOR.ps1 -Unattended`, as the owner had allowed for this release: tag
+  `v2.8.0` on `63f3643`, marked Latest; the signature verified, the signed copy started and its pages loaded before the upload; all
+  six files on GitHub equal the local ones by SHA-256 (ZIP `d7bbc5f1...a45268`, Setup `1617c26a...da1a8e`).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
