@@ -45,7 +45,8 @@ fast. Every other row is decided here from what the student added to this page's
 clean print: each option's window minus the median window of the same option in the
 block's clean rows (the printed ring, letters and scan level cancel out), after the
 window's paper is brought back to the reference's level (a shadow over a few rows). An option
-the student marked in every row borrows the same option of another block (``_donor``).
+the student marked in every row borrows the same option of another block (``_donor``). A block
+of few rows (a paper type) is compared with a larger one on the page (``FEW_ROWS``, ``_like``).
 """
 
 from __future__ import annotations
@@ -77,6 +78,17 @@ CLEAN_GUARDS = np.array([COLUMN_GUARD, COLUMN_GUARD, COLUMN_GUARD, COLUMN_INK_GU
 # olympiad-50 reference scan, inputs/Input_2.jpeg), crosses at most 0.53 (a heavy tick and cross 0.7).
 SOLID_CENTRE_INK = 0.72
 MIN_REFERENCES = 3  # clean windows needed for a reference picture
+# In a block with fewer than FEW_ROWS rows the third lightest bubble of a column can be a marked one, and marks then passed for
+# clean print (the owner's Paper Type has two rows: A filled in one and C in the other read blank; 23 December 2026). There a
+# column's clean level is its lightest bubble, and what the rows of an option have in common (the lightest of each pixel in
+# the middle) shows whether that bubble is marked too. It is when most options are INK_FLOOR darker there than the lightest
+# option, or when what all bubbles have in common is INK_FLOOR darker than the paper (fills are alike, letters printed in the
+# bubbles differ from option to option). Such a block is compared with a like block of the page (``_like``: at least FEW_ROWS
+# rows, the same options, bubbles of the same size within LIKE_SIZE), and without one its ordinary reading stands, as for a
+# single question (Absent, a stream). A block that is clean enough uses the like block's levels too, the better measure, when
+# an option shows the same print in both (within QUIET_CENTRE).
+FEW_ROWS = 2 * CLEAN_RANK - 1  # from here on the third lightest bubble is no darker than the column's middle one
+LIKE_SIZE = 0.1
 # A window whose paper (PAPER_LEVEL percentile of the print-free pixels around the bubble, within the
 # collar, those under PAPER_PRINT darkness of print in the reference) is darker than the reference's is
 # brightened to match, at most MAX_GAIN: scanner shadows and page curl over the last rows read as ink
@@ -671,15 +683,38 @@ class PageDecider:
                     level[r, c], centre_ink[r, c], centre_mean[r, c], centre_low[r, c] = measured[:, index]
                     index += 1
         # Centre ink is cleaner when lower: it goes in negated, so every measure is cleaner when higher.
-        clean, clean_mean, clean_low, clean_ink = _clean_levels(
-            np.stack([level, centre_mean, centre_low, -centre_ink]), CLEAN_GUARDS) * np.array([1, 1, 1, -1])[:, None]
-        quiet = ((clean[None, :] - level < QUIET_DARKENING)
-                 & (centre_ink - clean_ink[None, :] <= QUIET_INK)
-                 & (clean_mean[None, :] - centre_mean < QUIET_CENTRE)
-                 & (clean_low[None, :] - centre_low < QUIET_LOW))
-        # A block with too few clean bubbles (a one-question block, every row marked) can never be judged here.
-        data = {"ink": centre_ink, "quiet": quiet, "level": clean, "references": {}, "rows": {}, "geometry": None,
-                "judged": int(np.count_nonzero(quiet)) >= MIN_REFERENCES}
+        values = np.stack([level, centre_mean, centre_low, -centre_ink])
+
+        def cleanness(levels: np.ndarray) -> np.ndarray:
+            clean, clean_mean, clean_low, clean_ink = levels * np.array([1, 1, 1, -1])[:, None]
+            return ((clean[None, :] - level < QUIET_DARKENING)
+                    & (centre_ink - clean_ink[None, :] <= QUIET_INK)
+                    & (clean_mean[None, :] - centre_mean < QUIET_CENTRE)
+                    & (clean_low[None, :] - centre_low < QUIET_LOW))
+
+        few = len(block.rows) < FEW_ROWS
+        levels = _clean_levels(values, CLEAN_GUARDS, 1 if few else CLEAN_RANK)
+        quiet = cleanness(levels)
+        # A block with too few clean bubbles (a one-question block, every row marked) can never be judged here...
+        judged, like = int(np.count_nonzero(quiet)) >= MIN_REFERENCES, None
+        if few:
+            column = np.concatenate([np.arange(len(row)) for row in block.rows])
+            common = np.stack([squares[column == c].max(axis=0) for c in range(width)])
+            option = common.mean(axis=(1, 2))
+            paper = _percentile(self.image[max(0, ys.min()):ys.max() + h, max(0, xs.min()):xs.max() + w], 90)
+            if (2 * np.count_nonzero(option.max() - option >= INK_FLOOR) > width
+                    or paper - common.max(axis=0).mean() >= INK_FLOOR):
+                judged = False
+            like = self._like(block) if len(block.rows) > 1 else None
+            if like is not None:  # ...unless a like block shows its clean print
+                lent = np.stack([self._block(other)["levels"][:, c] for other, c in like], axis=1)
+                if not judged or np.any(lent[1] - option < QUIET_CENTRE):
+                    levels = _clean_levels(values, CLEAN_GUARDS, 1, lent)
+                    quiet, judged = cleanness(levels), True
+                else:
+                    like = None  # its print is another
+        data = {"ink": centre_ink, "quiet": quiet, "level": levels[0], "levels": levels, "like": like, "references": {},
+                "rows": {}, "geometry": None, "judged": judged}
         self.blocks[key] = data
         return data
 
@@ -717,9 +752,15 @@ class PageDecider:
         if len(bubbles) < MIN_REFERENCES:
             source, quiet = block, data["quiet"]
             bubbles = [b for r, row in enumerate(block.rows) for c, b in enumerate(row) if quiet[r, c]]
+        placed = geometry
+        if len(bubbles) < MIN_REFERENCES and data["like"] is not None:
+            source, option = data["like"][column]
+            lender = self._block(source)
+            quiet, placed = lender["quiet"], self._geometry(source, lender)
+            bubbles = [row[option] for r, row in enumerate(source.rows) if option < len(row) and quiet[r, option]]
         result = None
         if len(bubbles) >= MIN_REFERENCES:
-            windows = np.stack([_window(self.image, *self._centre(source, b, geometry), geometry.half) for b in bubbles])
+            windows = np.stack([_window(self.image, *self._centre(source, b, placed), geometry.half) for b in bubbles])
             reference = np.median(windows, axis=0).astype(np.float32)
             paper = _percentile(reference, 90)
             printed = cv2.dilate(np.maximum(paper - reference, 0), np.ones((3, 3), np.uint8))
@@ -745,6 +786,25 @@ class PageDecider:
             return block, column
         cleanest = max(level for _, level, _, _ in found)
         return max((item for item in found if item[1] > cleanest - COLUMN_GUARD), key=lambda item: item[:2])[2:]
+
+    def _like(self, block) -> Optional[List[tuple]]:
+        """For each option of a block of few rows, the (block, option) whose clean bubbles show the same print (see FEW_ROWS):
+        the same option where a like block has it clean, else its cleanest one. None when the page has no like block."""
+        options = {bubble.value for row in block.rows for bubble in row}
+        found = []
+        for other in self.siblings:
+            if (len(other.rows) >= FEW_ROWS and id(other) in self.measurements
+                    and all(abs(a - b) <= LIKE_SIZE * b for a, b in zip(other.bubble_size, block.bubble_size))
+                    and options <= {bubble.value for bubble in other.rows[0]}):
+                candidate = self._block(other)
+                clean = np.count_nonzero(candidate["quiet"], axis=0) >= MIN_REFERENCES
+                found += [(level, bubble.value, other, c)
+                          for c, (level, bubble) in enumerate(zip(candidate["level"], other.rows[0])) if clean[c]]
+        if not found:
+            return None
+        cleanest = max(level for level, _, _, _ in found)
+        found = [item for item in found if item[0] > cleanest - COLUMN_GUARD]
+        return [max(found, key=lambda item: (item[1] == bubble.value, item[0]))[2:] for bubble in max(block.rows, key=len)]
 
     # -- per row ---------------------------------------------------------------
     def settled(self, block, row_index: int, dark_marks: Sequence[bool]) -> bool:
@@ -1063,16 +1123,18 @@ class PageDecider:
         return regions[key]
 
 
-def _clean_levels(values: np.ndarray, guards: np.ndarray) -> np.ndarray:
+def _clean_levels(values: np.ndarray, guards: np.ndarray, rank: int = CLEAN_RANK,
+                  usual: Optional[np.ndarray] = None) -> np.ndarray:
     """Each measure's clean level per column (``values``: measure x row x column, higher is cleaner): the
-    column's CLEAN_RANK-th cleanest bubble, or the block's usual level when the column is more than the
-    measure's guard below it (every row marked)."""
+    column's ``rank``-th cleanest bubble, or the ``usual`` level (measure x column; by default the middle of
+    the block's columns) when the column is more than the measure's guard below it (every row marked)."""
     ordered = np.sort(values, axis=1)  # missing options (NaN, shorter rows) sort last
     present = np.count_nonzero(~np.isnan(values), axis=1)
-    rank = np.minimum(CLEAN_RANK, present)
+    rank = np.minimum(rank, present)
     measures, columns = np.indices(present.shape)
     levels = ordered[measures, present - rank, columns]
-    usual = np.median(levels, axis=1, keepdims=True)
+    if usual is None:
+        usual = np.median(levels, axis=1, keepdims=True)
     return np.where(usual - levels > guards[:, None], usual, levels)
 
 

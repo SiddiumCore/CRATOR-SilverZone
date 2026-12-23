@@ -211,11 +211,8 @@ two fills: AI models labelled the answers from the pictures and an examiner agen
   On the owner's sheets 11 of the 25 small X the review found missing are now read.
 - **Some squiggles beside a fill are still taken for an X** (in pen), and an honest second answer is then lost. The third round
   stopped only the ones that stand apart from the fill and were caught by the widest circle.
-- **Paper Type: a filled bubble can be taken for clean print.** Not fixed in 2.7.0, and the same in 2.6.3; open for the next
-  update. A column's clean level is its third lightest bubble (`CLEAN_RANK` 3), but never more than it has rows. The Paper Type
-  block has two rows, so there it is the darker of the two, and a filled bubble can become the clean print the others are
-  compared with. About 34 Paper Type values on 30 of the 23,651 sheets come out blank although a mark is there, and 2 read the
-  wrong letter.
+- **Paper Type: a filled bubble could be taken for clean print.** In 2.7.0 and 2.6.3; fixed on 23 December 2026 for the next
+  update (see "Correction: blocks of few rows").
 - **Near two thirds** the answer can fall either way: 25 questions of the engineer's key lie within 0.03 of the limit.
 - **An evenly rubbed answer** can pass for a light fill, and a light fill for a rubbed one. 1 of the 15 on the review's second
   list was repaired.
@@ -224,6 +221,31 @@ two fills: AI models labelled the answers from the pictures and an examiner agen
 - **Kinds still read wrong**, from the review of the changed answers: one line across all options, letters written in the
   circles, circles only outlined, red writing over the sheet, something in every option, and light fills left out beside dark
   ones by the owner's 0.67.
+
+## Correction: blocks of few rows (23 December 2026)
+
+A column's clean level is its third lightest bubble (`CLEAN_RANK` 3), but it cannot be more than the number of rows. Paper Type has
+two rows, so it was the darker of the two: a filled bubble became the clean print the others were compared with, and the answer came
+out blank or with the wrong letter. In blocks of fewer than five rows (`FEW_ROWS` in `src/engine/decide.py`):
+
+1. The clean level of a column is its lightest bubble.
+2. The clean print comes from a larger block of the same page that has the same options and bubbles of the same size (Paper Type:
+   the questions), when both show the same print or when the block's own lightest bubbles are marked too. What the rows of an
+   option have in common shows both.
+3. When the page has no such block, the ordinary reading stands, as for Absent and the streams.
+
+Blocks of five rows and more are read by the same expressions as before. The ordinary reading, the status and the issues do not
+use this code.
+
+Checked on all 22 batches (23,651 sheets; 41 error sheets never get here; 1,298,550 values: 50 questions, Paper Type, streams,
+Absent) against 2.7.0: 69 values change, all Paper Type, on 54 sheets; 44 of them were blank. Looked at in the pictures: 50 right, 4 wrong, 15 that nobody can
+decide (letters written in every circle, a speck, another form). Of the 4 wrong ones, 2 were right before (HBDL0070718 `A` to `ABC`,
+TBDL0020322 `B` to `AB`): these are the marking rules above, which now see the lighter marks there. EBDL0060142 stays `AB`.
+
+Still blank although something is marked: DBDL0060659 (a ring round the printed letter), EBDL0070564 (the printed letter filled,
+not its bubble), MBDL0011223 (letters written in every circle), EBDL0071182 (a tick whose corner lies left of A).
+
+Tests: `tests/test_decide_small_blocks.py`.
 
 ## Consequences
 

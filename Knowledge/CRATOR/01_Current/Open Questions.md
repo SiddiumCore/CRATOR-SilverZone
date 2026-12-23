@@ -55,10 +55,10 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [x] **Flag a value when the two readers disagree?** (ADR-050 finding 6): owner, 9 November 2026: for mobile numbers
   only ("we make that option for mobile numbers"), AI's number in the cell. Built (ADR-051 decision 5, `hw_disagree`):
   in the real 1,000-sheet batch it fired 14 times, 8 of them where AI was wrong.
-- [ ] **Paper Type: a filled bubble taken for clean print** (found 23 December 2026, not fixed in 2.7.0, in 2.6.3 too): the
-  block's columns have two bubbles each, so the darker one sets the clean level. About 34 values on 30 of 23,651 sheets come out
-  blank although a mark is there, and 2 read the wrong letter. For the next update
-  ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Known limits").
+- [x] **Paper Type: a filled bubble taken for clean print** (found 23 December 2026, in 2.7.0 and 2.6.3): fixed the same day for
+  the next update. In blocks of fewer than five rows the lightest bubble is the clean level, checked against the questions'
+  clean bubbles. 69 Paper Type values on 54 of 23,651 sheets change, no other value
+  ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Correction: blocks of few rows").
 - [ ] **Owner's tier at Google** (ADR-051): on Tier 1 at most 10 million tokens wait in batches at once (about 6,500
   sheets); more waits in CRATOR ("Google's queue is full") and goes when there is room. A higher tier would let more
   batches wait at Google at once; nothing to change in CRATOR.
