@@ -26,7 +26,8 @@ on the printed-details check), moving scans to Processed_files / Error_files and
 names (ADR-057), the owner's template and his column order. **Also item 47** (23 November 2026): a generic bug, the Access database garbled every
 non-English letter (one line of `access_export.py`). **And item 48** (23 November 2026, for SilverZone 2.5.1): the
 offline handwriting reader gets 3/8 of the processors and Maximum is Balanced beside it (`cpu_budget.py`). **And item 50** (1 December
-2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). **And item 52** (23 December 2026, for the SilverZone
+update after 2.7.0): a sheet printed on another form is not read as if it were right, and Process warns before the run. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -3391,6 +3392,53 @@ any request, and its record replaced the first's in `run.json`. Error sheets wer
 SilverZone `tests/test_ai_resend.py`, `web/tests/AiResend.test.tsx`; a headless check of Results in the 8 December state;
 against 2.6.2, the same first sends (the Process screen's and Results', a run with a correction window, corrections only)
 give the same requests to Google byte for byte, the same results.csv and handwriting.jsonl, the same record.
+
+---
+
+## 52. A sheet of another form is not read as if it were right, and a warning before the run (a generic gap)
+
+### What the owner asked
+
+22 December 2026 (SilverZone, for the update after 2.7.0, ADR-073). One sheet of the owner's batches was printed on another
+form of the same family and its wrong answers were exported. He agreed that such a sheet becomes an error, and asked for
+"a small warning, by comparing the first input file when the user selects the folder with the template".
+
+### What was wrong
+
+Forms of one family have the same corner marks, so a sheet of another form straightens well and its frame is square. The
+frame check (ADR-035) compares the print only when the frame is not square, and the upside-down test's answer "not clear"
+was acted on by nothing. A wrongly chosen template gave a finished batch of wrong answers without a word.
+
+### Behaviour
+
+- A page that the upside-down test finds "not clear" is compared with the template at its bubbles. When other print stands
+  there, the sheet gets the existing "flag" of the frame check, with its own reason. Pale, covered and damaged sheets of the
+  right form stay as they are; without corner markers, a usable picture or 20 bubbles nothing is asked.
+- On Process, once a template and a folder are chosen, the first sheet is judged in the background exactly as the run will
+  judge it, and four more when it does not fit. When nearly none fits, a note under the template says so, with what happens
+  and, when it is clear, which template of the list does fit. It never blocks Start and says nothing when it cannot tell.
+
+### Code to port
+
+- `src/generic/form_check.py` (new), the picture's bubbles in `src/generic/frame_check.py` (`LazyReference`), and in
+  `src/generic/runner.py` `SheetProcessor.align` and `compares_print` (the run and the look share `align`: keep it so).
+- `src/generic/form_look.py` (new), `sheets_in_order` and `folder_entries` in `src/generic/sheet_list.py`,
+  `agent/form_looks.py` (new), `GET /api/batches/form` in `agent/api.py`, in `agent/app.py` the feature `formLook` and the
+  stops at Start and at exit, and the quiet path in `agent/log_filters.py`.
+- `web/src/lib/formLook.ts`, `web/src/components/FormLook.tsx` (new), `web/src/api/platform.ts` (`lookAtForms`),
+  `web/src/pages/ProcessPage.tsx` (the note and the Ready list's `caution`), `web/src/styles/pages.css` (`.form-look`,
+  `.ready-item.caution`), the three texts of `web/src/pages/ResultsPage.tsx`, and the Guide sections
+  `process-template-other-form` and `troubleshooting-other-form`.
+- **Decide first in the main CRATOR**: "flag" there means *needs review* with the answers in the files; the status `error`
+  with blank answers is SilverZone's rule. Either make this one case an error, or change the note's words ("nearly all
+  sheets become errors, with no answers in the result files") and the Guide to say what the main CRATOR does.
+- The main CRATOR has no bundle folders: the look at each folder of the scans folder works for any sub-folders.
+
+### Verified
+
+`tests/test_other_form.py`, `tests/test_form_look.py`, `web/tests/FormLook.test.tsx`; the owner's 22 batches (23,651
+sheets): one sheet changes, the one of the other form, and no right folder and template warns, whichever sheet comes first;
+of 6,451 readings with a wrong template 91 % become errors and 99 % of the folders' possible first sheets warn.
 
 ---
 

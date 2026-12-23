@@ -69,5 +69,8 @@ Two stages and two outcomes, after the existing marker-crop validity check (`src
   or Designer always have the picture.
 - Wrong frames that look square (for example a different layout whose marks are in the same places) are outside
   this check by design.
+- Added 23 December 2026: such a sheet is no longer read as if it were right. [[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]
+  compares its print at the template's bubbles and gives it the flag of this ADR (`frame_check`). The frame rule and its
+  thresholds are unchanged.
 - `tests/test_frame_check.py` holds the rule; the thresholds are evidence, not tuning knobs: change them only with a
   new measurement on every design.

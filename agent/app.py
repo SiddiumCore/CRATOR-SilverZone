@@ -2158,8 +2158,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# (compress/start bundleLayout) into its Compressed Files folder (SilverZone, 11 November 2026).
 			# "fileMoves": the scans read go to Processed_files / Error_files after the run (moveScans, processedDir,
 			# errorDir; GET /api/runs/moves); "resultCount": result files named with the batch's total (E2_1928).
+			# "formLook": whether the first sheets look like the template, before the run (GET /api/batches/form).
 			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel",
-			             "bundleLayout", "processCompress", "fileMoves", "resultCount"],
+			             "bundleLayout", "processCompress", "fileMoves", "resultCount", "formLook"],
 			"jpgOnlyWorkers": compress_only_workers(),
 			**budget.as_dict(),
 		}
@@ -2887,6 +2888,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		move_problem = choice_problem(Path(inputs_dir), asked, bundle_root)
 		if move_problem:
 			raise HTTPException(status_code=400, detail=move_problem)
+		api_router.form_looks.stop()  # type: ignore[attr-defined]  # the look at the first sheets never goes on beside a run
 		# Where the JPG copies go: the output folder's Compressed Files, or the folder chosen in "Save JPG copies in"
 		# (ADR-067), which holds the bundle folders itself; refused before anything starts (result_files.copies_folder_problem).
 		copies_root: Optional[Path] = None  # None: Compressed Files, as before (worked out where the copies begin)
@@ -4181,7 +4183,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	file_moves = FileMoves(jobs=jobs, index_path=local_data_dir() / "file_moves.json",
 	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)),  # type: ignore[attr-defined]
 	                       # The Process screen's count of the scans folder is taken again once its scans moved out.
-	                       scans_changed=lambda folder: api_router.sheet_counts.forget(Path(folder)),  # type: ignore[attr-defined]
+	                       scans_changed=lambda folder: (api_router.sheet_counts.forget(Path(folder)),  # type: ignore[attr-defined]
+	                                                     api_router.form_looks.forget(Path(folder))),  # type: ignore[attr-defined]
 	                       # A move cut short of a batch the list of moves lost (a power cut) still goes on at start.
 	                       known_batches=run_registry.dirs)
 	# Move now / Try again never while a run or JPG copies use that scans folder, or the batch is processed again.
@@ -4203,6 +4206,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	# After the runs' watchers were stopped (stop_all_work_for_shutdown, registered first): the Results indexes' work is
 	# stopped and nothing is built from now on, so no index is ever built after the agent has gone.
 	app.router.add_event_handler("shutdown", api_router.results_indexes.close)  # type: ignore[attr-defined]
+	app.router.add_event_handler("shutdown", api_router.form_looks.stop)  # type: ignore[attr-defined]
 	app.include_router(api_router)
 	app.include_router(build_drawer_router(api_context))
 	app.include_router(build_eval_router(api_context))

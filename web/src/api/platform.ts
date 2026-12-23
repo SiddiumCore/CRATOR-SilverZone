@@ -645,6 +645,23 @@ export type BatchPlan = {
 	/** Why the output folder cannot be one (one of CRATOR's own folders: .crator.prev, CSV, Batches ...), or null. */
 	outputProblem?: string | null;
 };
+/** Whether the first sheets of the scans folder look like the template, as the run will judge them (agents with
+ * "formLook"). `looking`: ask again; `naming`: said already, and the templates they do look like (`named`) may follow. */
+export type FormLook = {
+	state: "looking" | "done";
+	/** other: the sheets do not fit; some: those of `folders` do not (the counts are theirs); unknown: nothing to say. */
+	verdict?: "fits" | "other" | "some" | "unknown";
+	looked?: number;
+	errors?: number;
+	/** Of `errors`: the template's corner marks were not found. */
+	noMarks?: number;
+	/** Sheets that would be read, though their print hardly looks like the template's. */
+	unsure?: number;
+	folders?: string[];
+	named?: Array<{ id: string; name: string }>;
+	naming?: boolean;
+};
+export const lookAtForms = (input: string, template: string) => getJson<FormLook>("/api/batches/form", { input, template });
 export const planBatch = (input: string, output?: string | null) =>
 	getJson<BatchPlan>("/api/batches/plan", output ? { input, output } : { input });
 export const runSummary = (dir: string) => getJson<RunSummary>("/api/runs/summary", { dir });

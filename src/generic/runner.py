@@ -41,6 +41,7 @@ from src.engine.template_documents import (
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, intelligence_columns, output_columns
+from src.generic.form_check import check_form
 from src.generic.frame_check import LazyReference, check_frame, confirms
 from src.generic.record_sink import RecordSink
 from src.generic.zones import read_code_zone
@@ -491,6 +492,23 @@ class SheetProcessor:
             return True
         return False
 
+    def align(self, image: np.ndarray, path: object):
+        """``(sheet or None, frame action, detail)``: the scan straightened (``straighten_checked``) and its print compared
+        with the template's (``check_form``). No sheet, or "flag": an error sheet. The look at the first sheets before
+        a run (src/generic/form_look.py) asks this too, so the two never disagree about a sheet."""
+        sheet, action, detail = straighten_checked(
+            self._template, image, path, uses_markers=self.uses_markers, legacy=self.legacy_validation,
+            page_dimensions=self.page_dimensions, reference=self._frame_reference,
+        )
+        if sheet is not None and self.uses_markers and action == "ok":
+            # A square frame says nothing about the print: a sheet of another form is an error sheet too.
+            action, detail = check_form(sheet, self._frame_reference, self._template)
+        return sheet, action, detail
+
+    def compares_print(self) -> bool:
+        """Whether a sheet's print is compared with the template's at all: corner markers and a usable picture."""
+        return self.uses_markers and self._frame_reference.orientation() is not None
+
     def process(self, index: int, path: Path, *, image_hash: Optional[Tuple[str, str]] = None) -> Dict[str, Any]:
         self._local.image_hash = image_hash
         try:
@@ -513,10 +531,7 @@ class SheetProcessor:
             return self._record(index, path, status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
 
         mark = time.perf_counter()
-        straightened, frame_action, frame_detail = straighten_checked(
-            template, image, path, uses_markers=self.uses_markers, legacy=self.legacy_validation,
-            page_dimensions=self.page_dimensions, reference=self._frame_reference,
-        )
+        straightened, frame_action, frame_detail = self.align(image, path)
         if self.profile:
             timings["align"] = time.perf_counter() - mark
         if straightened is None:

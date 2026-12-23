@@ -143,6 +143,19 @@
 
 /* ------------------------------------------------------------ process */
 
+/* The first scans do not look like the template (components/FormLook.tsx); the button goes below on a narrow screen. */
+.form-look {
+	margin-top: var(--s-5);
+}
+
+.form-look .notice {
+	flex-wrap: wrap;
+}
+
+.form-look .notice > .grow {
+	flex-basis: 200px;
+}
+
 .reading-settings {
 	container: reading / inline-size;
 	display: flex;
@@ -340,6 +353,10 @@
 
 .ready-item.problem .ready-icon {
 	color: var(--danger);
+}
+
+.ready-item.caution .ready-icon {
+	color: var(--warning);
 }
 
 .ready-item:not(.done) .small {

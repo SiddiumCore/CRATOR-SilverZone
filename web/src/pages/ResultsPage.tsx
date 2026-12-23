@@ -105,7 +105,7 @@ type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf"
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
 	{ key: "all", label: "All", tip: "Every sheet in this batch" },
 	{ key: "attention", label: "Needs attention", status: "review,error", tip: "Sheets to check", tipDesc: "Every sheet with at least one issue, plus the sheets that could not be read. Open a sheet to see why it is listed." },
-	{ key: "error", label: "Errors", status: "error", tip: "Sheets that go to a person (Error = 1 in the result files)", tipDesc: "The corner markers were not found, the alignment is unsure, or the image could not be opened. Their answers are blank in the result files until you correct or verify them, or scan the sheet again." },
+	{ key: "error", label: "Errors", status: "error", tip: "Sheets that go to a person (Error = 1 in the result files)", tipDesc: "The corner markers were not found, the alignment is unsure, or the image could not be opened. A sheet printed on another form than the template is one too. Their answers are blank in the result files until you correct or verify them, or scan the sheet again." },
 	{ key: "frame_check", label: "Alignment unsure", issue: "frame_check" },
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
@@ -148,7 +148,7 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	no_markers: { text: "Corner markers not found (sheet not read)", one: "Markers not found", many: "Markers not found" },
 	unreadable: { text: "Image could not be opened", one: "Image not opened", many: "Image not opened" },
 	// A whole-sheet doubt: every answer on the sheet may be misplaced.
-	frame_check: { text: "Alignment unsure", one: "Alignment unsure", many: "Alignment unsure", sheets: "Sheets whose corner marks leave the alignment unsure: check that the answers line up" },
+	frame_check: { text: "Alignment unsure", one: "Alignment unsure", many: "Alignment unsure", sheets: "Sheets whose alignment is unsure, or that are printed on another form: check that the answers line up" },
 	duplicate: { text: "Same ID as another sheet", one: "Duplicate ID", many: "duplicate IDs", sheets: "Sheets whose ID is also on another sheet" },
 	multi: { text: "More than one bubble marked", one: "Multiple marks", many: "multiple marks", sheets: "Sheets with more than one bubble marked in a question" },
 	unread: { text: "Barcode or QR code not read", one: "Code not read", many: "codes not read", sheets: "Sheets with a barcode or QR code that was not read" },
@@ -283,7 +283,7 @@ const StatusReasons = memo(function StatusReasons({ status, issues, lead }: { st
 	const Icon = error ? XCircle : WarningCircle;
 	const title = unsure ? "Error: the alignment is unsure" : error ? "Error: the sheet was not read" : `Needs review: ${plural(issues.length, "issue")}`;
 	const desc = issueList(groups) + (unsure
-		? "\nIts answers are shown here but left blank in the result files. Check them against the scan and mark the sheet verified, or scan it again."
+		? "\nIts answers are shown here but left blank in the result files. If they match the scan, mark the sheet verified. If not, scan it again, or process it with its own form's template."
 		: error ? "\nType its values by hand and mark it verified, or scan it again." : "");
 	return (
 		<span className="status-cell" data-tip={title} data-tip-desc={desc} data-tip-side="right">

@@ -78,19 +78,26 @@ class LazyReference:
         self._loaded = False
         self._ink: Optional[np.ndarray] = None
         self._orientation = None
+        self._bubbles_loaded = False
+        self._bubbles = None
+
+    def _picture(self) -> Optional[np.ndarray]:
+        for path in self.paths:
+            if path.is_file():
+                image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+                if image is not None:
+                    return image
+        return None
 
     def get(self) -> Optional[np.ndarray]:
         with self._lock:
             if not self._loaded:
-                for path in self.paths:
-                    if path.is_file():
-                        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-                        if image is not None:
-                            self._ink = prepare_reference(image)
-                            from src.generic.orientation import prepare
+                image = self._picture()
+                if image is not None:
+                    self._ink = prepare_reference(image)
+                    from src.generic.orientation import prepare
 
-                            self._orientation = prepare(image)  # the upside-down test's print (ADR-063)
-                            break
+                    self._orientation = prepare(image)  # the upside-down test's print (ADR-063)
                 self._loaded = True
             return self._ink
 
@@ -98,6 +105,17 @@ class LazyReference:
         """The picture's print for the upside-down test (``orientation.prepare``), or None without a usable picture."""
         self.get()
         return self._orientation
+
+    def bubbles(self, template):
+        """The template's bubbles as the picture shows them (``form_check.prepare``), or None when it cannot say. The
+        picture is opened again for the first sheet that needs this: most batches have none."""
+        from src.generic.form_check import prepare
+
+        with self._lock:
+            if not self._bubbles_loaded:
+                self._bubbles = prepare(self._picture(), template)
+                self._bubbles_loaded = True
+            return self._bubbles
 
 
 def confirms(sheet: Straightened, reference: LazyReference) -> bool:

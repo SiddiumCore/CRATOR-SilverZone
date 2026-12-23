@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 from src.utils.macos_metadata import is_macos_metadata_file_name, is_macos_system_directory_name
 
@@ -104,6 +104,50 @@ def list_sheets(
             progress(len(found))
     found.sort(key=lambda item: item[0])
     return [path for _key, path in found]
+
+
+def folder_entries(folder: object, skip_dir: Optional[SkipDir] = None, stop: Optional[Callable[[], bool]] = None) -> List[Tuple[str, bool]]:
+    """What ``list_sheets`` takes from one folder, in its order: ``(name, is a folder)`` of its sheets and the folders it
+    goes into. One listing; empty when the folder cannot be read. ``ListingStopped`` when ``stop()`` answers True."""
+    here = Path(folder)
+    found: List[Tuple[str, bool]] = []
+    try:
+        with os.scandir(here) as entries:
+            for number, entry in enumerate(entries):
+                if stop is not None and number % 500 == 0 and stop():
+                    raise ListingStopped()
+                try:
+                    is_dir = entry.is_dir()
+                    linked = is_dir and entry.is_symlink()
+                except OSError:
+                    continue
+                if is_dir:
+                    if not linked and listed_folder(entry.name, here / entry.name, skip_dir):
+                        found.append((entry.name, True))
+                elif is_sheet_name(entry.name):
+                    found.append((entry.name, False))
+    except OSError:
+        return []
+    return sorted(found, key=lambda item: (item[0].lower(), item[0]))
+
+
+def sheets_in_order(
+    input_dir: object,
+    exclude: Sequence[object] = (),
+    skip_dir: Optional[SkipDir] = None,
+    stop: Optional[Callable[[], bool]] = None,
+    entries: Optional[Sequence[Tuple[str, bool]]] = None,
+) -> Iterator[Path]:
+    """The sheets of ``list_sheets``, in its order, one at a time: a folder is listed only when its turn comes, so the
+    first sheets of a big (or slow) scans folder are known without listing all of it. ``entries``: what is in
+    ``input_dir`` (``folder_entries``), when that is known already."""
+    here = Path(input_dir)
+    excluded = exclude if isinstance(exclude, _Excluded) else _Excluded(exclude)
+    for name, is_dir in folder_entries(here, skip_dir, stop) if entries is None else entries:
+        if is_dir:
+            yield from sheets_in_order(here / name, excluded, skip_dir, stop)  # type: ignore[arg-type]
+        elif here / name not in excluded:
+            yield here / name
 
 
 def has_sheet(folder: object, skip_dir: Optional[SkipDir] = None) -> bool:

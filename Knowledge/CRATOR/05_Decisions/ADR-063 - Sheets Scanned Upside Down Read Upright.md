@@ -213,6 +213,9 @@ Real batches and the agent end to end: see "Measured" below.
   shape).
 - The thresholds were measured on one sheet design; a template whose print looks much the same turned (a page that is
   all bubble grid) gives more "not clear" sheets: read as scanned, never turned wrongly.
+- Added 23 December 2026: "not clear" now has a consequence. Such a page (`orient` in its record) is asked whether other
+  print stands in the template's bubble places; then it is a sheet of another form and an error ([[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]).
+  The test itself and what it turns are unchanged.
 - Auto-calibration does not test orientation (decision 8). The drawer's new template from a scan (no picture yet) is
   drawn on the scan as uploaded.
 - The finding of phase 1, for the printed details (not this change): with "read it once" on, two readings of the same

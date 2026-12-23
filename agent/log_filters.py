@@ -17,7 +17,7 @@ POLLING = re.compile(
     r"|session/[^/]+/compress/status"
     r"|api/jobs/[^/]+"
     r"|api/runs/handwriting/job"
-    r"|api/batches/count"
+    r"|api/batches/(?:count|form)"
     r"|sessions/active)$"
 )
 

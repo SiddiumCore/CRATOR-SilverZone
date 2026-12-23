@@ -36,6 +36,8 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
 - `Status` is `ok`, `review` or `error`; `Review Notes` explains every issue and
   every reviewer edit. In the in-house edition an alignment-unsure sheet (`frame_check`) is `error`; its read answers
   stay in the run record for the reviewer.
+- `frame_check` has a second meaning since [[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]:
+  the sheet is printed on another form than the template. `Review Notes` says which of the two it is.
 - With handwriting reading off, handwriting columns are blank. A per-sheet
   Gemini or offline-reader failure leaves that sheet's handwriting cells blank
   and listed for review; final outputs are still produced.

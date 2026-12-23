@@ -114,6 +114,20 @@ The magnifier on the template picture (**Preview larger**: "Opens the sheet full
 - **A template with a problem** (its file cannot be read or is not valid) shows a warning line with the reason under its name. **Start processing** and **Test on samples** stay unavailable, and choosing it in the picker shows "“name” cannot be used" with the reason. Open it on the Templates screen to fix it, or choose another template.
 - If the template list cannot be read, a message "Templates could not be loaded" appears with the reason.
 
+### These scans do not look like this template {#process-template-other-form}
+<!-- keywords: wrong template, wrong folder, another form, different form, scans do not look like this template, warning before start, check the folder, use that template -->
+
+When a template and a scans folder are chosen, CRATOR looks at the first sheet of the folder in the background. If that sheet does not fit the template, it looks at four more, spread over the folder, so one odd sheet does not raise a warning. If the sheets do not match, a yellow note appears under the template, for example:
+
+> **These scans do not look like this template.** None of the 5 sheets looked at matches “Annual exam”. If you start anyway, nearly all sheets become errors, with no answers in the result files. They look like sheets of “Quick test 50”. Choose another template, or check that this is the right folder.
+
+- **What to do**: click **Change** and choose the template of these sheets, or choose the right scans folder. When other templates of your list fit, the note names them (at most three, your own before the built-in ones). When it names one, **Use that template** chooses it for you.
+- **You can still start.** The note does not block **Start processing**, and you do not have to wait for it. The **Template** line of the Ready panel shows a yellow sign as long as the note is there.
+- **Several bundle folders**: CRATOR looks into each of them (at most 12, spread over the batch). When only some do not match, the note says *Some of these scans do not look like this template* and names those folders. Check them, or process them on their own with their own template.
+- **No note** means that the sheets looked at match, or that CRATOR cannot tell: for example a template without a picture of its sheet, very pale scans, or a slow network drive. It is not a promise that every sheet matches. **Test on samples** shows what is read.
+
+The look takes about a second, uses no AI and no internet, and changes nothing in the scans folder. During the run every sheet is checked in the same way: see [A sheet printed on another form](guide:troubleshooting-other-form).
+
 ## Test on sample sheets {#process-test}
 <!-- keywords: test, test on samples, sample sheets, try template, check template, preview results, dry run -->
 
@@ -345,7 +359,7 @@ Only reading is refused: **Compress scans to JPG** alone works on any folder.
 | Sheet | Goes to |
 |---|---|
 | Read (also a sheet without a barcode, or one that needs review) | **Processed_files** |
-| Not read: corner marks not found, sheet not straight ("Alignment unsure"), or the picture could not be opened | **Error_files** |
+| Not read: corner marks not found, sheet not straight or printed on another form ("Alignment unsure"), or the picture could not be opened | **Error_files** |
 
 Each scan keeps the folder it was in: `1. Input\EBDL002\EBDL0020001.jpg` becomes `1. Input\Processed_files\EBDL002\EBDL0020001.jpg`. When you chose a single bundle's folder as the scans folder, its name stays below: `EBDL002\Processed_files\EBDL002\...`. When every sheet of a folder has moved, its other files (notes, `Thumbs.db`) go with them to **Processed_files** and the empty folder is removed; the scans folder itself always stays.
 
@@ -556,7 +570,7 @@ Before a run, the run panel is **Ready** ("Nothing is running") with a short che
 
 | Line | Ticked when | It shows |
 |---|---|---|
-| **Template** | A template without problems is chosen. | Its name (or "Not chosen", with **Choose**). A template with a problem shows a red warning sign and "name: cannot be used". |
+| **Template** | A template without problems is chosen. | Its name (or "Not chosen", with **Choose**). A template with a problem shows a red warning sign and "name: cannot be used". A yellow sign and "name: these scans do not look like it" is only a warning: you can start (see [These scans do not look like this template](guide:process-template-other-form)). |
 | **Scanned sheets folder** | A scans folder is chosen. | The folder's name (or "Not chosen", with **Choose**, which opens the folder window). |
 | **Batch name** | The scans folder makes a batch name (when the sheets are read). | The name, for example `E2_E4_M3_M5`, or a red sign and "Not ready: see the scanned sheets folder above." |
 | **Scans after reading** | The scans can be moved as chosen (shown when the sheets are read). | "Moved to Processed_files and Error_files", "Left where they are", or a red sign: "Choose other folders", "Waiting: the last batch's scans are being moved". |
@@ -738,14 +752,14 @@ The Results screen shows the whole line for the batch, also after a move that we
 |---|---|
 | **OK** | Every field was read clearly. |
 | **Need review** | At least one problem: multiple marks, an unclear mark, a light mark read because of the template's Light marks setting, an incomplete ID, a value in the wrong format, a code not read, a required field left blank, a duplicate roll number, unclear handwriting, or a handwritten date that is not a real date. |
-| **Errors** | CRATOR could not read the sheet properly: the corner markers were not found, or the image could not be read. You can still check and type its values on the Results screen. |
+| **Errors** | CRATOR could not read the sheet properly: the corner markers were not found, the alignment is unsure, the sheet is printed on another form than the template, or the image could not be read. You can still check and type its values on the Results screen. |
 
 The counts include handwriting: a sheet whose handwriting is unclear counts under **Need review**. The same numbers appear in the Results list and the CSV `Status` column, and the Results badge in the sidebar shows **Need review** plus **Errors**.
 
 ### Sheets scanned upside down {#process-upside-down}
 <!-- keywords: upside down, turned, rotated, 180 degrees, wrong way up, read upright, orientation, jpg copy upright -->
 
-A sheet scanned upside down (turned half a turn) is read as if it had been scanned upright: its bubbles, codes, handwriting and printed details. After the corner markers are found, CRATOR compares the sheet with the template's picture of its sheet, the right way up and turned. Only when the turned way clearly matches does it read the scan turned, and only when that reading clearly matches the right way up does it keep it. A sheet that is upright is never turned. A sheet that does not clearly match either way (for example a sheet of another design) is read as it was scanned, as before.
+A sheet scanned upside down (turned half a turn) is read as if it had been scanned upright: its bubbles, codes, handwriting and printed details. After the corner markers are found, CRATOR compares the sheet with the template's picture of its sheet, the right way up and turned. Only when the turned way clearly matches does it read the scan turned, and only when that reading clearly matches the right way up does it keep it. A sheet that is upright is never turned. A sheet that does not clearly match either way is read as it was scanned, as before; if it turns out to be printed on another form, it is an error (see [A sheet printed on another form](guide:troubleshooting-other-form)).
 
 When some sheets were turned, the **Reading sheets** row says so when it is done, for example "3 upside down, read upright", and the **JPG copies** row counts the copies turned upright ("3 turned upright"). In Results such a sheet is shown upright and says *Scanned upside down: read and shown upright*. Its JPG copy, made with the run, is saved upright too (see [JPG copies](guide:process-copies)). The scan file itself is never changed; the move to Processed_files moves it as it is.
 

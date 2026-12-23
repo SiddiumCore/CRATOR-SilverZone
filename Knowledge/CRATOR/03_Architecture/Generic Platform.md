@@ -69,6 +69,9 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
    sheet scanned upside down is straightened again from the scan turned, and the
    turn is folded into the matrix, so every later cut from the scan is upright
    (`src/generic/orientation.py`, ADR-063; `"turned": 1` in its record).
+   A page that matches neither way is asked for the template's bubbles; a sheet of
+   another form is an error (`src/generic/form_check.py`, ADR-073). These checks are
+   `SheetProcessor.align`, which the look before a run also uses (`form_look.py`).
 2. Bubble reading by `SheetTemplate.read` (`src/engine/marks.py`, per-field
    stats). With Second mark **Decide** (in-house edition default) rows the ordinary reader does not settle are
    answered by `src/engine/decide.py` ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]); their stats carry a seventh value, `decided`.

@@ -35,12 +35,14 @@ import { TestDialog } from "../components/TestDialog";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
+import { FormLookNotice, useFormLook } from "../components/FormLook";
 import { SheetCountText, stopThrowsReadingAway } from "../components/RunSteps";
 import { boxesHold, plural, runPlan, sheetCount } from "../lib/handwriting";
 import { HandwritingChoice } from "../components/ChoiceList";
 import { RunPanel } from "../components/RunPanel";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
+import { formLookWords } from "../lib/formLook";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
@@ -260,6 +262,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			window.clearTimeout(timer);
 		};
 	}, [bundleLayout, prefs.inputDir, outputDir, planTick, movesAsked.on, prefs.processedDir, prefs.errorDir, copiesAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+	// Before a run: do the first scans look like the chosen template (owner, 22 December 2026)? Only a warning: Start never
+	// waits for it. Asked again when the folder, the template (or its file), or what is in the folder may have changed.
+	const looks = Boolean(capabilities?.features?.includes("formLook")) && readSheets && !busy && !starting
+		&& Boolean(template && !template.problem);
+	const lookVersion = `${template?.revision ?? ""} ${template?.pictureRevision ?? ""} ${planTick}`;
+	const formLook = useFormLook(looks ? prefs.inputDir : null, template?.id ?? null, lookVersion);
+	const named = formLook?.named?.filter((item) => templates.some((other) => other.id === item.id && !other.problem));
+	const otherForm = template && formLook ? formLookWords({ ...formLook, named }, template.name) : null;
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
 	const agentLabels = Boolean(capabilities?.features?.includes("runLabel"));
@@ -609,6 +619,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							) : (
 								<div className="skeleton" style={{ height: 140 }} />
 							)}
+							{otherForm && (
+								<FormLookNotice
+									words={otherForm}
+									onUse={(id, name) => {
+										setPrefs({ templateId: id });
+										toast("success", "Template selected for processing", name);
+									}}
+								/>
+							)}
 							<TemplateReading
 								template={template} locked={running || starting}
 								onTemplateChanged={templateChanged} onBusyChange={setSavingReading}
@@ -802,8 +821,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<ReadyItem
 										done={Boolean(template && !template.problem)}
 										label="Template"
-										value={template ? (template.problem ? `${template.name}: cannot be used` : template.name) : templatesLoaded ? "Not chosen" : "…"}
+										value={template ? (template.problem ? `${template.name}: cannot be used` : otherForm ? otherForm.ready : template.name) : templatesLoaded ? "Not chosen" : "…"}
 										problem={Boolean(template?.problem)}
+										caution={Boolean(otherForm)}
 										action={!template && templatesLoaded && templates.length > 0 ? { label: "Choose", onClick: () => setPickerOpen(true) } : undefined}
 									/>
 									)}
@@ -1069,19 +1089,24 @@ function BatchLine({ plan, input, resultCount }: { plan: BatchPlan | null; input
 	);
 }
 
-/** One line of the Ready checklist: done (tick) or still to do, with an optional Choose button. */
-function ReadyItem({ done, label, value, title, problem, action }: { done: boolean; label: string; value: string; title?: string; problem?: boolean; action?: { label: string; onClick: () => void } }) {
+/** One line of the Ready checklist: done (tick) or still to do, with an optional Choose button. `caution`: done, but worth a
+ * look before starting. */
+function ReadyItem({ done, label, value, title, problem, caution, action }: {
+	done: boolean; label: string; value: string; title?: string; problem?: boolean; caution?: boolean;
+	action?: { label: string; onClick: () => void };
+}) {
+	const Icon = caution || (problem && !done) ? Warning : done ? CheckCircle : Circle;
 	return (
-		<li className={`ready-item ${done ? "done" : ""} ${problem ? "problem" : ""}`}>
+		<li className={`ready-item ${caution ? "caution" : done ? "done" : ""} ${problem ? "problem" : ""}`}>
 			<span className="ready-icon" aria-hidden>
-				{done ? <CheckCircle size={18} weight="fill" /> : problem ? <Warning size={18} weight="fill" /> : <Circle size={18} />}
+				<Icon size={18} weight={Icon === Circle ? undefined : "fill"} />
 			</span>
 			<span className="col grow" style={{ gap: 0, minWidth: 0 }}>
 				<span className="xsmall muted">
 					{label}
-					<span className="sr-only">{done ? " (done)" : " (to do)"}</span>
+					<span className="sr-only">{caution ? " (check)" : done ? " (done)" : " (to do)"}</span>
 				</span>
-				<span className={problem ? "small" : "small truncate"} title={title}>
+				<span className={problem || caution ? "small" : "small truncate"} title={title}>
 					{value}
 				</span>
 			</span>

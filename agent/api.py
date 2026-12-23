@@ -11,6 +11,7 @@ from src.licensing import metrics
 from agent.usage_events import exported, handwriting_counts
 from agent.folder_window import FolderWindowOpen
 from agent.api_drawer import forget_sheet, staged_sheet
+from agent.form_looks import UNKNOWN as FORM_UNKNOWN, FormLooks
 from agent.sheet_counts import SheetCounts
 from src.generic.finish import files_behind, finish_state
 from src.generic import results_index as ri
@@ -1112,6 +1113,29 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not scans.is_absolute() or not scans.is_dir():
             return {"state": "error", "found": 0, "sheets": None, "error": "The scans folder was not found. Choose it again."}
         return sheet_counts.get(scans)
+
+    form_looks = FormLooks(lambda: ctx.resource_path("templates", "config.json"))
+    router.form_looks = form_looks  # type: ignore[attr-defined]  # a run that starts ends them; a scans move drops them
+
+    @router.get("/batches/form")
+    def look_at_forms(input: str, template: str):
+        """Do the first sheets of the scans folder look like the template? Looked at in the background, exactly as the run
+        would (agent/form_looks.py): ``{state: looking}``, ask again; or ``{state: done, verdict: fits|other|some|unknown,
+        looked, errors, noMarks, folders, named, naming}`` (src/generic/form_look.look). Only advice: Start never waits."""
+        template_or_404(template)
+        scans = Path(input).expanduser()
+        moves = getattr(ctx, "file_moves", None)
+        if not scans.is_absolute() or not scans.is_dir() or (moves is not None and moves.busy_scans(scans)):
+            return dict(FORM_UNKNOWN, state="done")
+
+        def others():
+            """The templates these sheets may belong to, the user's own before the built-in ones."""
+            fit = [item for item in library.list() if item["id"] != template and not item.get("problem")
+                   and item.get("usesMarkers") and item.get("hasReference")]
+            fit.sort(key=lambda item: bool(item["builtin"]))
+            return [(item["id"], item["name"], library.template_path(item["id"]), bool(item["builtin"])) for item in fit]
+
+        return form_looks.get(scans, template, library.template_path(template), others, library.user_root)
 
     @router.post("/runs/forget")
     async def forget_run(request: Request):

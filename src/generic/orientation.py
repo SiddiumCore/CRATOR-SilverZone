@@ -15,6 +15,9 @@ scan would give, and the turn is folded into the scan -> page matrix (``fold``):
 scan file is never changed. A page neither clearly upright nor clearly turned is read as scanned, as before
 (``orient`` scores kept in the sheet's record); a template without a usable picture is not tested at all. A frame the
 checks refuse is tried turned when its page lines up better turned (``settle``).
+
+"Not clear" is also the first sign of a sheet printed on another form: only such a page is asked for the template's
+bubbles (``form_check``), so TURN_MARGIN and TURN_FLOOR decide which sheets that check looks at.
 """
 
 from __future__ import annotations
