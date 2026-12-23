@@ -50,14 +50,18 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   synthetic demo (Decide the default, ADR-045's wording, the eight Second mark examples of ADR-072). Still to retake: the
   Results screenshots miss the **Save readings** icon (ADR-045).
   Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
+- [ ] **Guide links land past their heading when Windows is scaled to 150 %** (found 23 December 2026 while 2.8.0 was checked, in 2.7.0
+  too): a link to a section further down a chapter scrolls some hundred pixels too far, so the heading lies above the window
+  (`process-scans-after` 176 to 365 pixels, `process-counts` about 430; headless Edge). At 100 % the links are right. Left for a later update
+  (task master, 23 December 2026).
 - [x] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): owner, 8 November 2026: "get all its
   values from AI". Built; its real run on 1,000 MBDL001 sheets: 56 to 41 silent errors, ₹36.6 to ₹41.8.
 - [x] **Flag a value when the two readers disagree?** (ADR-050 finding 6): owner, 9 November 2026: for mobile numbers
   only ("we make that option for mobile numbers"), AI's number in the cell. Built (ADR-051 decision 5, `hw_disagree`):
   in the real 1,000-sheet batch it fired 14 times, 8 of them where AI was wrong.
-- [x] **Paper Type: a filled bubble taken for clean print** (found 23 December 2026, in 2.7.0 and 2.6.3): fixed the same day for
-  the next update. In blocks of fewer than five rows the lightest bubble is the clean level, checked against the questions'
-  clean bubbles. 69 Paper Type values on 54 of 23,651 sheets change, no other value
+- [x] **Paper Type: a filled bubble taken for clean print** (found 23 December 2026, in 2.7.0 and 2.6.3): fixed in 2.8.0. In
+  blocks of fewer than five rows the lightest bubble is the clean level, checked against the questions' clean bubbles. 69 Paper
+  Type values on 54 of 23,651 sheets change, no other value
   ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Correction: blocks of few rows").
 - [ ] **Owner's tier at Google** (ADR-051): on Tier 1 at most 10 million tokens wait in batches at once (about 6,500
   sheets); more waits in CRATOR ("Google's queue is full") and goes when there is room. A higher tier would let more

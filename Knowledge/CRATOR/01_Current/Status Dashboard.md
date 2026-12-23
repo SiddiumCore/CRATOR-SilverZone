@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 tags: [crator, status/current]
 ---
 
@@ -89,6 +89,10 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   for Decide ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]): a crossed-out answer does not count beside one that is not crossed, a clearly lighter mark does not count
   beside a darker one, a tick's tail is no answer. Releases between 2.4.0 and 2.7.0: [[Current_Progress]] and
   [[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]].
+- **In source since 23 December 2026, planned as 2.8.0:** a sheet printed on another form is an error, and Process warns before a
+  run when the scans do not look like the chosen template ([[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]); Paper Type values that came out blank
+  although marked are read ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Correction: blocks of few rows").
+  MEASURE-ME: published when; then this is the latest release.
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)

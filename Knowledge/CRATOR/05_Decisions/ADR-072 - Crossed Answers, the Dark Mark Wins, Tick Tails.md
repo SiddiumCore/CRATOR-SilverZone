@@ -12,6 +12,7 @@ tags: [crator, decision/adr, accuracy, omr, decide, marking-rules, silverzone-on
   2.6.3: first version `8903a8d`, second `6850a88`, third and final `ef6d63d`; pictures, texts, Guide and these notes: branch
   `wp-m-docs`). SilverZone 2.7.0: build `2.7.0-495592e-20261222T222200Z` of 23 December 2026; its pre-signing check had no
   failed row (40 passed, 9 not run). Published on 23 December 2026, 04:48 IST.
+  "Correction: blocks of few rows" below is in SilverZone 2.8.0.
 - Scope: Second mark **Decide** only, so SilverZone only. The main CRATOR has no Decide policy: nothing for
   `Update_this.md`.
 - Supersedes in part [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] and
@@ -211,8 +212,8 @@ two fills: AI models labelled the answers from the pictures and an examiner agen
   On the owner's sheets 11 of the 25 small X the review found missing are now read.
 - **Some squiggles beside a fill are still taken for an X** (in pen), and an honest second answer is then lost. The third round
   stopped only the ones that stand apart from the fill and were caught by the widest circle.
-- **Paper Type: a filled bubble could be taken for clean print.** In 2.7.0 and 2.6.3; fixed on 23 December 2026 for the next
-  update (see "Correction: blocks of few rows").
+- **Paper Type: a filled bubble could be taken for clean print.** In 2.7.0 and 2.6.3; fixed in 2.8.0 (see "Correction: blocks
+  of few rows").
 - **Near two thirds** the answer can fall either way: 25 questions of the engineer's key lie within 0.03 of the limit.
 - **An evenly rubbed answer** can pass for a light fill, and a light fill for a rubbed one. 1 of the 15 on the review's second
   list was repaired.
@@ -223,6 +224,8 @@ two fills: AI models labelled the answers from the pictures and an examiner agen
   ones by the owner's 0.67.
 
 ## Correction: blocks of few rows (23 December 2026)
+
+Fixed in 2.8.0 (`0869cbe`; found while 2.7.0 was checked). SilverZone only, like the rest of this decision.
 
 A column's clean level is its third lightest bubble (`CLEAN_RANK` 3), but it cannot be more than the number of rows. Paper Type has
 two rows, so it was the darker of the two: a filled bubble became the clean print the others were compared with, and the answer came
@@ -238,8 +241,10 @@ Blocks of five rows and more are read by the same expressions as before. The ord
 use this code.
 
 Checked on all 22 batches (23,651 sheets; 41 error sheets never get here; 1,298,550 values: 50 questions, Paper Type, streams,
-Absent) against 2.7.0: 69 values change, all Paper Type, on 54 sheets; 44 of them were blank. Looked at in the pictures: 50 right, 4 wrong, 15 that nobody can
-decide (letters written in every circle, a speck, another form). Of the 4 wrong ones, 2 were right before (HBDL0070718 `A` to `ABC`,
+Absent) against 2.7.0: 69 values change, all Paper Type, on 54 sheets; 44 of them were blank. Looked at in the pictures by the
+engineer and by the task master, by no person of the company: 50 right, 4 wrong, 15 that nobody can
+decide (letters written in every circle, a speck, another form). The sheet of the other form, DBDL0050217, is an error in 2.8.0
+([[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]), so its value is only in the record, not in the result files. Of the 4 wrong ones, 2 were right before (HBDL0070718 `A` to `ABC`,
 TBDL0020322 `B` to `AB`): these are the marking rules above, which now see the lighter marks there. EBDL0060142 stays `AB`.
 
 Still blank although something is marked: DBDL0060659 (a ring round the printed letter), EBDL0070564 (the printed letter filled,

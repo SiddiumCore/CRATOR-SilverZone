@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-12-22
+last_verified: 2026-12-23
 tags: [crator, map/decisions]
 ---
 
@@ -79,8 +79,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-069 - Cells Name a Column by Its Title in the Files|ADR-069: a cell of the result files that names a column (Handwriting To Check, Review Notes) names it by its title in the files when it has one, as the header does, in every writer; without titles the files as before; inside CRATOR the column keeps its name]] (generic)
 - [[Knowledge/CRATOR/05_Decisions/ADR-070 - Corrections Only Runs|ADR-070: a template with no handwriting box whose correction window is checked with AI ("corrections only") sends its flagged windows to AI with With AI check as a template with boxes does (the Google batch and its values round, or at once); the Process screen's Corrections choice; the owner's Corrections_Only template; the merge into his old files designed, not built]] (SilverZone only)
 - [[Knowledge/CRATOR/05_Decisions/ADR-071 - AI Answers Said Plainly, No Easy Second Payment|ADR-071: once AI has read a run, Results says so (when, sheets, cost), error sheets are named scan problems AI cannot read, the sheets AI could not read are offered on their own, a send that would pay again is only in the menu behind a question with the count and the cost (Cancel the default) and the agent refuses it without resend: true; unattended signing from CRATOR_Signing]] (generic: Update_this.md item 51; the unattended publish script SilverZone only)
-- [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072: Decide's marking rules of 22 December 2026: a crossed-out fill does not count beside a mark that is not crossed; a mark under two thirds as filled as the darkest does not count, however many there are; a tick belongs to the bubble with its corner, its tail is no answer]] (SilverZone only; supersedes in part ADR-040 and ADR-048)
-
-- [[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073: a sheet printed on another form is an error instead of being read with wrong answers (its print compared at the template's bubbles, only when the upside-down test is not clear); the Process screen looks at the first scans in the background and warns before the run when they do not look like the chosen template]] (generic: Update_this.md item 52)
+- [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072: Decide's marking rules of 22 December 2026: a crossed-out fill does not count beside a mark that is not crossed; a mark under two thirds as filled as the darkest does not count, however many there are; a tick belongs to the bubble with its corner, its tail is no answer]] (SilverZone only; 2.7.0, corrected for Paper Type in 2.8.0; supersedes in part ADR-040 and ADR-048)
+- [[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073: a sheet printed on another form is an error instead of being read with wrong answers (its print compared at the template's bubbles, only when the upside-down test is not clear); the Process screen looks at the first scans in the background and warns before the run when they do not look like the chosen template]] (2.8.0; generic: Update_this.md item 52)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

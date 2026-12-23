@@ -130,8 +130,10 @@ Found with the owner's rules of 22 December 2026 ([[Knowledge/CRATOR/05_Decision
     strokes, like an X. The search now ends with the outermost windows. Its widest circle, meant for an X stuck to the fill, also
     took a squiggle standing apart; it now counts only for joined ink. Some squiggles still pass for an X. Known limit.
 30. **A block of two rows has no third lightest bubble.** The clean level of a column is its third lightest bubble, or its darkest
-    when it has fewer than three. In the Paper Type block that can be a filled one, and the value comes out blank (about 34 values
-    on 30 of 23,651 sheets) or, twice, as the wrong letter. **Not solved** (2.6.3 has it too): open for the next update.
+    when it has fewer than three. In the Paper Type block that can be a filled one, and the value came out blank or as the wrong
+    letter (2.6.3 and 2.7.0). **Solved in 2.8.0**: in blocks of fewer than five rows the lightest bubble is the clean level, and
+    the clean print is checked against the questions' (ADR-072, "Correction: blocks of few rows"). 69 values on 54 of 23,651 sheets
+    change, 44 of them were blank: 50 right, 4 wrong, 15 that nobody can decide.
 
 ## Rejected approaches and why
 

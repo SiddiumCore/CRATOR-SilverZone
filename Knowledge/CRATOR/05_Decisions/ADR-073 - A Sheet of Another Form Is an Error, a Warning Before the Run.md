@@ -9,7 +9,9 @@ tags: [crator, decision/adr, accuracy, alignment, process-screen, wrong-template
 # ADR-073: A sheet printed on another form is an error, and the Process screen warns before the run
 
 - Status: agreed by the owner on 22 December 2026, built in source on 22 and 23 December (branch `wp-other-form`, from
-  `launch` at `7a5429b` = 2.6.3). Planned for the update after 2.7.0. Generic: [[Update_this]] item 52.
+  `launch` at `7a5429b` = 2.6.3; the review's findings: branch `wp-of2`; on `int-280` as `747c5e2` and `73550b9`). SilverZone
+  2.8.0. Generic: [[Update_this]] item 52.
+  MEASURE-ME: the build of 2.8.0, its pre-signing check and the day it was published.
 - Builds on [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035]] (the frame check
   and its "flag") and [[Knowledge/CRATOR/05_Decisions/ADR-063 - Sheets Scanned Upside Down Read Upright|ADR-063]] (the
   comparison with the template's picture, made for every sheet).
@@ -36,7 +38,8 @@ user knows this before hand only?"
   picture's), something is printed in the bubble places (one box at least 2.5 grey levels, or the median box at least 1.0),
   and it does not look like the template's bubbles (likeness below 0.50).
 - **The existing "flag" way**: code `frame_check`, status `error`, the answers kept in the record and blank in the result
-  files, the scan to Error_files, the reason in Review Notes. No new code or filter.
+  files, the scan to Error_files, the reason in Review Notes. No new code or filter. The handwriting columns keep what was
+  read, as for every sheet with this code before 2.8.0 (decided on 23 December 2026: left as it is).
 - **Never asked**: no marker step, no usable picture, fewer than 20 bubbles, or a picture that does not itself show the
   template's bubbles (a wrong picture must not turn a batch into errors).
 
@@ -67,7 +70,8 @@ user knows this before hand only?"
 ## Evidence
 
 - **The check, right forms**: 22 batches, 23,651 sheets, compared with 2.6.3 sheet by sheet: 23,650 identical, the one
-  change is `DBDL0050217.jpg`, review to error. Damaged copies of right sheets (41,040 copies, 38 kinds of damage): of the
+  change is `DBDL0050217.jpg`, review to error. MEASURE-ME: the same comparison for the finished 2.8.0 (with the review's
+  findings fixed and the Paper Type correction of ADR-072) against 2.7.0. Damaged copies of right sheets (41,040 copies, 38 kinds of damage): of the
   26,702 that still read as before, none becomes an error.
 - **The check, other forms**: the owner's template on sheets of the sister form: 2,230 of 2,238 errors. Over 25 folders and
   eight wrong templates: 5,878 of 6,451 readings (91 %; by template 83 to 100 %). The others print too little in the bubble

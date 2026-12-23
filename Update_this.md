@@ -26,8 +26,8 @@ on the printed-details check), moving scans to Processed_files / Error_files and
 names (ADR-057), the owner's template and his column order. **Also item 47** (23 November 2026): a generic bug, the Access database garbled every
 non-English letter (one line of `access_export.py`). **And item 48** (23 November 2026, for SilverZone 2.5.1): the
 offline handwriting reader gets 3/8 of the processors and Maximum is Balanced beside it (`cpu_budget.py`). **And item 50** (1 December
-2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). **And item 52** (23 December 2026, for the SilverZone
-update after 2.7.0): a sheet printed on another form is not read as if it were right, and Process warns before the run. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). **And item 52** (23 December 2026, for SilverZone
+2.8.0): a sheet printed on another form is not read as if it were right, and Process warns before the run. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -3399,7 +3399,7 @@ give the same requests to Google byte for byte, the same results.csv and handwri
 
 ### What the owner asked
 
-22 December 2026 (SilverZone, for the update after 2.7.0, ADR-073). One sheet of the owner's batches was printed on another
+22 December 2026 (SilverZone 2.8.0, ADR-073). One sheet of the owner's batches was printed on another
 form of the same family and its wrong answers were exported. He agreed that such a sheet becomes an error, and asked for
 "a small warning, by comparing the first input file when the user selects the folder with the template".
 

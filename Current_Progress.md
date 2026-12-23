@@ -23,7 +23,8 @@ Read this file first when continuing the project. It contains the current design
   **The marking rules as they are now: [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]]** (22 December 2026): a crossed-out answer does not count beside one that
   is not crossed, a clearly lighter mark does not count beside a darker one, a tick's tail is no answer.
 - **Error column.** CSV, Excel and Access get `Error` after the template's columns: 1 for an error sheet (unreadable,
-  markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
+  markers not found, alignment unsure; owner's choice of 27 October 2026; from 2.8.0 also a sheet printed on another form,
+  [[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
@@ -623,9 +624,8 @@ Read this file first when continuing the project. It contains the current design
       final version changes two more: a ring round the printed letter and a squiggle beside a fill had passed for a small X.
     - Known, not solved: some squiggles beside a fill in pen are still taken for an X; a small X in pen on the outer side of the
       first or last option is seen less often than in the second version. The full list is in ADR-072.
-    - **Open for the next update, not fixed in 2.7.0 (2.6.3 has it too):** in the Paper Type block, where a column has only two
-      bubbles, a filled one can be taken for clean print (`CLEAN_RANK` in `decide.py`). About 34 Paper Type values on 30 of
-      23,651 sheets come out blank although a mark is there, and 2 read the wrong letter.
+    - **Not fixed in 2.7.0 (2.6.3 has it too), fixed in 2.8.0:** in the Paper Type block, where a column has only two bubbles, a
+      filled one can be taken for clean print (`CLEAN_RANK` in `decide.py`), so the value comes out blank or wrong.
     - All 22 batches with `ef6d63d` against 2.6.3 (23,651 sheets, 719,078 answers): 2,205 answers on 1,307 sheets change (2,129
       lose letters, 54 gain, 21 change letter, 1 blank), 32 of them Paper Type; answers with several letters 4,937 -> 2,954;
       status, flags, standard reading and barcodes the same on every sheet.
@@ -637,6 +637,29 @@ Read this file first when continuing the project. It contains the current design
     same file as in 2.6.3, Defender found nothing. Pre-signing check: 40 rows passed, 9 not run, none failed (Release Timeline).
     **Open:** the AI records and the ledger of earlier rounds were lost from the scratchpad; a later release that changes the
     AI code needs new ones.
+  - **Planned 2.8.0: sheets of another form, a warning before the run, blank Paper Types (23 December 2026).** From
+    2.7.0 (`launch` `fcf5a09`), branch `int-280`: `747c5e2`, `73550b9` (an independent review's findings), `0869cbe`. The
+    owner allowed signing and publishing it if everything passes. No AI code changed, only the words about error sheets on
+    Results.
+    - **A sheet printed on another form is an error** ([[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]; generic, `Update_this.md` item 52). Its corner
+      marks fit, so 2.7.0 reads it and exports wrong answers. Now its print is compared at the template's bubbles. One sheet of
+      the 22 batches (DBDL0050217) becomes an error. With a wrong template 91 % of the sheets do; the others are read as before.
+    - **Process warns before a run** when the first scans do not look like the chosen template, and names a template of the
+      list that fits. It never blocks Start. After a run with the wrong template: the Guide's *A batch processed with the wrong
+      template*.
+    - **Paper Type** (SilverZone only; [[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Correction: blocks of few rows"): a filled bubble in the
+      two-row block no longer passes for clean print. 69 values on 54 of 23,651 sheets change, no other value: 50 right,
+      4 wrong, 15 that nobody can decide. The engineer and the task master looked at them, no person of the company.
+    - Known, not solved: a form printed again with a block moved or in another size is often not caught; a sheet scanned upside
+      down on a calibrated template is often not recognized; some squiggles beside a fill in pen are still taken for an X.
+    - Full suite on `0869cbe` (only the version number came after it): 13,209 tests, 13,168 passed, 32 skipped, 9 failed:
+      the 8 known redirect tests under the dead proxy (without it the file passes 84 of 84), and
+      `test_a_thread_goes_below_normal_and_back`, which passes alone: `test_integrity.py`, run before it in the same
+      process, leaves that process's main thread at low priority (the same with 2.7.0's sources; the program is not
+      affected).
+    - Web 9 and 178, `tsc` and the Guide check clean.
+    - MEASURE-ME: all 22 batches with the finished 2.8.0 against 2.7.0; the build id, its size and Defender's result; the
+      pre-signing check; when it was published.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

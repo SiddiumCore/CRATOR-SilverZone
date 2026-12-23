@@ -415,5 +415,21 @@ tags: [crator, history/releases]
   **Published on 23 December 2026, 04:48 IST** with `Publish-CRATOR.ps1 -Unattended`, as the owner had asked: tag `v2.7.0` on
   `39e490d`, marked Latest; the signature verified, the signed copy started and its pages loaded before the upload; all six
   files on GitHub equal the local ones by SHA-256 (ZIP `c90961c1...cd309b`, Setup `21c69b0f...8ab615`).
+- **23 December 2026: 2.8.0 planned: sheets of another form, a warning before the run, blank Paper Types.** From 2.7.0 (`launch`
+  `fcf5a09`), branch `int-280`. A sheet printed on another form is an error instead of being read with wrong answers, and
+  Process warns before a run when the scans do not look like the chosen template ([[Knowledge/CRATOR/05_Decisions/ADR-073 - A Sheet of Another Form Is an Error, a Warning Before the Run|ADR-073]]: `747c5e2`, and
+  `73550b9` with the findings of an independent review: right sheets on calibrated templates had become errors). In Paper Type a filled
+  bubble no longer passes for clean print ([[Knowledge/CRATOR/05_Decisions/ADR-072 - Crossed Answers, the Dark Mark Wins, Tick Tails|ADR-072]], "Correction: blocks of few rows": `0869cbe`). The owner allowed
+  signing and publishing this release if everything passes.
+  The 22 batches (23,651 sheets): one sheet becomes an error (DBDL0050217); 69 Paper Type values on 54 sheets change, 50 right,
+  4 wrong, 15 that nobody can decide, looked at by the engineer and by the task master, by no person of the company. With a
+  wrong template 91 % of the sheets become errors.
+  Full suite on `0869cbe` (only the version number came after it): 13,209 tests, 13,168 passed, 32 skipped, 9 failed: the 8
+  known redirect tests under the dead proxy (without it the file passes 84 of 84), and
+  `test_a_thread_goes_below_normal_and_back`, which passes alone: `test_integrity.py`, run before it in the same process,
+  leaves that process's main thread at low priority (the same with 2.7.0's sources; the program is not affected). Web 9 and
+  178, `tsc` and the Guide check clean.
+  MEASURE-ME: all 22 batches with the finished 2.8.0 against 2.7.0; the build id, its size and Defender's result; the
+  pre-signing check; when it was published.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
