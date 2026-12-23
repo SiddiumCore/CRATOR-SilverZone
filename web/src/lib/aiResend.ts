@@ -46,10 +46,11 @@ export function failedWords(failed: NonNullable<AiBatch["failedRead"]>): { line:
 	};
 }
 
-/** Error sheets are scan problems, never a reason to read with AI. */
+/** Error sheets (a scan problem, or another form than the template) are never a reason to read with AI. */
 export function errorsLine(errors: number): string {
 	if (!errors) return "";
-	return `${errors === 1 ? "The error sheet is a scan problem" : `The ${formatNumber(errors)} error sheets are scan problems`} (corner markers not found, alignment unsure, image not opened): AI cannot read ${errors === 1 ? "it" : "them"}. Correct ${errors === 1 ? "it" : "them"} here or scan ${errors === 1 ? "it" : "them"} again.`;
+	const it = errors === 1 ? "it" : "them";
+	return `The ${errors === 1 ? "error sheet" : `${formatNumber(errors)} error sheets`} could not be read properly (corner markers not found, alignment unsure, another form, image not opened): AI cannot read ${it} either. Correct ${it} here, scan ${it} again, or process ${it} with the right template.`;
 }
 
 /** When every batch that read was cancelled part-way (and no reading read every sheet): at least how many sheets have AI's

@@ -45,12 +45,12 @@ test("the sheets a finished batch could not read are offered on their own, with 
 	assert.equal(failedWords({ sheets: 12, costUsd: 0.006, costInr: 1 }).button, "Read these 12 sheets with AI (about ₹1)");
 });
 
-test("error sheets are scan problems: never a reason to read with AI", () => {
+test("error sheets (also a sheet of another form) are never a reason to read with AI", () => {
 	const line = errorsLine(66);
-	assert.match(line, /^The 66 error sheets are scan problems \(corner markers not found, alignment unsure, image not opened\): AI cannot read them\./);
+	assert.match(line, /^The 66 error sheets could not be read properly \(corner markers not found, alignment unsure, another form, image not opened\): AI cannot read them either\./);
 	assert.doesNotMatch(line, /read (them )?with AI|Google batch/);
 	assert.equal(errorsLine(0), "");
-	assert.match(errorsLine(1), /^The error sheet is a scan problem .+AI cannot read it\. Correct it here or scan it again\.$/);
+	assert.match(errorsLine(1), /^The error sheet could not be read properly .+AI cannot read it either\. Correct it here, scan it again, or process it with the right template\.$/);
 });
 
 test("what is still unsure after AI read the run is AI's own doubt, for a person, with no button", () => {

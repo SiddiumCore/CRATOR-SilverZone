@@ -3427,12 +3427,17 @@ was acted on by nothing. A wrongly chosen template gave a finished batch of wron
   stops at Start and at exit, and the quiet path in `agent/log_filters.py`.
 - `web/src/lib/formLook.ts`, `web/src/components/FormLook.tsx` (new), `web/src/api/platform.ts` (`lookAtForms`),
   `web/src/pages/ProcessPage.tsx` (the note and the Ready list's `caution`), `web/src/styles/pages.css` (`.form-look`,
-  `.ready-item.caution`), the three texts of `web/src/pages/ResultsPage.tsx`, and the Guide sections
-  `process-template-other-form` and `troubleshooting-other-form`.
+  `.ready-item.caution`), the four texts of `web/src/pages/ResultsPage.tsx`, and the Guide sections
+  `process-template-other-form`, `troubleshooting-other-form` and `troubleshooting-wrong-template`.
+- Found by the review and part of the code above: `_around` and `moved_likeness` in `form_check.py` (a calibrated
+  template's picture has its bubbles beside the boxes; without this, right sheets become errors), `changed` in
+  `sheet_list.py` with the `times` of `form_look.look` and `agent/form_looks.py` (the answer is kept only while what was
+  looked at stays the same), `useFormLook`'s `askAgain`, and the error sheets' words in `web/src/lib/aiResend.ts`.
 - **Decide first in the main CRATOR**: "flag" there means *needs review* with the answers in the files; the status `error`
   with blank answers is SilverZone's rule. Either make this one case an error, or change the note's words ("nearly all
   sheets become errors, with no answers in the result files") and the Guide to say what the main CRATOR does.
-- The main CRATOR has no bundle folders: the look at each folder of the scans folder works for any sub-folders.
+- The main CRATOR has no bundle folders: the look at each folder of the scans folder works for any sub-folders. Where the
+  scans are not moved after a run, leave step 1 of `troubleshooting-wrong-template` out.
 
 ### Verified
 

@@ -64,7 +64,7 @@ export function formLookWords(look: FormLook | null, templateName: string): Form
 	const folders = look.verdict === "some" ? look.folders ?? [] : [];
 	const all = errors === looked;
 	const those = `the ${formatNumber(looked)} sheets looked at`;
-	const marks = (look.noMarks ?? 0) * 2 > errors;  // the template's corner marks are not there at all
+	const marks = look.noMarks === errors;  // the template's corner marks are not there at all
 	const hardly = look.unsure ? `, and ${formatNumber(look.unsure)} more hardly ${look.unsure === 1 ? "does" : "do"}` : "";
 	const seen = marks
 		? `the corner marks of “${templateName}” were not found on ${looked === 1 ? "the sheet looked at" : all ? `any of ${those}` : `${formatNumber(errors)} of ${those}`}`
@@ -74,10 +74,9 @@ export function formLookWords(look: FormLook | null, templateName: string): Form
 	const inside = folders.length ? `In ${folderNames(folders)}, ` : "";
 	const sentence = `${inside}${inside ? seen : seen.charAt(0).toUpperCase() + seen.slice(1)}.`;
 	const where = folders.length ? ` in ${folders.length === 1 ? "this folder" : "these folders"}` : "";
-	// Fewer than 4 of 5 are errors: the others would be read, with another form's print taken for answers.
-	const happens = errors >= 0.8 * looked
-		? `nearly all sheets${where} become errors, with no answers in the result files`
-		: `many sheets${where} become errors, with no answers in the result files, and others may get wrong answers`;
+	// The run finds most sheets of another form, not all: the others are read, with other print taken for answers.
+	const [many, others] = errors >= 0.8 * looked ? ["nearly all", "a few"] : ["many", "others"];
+	const happens = `${many} sheets${where} become errors, with no answers in the result files, and ${others} may get wrong answers`;
 	const named = look.verdict === "other" ? look.named ?? [] : [];
 	return {
 		title: folders.length ? "Some of these scans do not look like this template" : "These scans do not look like this template",

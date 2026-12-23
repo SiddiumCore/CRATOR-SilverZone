@@ -3,7 +3,8 @@ screen before a run (src/generic/form_look.py; owner, 22 December 2026).
 
 The screen asks (GET /api/batches/form) until the answer is there and simply stops asking when the folder or the template
 is changed: a look nobody has asked about for ``ASKED_WITHIN`` seconds ends by itself, and so does every look when a run
-starts. An answer is kept for its folder and template, as they were, for ``KEPT`` seconds.
+starts. It asks again when the window comes back to the front and when a folder or template is chosen. An answer is kept
+for ``KEPT`` seconds while its template and the folders and sheets that were looked at stay as they were.
 """
 
 from __future__ import annotations
@@ -14,10 +15,12 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from src.generic.sheet_list import changed
+
 KEPT = 600.0  # seconds an answer is kept (while the folder and the template are unchanged)
 KEPT_UNKNOWN = 60.0  # the same when there was nothing to say (a slow drive may answer next time)
 ASKED_WITHIN = 5.0  # a look nobody asks about any more ends
-SETTLED = 5.0  # scans still being copied in: the answer stands this long before the changed folder is looked at again
+SETTLED = 2.0  # scans still being copied in: the answer stands this long before the changed folder is looked at again
 GIVEN_UP = 15.0  # a look held up inside Windows (a network drive that stopped answering): nothing is said
 AT_ONCE = 2  # looks going on together (two windows)
 
@@ -27,8 +30,9 @@ UNKNOWN: Dict[str, Any] = {"verdict": "unknown", "looked": 0, "errors": 0, "noMa
 
 
 class _Look:
-    def __init__(self, folder: Any, template: Any) -> None:
-        self.folder, self.template = folder, template  # when each was last changed
+    def __init__(self, times: Dict[Path, Any], template: Any) -> None:
+        self.times = times  # when the scans folder, and what was looked at in it, was last changed
+        self.template = template
         self.begun = self.asked = time.monotonic()
         self.answer: Optional[Dict[str, Any]] = None
         self.ended: Optional[float] = None
@@ -44,6 +48,7 @@ class _Look:
         try:
             found = look(scans, template, resource_config, skip_dir_for(scans), self.stop)
             sheets = found.pop("sheets")
+            self.times = {**found.pop("times", {}), **self.times}
             if found["verdict"] == "other":
                 self.answer = dict(found, naming=True)  # said at once; the template they do look like may follow
                 try:
@@ -70,15 +75,19 @@ class FormLooks:
         sheets do look like, ``naming``: those are still being looked for, ask again). Starts a look when there is none.
         ``templates_folder``: the user's templates; one added or deleted there may be the one to name."""
         key = (os.path.normcase(os.path.abspath(str(scans))), template_id)
-        folder_changed = _changed(scans)
-        template_changed = (_changed(template), _changed(template.parent / "reference.jpg"), _changed(templates_folder))
+        # Files are asked about outside the lock: a network drive may take its time, and Start needs the lock.
+        template_changed = (changed(template), changed(template.parent / "reference.jpg"), changed(templates_folder))
+        folder_changed = {Path(scans): changed(scans)}
+        with self._lock:
+            kept = self._looks.get(key)
+        scans_changed = kept is not None and any(changed(path) != when for path, when in kept.times.items())
         now = time.monotonic()
         with self._lock:
             for old in [name for name, item in self._looks.items() if item.stopped or self._old(item, now)]:
                 self._looks.pop(old)
             found = self._looks.get(key)
             if found is not None and (found.template != template_changed or (
-                    found.folder != folder_changed and found.ended is not None and now - found.ended > SETTLED)):
+                    found is kept and scans_changed and found.ended is not None and now - found.ended > SETTLED)):
                 found.stopped = True
                 found = None
             if found is None:
@@ -109,16 +118,9 @@ class FormLooks:
 
     def forget(self, scans: Path) -> None:
         """The scans of ``scans`` moved (ADR-057): what was seen in it, or in a folder holding it or in it, is dropped."""
-        changed = os.path.normcase(os.path.abspath(str(scans)))
+        moved = os.path.normcase(os.path.abspath(str(scans)))
         with self._lock:
             for key, item in list(self._looks.items()):
-                if key[0] == changed or key[0].startswith(changed + os.sep) or changed.startswith(key[0].rstrip("\\/") + os.sep):
+                if key[0] == moved or key[0].startswith(moved + os.sep) or moved.startswith(key[0].rstrip("\\/") + os.sep):
                     item.stopped = True
                     self._looks.pop(key)
-
-
-def _changed(path: Path) -> Optional[int]:
-    try:
-        return os.stat(path).st_mtime_ns
-    except OSError:
-        return None

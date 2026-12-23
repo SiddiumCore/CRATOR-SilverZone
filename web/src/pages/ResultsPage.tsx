@@ -2398,8 +2398,8 @@ function ReviewView({
 								{counts.error > 0 && (
 									<span
 										className="badge error"
-										data-tip="Error sheets: scan problems"
-										data-tip-desc="The corner markers were not found, the alignment is unsure, or the image could not be opened. AI cannot read these sheets: correct them on this screen or scan them again."
+										data-tip="Error sheets: not read properly"
+										data-tip-desc="The corner markers were not found, the alignment is unsure, the sheet is printed on another form, or the image could not be opened. AI cannot read these sheets either: correct them on this screen, scan them again, or process them with the right template."
 									>
 										{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}
 									</span>

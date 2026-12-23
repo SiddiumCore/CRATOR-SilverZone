@@ -48,7 +48,9 @@ def _fill(folder: Path, drawn, kinds) -> Path:
 
 
 def _look(folder: Path, template: str = QUICK, **options):
-    return look(folder, _template(template), skip_dir=skip_dir_for(folder), **options)
+    answer = look(folder, _template(template), skip_dir=skip_dir_for(folder), **options)
+    answer.pop("times")  # the agent's (below)
+    return answer
 
 
 def _counts(answer):
@@ -164,6 +166,17 @@ def test_what_is_said_of_a_folder(drawn, tmp_path, kinds, expected):
     assert _counts(answer) == expected
     assert bool(answer["sheets"]) == (expected[0] == "other")
     assert answer["noMarks"] == (3 if kinds == ["blank"] * 3 else answer["noMarks"])
+
+
+def test_one_odd_sheet_is_never_the_whole_folder_when_the_listing_stops_after_it():
+    """A slow drive: the time ran out while the rest of the folder was being listed."""
+    def listing(count):
+        yield from range(count)
+        raise sheet_list.ListingStopped()
+
+    for listed, misfit in ((1, False), (2, False), (3, True)):
+        folder = form_look._look_in("", listing(listed), lambda place: OTHER, lambda: False)
+        assert len(folder.seen) == listed and folder.misfit() is misfit
 
 
 @pytest.mark.parametrize("sheets, fits, misfit", [
@@ -362,7 +375,7 @@ def test_a_changed_folder_or_template_is_looked_at_again(client, drawn, tmp_path
     _fill(scans, drawn, ["exam"] * 4)
     os.utime(scans, ns=(1, 1))
     assert _ask(client, scans)["verdict"] == "fits"  # scans being copied in: not again and again
-    monkeypatch.setattr(form_looks, "SETTLED", 0.0)
+    monkeypatch.setattr(form_looks, "SETTLED", -1.0)  # not 0: the clock may stand still between two calls
     assert _ask(client, scans)["verdict"] == "other"
     copy = client.post(f"/api/templates/{EXAM}/duplicate", json={"name": "Mine"}, headers=ORIGIN).json()["template"]["id"]
     assert _ask(client, scans, copy)["verdict"] == "fits"
@@ -374,6 +387,39 @@ def test_a_changed_folder_or_template_is_looked_at_again(client, drawn, tmp_path
     assert [item["id"] for item in _ask(client, scans)["named"]] == [copy]  # the user's own, not the built-in one too
     assert client.delete(f"/api/templates/{copy}", headers=ORIGIN).status_code == 200
     assert [item["id"] for item in _ask(client, scans)["named"]] == [EXAM]
+
+
+def test_a_change_inside_a_bundle_is_seen_and_nothing_else_starts_a_look(client, drawn, tmp_path, looks, monkeypatch):  # noqa: F811
+    from agent import form_looks
+
+    monkeypatch.setattr(form_looks, "SETTLED", -1.0)  # not 0: the clock may stand still between two calls
+    root = tmp_path / "Input"
+    _fill(root / "MBDL001" / "Part 1", drawn, ["right"] * 3)
+    odd = _fill(root / "MBDL002" / "Part 1", drawn, ["exam"] * 5)
+
+    def told(count):
+        """The answer, asked for twice, when ``count`` looks were made in all: the kept one serves."""
+        verdicts = {_ask(client, root)["verdict"] for _ in range(2)}
+        assert len(looks) == count and len(verdicts) == 1
+        return verdicts.pop()
+
+    assert told(1) == "some"
+    times = [os.stat(folder).st_mtime_ns for folder in (root, odd.parent, odd)]
+    for path in odd.iterdir():  # the right scans copied over them, under the same names: no folder changes
+        shutil.copy(drawn["right"], path)
+    assert [os.stat(folder).st_mtime_ns for folder in (root, odd.parent, odd)] == times
+    assert told(2) == "fits"
+    shutil.rmtree(odd)
+    _fill(root / "MBDL002", drawn, ["exam"] * 5)  # other scans in the bundle: the scans folder itself does not change
+    assert os.stat(root).st_mtime_ns == times[0]
+    assert told(3) == "some"
+    for path in (root / "MBDL002").iterdir():
+        path.unlink()
+    assert told(4) == "fits"
+    _fill(root / "MBDL002", drawn, ["exam"] * 5)  # it was empty when it was looked at
+    assert told(5) == "some"
+    (root / "notes").mkdir()  # the scans folder itself, as before
+    assert told(6) == "some"
 
 
 class _Held:

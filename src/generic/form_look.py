@@ -27,14 +27,14 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 import cv2
 
-from src.generic.sheet_list import ListingStopped, SkipDir, folder_entries, sheets_in_order
+from src.generic.sheet_list import ListingStopped, SkipDir, changed, folder_entries, sheets_in_order
 
 SHEETS = 5  # looked at in one folder when its first sheet does not simply fit
 ENOUGH = 3  # sheets that must have been looked at (or all of a smaller folder) before anything is said
 NEARLY = 0.8  # of the sheets looked at must not fit: 4 of 5, 3 of 3. Fronts and backs in turn give 3 of 5 at most
 SURE = 2  # of those are seen to be of another form (or nearly all are errors in the run): the others may only be pale
 FOLDERS = 12  # folders in the scans folder that are looked at, spread over them
-LISTED = 5000  # sheets of one folder that are listed to spread the look over it
+LISTED = 5000  # sheets of one folder the look is spread over (the names in a folder are always read all at once)
 OTHER_FILES = 2  # a picture that cannot be opened is passed over for the next, this many times
 SECONDS = 10.0  # then no more sheets are looked at (a slow network drive); what is known is said
 NAMING_SECONDS = 8.0  # the same for trying the other templates
@@ -151,12 +151,13 @@ def _look_in(name: str, sheets: Iterable[Path], judge: Callable[[Path], Optional
     if not listed or (folder.seen and folder.seen[0][1] == FITS):
         return folder
     looked = set(range(len(listed)))
+    slow = False
     try:
         for path in islice(listing, LISTED - 1):
             listed.append(path)
     except ListingStopped:
-        pass  # a slow drive: spread over what is listed
-    folder.sheets = len(listed)
+        slow = True  # spread over what is listed; there may be more, so one or two sheets are never the whole folder
+    folder.sheets = max(len(listed), ENOUGH if slow else 0)
     for place in sheet_places(len(listed))[1:]:
         for at in range(place, min(place + 1 + OTHER_FILES, len(listed))):
             if at in looked or out_of_time():
@@ -177,8 +178,9 @@ def look(scans: Path, template_path: Path, resource_config: Optional[Path] = Non
     fits), "some" (``folders``, those of the scans folder that do not fit; the counts are theirs) or "unknown" (nothing to
     say: the template has no corner markers, no sheet could be judged, too little time ...). Of the sheets ``looked`` at,
     ``errors`` would be error sheets (``noMarks``: for want of the corner marks) and ``unsure`` would be read though
-    their print hardly looks like the template's. ``sheets``: a few that do not fit, for ``name_templates``. ``stop()``
-    answering True ends it with ``Stopped``."""
+    their print hardly looks like the template's. ``sheets``: a few that do not fit, for ``name_templates``. ``times``: when
+    the folders and sheets looked at were last changed; the answer holds as long as they are the same.
+    ``stop()`` answering True ends it with ``Stopped``."""
     begun = time.monotonic()
 
     def out_of_time() -> bool:
@@ -186,8 +188,18 @@ def look(scans: Path, template_path: Path, resource_config: Optional[Path] = Non
             raise Stopped()
         return time.monotonic() - begun > SECONDS
 
-    answer: Dict[str, Any] = {"verdict": "unknown", "looked": 0, "errors": 0, "noMarks": 0, "unsure": 0, "folders": [], "sheets": []}
     scans = Path(scans)
+    times: Dict[Path, Optional[int]] = {}
+    answer: Dict[str, Any] = {"verdict": "unknown", "looked": 0, "errors": 0, "noMarks": 0, "unsure": 0, "folders": [],
+                              "sheets": [], "times": times}
+
+    def judge(path: Path) -> Optional[str]:
+        for item in (path, *path.parents):
+            if item == scans:
+                break
+            times.setdefault(item, changed(item))
+        return checker.judge(path)
+
     with Checker(template_path, resource_config) as checker:
         if not checker.uses_markers:
             return answer
@@ -207,8 +219,9 @@ def look(scans: Path, template_path: Path, resource_config: Optional[Path] = Non
             if out_of_time():
                 break
             try:
+                times[scans / name] = changed(scans / name)
                 sheets = sheets_in_order(scans / name, exclude, skip_dir, out_of_time, entries)
-                folders.append(_look_in(name, sheets, checker.judge, out_of_time))
+                folders.append(_look_in(name, sheets, judge, out_of_time))
             except ListingStopped:
                 break
         folders = [folder for folder in folders if folder.seen]

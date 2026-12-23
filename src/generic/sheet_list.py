@@ -150,6 +150,14 @@ def sheets_in_order(
             yield here / name
 
 
+def changed(path: object) -> Optional[int]:
+    """When a file, or the list of what is in a folder, was last changed; None when it is not there."""
+    try:
+        return os.stat(path).st_mtime_ns  # type: ignore[arg-type]
+    except OSError:
+        return None
+
+
 def has_sheet(folder: object, skip_dir: Optional[SkipDir] = None) -> bool:
     """Whether ``list_sheets(folder)`` would find at least one sheet (before excluded files): the look ends at the first
     one, so it costs one folder listing when the folder holds sheets."""

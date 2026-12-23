@@ -267,7 +267,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const looks = Boolean(capabilities?.features?.includes("formLook")) && readSheets && !busy && !starting
 		&& Boolean(template && !template.problem);
 	const lookVersion = `${template?.revision ?? ""} ${template?.pictureRevision ?? ""} ${planTick}`;
-	const formLook = useFormLook(looks ? prefs.inputDir : null, template?.id ?? null, lookVersion);
+	const [formLook, lookAgain] = useFormLook(looks ? prefs.inputDir : null, template?.id ?? null, lookVersion);
 	const named = formLook?.named?.filter((item) => templates.some((other) => other.id === item.id && !other.problem));
 	const otherForm = template && formLook ? formLookWords({ ...formLook, named }, template.name) : null;
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
@@ -331,11 +331,18 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		compressWatch && Boolean(sessionId),
 	);
 
+	const chooseTemplate = (id: string) => {
+		setPrefs({ templateId: id });
+		lookAgain();
+	};
+
 	const chooseFolder = async (kind: "input" | "output") => {
 		try {
 			const picked = await pickFolder(kind === "input" ? "Choose the folder with scanned sheets" : "Choose where results are saved");
-			if (kind === "input") setPrefs({ inputDir: picked.path });
-			else setPrefs({ outputDir: picked.path });
+			if (kind === "input") {
+				setPrefs({ inputDir: picked.path });
+				lookAgain();
+			} else setPrefs({ outputDir: picked.path });
 		} catch (error) {
 			if (sayFolderWindowOpen(error, toast)) return;
 			const message = errorMessage(error);
@@ -623,7 +630,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								<FormLookNotice
 									words={otherForm}
 									onUse={(id, name) => {
-										setPrefs({ templateId: id });
+										chooseTemplate(id);
 										toast("success", "Template selected for processing", name);
 									}}
 								/>
@@ -934,7 +941,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					</div>
 				</div>
 			</div>
-			<TemplatePickerDialog open={pickerOpen} onClose={() => setPickerOpen(false)} templates={templates} selectedId={prefs.templateId} onSelect={(id) => setPrefs({ templateId: id })} />
+			<TemplatePickerDialog open={pickerOpen} onClose={() => setPickerOpen(false)} templates={templates} selectedId={prefs.templateId} onSelect={chooseTemplate} />
 			{zoomIndex !== null && templates.length > 0 && (
 				<TemplateLightbox
 					templates={templates}
@@ -946,10 +953,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					onUse={(chosen) => {
 						setZoomIndex(null);
 						if (chosen.problem) return;
-						if (chosen.id !== prefs.templateId) {
-							setPrefs({ templateId: chosen.id });
-							toast("success", "Template selected for processing", chosen.name);
-						}
+						if (chosen.id !== prefs.templateId) toast("success", "Template selected for processing", chosen.name);
+						chooseTemplate(chosen.id);
 					}}
 				/>
 			)}

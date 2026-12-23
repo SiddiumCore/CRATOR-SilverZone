@@ -119,11 +119,12 @@ The magnifier on the template picture (**Preview larger**: "Opens the sheet full
 
 When a template and a scans folder are chosen, CRATOR looks at the first sheet of the folder in the background. If that sheet does not fit the template, it looks at four more, spread over the folder, so one odd sheet does not raise a warning. If the sheets do not match, a yellow note appears under the template, for example:
 
-> **These scans do not look like this template.** None of the 5 sheets looked at matches “Annual exam”. If you start anyway, nearly all sheets become errors, with no answers in the result files. They look like sheets of “Quick test 50”. Choose another template, or check that this is the right folder.
+> **These scans do not look like this template.** None of the 5 sheets looked at matches “Annual exam”. If you start anyway, nearly all sheets become errors, with no answers in the result files, and a few may get wrong answers. They look like sheets of “Quick test 50”. Choose another template, or check that this is the right folder.
 
 - **What to do**: click **Change** and choose the template of these sheets, or choose the right scans folder. When other templates of your list fit, the note names them (at most three, your own before the built-in ones). When it names one, **Use that template** chooses it for you.
 - **You can still start.** The note does not block **Start processing**, and you do not have to wait for it. The **Template** line of the Ready panel shows a yellow sign as long as the note is there.
 - **Several bundle folders**: CRATOR looks into each of them (at most 12, spread over the batch). When only some do not match, the note says *Some of these scans do not look like this template* and names those folders. Check them, or process them on their own with their own template.
+- **After a change** CRATOR looks again: when you choose a folder or template (also the same one again), and when you come back to CRATOR after moving scans in Explorer.
 - **No note** means that the sheets looked at match, or that CRATOR cannot tell: for example a template without a picture of its sheet, very pale scans, or a slow network drive. It is not a promise that every sheet matches. **Test on samples** shows what is read.
 
 The look takes about a second, uses no AI and no internet, and changes nothing in the scans folder. During the run every sheet is checked in the same way: see [A sheet printed on another form](guide:troubleshooting-other-form).

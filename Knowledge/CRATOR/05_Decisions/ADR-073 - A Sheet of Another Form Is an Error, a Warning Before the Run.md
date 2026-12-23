@@ -57,8 +57,9 @@ user knows this before hand only?"
   of the user's own fits; with exactly one, a button chooses it).
 - **It never disturbs.** A background thread in the agent (`agent/form_looks.py`), asked for by
   `GET /api/batches/form?input=&template=` (feature `formLook`). It ends when nobody asks for 5 seconds, when a run starts
-  and when CRATOR exits; it stops looking after 10 seconds and is given up after 15. At most 5,000 file names of a folder
-  are listed. The answer is kept 10 minutes for the same folder, template file and template list. Nothing is written into
+  and when CRATOR exits; it stops looking after 10 seconds and is given up after 15. The sheets looked at are spread over
+  the first 5,000 of a folder (Windows gives the names of a folder all at once: 12,000 in 0.25 s). The answer is kept 10
+  minutes, as long as the template, the list of templates and the folders and sheets looked at do not change. Nothing is written into
   the scans folder, one picture is open at a time, no AI, no network.
 - **It does not block Start**, and says nothing when the sheets fit, when it cannot tell, for a template it cannot compare,
   while a run is going, or when only JPG copies are made. An older agent without the feature is not asked.
@@ -79,7 +80,33 @@ user knows this before hand only?"
   (up to about 3 s when none of the user's own fits);
   the longest single request 15 ms.
 
+## After the independent review (23 December 2026, branch `wp-of2`)
+
+The finished change was reviewed by someone who had not written it. What was found, and what it is now:
+
+- **Calibrated templates.** Calibration moves a template's boxes to where the sheets have their bubbles; the picture stays
+  as it is, and nothing records how far they were moved. A right sheet that was asked was then compared with what lies
+  beside the picture's bubbles and became an error, from 6 to 8 pixels on. Now the page's bubbles are also looked for up to
+  40 pixels (calibration's limit) around the picture's boxes, but only at places where a bubble stands better in the box
+  than in the picture's own boxes. A template that is not calibrated has hardly any such place (the owner's has none), so
+  nothing changes for it, and a sheet printed beside its bubbles stays an error.
+  Four built-in designs, 345 calibrations of 6 to 40 pixels, 15 looks each: of 5,175 right sheets 1,700 were errors, now 87 (86
+  are upside down, one is folded). The owner's template the same way with 36 real scans: none of 936. Every error of
+  9,770 readings of real sheets with a wrong template stays. 10 to 20 ms, once per template and process.
+- **The note was not taken back** when scans inside a bundle were changed. The screen now asks again when its window comes
+  back to the front and when a folder or template is chosen, also the same one. The agent looks again only when a folder
+  or sheet it had looked at has changed.
+- **A slow drive.** When the time ran out while a folder was being listed, its one odd first sheet passed for the whole
+  folder and warned. Now three sheets must have been looked at.
+- **Words.** The note named missing corner marks when only some of the sheets lacked them. It now always says that a few
+  sheets may get wrong answers. The error sheets on Results are no longer called scan problems: a sheet of another form is
+  none. The Guide says step by step what to do after a run with the wrong template (done for real: the scans put back from
+  both folders, the right template, **Replace it**; the batch keeps its name).
+
 ## Known, not changed
+
+- A sheet scanned upside down on a calibrated template is often not recognized as upside down (as in 2.7.0): two in three of
+  those that are asked become errors, the others are read with wrong answers.
 
 - The same form printed again with a block moved, or 10 % larger or smaller, is often not caught and is read with wrong
   answers, as before: its bubbles look right and only stand in other places.

@@ -22,6 +22,7 @@ import pytest
 from src.engine import SheetTemplate
 from src.engine.template_documents import write_template
 from src.generic import form_check, geometry, runner
+from src.generic.calibrate import apply_calibration
 from src.generic.frame_check import FRAME_ANGLE_LIMIT, FRAME_EDGE_LIMIT, LazyReference, frame_geometry
 from src.generic.runner import GenericRun, SheetProcessor, build_tuning_config, straighten_checked
 from src.generic.scan_moves import plan_rows
@@ -287,6 +288,44 @@ def test_the_same_page_with_its_bubbles_elsewhere_is_not_left_alone(forms):
     # Print clear enough to be upright is never asked, whatever its bubbles look like.
     clear = SimpleNamespace(page=np.roll(sheet.page, pitch, axis=0), orient=None)
     assert form_check.check_form(clear, LazyReference(folder, folder), template) == ("ok", "")
+
+
+# ------------------------------------------------------------------ a calibrated template
+
+
+def _print_moved(folder: Path, image: np.ndarray, across: int, down: int) -> np.ndarray:
+    """The sheet with everything but its corner marks printed further on (template pixels): what calibration is for."""
+    page, (_, (sheet, _, _)) = _document(folder)["pageDimensions"], _straighten(folder, image)
+    back = geometry.invert(geometry.original_to_page(sheet.matrix, sheet.shape, page))
+    corners = cv2.perspectiveTransform(np.float64([[[x, y]] for y in (0, page[1]) for x in (0, page[0])]), back)[:, 0]
+    scale, width = float(np.linalg.norm(back[:2, 0])), image.shape[1]
+    (left, top), (right, bottom) = (corners.min(0) + 0.035 * width).astype(int), (corners.max(0) - 0.035 * width).astype(int)
+    dx, dy = round(across * scale), round(down * scale)
+    moved = np.full_like(image, 255)
+    moved[top + dy:bottom + dy, left + dx:right + dx] = image[top:bottom, left:right]
+    mark = int(0.06 * width)
+    for x, y in corners.astype(int):
+        place = np.s_[max(0, y - mark):y + mark, max(0, x - mark):x + mark]
+        moved[place] = image[place]
+    return moved
+
+
+@pytest.mark.parametrize("own, move", [(QUICK, (12, 12)), (QUICK, (0, -32)), (EXAM, (-14, 0)), (EXAM, (20, 20)), (JEE, (20, 0)), (JEE, (-10, 10))])
+def test_a_calibrated_template_reads_its_sheets_as_before(forms, tmp_path, monkeypatch, own, move):
+    """Calibration moves the boxes to where the sheets have their bubbles; the picture stays, with its bubbles beside them."""
+    folder = tmp_path / "template"
+    shutil.copytree(LIBRARY / own, folder)
+    write_template(folder, apply_calibration(_document(folder), {"dx": move[0], "dy": move[1]}))
+    moved = _print_moved(LIBRARY / own, forms[own], *move)
+    records = {look: _read(folder, RIGHT[look](moved), tmp_path) for look in ("as printed", "blurred", "shaded", "written all over", "foot covered")}
+    assert all(record["status"] != "error" for record in records.values())
+    assert sum("orient" in record for record in records.values()) >= 2  # those the check was asked about
+    # Another form is an error all the same, and so are these sheets when the template is not calibrated for them.
+    assert all(_read(folder, forms[other], tmp_path)["status"] == "error" for other in (QUICK, EXAM, JEE) if other != own)
+    assert _read(LIBRARY / own, RIGHT["written all over"](moved), tmp_path)["status"] == "error"
+    _without_the_check(monkeypatch)
+    for look, record in records.items():
+        assert record == _read(folder, RIGHT[look](moved), tmp_path), look
 
 
 # ------------------------------------------------------------------ templates that cannot tell

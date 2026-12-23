@@ -182,9 +182,20 @@ Usual causes are a phone photo taken at a steep angle, a curled or folded sheet,
 Forms of one family often have the same corner marks, so a sheet of another form lines up well, but its bubbles stand in other places. CRATOR therefore compares the print of the sheet with the template's picture. When other print stands where the template has its bubbles, the sheet is an **Error** and listed under **Alignment unsure**, with the reason *the print on this sheet does not match the template, so it is probably another form and the answers read from it are wrong*. Its answers are blank in the result files (`Error` 1), and its scan goes to **Error_files** with the other errors.
 
 - **One or a few sheets**: they were mixed into the wrong bundle. Put them in a folder of their own and process that folder with the template of their form. Do not mark such a sheet as verified: that would put its wrong answers into the result files.
-- **Nearly all sheets**: the template or the folder is the wrong one. Process the batch again with the right template. The Process screen warns about this before the start: see [These scans do not look like this template](guide:process-template-other-form).
+- **Nearly all sheets**: the template or the folder is the wrong one. See [A batch processed with the wrong template](guide:troubleshooting-wrong-template) for what to do. The Process screen warns about this before the start: see [These scans do not look like this template](guide:process-template-other-form).
 
-Pale, dirty or folded sheets of the right form are read as before. The comparison needs corner markers, bubbles and the template's picture of its sheet; without them nothing is compared. It finds nearly every sheet of another form, but not all: when the other form is empty where the template has its bubbles, or its bubbles happen to stand in the same places, the sheet is still read.
+Pale, dirty or folded sheets of the right form are read as before. The comparison needs corner markers, bubbles and the template's picture of its sheet; without them nothing is compared. It finds most sheets of another form, but not all: when the other form is empty where the template has its bubbles, or its bubbles happen to stand in the same places, the sheet is still read.
+
+### A batch processed with the wrong template {#troubleshooting-wrong-template}
+<!-- keywords: wrong template, wrong form, process again, start again, right template, put the scans back, move the scans back, processed_files, error_files, all sheets are errors, wrong answers -->
+
+Do not use the result files of such a batch. Most of its sheets are errors with blank answers, but some may have been read all the same, with wrong answers. So process **all** its sheets again:
+
+1. **Put the scans back**, if they were moved out after the run. In Explorer, open **Processed_files**, select the folders of this batch (only the folders), cut them, and paste them into the scanned sheets folder. Do the same with **Error_files**. A bundle that is in both becomes one folder again. (Both folders are inside the scanned sheets folder, unless you chose another place; the finished panel and Results have buttons that open them.)
+2. On **Process**, choose the same scanned sheets folder and, with **Change**, the right template. The yellow note under the template should be gone.
+3. Click **Start processing**. The batch has the same name as before, so CRATOR asks: choose **Replace it**. The new results take the place of the wrong ones.
+
+Do not choose only **Error_files** as the scanned sheets folder: the sheets that were read with the wrong template are in **Processed_files** and would keep their wrong answers.
 
 ### Corner markers not found {#troubleshooting-markers}
 <!-- keywords: corner markers not found, alignment markers not found, markers missing, error sheets, could not find four corner markers, unaligned -->

@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FormLookNotice } from "../src/components/FormLook";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { FormLookNotice, useFormLook } from "../src/components/FormLook";
 import { formLookWords, watchFormLook } from "../src/lib/formLook";
 import type { FormLook } from "../src/api/platform";
 
 // Before a run: the first scans are compared with the chosen template (owner, 22 December 2026). Only a warning.
 
 const other: FormLook = { state: "done", verdict: "other", looked: 5, errors: 5, noMarks: 0, folders: [] };
-const START_ANYWAY = "If you start anyway, nearly all sheets become errors, with no answers in the result files.";
+const START_ANYWAY = "If you start anyway, nearly all sheets become errors, with no answers in the result files, and a few may get wrong answers.";
 
 test("nothing is said while looking, when the sheets fit, or when nothing can be told", () => {
 	const quiet: Array<FormLook | null> = [
@@ -34,7 +35,10 @@ test("the warning says what was seen, what happens, and what to do", () => {
 	);
 	assert.ok(formLookWords({ ...other, errors: 4, unsure: 1 }, "Form A")?.text.startsWith("4 of the 5 sheets looked at do not match “Form A”, and 1 more hardly does. If you start anyway, nearly all sheets"));
 	assert.equal(formLookWords({ ...other, noMarks: 5 }, "Form A")?.text, `The corner marks of “Form A” were not found on any of the 5 sheets looked at. ${START_ANYWAY}`);
-	assert.ok(formLookWords({ ...other, errors: 4, noMarks: 3 }, "Form A")?.text.startsWith("The corner marks of “Form A” were not found on 4 of the 5 sheets looked at. "));
+	assert.ok(formLookWords({ ...other, errors: 4, noMarks: 4 }, "Form A")?.text.startsWith("The corner marks of “Form A” were not found on 4 of the 5 sheets looked at. "));
+	// Only some of them for want of the corner marks: the other sentence, which is true of all.
+	assert.ok(formLookWords({ ...other, errors: 4, noMarks: 3 }, "Form A")?.text.startsWith("4 of the 5 sheets looked at do not match “Form A”. "));
+	assert.ok(formLookWords({ ...other, noMarks: 4 }, "Form A")?.text.startsWith("None of the 5 sheets looked at matches “Form A”. "));
 });
 
 test("the template they do look like is named; one can be chosen at once", () => {
@@ -53,7 +57,7 @@ test("folders of another form in a batch are named", () => {
 	const some = (folders: string[]) => formLookWords({ ...other, verdict: "some", looked: 10, errors: 9, folders, named: [{ id: "b", name: "B" }] }, "Form A");
 	assert.deepEqual(some(["MBDL003", "MBDL007"]), {
 		title: "Some of these scans do not look like this template",
-		text: "In MBDL003 and MBDL007, 9 of the 10 sheets looked at do not match “Form A”. If you start anyway, nearly all sheets in these folders become errors, with no answers in the result files.",
+		text: "In MBDL003 and MBDL007, 9 of the 10 sheets looked at do not match “Form A”. If you start anyway, nearly all sheets in these folders become errors, with no answers in the result files, and a few may get wrong answers.",
 		advice: "Check these folders, or process them on their own with their own template.",
 		ready: "Form A: some of these scans do not look like it",
 		use: null,
@@ -111,4 +115,49 @@ test("an answer for a folder or template chosen before is not told", async () =>
 	never.stop(); // changed again at once: not even asked
 	await pause(60);
 	assert.equal(never.asked, 0);
+});
+
+test("the agent is asked again when the window comes back to the front and when the same choice is made again", async () => {
+	const window = Object.assign(new EventTarget(), { location: { href: "http://127.0.0.1/", origin: "http://127.0.0.1", search: "", hash: "" } });
+	const answers: FormLook[] = [other, other, { ...other, verdict: "fits", errors: 0 }];
+	const asked: string[] = [];
+	const before = { window: Object.getOwnPropertyDescriptor(globalThis, "window"), fetch: globalThis.fetch };
+	Object.defineProperty(globalThis, "window", { value: window, configurable: true, writable: true });
+	globalThis.fetch = (async (url: string) => {
+		asked.push(new URL(url, "http://127.0.0.1").searchParams.get("template") ?? "");
+		return new Response(JSON.stringify(answers[Math.min(asked.length, answers.length) - 1]), { headers: { "Content-Type": "application/json" } });
+	}) as typeof fetch;
+	const shown: Array<string | undefined> = [];
+	let askAgain = () => void 0 as void;
+	function Page({ template }: { template: string }) {
+		const [look, again] = useFormLook("C:\\scans", template, "1");
+		askAgain = again;
+		shown.push(look?.verdict);
+		return null;
+	}
+	let page: ReactTestRenderer;
+	const settled = (action: () => void) => act(async () => {
+		action();
+		await pause(400);
+	});
+	try {
+		await settled(() => { page = create(<Page template="a" />); });
+		assert.deepEqual([asked, shown.at(-1)], [["a"], "other"]);
+		shown.length = 0;
+		await settled(() => window.dispatchEvent(new Event("focus")));
+		assert.equal(asked.length, 2);
+		assert.ok(shown.every((verdict) => verdict === "other")); // the warning stays until the next answer: no flicker
+		await settled(() => askAgain());
+		assert.deepEqual([asked, shown.at(-1)], [["a", "a", "a"], "fits"]);
+		shown.length = 0;
+		await settled(() => page.update(<Page template="b" />));
+		assert.deepEqual([asked.at(-1), shown[0]], ["b", undefined]); // an answer for another template is never shown
+		await settled(() => page.unmount());
+		await settled(() => window.dispatchEvent(new Event("focus")));
+		assert.equal(asked.length, 4);
+	} finally {
+		globalThis.fetch = before.fetch;
+		if (before.window) Object.defineProperty(globalThis, "window", before.window);
+		else delete (globalThis as { window?: unknown }).window;
+	}
 });

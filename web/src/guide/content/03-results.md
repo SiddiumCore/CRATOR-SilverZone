@@ -120,7 +120,7 @@ While you have sheets ticked, the top bar turns into the bulk-action bar (same h
 
 - **N OK**: sheets with no problem left, including verified sheets.
 - **N to review**: sheets with at least one flag (status *Needs review*).
-- **N errors**: sheets CRATOR could not read at all (corner markers not found, or the image could not be opened). Hidden when there are none. These are scan problems: AI cannot read them and they are never sent to AI, so they are never a reason to read with AI. Correct them on this screen or scan them again (pointing at the count says so).
+- **N errors**: sheets CRATOR could not read properly (corner markers not found, alignment unsure, printed on another form, or the image could not be opened). Hidden when there are none. AI cannot read them either and they are never sent to AI, so they are never a reason to read with AI. Correct them on this screen, scan them again, or process them with the right template (pointing at the count says so).
 
 The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*. They also follow the **Intelligence** switch.
 
@@ -295,7 +295,7 @@ While a batch waits, its handwriting cannot be read again (both would change the
 
 Once AI has read a batch, the review screen says so in a green notice under the top bar, for as long as the batch has AI's answers, for example:
 
-> **AI's answers are in.** Google batch of 8 Dec 2026, 2:26 pm: AI read 90,779 sheets, ₹2,662 ($28.32). 1 sheet could not be read with AI and keeps its offline reading. The 66 error sheets are scan problems (corner markers not found, alignment unsure, image not opened): AI cannot read them. Correct them here or scan them again.
+> **AI's answers are in.** Google batch of 8 Dec 2026, 2:26 pm: AI read 90,779 sheets, ₹2,662 ($28.32). 1 sheet could not be read with AI and keeps its offline reading. The 66 error sheets could not be read properly (corner markers not found, alignment unsure, another form, image not opened): AI cannot read them either. Correct them here, scan them again, or process them with the right template.
 
 It names each time AI read the batch: the Google batch (or a batch's correction windows read at once), the unsure sheets read at once (*Unsure sheets read at once on …: 6,930 sheets, about ₹330.*) and the boxes set to AI read with AI by a reading. A cost CRATOR measured is shown as it was; one it did not measure (the unsure sheets, a reading) is *about*, one request a sheet at the full price.
 
