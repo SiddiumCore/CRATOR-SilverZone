@@ -38,7 +38,8 @@ Read this file first when continuing the project. It contains the current design
   (build `2.6.1-80df6b7-20261201T012956Z`, tag `v2.6.1` on `967b742`); 2.6.2 published on 6 December 2026, 18:46 IST (build
   `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
   `2.6.3-d5e10a9-20261209T061204Z`) and published the same day; 2.7.0 published on 23 December 2026, 04:48 IST (build
-  `2.7.0-495592e-20261222T222200Z`, tag `v2.7.0` on `39e490d`).
+  `2.7.0-495592e-20261222T222200Z`, tag `v2.7.0` on `39e490d`); 2.8.0 compiled the same morning (build
+  `2.8.0-27721b4-20261223T030915Z`), checked, to be signed and published from the commit that adds this line.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -637,7 +638,7 @@ Read this file first when continuing the project. It contains the current design
     same file as in 2.6.3, Defender found nothing. Pre-signing check: 40 rows passed, 9 not run, none failed (Release Timeline).
     **Open:** the AI records and the ledger of earlier rounds were lost from the scratchpad; a later release that changes the
     AI code needs new ones.
-  - **Planned 2.8.0: sheets of another form, a warning before the run, blank Paper Types (23 December 2026).** From
+  - **2.8.0: sheets of another form, a warning before the run, blank Paper Types (23 December 2026).** From
     2.7.0 (`launch` `fcf5a09`), branch `int-280`: `747c5e2`, `73550b9` (an independent review's findings), `0869cbe`. The
     owner allowed signing and publishing it if everything passes. No AI code changed, only the words about error sheets on
     Results.
@@ -658,8 +659,17 @@ Read this file first when continuing the project. It contains the current design
       process, leaves that process's main thread at low priority (the same with 2.7.0's sources; the program is not
       affected).
     - Web 9 and 178, `tsc` and the Guide check clean.
-    - MEASURE-ME: all 22 batches with the finished 2.8.0 against 2.7.0; the build id, its size and Defender's result; the
-      pre-signing check; when it was published.
+    - All 22 batches with the finished 2.8.0 (`0869cbe`) against 2.7.0, 23,651 sheets, 1,298,550 values: exactly the 69 reviewed Paper
+      Type values change; status and issues differ on DBDL0050217 only; the ordinary reading is the same on every sheet. 800 sheets of
+      the sister form with their own template: no difference.
+    - Build `2.8.0-27721b4-20261223T030915Z`, unsigned, idle priority, 10 min with the compiler cache of 2.7.0; 1,908 files,
+      648,358,086 bytes, the launcher the same as 2.7.0's; Defender found nothing (definitions 1.467.128.0).
+    - Pre-signing check: 51 rows passed, none failed, 7 not run (the AI steps on 100 sheets: the records they need were lost
+      earlier, and no AI code changed). Among the passed: MBDL001 (2,727 sheets) and DBDL005 (509) read by the package equal
+      2.7.0 but for the reviewed values and the one error sheet, package = source with and without the graphics card, the look
+      before a run (right, wrong and mixed folders; nothing left behind), batches read by 2.7.0 and saved again keep every cell. A small
+      real AI step (3 sheets at once and as a Google batch) was answered, Rs 0.51 (ledger Rs 286.03); the AI key is in none of the 504
+      files the check wrote.
   - **Files replaced while they are read** (ADR-056, `src/generic/patient_io.py`): unread is never missing,
     bookkeeping after written work never fails it, patience by who waits (a screen about 0.2 s, background work about
     10 s). On this PC a reader's longest refused open 94 ms, a small file's writer at worst 1.17 s. A Read with AI's

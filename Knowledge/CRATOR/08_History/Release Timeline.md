@@ -429,7 +429,16 @@ tags: [crator, history/releases]
   `test_a_thread_goes_below_normal_and_back`, which passes alone: `test_integrity.py`, run before it in the same process,
   leaves that process's main thread at low priority (the same with 2.7.0's sources; the program is not affected). Web 9 and
   178, `tsc` and the Guide check clean.
-  MEASURE-ME: all 22 batches with the finished 2.8.0 against 2.7.0; the build id, its size and Defender's result; the
-  pre-signing check; when it was published.
+- **23 December 2026: 2.8.0 compiled and checked.** `launch` `27721b4` = `int-280`. All 22 batches with the finished 2.8.0 (`0869cbe`) against 2.7.0, 23,651 sheets, 1,298,550 values: exactly the 69 reviewed Paper
+  Type values change; status and issues differ on DBDL0050217 only; the ordinary reading is the same on every sheet. 800 sheets of
+  the sister form with their own template: no difference.
+  Build `2.8.0-27721b4-20261223T030915Z`, unsigned, idle priority, 10 min with the compiler cache of 2.7.0; 1,908 files,
+  648,358,086 bytes, the launcher the same as 2.7.0's; Defender found nothing (definitions 1.467.128.0).
+  Pre-signing check: 51 rows passed, none failed, 7 not run (the AI steps on 100 sheets: the records they need were lost
+  earlier, and no AI code changed). Among the passed: MBDL001 (2,727 sheets) and DBDL005 (509) read by the package equal
+  2.7.0 but for the reviewed values and the one error sheet, package = source with and without the graphics card, the look
+  before a run (right, wrong and mixed folders; nothing left behind), batches read by 2.7.0 and saved again keep every cell. A small
+  real AI step (3 sheets at once and as a Google batch) was answered, Rs 0.51 (ledger Rs 286.03); the AI key is in none of the 504
+  files the check wrote.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

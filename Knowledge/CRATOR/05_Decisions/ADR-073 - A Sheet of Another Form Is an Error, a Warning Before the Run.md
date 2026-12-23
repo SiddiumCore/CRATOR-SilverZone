@@ -11,7 +11,7 @@ tags: [crator, decision/adr, accuracy, alignment, process-screen, wrong-template
 - Status: agreed by the owner on 22 December 2026, built in source on 22 and 23 December (branch `wp-other-form`, from
   `launch` at `7a5429b` = 2.6.3; the review's findings: branch `wp-of2`; on `int-280` as `747c5e2` and `73550b9`). SilverZone
   2.8.0. Generic: [[Update_this]] item 52.
-  MEASURE-ME: the build of 2.8.0, its pre-signing check and the day it was published.
+  Build `2.8.0-27721b4-20261223T030915Z`; its pre-signing check had no failed row (51 passed, 7 not run).
 - Builds on [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035]] (the frame check
   and its "flag") and [[Knowledge/CRATOR/05_Decisions/ADR-063 - Sheets Scanned Upside Down Read Upright|ADR-063]] (the
   comparison with the template's picture, made for every sheet).
@@ -70,8 +70,8 @@ user knows this before hand only?"
 ## Evidence
 
 - **The check, right forms**: 22 batches, 23,651 sheets, compared with 2.6.3 sheet by sheet: 23,650 identical, the one
-  change is `DBDL0050217.jpg`, review to error. MEASURE-ME: the same comparison for the finished 2.8.0 (with the review's
-  findings fixed and the Paper Type correction of ADR-072) against 2.7.0. Damaged copies of right sheets (41,040 copies, 38 kinds of damage): of the
+  change is `DBDL0050217.jpg`, review to error. The finished 2.8.0 (with the review's findings
+  fixed and the Paper Type correction of ADR-072) against 2.7.0: again only this sheet becomes an error. Damaged copies of right sheets (41,040 copies, 38 kinds of damage): of the
   26,702 that still read as before, none becomes an error.
 - **The check, other forms**: the owner's template on sheets of the sister form: 2,230 of 2,238 errors. Over 25 folders and
   eight wrong templates: 5,878 of 6,451 readings (91 %; by template 83 to 100 %). The others print too little in the bubble
