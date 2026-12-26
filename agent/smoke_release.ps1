@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$ZipPath,
-    [string]$ExpectedVersion = '2.8.0',
+    [string]$ExpectedVersion = '2.8.1',
     [int]$Port = 18796,
     [Parameter(Mandatory)][string]$EvidenceDirectory
 )
