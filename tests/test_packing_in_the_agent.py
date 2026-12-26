@@ -376,3 +376,72 @@ def test_what_the_packing_does_before_the_first_sheet_is_its_message(tmp_path, w
         with agent() as client:
             _wait(lambda: _batch(client, run)["message"] == "Waiting for an earlier packing of this batch to end")
             assert _batch(client, run)["packed"]["total"] == 0  # no "0 of ..." while nothing is packed
+
+
+# ------------------------------------------------------------------ after the packing, at 2.8 lakh sheets
+
+
+def test_rounds_that_only_check_google_do_not_read_the_list_again(tmp_path, worker, agent, google, now_requests, monkeypatch):
+    """The list of the packed sheets (218 MB at 2.8 lakh sheets) was read at every round, every few seconds, for as long
+    as Google had the batch."""
+    import agent.ai_batches as batches
+
+    real, read = batches._json_now, []
+
+    def noted(path):
+        if Path(path).name == ai_batch.MANIFEST_FILE:
+            read.append(1)
+        return real(path)
+
+    monkeypatch.setattr(batches, "_json_now", noted)
+    out = _results(tmp_path)
+    with agent() as client:
+        run = _start(client, out)
+        _until(client, run, ("waiting",))
+        before = len(read)
+        for _ in range(4):
+            checked = _batch(client, run)["lastChecked"]
+            _again(client, run)
+            _wait(lambda: _batch(client, run)["lastChecked"] > checked)
+        assert len(read) == before == 1  # the packing's own look
+        google.finished = True
+        google.answers = {f"s{number}": {"parent_name": "AI"} for number in range(22)}
+        google.answers.update({f"s{number}c": {"kind": "none", "correction": False, "fields": []} for number in range(22)})
+        batch = _until(client, run, ("done",), check=True)
+    assert batch["result"]["sheets"] == 22 and batch["result"]["checks"] == 17 and len(read) > before
+
+
+def test_a_merge_reads_each_other_batchs_moves_once_and_resolves_each_path_once(tmp_path, monkeypatch):
+    """In the agent, where only a few batches' lists of moves are kept: a scan gone since it was packed asked every other
+    batch, whose list was read again for each such sheet."""
+    from collections import Counter
+
+    from ai_correction_seed import _pack
+    from src.generic import handwriting, sheet_files
+    from test_packing_many_moves import _other_batches
+
+    out = _results(tmp_path)
+    batches = _other_batches(tmp_path / "inputs", tmp_path)
+    manifest = _pack(out, tmp_path / "batch")
+    for number in range(10):
+        (tmp_path / "inputs" / f"S{number}.jpg").unlink()
+    monkeypatch.setattr(sheet_files, "_CACHE", {})
+    plans, paths = Counter(), Counter()
+    load, resolve = sheet_files.Locations._load_plan, handwriting._path_key
+
+    def loaded(self, plan, stamp):
+        if stamp is not None:
+            plans[self.output_dir.name] += 1
+        return load(self, plan, stamp)
+
+    def resolved(path):
+        paths[str(path)] += 1
+        return resolve(path)
+
+    monkeypatch.setattr(sheet_files.Locations, "_load_plan", loaded)
+    monkeypatch.setattr(handwriting, "_path_key", resolved)
+    read = {f"s{number}": ({"Parent_Name": "AI"}, []) for number in range(22)}
+    counts = ai_batch.merge_answers(out, manifest, read)
+    assert counts["sheets"] == 12 and counts["skipped"] == 10  # an answer for a scan that is not there is not laid, as before
+    assert plans == {batch.name: 1 for batch in batches} and len(sheet_files._CACHE) <= 4
+    assert len(paths) == 22 and set(paths.values()) == {1}

@@ -1634,6 +1634,7 @@ def run_handwriting_extraction(
             raise ValueError("Packing a Google batch needs the batch folder (--aiBatchDir)")
         from src.generic.ai_batch import prepare_batch
 
+        cv2.setNumThreads(1)  # as below: the sheets are packed side by side, each by one thread (ADR-074)
         # "ai-batch-checks" (ADR-068): only the correction windows (the run read its boxes with AI while reading).
         return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes,
                              checks_only=engine == "ai-batch-checks")

@@ -873,7 +873,7 @@ class AiBatches:
             why = ""
             if state["notSent"] or state.get("checksNotSent"):
                 state["notPacked"] = _not_packed(manifest)
-                why = "; not packed: " + ", ".join(f"{count:,} ({reason})" for reason, count in sorted(state["notPacked"].items(), key=lambda item: -item[1])[:3])
+                why = "; not packed: " + ", ".join(f"{count:,} ({reason.rstrip('.')})" for reason, count in sorted(state["notPacked"].items(), key=lambda item: -item[1])[:3])
             if not state["parts"]:
                 state["message"] = ("No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google") \
                     if not (now or manifest.get("windowsOnly")) else "No correction window to check with AI"
@@ -885,6 +885,7 @@ class AiBatches:
                 else "Reading the sheets AI could not read, now" if state.get("mode") == "failed" \
                 else "Sending the correction windows to Google" if state.get("windowsOnly") else "Sending the sheets to Google"
             state["message"] += why
+            self._note_list(folder, state, manifest)
             self._save(folder, state)
         except Exception as exc:
             log.exception("Packing a Google batch failed")
@@ -908,6 +909,28 @@ class AiBatches:
         if now:
             entry.update(step="fallback", fallback=sorted(ai_batch.part_keys(manifest, part["part"])), fallbackReasons={"read now": part["sheets"]})
         return entry
+
+    @staticmethod
+    def _list_stamp(folder: Path, state: Dict[str, Any]) -> Optional[List[int]]:
+        try:
+            stat = os.stat(ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE)
+        except OSError:
+            return None
+        return [stat.st_mtime_ns, stat.st_size]
+
+    def _note_list(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any]) -> None:
+        """Keep in the state what a round that only sends and checks needs of the list of the packed sheets, with the
+        list's own size and time: such a round (one every few seconds while a large batch is at Google) then leaves the
+        list alone. It is 218 MB at 2.8 lakh sheets, 1.4 s and 1 GB for each reading (ADR-074)."""
+        state["packedList"] = {"stamp": self._list_stamp(folder, state), "run": manifest.get("run"), "model": manifest.get("model"),
+                               "valueColumns": bool(manifest.get("valueColumns"))}
+
+    @staticmethod
+    def _answers_in(state: Dict[str, Any], noted: Dict[str, Any]) -> bool:
+        """Whether something is there to lay over the readings, to read now, or to ask next: the whole list is needed."""
+        return any(part.get("step") in ("downloading", "answered", "fallback")
+                   or (noted.get("valueColumns") and part.get("kind") == "correction" and part.get("step") == "merged" and not part.get("valuesPacked"))
+                   for part in state.get("parts") or [])
 
     def _values_round(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any]) -> None:
         """The corrected values (ADR-068): for every part of correction windows whose verdicts are in, the sheets AI
@@ -944,6 +967,7 @@ class AiBatches:
         for part in done:
             part["valuesPacked"] = True
         state["values"] = int(manifest.get("values") or 0)
+        self._note_list(folder, state, manifest)
         if new_parts:
             state["state"] = "reading" if now else "sending"
             state["message"] = (f"Reading the corrected values of {sum(p['sheets'] for p in new_parts):,} sheets with AI now" if now
@@ -1036,7 +1060,14 @@ class AiBatches:
                 with self._lock:
                     self._forced.add(str(folder))
                 return  # packed again by the next round (_schedule -> _repack)
-        manifest = _json_now(ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE)
+        list_path = ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE
+        noted = state.get("packedList") or {}
+        if noted.get("stamp") and noted["stamp"] == self._list_stamp(folder, state) and not self._answers_in(state, noted):
+            manifest = noted
+        else:
+            manifest = _json_now(list_path)
+            if isinstance(manifest, dict):
+                self._note_list(folder, state, manifest)
         if manifest is UNREAD:
             return  # never "the packed sheets are missing" (packed again, sent again) for a read that failed
         if manifest is None:
@@ -1073,6 +1104,11 @@ class AiBatches:
         for step in (self._send_parts, self._check_parts, self._merge_parts):
             if state.get("state") == "error" or self._stop.is_set():
                 break
+            if manifest is noted and self._answers_in(state, noted):  # answers came in with this round's checks
+                manifest = _json_now(list_path)
+                if not isinstance(manifest, dict):
+                    self._save(folder, state)
+                    return  # not read just now, or lost: the next round begins with it, as above
             step(folder, state, manifest, api_key, lock, forced)
         batch_dir = ai_batch.batch_root(folder) / str(state["id"])
         for part in state.get("parts") or []:

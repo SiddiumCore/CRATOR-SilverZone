@@ -994,12 +994,14 @@ def _row_stream(path: Path):
             yield row
 
 
-def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) -> Dict[str, Dict[str, Any]]:
+def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False, key_of: Optional[Callable[[Any], str]] = None) -> Dict[str, Dict[str, Any]]:
     """The wanted sheets (by ``path_key``) as Results shows them now: verified, status, corrected columns. Streamed one
     sheet at a time (``overlay.iter_sheets``, equal to ``load_run``) so a batch of 1 lakh sheets is never held in the
-    agent (ADR-056 stage 2); ``whole_record``: through ``load_run``, as before (the tests' oracle)."""
+    agent (ADR-056 stage 2); ``whole_record``: through ``load_run``, as before (the tests' oracle). ``key_of``: the
+    merge's ``handwriting.SheetKeys`` (``path_key``, each path once)."""
     from src.generic.runstore import load_run, path_key
 
+    key_of = key_of or path_key
     if whole_record:
         sheets: Any = load_run(Path(results_dir))[1]
     else:
@@ -1008,7 +1010,7 @@ def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) ->
         sheets = iter_sheets(Path(results_dir))
     current: Dict[str, Dict[str, Any]] = {}
     for sheet in sheets:
-        key = path_key(sheet.get("path"))
+        key = key_of(sheet.get("path"))
         if key in wanted:  # a later sheet of the same place wins, as before
             # With what the scan resolver needs to prove the scan is the sheet's own (its path, recorded fingerprint,
             # place in the batch and bytes' hash: sheet_files.Locations.find, ADR-057 review F1).
@@ -1017,6 +1019,7 @@ def _sheet_states(results_dir: Path, wanted: set, whole_record: bool = False) ->
     return current
 
 
+@every_batch_kept()  # a scan that is gone or changed asks the other batches' moves: each is read once a merge (ADR-074)
 def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, Tuple[Dict[str, str], List[str]]],
                   whole_record: bool = False) -> Dict[str, int]:
     """Lay AI's answers over the run's offline readings (``handwriting.jsonl``), as the unsure pass does
@@ -1026,11 +1029,12 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     ``skipped`` (verified, changed or gone), and ``byKey`` (values resolved for each key, -1 when skipped;
     ``part_counts`` gives a part's share)."""
     from src.generic.ai_boxed import BoxedAiField
-    from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
+    from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, SheetKeys, end_partial_line, merge_ai_answer
     from src.generic.handwriting_plan import ai_unsure_zones
     from src.generic.runner import scan_fingerprint
-    from src.generic.runstore import load_template_meta, path_key, run_dir
+    from src.generic.runstore import load_template_meta, run_dir
 
+    path_key = SheetKeys()  # ``runstore.path_key``, each path resolved once: it was half of a merge's time (ADR-074)
     record = run_dir(Path(results_dir))
     final_path = record / FINAL_FILE
     wanted = {path_key(entry.get("path")) for key in read for entry in [(manifest.get("sheets") or {}).get(key)] if entry}
@@ -1042,7 +1046,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         present.add(key)
         if key in wanted:
             by_path[key] = row
-    current = _sheet_states(Path(results_dir), wanted, whole_record)
+    current = _sheet_states(Path(results_dir), wanted, whole_record, path_key)
     try:
         meta = load_template_meta(Path(results_dir))[1]
     except (FileNotFoundError, ValueError):  # not readable just now is raised: paid answers are never laid as blanks
