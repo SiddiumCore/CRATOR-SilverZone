@@ -11,6 +11,7 @@ Read this file first when continuing the project. It contains the current design
 
 - **Open incident, 26 December 2026 (continue here):** "Packing 0/280,918" on the office PC; the fix is on branch `wp-pk`,
   not merged or built. Everything known and the next steps: [[Knowledge/CRATOR/06_Challenges/Packing Stalled at 0 on a Very Large Batch|Packing stalled at 0]].
+- **Planned, not started (26 December 2026):** [[Knowledge/CRATOR/01_Current/Next Update - Several Inputs, NAS Destination|Next update: several inputs, a NAS destination]]. Ask the owner its six questions first.
 - **What this folder is.** The owner's in-house edition of CRATOR for SilverZone, copied from the product on
   27 October 2026 and now a separate project: `origin` = private `https://github.com/SiddiumCore/CRATOR-SilverZone`
   (branch `launch`); the link to `SiddiumCore/OMR` was removed the same day ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]). Do not push to the product

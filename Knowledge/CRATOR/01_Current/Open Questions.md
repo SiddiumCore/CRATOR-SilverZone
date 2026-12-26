@@ -14,6 +14,7 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 
 ## In-house edition (27 October 2026)
 
+- [ ] **[[Knowledge/CRATOR/01_Current/Next Update - Several Inputs, NAS Destination|Next update: several inputs, a NAS destination]]** (26 December 2026): six questions for the owner, with a suggestion each. Not to be started before the answers.
 - [x] **Real batches with Decide.** Done 27 October 2026 ("Go ahead the PC is free"): EBSR002 (1,289), EBSR125 (447)
   and RBSR018 (543) old against new, every changed answer looked at, Decide revised (shadows, stray lines, ticks, rings
   beside fills, codes), `tools/bench_speed.py` reading 11-16% slower; owner's answers recorded in

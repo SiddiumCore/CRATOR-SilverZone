@@ -29,6 +29,7 @@ offline handwriting reader gets 3/8 of the processors and Maximum is Balanced be
 2026, for SilverZone 2.6.1): a cell that names a column (Review Notes) names it by its title in the files, a generic bug (`export.py`). **And item 52** (23 December 2026, for SilverZone
 2.8.0): a sheet printed on another form is not read as if it were right, and Process warns before the run. Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
+**Items 53 and 54 are plans** (26 December 2026), not built anywhere yet: nothing to port until they say so.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
@@ -3444,6 +3445,41 @@ was acted on by nothing. A wrongly chosen template gave a finished batch of wron
 `tests/test_other_form.py`, `tests/test_form_look.py`, `web/tests/FormLook.test.tsx`; the owner's 22 batches (23,651
 sheets): one sheet changes, the one of the other form, and no right folder and template warns, whichever sheet comes first;
 of 6,451 readings with a wrong template 91 % become errors and 99 % of the folders' possible first sheets warn.
+
+---
+
+## 53. PLANNED, not built: several input folders
+
+### What the owner asked
+
+26 December 2026, for the next update: "Add the option to allow multiple input." Noted only; to be started on the owner's word.
+
+### What matters for the main CRATOR
+
+- A run has one scans folder there too: one `inputDir` in the record, and each sheet's path below it is its key. Two folders that hold
+  sheets of the same name must never share a key or a place in the output.
+- Open: one batch for all chosen folders, or a batch for each, run one after the other. The SilverZone answer decides what
+  is built first; the main CRATOR can offer the same.
+- SilverZone only, not to be ported: naming by bundle folders, and Processed_files / Error_files.
+
+---
+
+## 54. PLANNED, not built: an output folder on a network drive that disconnects
+
+### What the owner asked
+
+26 December 2026: "The final destination drive might be in the NAS and it might disconnect due to internet disconnection, So
+recognize when this happens and make a backup for it, So it may be able to continue from where it left off." Noted only.
+
+### What matters for the main CRATOR (a generic gap)
+
+- The run's record is written in the output folder while the sheets are read. What happens when that drive goes away in the
+  middle has not been tested: test it before anything is built.
+- A drive that is out of reach is not a missing file: Windows' error number says which (SilverZone 2.8.1, `OUT_OF_REACH`
+  in `src/generic/ai_batch.py`).
+- Plan: keep the results and the record on the computer's own disk while the drive is away, go on, then copy and check them when it is
+  back; take the batch's lock again first. Never a second copy of the scans.
+- The same work would let a reading go on after Stop, a crash or a power cut (inspection item E5, the owner's open decision).
 
 ---
 
