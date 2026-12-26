@@ -37,10 +37,14 @@ import json
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+from itertools import islice
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+
+from src.generic.packed_parts import PackedParts, digest, part_name
+from src.generic.sheet_files import SCAN_NOT_AVAILABLE, every_batch_kept, locations
 
 BATCH_FOLDER = "ai-batch"  # in a run's record folder (.crator)
 MANIFEST_FILE = "manifest.json"
@@ -83,10 +87,6 @@ def batch_root(results_dir: Path) -> Path:
 def sheet_key(sheet: Dict[str, Any]) -> str:
     """A sheet's key in a batch: its number in the run ("s12")."""
     return f"s{int(sheet['i'])}"
-
-
-def part_name(number: int) -> str:
-    return f"part-{number:03d}.jsonl"
 
 
 def answers_name(number: int) -> str:
@@ -151,12 +151,17 @@ def replace_file(temp: Path, target: Path, attempts: Optional[int] = None) -> No
             time.sleep(0.05 * (attempt + 1))
 
 
-def write_json(path: Path, payload: Any) -> None:
-    """Write ``payload`` as JSON atomically (a temporary file of its own, then a replace)."""
+def write_json(path: Path, payload: Any, durable: bool = False) -> None:
+    """Write ``payload`` as JSON atomically (a temporary file of its own, then a replace). ``durable``: also after a power
+    cut the file is the old one or the new one, never empty (flushed to the disk before it gets its name)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    with temp.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps(payload, ensure_ascii=False, indent=1))
+        if durable:
+            handle.flush()
+            os.fsync(handle.fileno())
     replace_file(temp, path)
 
 
@@ -205,7 +210,161 @@ def read_only(batch_dir: Path) -> Optional[Dict[str, set]]:
     return {kind: {int(item) for item in data.get(kind) or []} for kind in ("boxes", "windows")}
 
 
+def bounded_results(executor: ThreadPoolExecutor, work: Callable[[Any], Any], items: Iterable[Any], at_once: int) -> Iterator[Any]:
+    """``work(item)`` of every item, each as it is done (as ``as_completed`` gives them), with at most ``at_once`` items
+    handed over and not taken yet (ADR-074). Handing over all of them first kept every result until the last one was in:
+    a packed request is about 50 KB, 14 GB at 2.8 lakh sheets. ``items`` may be a generator: it is asked for the next
+    item only when there is room for it."""
+    items = iter(items)
+    waiting = {executor.submit(work, item) for item in islice(items, max(1, at_once))}
+    while waiting:
+        done, waiting = wait(waiting, return_when=FIRST_COMPLETED)
+        while done:
+            result = done.pop().result()
+            waiting.update(executor.submit(work, item) for item in islice(items, 1))
+            yield result
+
+
 # --------------------------------------------------------------------------- packing (the worker)
+
+# Sheets handed over to the packing threads and not written yet, for each thread: enough that no thread waits for the
+# one that writes.
+PACK_AHEAD = 4
+# The byte of the batch folder's own lock file (``batch_lock.hold``) a packing holds until it ends. Nothing else is asked
+# for while it is held.
+PACK_AT = 0x7FFFFFB0
+
+
+# Before the first sheet is packed the scans of this many sheets, spread through the batch, are looked for, and again after
+# this many sheets in a row had no scan. When most of them are not where they should be, the packing stops and says where
+# it looked (``ScansMissing``); a batch of fewer than ``SCANS_FEW`` is packed without the look, as before.
+SCANS_LOOKED_AT = 200
+SCANS_FEW = 20
+
+
+class ScansMissing(RuntimeError):
+    """Most scans of the batch are not where they should be: a folder was moved or renamed, a drive is not connected."""
+
+
+def _scans_there(where: Any, sheets: Sequence[Dict[str, Any]]) -> None:
+    """Raise ``ScansMissing`` when more than half of the scans looked at (``SCANS_LOOKED_AT``) are not available. A packing
+    whose scans had all left their folder went through 2.8 lakh sheets, about 2 a second, to pack none of them
+    (26 December 2026, ADR-074). A few scans missing among many: packed without them, as before."""
+    if len(sheets) < SCANS_FEW:
+        return
+    step = max(1.0, len(sheets) / SCANS_LOOKED_AT)
+    sample = [sheets[int(number * step)] for number in range(min(len(sheets), SCANS_LOOKED_AT))]
+    missing = [sheet for sheet in sample if where.find(sheet) is None]
+    if len(missing) * 2 <= len(sample):
+        return
+    folders = [str(((where.moved_to(sheet) if where.moved_away(sheet["path"]) else None) or Path(str(sheet["path"]))).parent) for sheet in missing]
+    try:
+        folder = os.path.commonpath(folders)
+    except ValueError:  # on more than one drive
+        folder = folders[0]
+    raise ScansMissing(f"The scans are not where they should be: {len(missing)} of {len(sample)} sheets looked at were not found. CRATOR looked in "
+                       f"{folder}. Put the scans back there, or connect that drive, then click Try again: what is packed already is kept.")
+
+
+def _out_of_memory(error: BaseException) -> bool:
+    """Python's own, or OpenCV's (it raises its own error with this code): never a sheet's fault."""
+    return isinstance(error, MemoryError) or getattr(error, "code", None) == -4
+
+
+def _telling(every: float = 1.0) -> Callable[[str], None]:
+    """Says what the packing does besides packing sheets, at most once every ``every`` seconds (the first at once):
+    ``CRATOR_PACKING message=...`` in pack.log, which the agent shows as the batch's message (ADR-074)."""
+    from src.generic.runner import emit
+
+    last = [0.0]
+
+    def tell(words: str) -> None:
+        now = time.monotonic()
+        if not words or not last[0] or now - last[0] >= every:
+            last[0] = now
+            emit(f"CRATOR_PACKING message={words}")
+
+    return tell
+
+
+def _sheets_to_pack(results_dir: Path, record_path: Optional[Path], zones: List[Dict[str, Any]], window: Optional[Dict[str, Any]],
+                    only: Optional[Dict[str, set]], checks_only: bool, tell: Callable[[str], None]) -> Tuple[Dict[str, Any], List[Any], List[Any]]:
+    """The run's summary, the sheets whose boxes are asked ``[(sheet, asked, flagged)]`` and the sheets whose correction
+    window is (ADR-066), in run order. The record is read a sheet at a time (``overlay.iter_sheets``, equal to
+    ``load_run``: ADR-056) and of each only what the packing needs is kept: its number, its paths, its scan's fingerprint
+    and hash, and ``recorded``, how the run straightened it (``recorded_matrix``; none without ``record_path``). The whole
+    record in memory was about 9 GB at 2.8 lakh sheets, and its matrices, read again, 5 GB more for a moment (ADR-074)."""
+    from src.generic import ai_correction
+    from src.generic.handwriting import recorded_matrices, recorded_matrix
+    from src.generic.handwriting_plan import batch_columns, unsure_columns
+    from src.generic.overlay import Layers, first_pass, iter_sheets
+    from src.generic.runstore import path_key, run_dir
+
+    layers = Layers(results_dir)
+    total = int((layers.summary.get("counts") or {}).get("total") or 0)
+
+    def looked(count: int) -> None:  # both passes over the record
+        tell("Looking through the batch before packing: " + (f"{min(99, 50 * count // total)}%" if total else f"{count:,} sheets"))
+
+    looked(0)
+    across, first = first_pass(results_dir, layers, progress=looked)
+    try:
+        own_record = record_path is not None and os.path.samefile(record_path, run_dir(results_dir) / "sheets.jsonl")
+    except OSError:
+        own_record = False
+    boxes: List[Tuple[Dict[str, Any], List[str], List[str]]] = []
+    windows: List[Dict[str, Any]] = []
+    for number, sheet in enumerate(iter_sheets(results_dir, layers=layers, checks=across), 1):
+        looked(first + number)
+        asked = batch_columns(sheet, zones) if not checks_only else set()
+        if only is not None and asked and int(sheet["i"]) not in only["boxes"]:  # ADR-071: only what a finished batch could not read
+            asked = set()
+        check = window is not None and ai_correction.asked(sheet) and (only is None or int(sheet["i"]) in only["windows"])
+        if not asked and not check:
+            continue
+        kept = {field: sheet[field] for field in ("i", "path", "rel", "scan", "sha256") if field in sheet}
+        kept["recorded"] = recorded_matrix(sheet) if own_record else None
+        if asked:
+            boxes.append((kept, sorted(asked), sorted(unsure_columns(sheet, zones))))
+        if check:
+            windows.append(kept)
+    if record_path is not None and not own_record:  # a record kept somewhere else: joined by the sheets' keys
+        recorded = recorded_matrices(Path(record_path))
+        for kept in [item[0] for item in boxes] + windows:
+            kept["recorded"] = recorded.get(path_key(kept["path"]))
+    return layers.summary, boxes, windows
+
+
+def _recipe(run: str, template_path: Path, document: Dict[str, Any], resource_config: Optional[Path], zones: List[Dict[str, Any]],
+            window: Optional[Dict[str, Any]], instructions: str) -> str:
+    """A digest of everything every request of a packing shares: a packing cut short goes on only with the same one
+    (``packed_parts``). The run, the version of CRATOR, the template with its pictures and the reading's settings, and a
+    request of each kind made of a plain picture (the prompts, the answer form, the model's settings, the encoder)."""
+    import numpy as np
+
+    from agent.version import APP_VERSION
+    from src.generic import ai_correction
+    from src.generic.handwriting import GEMINI_MODEL, ZoneRequest, asked_zones
+    from src.generic.handwriting_plan import zone_values
+
+    picture = np.tile(np.arange(200, dtype=np.uint8), (60, 1))
+    samples: List[Any] = []
+    sheet_zones, _boxed = asked_zones(zones, [column for zone in zones for column in zone_values(zone)])
+    if sheet_zones:
+        samples.append(ZoneRequest(sheet_zones, instructions=instructions).request([picture] * len(sheet_zones)))
+    if window is not None:
+        samples.append(ai_correction.request(np.dstack([picture] * 3)))
+    files = [Path(item) for item in Path(template_path).parent.iterdir()] + ([Path(resource_config)] if resource_config is not None else [])
+    beside = sorted((path.name, digest(path.read_bytes())) for path in files if path.is_file())
+    whole = [1, run, APP_VERSION, GEMINI_MODEL, document, beside, samples]
+    return digest(json.dumps(whole, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8"))
+
+
+def _made_from(entry: Dict[str, Any], recorded: Optional[Tuple[str, Any]]) -> str:
+    """A digest of what one sheet's request is made from, besides the recipe: its entry (which sheet, the values asked, its
+    scan's fingerprint now) and how the run straightened it."""
+    data = json.dumps([entry, recorded[0] if recorded is not None else None], sort_keys=True).encode("utf-8")
+    return digest(data + (recorded[1].tobytes() if recorded is not None else b""))
 
 
 def prepare_batch(
@@ -223,47 +382,56 @@ def prepare_batch(
 
     Every sheet with a value to ask (``batch_columns``) is cut as the unsure pass cuts it (the
     straightening the run recorded is reused for every unchanged scan) and becomes one request line;
-    the manifest is written last, so a manifest means the parts are complete. Returns the manifest.
+    the manifest is written last, so a manifest means the parts are complete. Returns the manifest. Memory: what
+    ``_sheets_to_pack`` keeps, the manifest, and ``PACK_AHEAD`` requests a thread, each let go once written (ADR-074).
     ``checks_only`` (ADR-068: a run that read its boxes with AI during the reading): only the correction windows.
-    """
-    from src.generic.fields import mobile_columns
-    from src.generic.handwriting import (
-        GEMINI_MODEL, IMAGE_CHANGED, HandwritingError, ZoneRequest, _demo_image_matches, ai_instructions,
-        asked_zones, recorded_matrices, snapshot_aligner,
-    )
-    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
-    from src.generic.handwriting_plan import ai_unsure_zones, batch_columns, unsure_columns
-    from src.generic.runner import emit, scan_fingerprint
-    from src.generic.runstore import load_run, path_key
-    from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once
 
-    output_dir = Path(output_dir)
+    A packing of this batch that was cut short goes on (ADR-074): what it packed whole, and would be packed the same
+    again, is kept (``packed_parts``). One packing of a batch at a time: another process's (a worker left behind by an
+    agent that was killed) is waited for, then gone on from.
+    """
+    from src.generic import batch_lock
+
+    from src.generic.runner import emit
+
     batch_dir = Path(batch_dir)
     batch_dir.mkdir(parents=True, exist_ok=True)
-    for stale in list(batch_dir.glob("part-*.jsonl")) + [batch_dir / MANIFEST_FILE]:
-        stale.unlink(missing_ok=True)  # an earlier packing of this batch that stopped part-way
+    tell = _telling()
+    try:
+        with every_batch_kept(), batch_lock.hold(batch_dir, PACK_AT, wait=float("inf"),
+                                                 waiting=lambda: tell("Waiting for an earlier packing of this batch to end")):
+            return _prepare_batch(Path(output_dir), Path(template_path), document, info_threads, resource_config, record_path, batch_dir,
+                                  demo_hashes, checks_only, tell)
+    except Exception as error:  # the agent shows it (Try again); the whole traceback follows in pack.log
+        why = str(error) if isinstance(error, ScansMissing) else "The computer ran out of memory" if _out_of_memory(error) \
+            else f"{type(error).__name__}: {error}"
+        emit(f"CRATOR_PACKING error={' '.join(why.split())[:500]}")
+        raise
+
+
+def _prepare_batch(output_dir: Path, template_path: Path, document: Dict[str, Any], info_threads: int, resource_config: Optional[Path],
+                   record_path: Optional[Path], batch_dir: Path, demo_hashes: Optional[Dict[str, str]], checks_only: bool,
+                   tell: Callable[[str], None]) -> Dict[str, Any]:
+    from src.generic import ai_correction
+    from src.generic.correction import value_columns
+    from src.generic.fields import email_columns, mobile_columns
+    from src.generic.handwriting import GEMINI_MODEL, ai_instructions, snapshot_aligner
+    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.name_hint import hint_columns
+    from src.generic.runner import emit
+    from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once
+
+    (batch_dir / MANIFEST_FILE).unlink(missing_ok=True)  # first: a manifest means the parts are complete
+    for stale in batch_dir.glob("part-*.answers.jsonl"):
+        stale.unlink(missing_ok=True)
     meta = document.get("crator")
     zones = ai_unsure_zones(meta)
     instructions = ai_instructions(meta)
-    summary, sheets = load_run(output_dir.parent)
-    selected = []
-    for sheet in sheets:
-        asked = batch_columns(sheet, zones) if not checks_only else set()
-        if asked:
-            selected.append((sheet, sorted(asked), sorted(unsure_columns(sheet, zones))))
-    from src.generic import ai_correction
-    from src.generic.correction import value_columns
-
     window = ai_correction.ai_window(meta)  # ADR-066: the window of a sheet the finder sends goes to AI, a request of its own
-    checks = [sheet for sheet in sheets if ai_correction.asked(sheet)] if window is not None else []
-    only = read_only(batch_dir)
-    if only is not None:  # ADR-071: only the sheets a finished batch could not read (their boxes, their windows)
-        selected = [item for item in selected if int(item[0]["i"]) in only["boxes"]]
-        checks = [sheet for sheet in checks if int(sheet["i"]) in only["windows"]]
-    total = len(selected)
+    summary, selected, checks = _sheets_to_pack(output_dir.parent, record_path, zones, window, read_only(batch_dir), checks_only, tell)
     manifest: Dict[str, Any] = {
         "format": 1, "model": GEMINI_MODEL, "created": now_text(), "run": str(summary.get("created") or ""),
-        "total": total, "parts": [], "sheets": {}, "mobile": mobile_columns(meta), "notSent": 0,
+        "total": len(selected), "parts": [], "sheets": {}, "mobile": mobile_columns(meta), "notSent": 0,
     }
     if checks and value_columns(meta):
         # ADR-068: the sheets AI marks get a values request after their verdict (``pack_values``), for these columns.
@@ -272,186 +440,251 @@ def prepare_batch(
         manifest["checksOnly"] = True
     if window is not None and not zones:
         manifest["windowsOnly"] = True  # ADR-070: a template with no box (the run panel and its words count windows)
-    from src.generic.name_hint import hint_columns
-
     hints = hint_columns(meta)  # e-mail values another value may settle a letter of (ADR-062); kept only when set
     if hints:
         manifest["hints"] = hints
-    from src.generic.fields import email_columns
-
     manifest["email"] = email_columns(meta)  # AI's e-mail addresses are tidied when laid over (ADR-062)
     if checks:
         manifest["checks"] = len(checks)  # correction windows asked (ADR-066), in parts of their own
-    emit("CRATOR_STAGE status=extracting_contact_info message=Packing the sheets for Google")
-    emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
-    if not total and not checks:
-        write_json(batch_dir / MANIFEST_FILE, manifest)
-        emit("CRATOR_STAGE status=complete message=Nothing to send to AI")
-        return manifest
-
-    aligner = snapshot_aligner(output_dir, Path(template_path), document, resource_config)
-    recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
-    workers = max(1, min(clamp_at_once(info_threads), ALIGN_THREADS))
-    from src.generic.sheet_files import locations
-
+    try:
+        part_sheets = max(1, int(os.environ.get("CRATOR_AI_BATCH_PART_SHEETS") or PART_SHEETS))
+    except ValueError:
+        part_sheets = PART_SHEETS
     where = locations(output_dir.parent)  # the scans where they are now (Processed_files after a move; ADR-057)
+    scans = list({int(sheet["i"]): sheet for sheet in [item[0] for item in selected] + checks}.values())  # each sheet once
+    tell("Looking for the scans before packing")
+    _scans_there(where, scans)  # before anything packed earlier is looked at: it stays for the next try
+    packed = PackedParts(batch_dir, _recipe(manifest["run"], template_path, document, resource_config, zones, window, instructions), part_sheets, PART_BYTES)
+    aligner = snapshot_aligner(output_dir, template_path, document, resource_config) if selected or checks else None
+    work = [_BoxRequests(selected, zones, instructions, aligner, where, demo_hashes)]
+    if checks:  # in parts of their own after the contact box's
+        work.append(_WindowRequests(checks, window, where, demo_hashes))
+    workers = max(1, min(clamp_at_once(info_threads), ALIGN_THREADS))
+    entries: Dict[str, Dict[str, Any]] = manifest["sheets"]
+    failed = {requests.kind: 0 for requests in work}
+    reasons: Dict[str, int] = {}  # why sheets were not packed: the first of each kind and the counts, in pack.log
+    gone = 0  # sheets in a row whose scan is not available
+    try:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-pack") as executor:
+            wanted: Dict[str, Tuple[str, Optional[str]]] = {}
+            if demo_hashes is None:  # a demo's scans are proven by their bytes as each is packed: from the start
+                for requests in work:
+                    again = [item for item in requests.items if packed.recorded(requests.key(item))]
+                    for number, (key, entry, _scan, made_from) in enumerate(bounded_results(executor, requests.look, again, PACK_AHEAD * workers), 1):
+                        tell(f"Checking what was packed before: {number:,} of {len(again):,}")
+                        if made_from:
+                            entries[key], wanted[key] = entry, (made_from, requests.kind)
+            packed.settle(wanted, tell)
+            for key in wanted:
+                if key in packed.kept:
+                    entries[key]["part"] = packed.kept[key]
+                else:
+                    del entries[key]
+            # The count is of sheets: one is packed when all its requests are (its boxes', its window's), so the bar
+            # goes on while the windows are packed after the boxes, and starts from what an earlier packing left.
+            left: Dict[int, int] = {}
+            sheets = set()
+            for requests in work:
+                for item in requests.items:
+                    number = int(requests.sheet(item)["i"])
+                    sheets.add(number)
+                    if requests.key(item) not in packed.kept:
+                        left[number] = left.get(number, 0) + 1
+            total = len(sheets)
 
-    def build(item: Tuple[Dict[str, Any], List[str], List[str]]) -> Tuple[str, Dict[str, Any], Optional[str]]:
+            def told(status: str) -> None:
+                emit(f"CRATOR_CONTACT_PROGRESS processed={total - len(left)} total={total} failed={sum(failed.values())} status={status}")
+
+            tell("")  # the sheets are counted from here
+            emit("CRATOR_STAGE status=extracting_contact_info message=Packing the sheets for Google")
+            told("start")
+            if not total:
+                write_json(batch_dir / MANIFEST_FILE, manifest, durable=True)
+                emit("CRATOR_STAGE status=complete message=Nothing to send to AI")
+                return manifest
+            for requests in work:
+                rest = (item for item in requests.items if requests.key(item) not in packed.kept)
+                for key, entry, line, made_from in bounded_results(executor, requests.build, rest, PACK_AHEAD * workers):
+                    if line is None:
+                        failed[requests.kind] += 1
+                        reason = str(entry.get("error") or "")
+                        reasons[reason] = reasons.get(reason, 0) + 1
+                        if reasons[reason] == 1:
+                            emit(f"CRATOR_PACKING notPacked={key} reason={reason}")
+                        gone = gone + 1 if reason == SCAN_NOT_AVAILABLE[:200] else 0
+                        if gone and gone % SCANS_LOOKED_AT == 0:  # a drive that went away, or one folder of many
+                            _scans_there(where, scans)
+                    else:
+                        gone = 0
+                        entry["part"] = packed.add(key, made_from, line, requests.kind)
+                    entries[key] = entry
+                    number = int(entry["i"])
+                    left[number] -= 1
+                    if not left[number]:
+                        del left[number]
+                    told("error" if line is None else "success")
+    finally:
+        packed.close()
+        for reason, count in sorted(reasons.items()):
+            emit(f"CRATOR_PACKING notPackedInAll={count} reason={reason}")
+    manifest["parts"] = packed.parts
+    manifest["notSent"] = failed[None]
+    if checks:
+        manifest["checksNotSent"] = failed[ai_correction.KIND]
+    tell("Writing the list of the packed sheets")
+    write_json(batch_dir / MANIFEST_FILE, manifest, durable=True)
+    emit("CRATOR_STAGE status=complete message=Sheets packed for Google")
+    return manifest
+
+
+def _entry(sheet: Dict[str, Any], where: Any, **more: Any) -> Tuple[Dict[str, Any], Optional[Path]]:
+    """A request's entry in the manifest, and its sheet's own picture now, never another file at its place (ADR-057).
+    ``path`` stays where the sheet was read: its key."""
+    found = where.find(sheet)
+    entry = {"i": sheet["i"], "path": str(Path(str(sheet["path"]))), "rel": sheet.get("rel", ""), **more,
+             "fingerprint": found[1] if found is not None else ""}
+    if found is None:
+        entry["error"] = SCAN_NOT_AVAILABLE[:200]
+        return entry, None
+    return entry, found[0]
+
+
+def _unexpected(error: Exception) -> str:
+    """The words of an error that was not foreseen, for the sheet's entry. Out of memory ends the packing instead: every
+    sheet after it would be left out, and Try again goes on from what is packed."""
+    if _out_of_memory(error):
+        raise error
+    return f"Unexpected failure while packing the sheet ({type(error).__name__})"
+
+
+def _request_line(key: str, body: Dict[str, Any]) -> str:
+    from src.generic.handwriting import HandwritingError
+
+    line = json.dumps({"key": key, "request": body}, separators=(",", ":"), ensure_ascii=False)
+    if len(line.encode("utf-8")) > REQUEST_BYTES:
+        raise HandwritingError("The sheet's pictures are too large to send in a batch")
+    return line
+
+
+class _BoxRequests:
+    """One request a sheet with a value to ask: its handwriting boxes. ``look`` says what a request would be made from
+    (cheap: the scan is not opened), ``build`` makes it; both run in the packing's threads."""
+
+    kind: Optional[str] = None  # the contact box's parts have none
+
+    def __init__(self, items: List[Any], zones: List[Dict[str, Any]], instructions: str, aligner: Any, where: Any, demo_hashes: Optional[Dict[str, str]]) -> None:
+        self.items, self.zones, self.instructions, self.aligner, self.where, self.demo_hashes = items, zones, instructions, aligner, where, demo_hashes
+        self._plans: Dict[Tuple[str, ...], Any] = {}  # the values asked -> the zones cut, the request's plan, its boxed values
+
+    @staticmethod
+    def sheet(item: Any) -> Dict[str, Any]:
+        return item[0]
+
+    def key(self, item: Any) -> str:
+        return sheet_key(item[0])
+
+    def _plan(self, asked: List[str]) -> Any:
+        from src.generic.handwriting import ZoneRequest, asked_zones
+
+        found = self._plans.get(tuple(asked))
+        if found is None:
+            sheet_zones, boxed = asked_zones(self.zones, asked)
+            found = self._plans[tuple(asked)] = (sheet_zones, ZoneRequest(sheet_zones, instructions=self.instructions), sorted(boxed))
+        return found
+
+    def look(self, item: Any, plan: bool = True) -> Tuple[str, Dict[str, Any], Optional[Path], str]:
         sheet, asked, flagged = item
-        key = sheet_key(sheet)
-        path = Path(str(sheet["path"]))  # the sheet's key (where it was read)
-        found = where.find(sheet)  # its own picture now, never another file at its place (ADR-057)
-        scan = found[0] if found is not None else None
-        entry: Dict[str, Any] = {
-            "i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "asked": asked, "flagged": flagged,
-            "fingerprint": found[1] if found is not None else "",
-        }
+        entry, scan = _entry(sheet, self.where, asked=asked, flagged=flagged)
+        made_from = _made_from(entry, sheet["recorded"]) if scan is not None else ""
+        if plan and made_from:
+            entry.update(names=self._plan(asked)[1].key_to_name, boxed=self._plan(asked)[2])
+        return self.key(item), entry, scan, made_from
+
+    def build(self, item: Any) -> Tuple[str, Dict[str, Any], Optional[str], str]:
+        from src.generic.handwriting import IMAGE_CHANGED, HandwritingError, _demo_image_matches
+
+        key, entry, scan, made_from = self.look(item, plan=False)
+        sheet = item[0]
         if scan is None:
-            entry["error"] = SCAN_NOT_AVAILABLE[:200]
-            return key, entry, None
-        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, scan):
+            return key, entry, None, ""
+        if self.demo_hashes is not None and not _demo_image_matches(Path(str(sheet["path"])), self.demo_hashes, scan):
             entry.update(error=IMAGE_CHANGED, imageChanged=True)
-            return key, entry, None
+            return key, entry, None, ""
         try:
-            sheet_zones, boxed = asked_zones(zones, asked)
-            plan = ZoneRequest(sheet_zones, instructions=instructions)
-            saved = recorded.get(path_key(path))
+            sheet_zones, plan, boxed = self._plan(entry["asked"])
+            saved = sheet["recorded"]
             if saved is not None and saved[0] == entry["fingerprint"]:
                 import cv2
 
                 image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
                 if image is None:
-                    image = cv2.imread(str(where.path(sheet)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
+                    image = cv2.imread(str(self.where.path(sheet)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
                 if image is None:
                     raise HandwritingError("Image could not be opened")
-                crops = aligner.zone_crops(image, saved[1], sheet_zones)
+                crops = self.aligner.zone_crops(image, saved[1], sheet_zones)
             else:
-                crops = aligner.crops(where.path(sheet), sheet_zones)
-            line = json.dumps({"key": key, "request": plan.request(crops)}, separators=(",", ":"), ensure_ascii=False)
-            if len(line.encode("utf-8")) > REQUEST_BYTES:
-                raise HandwritingError("The sheet's pictures are too large to send in a batch")
-            entry["names"] = plan.key_to_name
-            entry["boxed"] = sorted(boxed)
-            return key, entry, line
+                crops = self.aligner.crops(self.where.path(sheet), sheet_zones)
+            line = _request_line(key, plan.request(crops))
+            entry.update(names=plan.key_to_name, boxed=boxed)
+            return key, entry, line, made_from
         except HandwritingError as exc:
             entry["error"] = str(exc)[:200]
-        except Exception:
-            entry["error"] = "Unexpected failure while packing the sheet"
-        return key, entry, None
-
-    parts: List[Dict[str, Any]] = []
-    handle = None
-    done = failed = 0
-    try:
-        part_sheets = max(1, int(os.environ.get("CRATOR_AI_BATCH_PART_SHEETS") or PART_SHEETS))
-    except ValueError:
-        part_sheets = PART_SHEETS
-    try:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-pack") as executor:
-            futures = [executor.submit(build, item) for item in selected]
-            for future in as_completed(futures):
-                key, entry, line = future.result()
-                done += 1
-                if line is None:
-                    failed += 1
-                else:
-                    size = len(line.encode("utf-8")) + 1
-                    current = parts[-1] if parts else None
-                    if current is None or current["sheets"] >= part_sheets or current["bytes"] + size > PART_BYTES:
-                        if handle is not None:
-                            handle.close()
-                        current = {"part": len(parts) + 1, "file": part_name(len(parts) + 1), "sheets": 0, "bytes": 0}
-                        parts.append(current)
-                        handle = (batch_dir / current["file"]).open("w", encoding="utf-8", newline="\n")
-                    handle.write(line + "\n")
-                    current["sheets"] += 1
-                    current["bytes"] += size
-                    entry["part"] = current["part"]
-                manifest["sheets"][key] = entry
-                emit(f"CRATOR_CONTACT_PROGRESS processed={done} total={total} failed={failed} status={'error' if line is None else 'success'}")
-    finally:
-        if handle is not None:
-            handle.close()
-    if checks:
-        manifest["checksNotSent"] = _pack_checks(checks, window, recorded, where, demo_hashes, workers, batch_dir, parts, manifest, part_sheets)
-    manifest["parts"] = parts
-    manifest["notSent"] = failed
-    write_json(batch_dir / MANIFEST_FILE, manifest)
-    emit("CRATOR_STAGE status=complete message=Sheets packed for Google")
-    return manifest
+        except Exception as exc:
+            entry["error"] = _unexpected(exc)
+        return key, entry, None, ""
 
 
-def _pack_checks(checks: List[Dict[str, Any]], window: Dict[str, Any], recorded: Dict[str, Any], where: Any, demo_hashes: Optional[Dict[str, str]],
-                 workers: int, batch_dir: Path, parts: List[Dict[str, Any]], manifest: Dict[str, Any], part_sheets: int) -> int:
-    """The correction windows of the sheets the finder sent (ADR-066, ``ai_correction``): one request a sheet (key
-    "s12c"), in parts of their own (``kind``: "correction") after the contact box's parts, which stay as they were. The
-    window is cut from the scan in colour with the straightening the run recorded for that very scan; a sheet without
-    it (its scan replaced since) is not sent and keeps the local check's Correction. Returns how many were not sent."""
-    import cv2
+class _WindowRequests:
+    """The correction windows of the sheets the finder sent (ADR-066, ``ai_correction``): one request a sheet (key "s12c"),
+    in parts of their own (``kind``: "correction") after the contact box's parts, which stay as they were. The window is
+    cut from the scan in colour with the straightening the run recorded for that very scan; a sheet without it (its scan
+    replaced since) is not sent and keeps the local check's Correction. ``look`` and ``build`` as ``_BoxRequests``'."""
 
-    from src.generic import ai_correction
-    from src.generic.handwriting import IMAGE_CHANGED, HandwritingError, _demo_image_matches
-    from src.generic.runstore import path_key
-    from src.generic.sheet_files import SCAN_NOT_AVAILABLE
+    def __init__(self, items: List[Dict[str, Any]], window: Dict[str, Any], where: Any, demo_hashes: Optional[Dict[str, str]]) -> None:
+        from src.generic import ai_correction
 
-    def build(sheet: Dict[str, Any]) -> Tuple[str, Dict[str, Any], Optional[str]]:
-        key = ai_correction.request_key(sheet_key(sheet))
-        path = Path(str(sheet["path"]))
-        found = where.find(sheet)
-        scan = found[0] if found is not None else None
-        entry: Dict[str, Any] = {"i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "kind": ai_correction.KIND,
-                                 "fingerprint": found[1] if found is not None else ""}
+        self.items, self.window, self.where, self.demo_hashes = items, window, where, demo_hashes
+        self.kind: Optional[str] = ai_correction.KIND
+
+    @staticmethod
+    def sheet(item: Dict[str, Any]) -> Dict[str, Any]:
+        return item
+
+    def key(self, item: Dict[str, Any]) -> str:
+        from src.generic import ai_correction
+
+        return ai_correction.request_key(sheet_key(item))
+
+    def look(self, sheet: Dict[str, Any]) -> Tuple[str, Dict[str, Any], Optional[Path], str]:
+        entry, scan = _entry(sheet, self.where, kind=self.kind)
+        return self.key(sheet), entry, scan, _made_from(entry, sheet["recorded"]) if scan is not None else ""
+
+    def build(self, sheet: Dict[str, Any]) -> Tuple[str, Dict[str, Any], Optional[str], str]:
+        import cv2
+
+        from src.generic import ai_correction
+        from src.generic.handwriting import IMAGE_CHANGED, HandwritingError, _demo_image_matches
+
+        key, entry, scan, made_from = self.look(sheet)
         if scan is None:
-            entry["error"] = SCAN_NOT_AVAILABLE[:200]
-            return key, entry, None
-        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes, scan):
+            return key, entry, None, ""
+        if self.demo_hashes is not None and not _demo_image_matches(Path(str(sheet["path"])), self.demo_hashes, scan):
             entry["error"] = IMAGE_CHANGED  # the contact entry of the sheet marks it (mark_image_changed)
-            return key, entry, None
-        saved = recorded.get(path_key(path))
+            return key, entry, None, ""
+        saved = sheet["recorded"]
         if saved is None or saved[0] != entry["fingerprint"]:
             entry["error"] = "The straightening of this scan is not recorded: the local check's Correction stays"
-            return key, entry, None
+            return key, entry, None, ""
         try:
             image = cv2.imread(str(scan), cv2.IMREAD_COLOR)
             if image is None:
                 raise HandwritingError("Image could not be opened")
-            body = ai_correction.request(ai_correction.window_picture(image, saved[1], window))
-            line = json.dumps({"key": key, "request": body}, separators=(",", ":"), ensure_ascii=False)
-            if len(line.encode("utf-8")) > REQUEST_BYTES:
-                raise HandwritingError("The sheet's pictures are too large to send in a batch")
-            return key, entry, line
+            return key, entry, _request_line(key, ai_correction.request(ai_correction.window_picture(image, saved[1], self.window))), made_from
         except HandwritingError as exc:
             entry["error"] = str(exc)[:200]
-        except Exception:
-            entry["error"] = "Unexpected failure while packing the sheet"
-        return key, entry, None
-
-    failed = 0
-    handle = None
-    try:
-        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-check") as executor:
-            for future in as_completed([executor.submit(build, sheet) for sheet in checks]):
-                key, entry, line = future.result()
-                if line is None:
-                    failed += 1
-                else:
-                    size = len(line.encode("utf-8")) + 1
-                    current = parts[-1] if parts and parts[-1].get("kind") == ai_correction.KIND else None
-                    if current is None or current["sheets"] >= part_sheets or current["bytes"] + size > PART_BYTES:
-                        if handle is not None:
-                            handle.close()
-                        current = {"part": len(parts) + 1, "file": part_name(len(parts) + 1), "sheets": 0, "bytes": 0, "kind": ai_correction.KIND}
-                        parts.append(current)
-                        handle = (batch_dir / current["file"]).open("w", encoding="utf-8", newline="\n")
-                    handle.write(line + "\n")
-                    current["sheets"] += 1
-                    current["bytes"] += size
-                    entry["part"] = current["part"]
-                manifest["sheets"][key] = entry
-    finally:
-        if handle is not None:
-            handle.close()
-    return failed
+        except Exception as exc:
+            entry["error"] = _unexpected(exc)
+        return key, entry, None, ""
 
 
 def pack_values(batch_dir: Path, manifest: Dict[str, Any], check_keys: Sequence[str], part_sheets: Optional[int] = None) -> List[Dict[str, Any]]:
@@ -508,7 +741,7 @@ def pack_values(batch_dir: Path, manifest: Dict[str, Any], check_keys: Sequence[
         if handle is not None:
             handle.close()
     manifest["values"] = int(manifest.get("values") or 0) + sum(part["sheets"] for part in new_parts)
-    write_json(Path(batch_dir) / MANIFEST_FILE, manifest)
+    write_json(Path(batch_dir) / MANIFEST_FILE, manifest, durable=True)
     return new_parts
 
 
@@ -688,9 +921,9 @@ def realtime_answers(
     answers: Dict[str, Dict[str, Any]] = {}
     if answers_path is not None:
         earlier, _counts = read_answer_file(Path(answers_path))
-        answers.update({key: entry for key, entry in earlier.items() if key in set(keys)})
+        asked = set(keys)
+        answers.update({key: entry for key, entry in earlier.items() if key in asked})
     keys = [key for key in keys if key not in answers]
-    bodies = request_bodies(batch_dir, manifest, keys)
     model = str(manifest.get("model") or "")
     done = 0
     lock = threading.Lock()
@@ -700,10 +933,20 @@ def realtime_answers(
         end_partial_line(Path(answers_path))
         saved = Path(answers_path).open("a", encoding="utf-8", newline="\n")
 
-    def one(key: str) -> Tuple[str, Dict[str, Any]]:
-        if stop is not None and stop.is_set():
+    def requests() -> Iterator[Tuple[str, Optional[bytes]]]:
+        """The keys in order, each with its request body (None: not found; empty: stopped, not looked for), read from the
+        part files ``PART_SHEETS`` at a time: a batch Google refused whole is 14 GB of them at 2.8 lakh sheets (ADR-074)."""
+        for start in range(0, len(keys), PART_SHEETS):
+            some = keys[start : start + PART_SHEETS]
+            stopping = stop is not None and stop.is_set()
+            bodies = {} if stopping else request_bodies(batch_dir, manifest, some)
+            for key in some:
+                yield key, b"" if stopping else bodies.get(key)
+
+    def one(item: Tuple[str, Optional[bytes]]) -> Tuple[str, Dict[str, Any]]:
+        key, body = item
+        if body == b"" or (stop is not None and stop.is_set()):
             return key, {"error": "Stopped before this sheet was read"}
-        body = bodies.get(key)
         if body is None:
             return key, {"error": "The request of this sheet was not found"}
         try:
@@ -715,8 +958,7 @@ def realtime_answers(
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, int(workers)), thread_name_prefix="crator-batch-now") as executor:
-            for future in as_completed([executor.submit(one, key) for key in keys]):
-                key, entry = future.result()
+            for key, entry in bounded_results(executor, one, requests(), 2 * max(1, int(workers))):
                 with lock:
                     answers[key] = entry
                     stopped = entry.get("error") == "Stopped before this sheet was read"
@@ -813,7 +1055,6 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     emails = list(manifest["email"]) if isinstance(manifest.get("email"), list) else email_columns(meta)
     counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
-    from src.generic.sheet_files import locations
 
     # A scan moved to Processed_files since it was packed is the same scan: its answers are kept (they were thrown
     # away when only the old place was looked at; ADR-057).
