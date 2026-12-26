@@ -43,7 +43,7 @@ import unicodedata
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -62,7 +62,7 @@ from src.generic.runner import (
     straighten_checked,
 )
 from src.generic.name_hint import settle as settle_letters
-from src.generic.sheet_files import SCAN_NOT_AVAILABLE
+from src.generic.sheet_files import SCAN_NOT_AVAILABLE, every_batch_kept
 from src.generic.value_checks import as_dash, keep_ai_reading, tidy_emails
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
@@ -824,21 +824,27 @@ def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
     return len(latest) - failed, failed
 
 
+def iter_rows(path: Path) -> Iterator[Dict[str, Any]]:
+    """``read_rows`` a row at a time: the same rows (a line of the file is cut as ``str.splitlines`` cuts the whole
+    text), without the file or its rows held in memory. The file is open until the last row is taken."""
+    try:
+        handle = Path(path).open("r", encoding="utf-8", errors="ignore")
+    except FileNotFoundError:
+        return
+    with handle:
+        for text in handle:
+            for line in text.splitlines():
+                try:
+                    row = json.loads(line)
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if isinstance(row, dict) and row.get("path"):
+                    yield row
+
+
 def read_rows(path: Path) -> List[Dict[str, Any]]:
     """Every row of a handwriting file in file order ([] when it is missing; a half-written line is skipped)."""
-    rows: List[Dict[str, Any]] = []
-    try:
-        text = Path(path).read_text(encoding="utf-8", errors="ignore")
-    except FileNotFoundError:
-        return rows
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except (TypeError, json.JSONDecodeError):
-            continue
-        if isinstance(row, dict) and row.get("path"):
-            rows.append(row)
-    return rows
+    return list(iter_rows(path))
 
 
 def planned_columns(zones: Sequence[Dict[str, Any]]) -> set:
@@ -989,6 +995,19 @@ def mark_stage_done(folder: Path) -> None:
         pass
 
 
+def recorded_matrix(row: Dict[str, Any]) -> Optional[Tuple[str, np.ndarray]]:
+    """How the run straightened one sheet, from its record row: (the scan's fingerprint when it was processed, page ->
+    scan matrix), or None (not straightened, or a record written before 7 October 2026, which has no fingerprint)."""
+    values, scan = row.get("M"), row.get("scan")
+    if not scan or not isinstance(values, list) or len(values) != 9:
+        return None
+    try:
+        matrix = np.asarray(values, dtype=np.float64).reshape(3, 3)
+    except (TypeError, ValueError):
+        return None
+    return (str(scan), matrix) if np.isfinite(matrix).all() else None
+
+
 def recorded_matrices(sheets_path: Path, key_of: Optional[KeyOf] = None) -> Dict[str, Tuple[str, np.ndarray]]:
     """Reading a processed batch again (Results): path key -> (the scan's fingerprint
     when it was processed, page -> scan matrix), from the run record.
@@ -996,19 +1015,14 @@ def recorded_matrices(sheets_path: Path, key_of: Optional[KeyOf] = None) -> Dict
     The record keeps both for as long as the results folder exists; a sheet is
     reused only while its scan is unchanged (``scan_fingerprint``). Records
     written before 7 October 2026 have no fingerprint: those sheets are
-    straightened again. ``key_of``: as ``load_checkpoint``."""
+    straightened again. ``key_of``: as ``load_checkpoint``. The record is read a row at a time and only these are
+    kept: read whole, 2.8 lakh sheets took about 5 GB for a moment (ADR-074)."""
     key_of = key_of or _path_key
     saved: Dict[str, Tuple[str, np.ndarray]] = {}
-    for row in read_rows(sheets_path):
-        values, scan = row.get("M"), row.get("scan")
-        if not scan or not isinstance(values, list) or len(values) != 9:
-            continue
-        try:
-            matrix = np.asarray(values, dtype=np.float64).reshape(3, 3)
-        except (TypeError, ValueError):
-            continue
-        if np.isfinite(matrix).all():
-            saved[key_of(row["path"])] = (str(scan), matrix)
+    for row in iter_rows(sheets_path):
+        found = recorded_matrix(row)
+        if found is not None:
+            saved[key_of(row["path"])] = found
     return saved
 
 
@@ -1542,6 +1556,7 @@ def _reads_once(meta: Optional[Dict[str, Any]]) -> bool:
     return any(read_once(output) for zone in (meta or {}).get("zones") or [] for output in zone.get("outputs") or [])
 
 
+@every_batch_kept()  # each other batch's move is read once while this reading lasts, not once a sheet (ADR-074)
 def run_handwriting_extraction(
     input_dir: Path,
     output_dir: Path,
