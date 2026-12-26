@@ -9,8 +9,8 @@ Read this file first when continuing the project. It contains the current design
 
 ## In-house (SilverZone) edition (27 October 2026) — read this first
 
-- **Open incident, 26 December 2026 (continue here):** "Packing 0/280,918" on the office PC; the fix is on branch `wp-pk`,
-  not merged or built. Everything known and the next steps: [[Knowledge/CRATOR/06_Challenges/Packing Stalled at 0 on a Very Large Batch|Packing stalled at 0]].
+- **Open incident, 26 December 2026 (continue here):** "Packing 0/280,918" on the office PC; fixed in 2.8.1 (published); the
+  office PC still has to update and send the batch. Everything known and the next steps: [[Knowledge/CRATOR/06_Challenges/Packing Stalled at 0 on a Very Large Batch|Packing stalled at 0]].
 - **Planned, not started (26 December 2026):** [[Knowledge/CRATOR/01_Current/Next Update - Several Inputs, NAS Destination|Next update: several inputs, a NAS destination]]. Ask the owner its six questions first.
 - **What this folder is.** The owner's in-house edition of CRATOR for SilverZone, copied from the product on
   27 October 2026 and now a separate project: `origin` = private `https://github.com/SiddiumCore/CRATOR-SilverZone`
@@ -42,7 +42,8 @@ Read this file first when continuing the project. It contains the current design
   `2.6.2-dffd3e1-20261206T102808Z`, tag on `378da78`); 2.6.3 compiled on 9 December 2026 (build
   `2.6.3-d5e10a9-20261209T061204Z`) and published the same day; 2.7.0 published on 23 December 2026, 04:48 IST (build
   `2.7.0-495592e-20261222T222200Z`, tag `v2.7.0` on `39e490d`); 2.8.0 published the same day, 09:05 IST (build
-  `2.8.0-27721b4-20261223T030915Z`, tag `v2.8.0` on `63f3643`).
+  `2.8.0-27721b4-20261223T030915Z`, tag `v2.8.0` on `63f3643`); **2.8.1 published on 26 December 2026, 22:23 IST** (build
+  `2.8.1-aa3200b-20261226T162843Z`, tag `v2.8.1` on `615c2c7`): the packing of very large Google batches ([[Knowledge/CRATOR/05_Decisions/ADR-074 - Packing Goes On, Little Memory, Says Why It Stops|ADR-074]]).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet

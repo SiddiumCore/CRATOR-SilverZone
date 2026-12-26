@@ -197,6 +197,16 @@ nothing is paid twice, but the hours of packing are lost). Leaving the remote de
   in the very moment a batch finishes leaves a hidden "checking" flag on (the same in 2.8.0: files written, nothing sent twice, no
   screen shows it): clear it when a batch leaves the list; the timing test of the reader's growth.
 
+## Where it stands (26 December 2026, 22:30 IST)
+
+- [x] All 2,80,918 scans are in place on the office PC: links (2,78,012 on D:, 2,898 to the NAS) and 8 smaller copies in MBDL120.
+- [x] 2.8.1 published 22:23 IST; the repository is public, as the office PC's update needs.
+- [ ] Office PC: Check for updates, Update to v2.8.1.
+- [ ] Results, the batch, Send to AI in a Google batch, once (about ₹8,150; the owner confirmed the balance). When the strip already says
+  it packs, nothing is clicked: it goes on by itself.
+- [ ] Do not update CRATOR while it packs (a new version packs from the first sheet).
+- [ ] After "AI's answers are in": use the result files written then. Ask before the scans are archived: many are links.
+
 ## Next steps (written before the fix)
 
 1. Read the office PC's report; write the cause here.

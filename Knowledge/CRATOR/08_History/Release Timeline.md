@@ -452,5 +452,8 @@ tags: [crator, history/releases]
   Pre-signing check: 47 pass, 0 fail, 11 not run: the paid AI steps. No real AI step was run for this release (the owner had not allowed one):
   `gemini_batch.py` is unchanged since 2.8.0 and the requests are byte for byte 2.8.0's.
   The built packer: killed at 11,160 of 21,808, it went on from 11,177; all 21,808 requests equal 2.8.0's, none twice; 0.93 GB at most.
-  Signing and publishing follow.
+  **Published on 26 December 2026, 22:23 IST** with `Publish-CRATOR.ps1 -Unattended`, as the owner had allowed for this release: tag `v2.8.1` on `615c2c7`,
+  marked Latest; the signature verified, the signed copy started and its pages loaded before the upload; `release.json`, its signature and the
+  ZIP then downloaded without signing in, the ZIP's hash equal to the signed one (ZIP `7e84eadb5d8a7061cbd077cb8b5df69d826f938508f2e5b407654af6c8589946`, Setup `2834d635e87abfa1abe06d36f31b59824d22fc8f3258bd5c9ac6d08a798326cc`).
+
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
