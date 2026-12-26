@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import threading
 import time
@@ -45,6 +46,8 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequ
 
 from src.generic.packed_parts import PackedParts, digest, part_name
 from src.generic.sheet_files import SCAN_NOT_AVAILABLE, every_batch_kept, locations
+
+log = logging.getLogger(__name__)
 
 BATCH_FOLDER = "ai-batch"  # in a run's record folder (.crator)
 MANIFEST_FILE = "manifest.json"
@@ -1107,7 +1110,8 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     (``handwriting.merge_ai_answer``), with what changed since the sheets were packed: a value
     corrected meanwhile is not replaced, a sheet verified (or that became an error) meanwhile and a
     scan replaced since are left as they are. Returns counts: ``sheets`` merged, ``values`` resolved,
-    ``skipped`` (verified, changed or gone), and ``byKey`` (values resolved for each key, -1 when skipped;
+    ``skipped`` (verified, changed or gone from the batch), ``scanAway`` (merged, among the others, while the sheet's scan
+    could not be found or reached; only when there are any), and ``byKey`` (values resolved for each key, -1 when skipped;
     ``part_counts`` gives a part's share)."""
     from src.generic.ai_boxed import BoxedAiField
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, SheetKeys, end_partial_line, merge_ai_answer
@@ -1144,16 +1148,33 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     # A scan moved to Processed_files since it was packed is the same scan: its answers are kept (they were thrown
     # away when only the old place was looked at; ADR-057).
     where = locations(Path(results_dir))
+    scans = _Scans(where, lambda words: None)
+    away: Dict[str, float] = {}  # a folder out of reach: until when its scans are not looked for (a look can take Windows seconds)
     for key, (values, uncertain) in read.items():
         entry = (manifest.get("sheets") or {}).get(key)
         if not entry:
             continue
         pk = path_key(entry.get("path"))
         sheet = current.get(pk)
-        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(sheet) != entry.get("fingerprint"):
+        if sheet is None or sheet.get("verified") or sheet.get("status") == "error":
             counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue
+        if away and time.monotonic() < away.get(str(scans.place(sheet).parent), 0.0):
+            there = ""
+        else:
+            there = where.fingerprint(sheet)
+            if not there and scans.out_of_reach(sheet):
+                away[str(scans.place(sheet).parent)] = time.monotonic() + REACH_FOR
+        if there != entry.get("fingerprint"):
+            # No scan to be found or reached (moved away, a network folder that is not connected) is not another scan: the
+            # answer belongs to the reading while the sheet's own row still has the scan that was packed. It was thrown
+            # away, and paid for (ADR-074). Another scan there now, or a row read again since: left out, as before.
+            if there or not sheet.get("scan") or sheet["scan"] != entry.get("fingerprint"):
+                counts["skipped"] += 1
+                counts["byKey"][key] = -1
+                continue
+            counts["scanAway"] = counts.get("scanAway", 0) + 1
         if entry.get("kind") == "correction":  # a correction window's verdict (ADR-066): kept on the sheet's row
             from src.generic.ai_correction import lay_over
 
@@ -1197,6 +1218,9 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         counts["sheets"] += 1
         counts["values"] += len(resolved)
         counts["byKey"][key] = len(resolved)
+    if counts.get("scanAway"):
+        log.info("%d of %d answers of the AI batch were laid over sheets whose scan is not found or not reached just now (%s)",
+                 counts["scanAway"], len(read), results_dir)
     if not updates:
         return counts
     temp = final_path.with_name(f"{final_path.name}.{os.getpid()}.batch.tmp")

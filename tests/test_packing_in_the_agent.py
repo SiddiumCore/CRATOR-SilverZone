@@ -459,6 +459,6 @@ def test_a_merge_reads_each_other_batchs_moves_once_and_resolves_each_path_once(
     monkeypatch.setattr(handwriting, "_path_key", resolved)
     read = {f"s{number}": ({"Parent_Name": "AI"}, []) for number in range(22)}
     counts = ai_batch.merge_answers(out, manifest, read)
-    assert counts["sheets"] == 12 and counts["skipped"] == 10  # an answer for a scan that is not there is not laid, as before
+    assert counts["sheets"] == 22 and counts["skipped"] == 0 and counts["scanAway"] == 10
     assert plans == {batch.name: 1 for batch in batches} and len(sheet_files._CACHE) <= 4
     assert len(paths) == 22 and set(paths.values()) == {1}
