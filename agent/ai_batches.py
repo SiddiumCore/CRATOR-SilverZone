@@ -47,6 +47,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from agent.log_follow import LastMatch
+from agent.worker_job import end_with_agent
 from src.generic import ai_batch
 from src.generic import gemini_batch
 from src.generic.finish import note_files_behind
@@ -78,6 +80,12 @@ WAITING_STEPS = ("ready", "uploaded", "submitted")
 WAITING_WORDS = "Waiting: the result files of this batch are being written elsewhere; they are written again after that"
 ANSWERED_STEPS = ("downloading", "answered", "fallback", "merged")
 QUEUE_FULL = "Google's queue for this AI key is full: the sheets are sent when there is room"
+# What the packing worker says it does besides packing sheets (``ai_batch._telling``); nothing: it packs sheets.
+PACKING_WORDS = re.compile(r"CRATOR_PACKING message=([^\r\n]*)[\r\n]")
+PACKING_ERROR = re.compile(r"CRATOR_PACKING error=([^\r\n]*)[\r\n]")  # why it stopped (``ai_batch.prepare_batch``)
+PACK_LOGS = 3  # logs of earlier packings of a batch that are kept (pack.1.log: the one before)
+READ_AGAIN = 2.0  # seconds before a file of the batch that cannot be read just now is read again
+STOP_WAIT = 10.0  # the agent stops: how long a packing may take to end its worker and let the run's lock go
 
 
 def now_text() -> str:
@@ -125,6 +133,9 @@ def _json_now(path: Path) -> Any:
     try:
         value = json.loads(data.decode("utf-8"))
     except ValueError:
+        # Written whole and flushed (``_save``, ``ai_batch.write_json``): only a disk that lost it, or CRATOR 2.8.0 or
+        # before and a power cut, leaves such a file. Nothing in it can be used; the log says so.
+        log.error("%s is damaged: %d bytes that are not JSON", path, len(data))
         return None
     return value if isinstance(value, dict) else None
 
@@ -297,17 +308,83 @@ def _reasons(missing: Dict[str, str]) -> Dict[str, int]:
     return counts
 
 
+def _keep_log(log_path: Path) -> None:
+    """``pack.log`` becomes ``pack.1.log``, that one ``pack.2.log``, and so on (``PACK_LOGS``): why a packing stopped was lost
+    when Try again wrote its log over it (26 December 2026)."""
+    logs = [log_path, *(log_path.with_name(f"pack.{number}.log") for number in range(1, PACK_LOGS + 1))]
+    for newer, older in reversed(list(zip(logs, logs[1:]))):
+        try:
+            if newer.exists():
+                ai_batch.replace_file(newer, older)
+        except OSError:
+            log.warning("%s could not be kept as %s", newer, older.name)
+
+
+def _why_stopped(log_path: Path, code: Optional[int]) -> str:
+    """Why the packing worker stopped, for the batch's message: its own words, else its log's last error line."""
+    said = LastMatch(PACKING_ERROR).last(log_path)
+    if said:
+        return said[0]
+    try:
+        lines = log_path.read_bytes()[-4000:].decode("utf-8", errors="ignore").split("\n")
+    except OSError:
+        lines = []
+    last = [line.strip() for line in lines if re.match(r"[\w.]+(Error|Exception|Interrupt)\b", line)]
+    return last[-1][:300] if last else f"it ended with code {code}"
+
+
+def _not_packed(manifest: Dict[str, Any]) -> Dict[str, int]:
+    """How many requests were not packed, for each reason."""
+    return _reasons({key: str(entry.get("error") or "") for key, entry in (manifest.get("sheets") or {}).items() if "part" not in entry})
+
+
 class BatchBusy(RuntimeError):
     """The run cannot start a batch now (one is waiting, or its handwriting is being read)."""
 
 
 class RunLock:
     """One agent and one thread at a time works on a run's batch (two CRATOR windows, a test agent
-    beside the app): a lock file created exclusively, taken over when its holder stopped long ago."""
+    beside the app): a lock file created exclusively, taken over when its holder stopped long ago.
+
+    On Windows its holder also keeps the file open with a byte of it locked, which the system lets go when the holder ends
+    in any way: the lock of an agent that was killed, or of a computer that was switched off, is taken over at once
+    instead of after ``LOCK_STALE`` (a packing cut short stood still for 20 minutes; ADR-074), and the lock of one that
+    is there but busy is never taken over. ``SYSTEM`` in the file says its holder did so (an earlier version did not)."""
+
+    SYSTEM = "system"
+    AT = 0x7FFFFFF0
 
     def __init__(self, folder: Path) -> None:
         self.path = ai_batch.batch_root(folder) / "lock"
         self.held = False
+        self._handle: Any = None
+
+    def _hold(self) -> bool:
+        """Open the lock file and lock its byte (Windows): False when another holder has it."""
+        if os.name != "nt":
+            return True
+        from src.generic.batch_lock import try_lock
+
+        handle = open(self.path, "r+b")
+        if not try_lock(handle, self.AT):
+            handle.close()
+            return False
+        self._handle = handle
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"{os.getpid()} {time.time():.0f} {self.SYSTEM}".encode("ascii"))
+        handle.flush()
+        return True
+
+    def _left_behind(self) -> bool:
+        """The holder is gone (its byte is free): the lock is this one's now."""
+        try:
+            if os.name != "nt" or self.path.read_text(encoding="ascii").split()[-1:] != [self.SYSTEM] or not self._hold():
+                return False
+        except (OSError, ValueError):
+            return False
+        self.touch()
+        return True
 
     def acquire(self) -> bool:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -316,9 +393,12 @@ class RunLock:
                 handle = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 with os.fdopen(handle, "w", encoding="utf-8") as stream:
                     stream.write(f"{os.getpid()} {time.time():.0f}")
-                self.held = True
-                return True
+                self.held = self._hold()
+                return self.held
             except FileExistsError:
+                if self._left_behind():
+                    self.held = True
+                    return True
                 try:
                     age = time.time() - self.path.stat().st_mtime
                 except OSError:
@@ -340,10 +420,13 @@ class RunLock:
 
     def release(self) -> None:
         if self.held:
+            if self._handle is not None:  # first: an open file cannot be removed on Windows
+                self._handle.close()
+                self._handle = None
             try:
                 self.path.unlink()
             except OSError:
-                pass
+                pass  # another one took it over in between, and has it open
             self.held = False
 
 
@@ -390,9 +473,11 @@ class AiBatches:
         self._lock = threading.RLock()
         self._busy: set = set()  # runs a step is working on (in this agent)
         self._packing_now: set = set()  # runs whose sheets are being packed
+        self._pack_open: set = set()  # ... until the run's lock is let go as well
         self._forced: set = set()  # Check now: the next step checks Google at once
         self._checking: set = set()  # ... and the screens say "Checking"
         self._packing: Dict[str, Any] = {}
+        self._packing_words: Dict[str, str] = {}  # what the packing does while no sheet is packed yet, or after the last
         self._progress: Dict[str, Any] = {}
         self._shown: Dict[str, Any] = {}  # each batch's state as a screen was last told (kept while it cannot be read)
         self._wake = threading.Event()
@@ -449,7 +534,8 @@ class AiBatches:
 
     def _save(self, folder: Path, state: Dict[str, Any]) -> None:
         state["updated"] = now_text()
-        ai_batch.write_json(state_path(folder), state)
+        # Durable: a power cut never leaves an empty state, which would forget the batch and what it has at Google.
+        ai_batch.write_json(state_path(folder), state, durable=True)
 
     def state(self, folder: Path) -> Optional[Dict[str, Any]]:
         name = str(folder)
@@ -461,6 +547,7 @@ class AiBatches:
             raise BatchBusy("This batch's AI batch cannot be read just now: try again in a moment.")
         if state and state.get("state") == "packing" and name in self._packing:
             state["packed"] = self._packing[name]
+            state["message"] = self._packing_words.get(name) or state.get("message")
         if state and name in self._progress:
             state["progress"] = self._progress[name]
         shown = brief(state, check_every=self.check_every, checking=name in self._checking,
@@ -485,9 +572,15 @@ class AiBatches:
         self._thread.start()
 
     def stop_thread(self) -> None:
-        """The agent stops: the batches go on at Google and are checked again at the next start."""
+        """The agent stops: the batches go on at Google and are checked again at the next start. A packing ends its worker
+        and lets the run's lock go first (the next start goes on from what is packed)."""
         self._stop.set()
         self._wake.set()
+        if self._pack_open:
+            log.info("CRATOR closes: the packing of %d AI batch(es) stops; it goes on from what is packed at the next start", len(self._pack_open))
+        deadline = time.monotonic() + STOP_WAIT
+        while self._pack_open and time.monotonic() < deadline:
+            time.sleep(0.05)
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -638,6 +731,7 @@ class AiBatches:
                 raise BatchBusy("The list of waiting AI batches cannot be written just now: try again in a moment.") from None
             self._save(folder, state)
             self._packing_now.add(name)
+            self._pack_open.add(name)
             self._packing[name] = {"done": 0, "total": 0}
         threading.Thread(target=ai_batch_background, args=(self._pack_new, folder), name="crator-ai-batch-pack", daemon=True).start()
         return self.state(folder) or {}
@@ -652,9 +746,11 @@ class AiBatches:
             self._pack(folder, lock)
         finally:
             lock.release()
+            self._pack_open.discard(str(folder))
 
     def _repack(self, folder: Path) -> None:
-        """Pack again: a packing that failed (Try again) or that the agent's stop cut short."""
+        """Go on with a packing that failed (Try again) or that the agent's stop cut short: what is packed whole and
+        still right is kept (``packed_parts``, ADR-074)."""
         name = str(folder)
         lock = RunLock(folder)
         try:
@@ -675,10 +771,12 @@ class AiBatches:
                 state.pop("errorFrom", None)
                 self._save(folder, state)
                 self._packing_now.add(name)
+                self._pack_open.add(name)
                 self._packing[name] = {"done": 0, "total": 0}
             self._pack(folder, lock)
         finally:
             lock.release()
+            self._pack_open.discard(name)
             with self._lock:
                 self._busy.discard(name)
                 if name not in self._forced:
@@ -714,15 +812,19 @@ class AiBatches:
             env = os.environ.copy()
             env.pop("GEMINI_API_KEY", None)  # packing never talks to Google
             cancelled = False
-            with log_path.open("wb") as stream:
+            _keep_log(log_path)
+            # Only what was added to the log is read each time: it has a line a sheet (ADR-056's log_follow).
+            counted, words = LastMatch(self.progress_pattern), LastMatch(PACKING_WORDS)
+            with log_path.open("ab") as stream:
                 process = subprocess.Popen(command, cwd=str(self.project_root), stdout=stream, stderr=subprocess.STDOUT, env=env, **self.popen_options)
+                untie = end_with_agent(process)
                 while process.poll() is None:
                     time.sleep(0.3)
                     lock.touch()
-                    text = log_path.read_text(encoding="utf-8", errors="ignore") if log_path.exists() else ""
-                    found = self.progress_pattern.findall(text)
+                    found = counted.last(log_path)
                     if found:
-                        self._packing[name] = {"done": int(found[-1][0]), "total": int(found[-1][1])}
+                        self._packing[name] = {"done": int(found[0]), "total": int(found[1])}
+                    self._packing_words[name] = (words.last(log_path) or ("",))[0]
                     if cancel_path(folder).exists() or self._stop.is_set():
                         cancelled = True
                         self.terminate(process)
@@ -732,6 +834,7 @@ class AiBatches:
                         process.wait(timeout=15)
                     except subprocess.TimeoutExpired:
                         pass
+                untie()
             if cancelled and self._stop.is_set() and not cancel_path(folder).exists():
                 return  # the agent is stopping: packed again at the next start
             fresh = read_state_now(folder)
@@ -741,10 +844,17 @@ class AiBatches:
                 self._finish(folder, state, cancelled=True)
                 return
             if process.returncode != 0:
-                raise RuntimeError("Packing the sheets for Google stopped with an error (see pack.log in .crator/ai-batch).")
+                raise RuntimeError(f"Packing the sheets for Google stopped: {_why_stopped(log_path, process.returncode)}")
             manifest = _json_now(batch_dir / ai_batch.MANIFEST_FILE)
-            if manifest is UNREAD:
-                raise StateUnread("The packed sheets' list cannot be read just now; looked at again in a moment.")
+            while manifest is UNREAD:  # held by another program: read again, never packed again (ADR-074)
+                self._packing_words[name] = "The list of the packed sheets is open in another program; it is read again in a moment"
+                lock.touch()
+                if self._stop.wait(READ_AGAIN):
+                    return
+                if cancel_path(folder).exists():
+                    self._finish(folder, state, cancelled=True)
+                    return
+                manifest = _json_now(batch_dir / ai_batch.MANIFEST_FILE)
             if manifest is None:
                 raise RuntimeError("Packing the sheets for Google left no manifest.")
             ai_batch.mark_image_changed(folder, manifest)
@@ -759,26 +869,34 @@ class AiBatches:
                 state["checksNotSent"] = int(manifest.get("checksNotSent") or 0)
             if manifest.get("valueColumns"):  # the corrected values of the sheets AI marks (ADR-068): asked after
                 state["values"] = 0
+            state.pop("notPacked", None)
+            why = ""
+            if state["notSent"] or state.get("checksNotSent"):
+                state["notPacked"] = _not_packed(manifest)
+                why = "; not packed: " + ", ".join(f"{count:,} ({reason})" for reason, count in sorted(state["notPacked"].items(), key=lambda item: -item[1])[:3])
             if not state["parts"]:
                 state["message"] = ("No sheet has a value to read with AI" if not state["notSent"] else "No sheet could be packed for Google") \
                     if not (now or manifest.get("windowsOnly")) else "No correction window to check with AI"
+                state["message"] += why
                 self._finish(folder, state, nothing=True)
                 return
             state["state"] = "reading" if at_once(state) else "sending"
             state["message"] = "Checking the correction windows with AI now" if now \
                 else "Reading the sheets AI could not read, now" if state.get("mode") == "failed" \
                 else "Sending the correction windows to Google" if state.get("windowsOnly") else "Sending the sheets to Google"
+            state["message"] += why
             self._save(folder, state)
         except Exception as exc:
             log.exception("Packing a Google batch failed")
             state = None if isinstance(exc, StateUnread) else read_state_now(folder)
             if state and state is not UNREAD:  # a state not read just now is never written over
-                state.update(state="error", errorFrom="packing", message=str(exc)[:300])
+                state.update(state="error", errorFrom="packing", message=str(exc)[:600])
                 self._save(folder, state)
         finally:
             with self._lock:
                 self._packing_now.discard(name)
                 self._packing.pop(name, None)
+                self._packing_words.pop(name, None)
             self._wake.set()
 
     @staticmethod
@@ -922,8 +1040,16 @@ class AiBatches:
         if manifest is UNREAD:
             return  # never "the packed sheets are missing" (packed again, sent again) for a read that failed
         if manifest is None:
+            sent = [part for part in state.get("parts") or [] if part.get("attempt")]  # named, so perhaps at Google
             if state.get("cancelRequested"):
+                self._cancel_parts(folder, state, (self.key() or ("", ""))[0])
                 self._finish(folder, state, cancelled=True)
+                return
+            if sent:  # packed again they would be sent, and paid for, again
+                state.update(state="error", errorFrom=state.get("state"), message=(
+                    f"The list of the packed sheets is missing or damaged, and {len(sent)} of the {len(state['parts'])} parts were already sent to Google: "
+                    "they are not sent again, so nothing is paid twice. Cancel this AI batch to go on with the offline readings."))
+                self._save(folder, state)
                 return
             state.update(state="error", errorFrom="packing", message="The AI batch's packed sheets are missing: click Try again to pack them again.")
             self._save(folder, state)

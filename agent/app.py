@@ -1231,6 +1231,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				return
 			try:
 				jobs.cancel_all()
+				# A Google batch's packing too: the power button ends this process with os._exit, which runs no other
+				# shutdown handler, and the packing's worker went on alone (ADR-074).
+				ai_batches = getattr(app.state, "ai_batches", None)
+				if ai_batches is not None:
+					ai_batches.stop_thread()
 				with compress_jobs_lock:
 					compress_jobs_snapshot = list(compress_jobs.values())
 					for job in compress_jobs_snapshot:
