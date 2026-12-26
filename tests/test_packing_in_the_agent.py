@@ -248,13 +248,88 @@ def test_a_new_lock_another_program_has_open_is_still_taken(tmp_path, monkeypatc
     assert not lock.path.exists()
 
 
+@pytest.fixture()
+def refusing(monkeypatch):
+    """Windows refuses to make a batch's lock file ("being deleted") as often as ``refusing["times"]`` says."""
+    from agent.ai_batches import RunLock
+
+    monkeypatch.setattr(RunLock, "LETTING_GO", 0.1, raising=False)
+    refused = {"times": 0, "asked": 0}
+    real = os.open
+
+    def opened(path, *args, **kwargs):
+        if str(path).endswith(os.sep + "lock"):
+            refused["asked"] += 1
+            if refused["times"] > 0:
+                refused["times"] -= 1
+                raise PermissionError(13, "Permission denied", str(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", opened)
+    return refused
+
+
+def test_a_lock_file_still_being_deleted_is_waited_for(tmp_path, refusing):
+    from agent.ai_batches import RunLock
+
+    refusing["times"] = 1
+    lock = RunLock(tmp_path)
+    assert lock.acquire() and lock.held and refusing["asked"] == 2
+    assert not RunLock(tmp_path).acquire()
+    lock.release()
+    assert not lock.path.exists()
+
+
+def test_a_lock_file_refused_for_good_is_a_lock_not_taken(tmp_path, refusing):
+    from agent.ai_batches import RunLock
+
+    refusing["times"] = 10**6
+    lock = RunLock(tmp_path)
+    assert lock.acquire() is False and not lock.held and 2 <= refusing["asked"] <= 10  # small steps, no busy loop
+    lock.release()  # nothing to let go
+    refusing["times"] = 0
+    assert lock.acquire()
+    lock.release()
+
+
+@pytest.mark.parametrize("why", ["being deleted", "another error"])
+def test_a_packing_whose_lock_is_refused_is_begun_by_the_next_round(why, tmp_path, worker, agent, google, now_requests, refusing, monkeypatch):
+    """It stayed "packing" with no worker until CRATOR was started again."""
+    from agent.ai_batches import RunLock
+
+    out = _results(tmp_path)
+    if why == "being deleted":
+        refusing["times"] = 12  # longer than the first packing waits
+    else:
+        real, failed = RunLock.acquire, []
+
+        def acquire(self):
+            if not failed:
+                failed.append(1)
+                raise OSError(28, "No space left on device")
+            return real(self)
+
+        monkeypatch.setattr(RunLock, "acquire", acquire)
+    with agent() as client:
+        run = _start(client, out)
+        batch = _until(client, run, ("waiting",), seconds=20)
+        assert batch["stages"]["total"] == 22 and len(_workers(worker)) == 1
+    assert len(_built(worker)) == len(set(_built(worker)))
+
+
 def test_many_threads_take_the_lock_one_at_a_time(tmp_path):
     from agent.ai_batches import RunLock
 
-    inside, most, taken = [0], [0], [0]
+    inside, most, taken, errors = [0], [0], [0], []
     guard = threading.Lock()
 
     def work():
+        try:
+            take()
+        except Exception as error:
+            errors.append(error)
+
+    def take():
         for _ in range(40):
             lock = RunLock(tmp_path)
             if lock.acquire():
@@ -270,7 +345,7 @@ def test_many_threads_take_the_lock_one_at_a_time(tmp_path):
     threads = [threading.Thread(target=work) for _ in range(6)]
     [thread.start() for thread in threads]
     [thread.join() for thread in threads]
-    assert most[0] == 1 and taken[0] > 0 and not (ai_batch.batch_root(tmp_path) / "lock").exists()
+    assert errors == [] and most[0] == 1 and taken[0] > 0 and not (ai_batch.batch_root(tmp_path) / "lock").exists()
 
 
 # ------------------------------------------------------------------ it ended well: never packed again

@@ -353,6 +353,7 @@ class RunLock:
 
     SYSTEM = "system"
     AT = 0x7FFFFFF0
+    LETTING_GO = 1.0  # seconds a lock file that Windows is still deleting is waited for (``_create``)
 
     def __init__(self, folder: Path) -> None:
         self.path = ai_batch.batch_root(folder) / "lock"
@@ -386,11 +387,27 @@ class RunLock:
         self.touch()
         return True
 
+    def _create(self, until: float) -> Optional[int]:
+        """Create the lock file (``FileExistsError``: it is there). A file its holder has just removed is refused with
+        ``PermissionError`` while another thread or program still has it open ("being deleted"): somebody is letting the
+        lock go, so it is tried again until ``until``, then None: not taken this time, as a lock another one has."""
+        while True:
+            try:
+                return os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except PermissionError:
+                if time.monotonic() >= until:
+                    log.warning("The lock %s cannot be made just now; it is tried again at the next round", self.path)
+                    return None
+                time.sleep(0.02)
+
     def acquire(self) -> bool:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        until = time.monotonic() + self.LETTING_GO
         for _attempt in range(2):
             try:
-                handle = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                handle = self._create(until)
+                if handle is None:
+                    return False
                 with os.fdopen(handle, "w", encoding="utf-8") as stream:
                     stream.write(f"{os.getpid()} {time.time():.0f}")
                 try:
@@ -740,16 +757,24 @@ class AiBatches:
         return self.state(folder) or {}
 
     def _pack_new(self, folder: Path) -> None:
-        lock = RunLock(folder)
+        name = str(folder)
+        lock, begun = RunLock(folder), False
         try:
-            if not lock.acquire():
-                with self._lock:
-                    self._packing_now.discard(str(folder))
-                return  # another agent has the run (it packs it at its next round)
-            self._pack(folder, lock)
+            if lock.acquire():
+                begun = True
+                self._pack(folder, lock)
+        except OSError:
+            log.exception("The packing of the AI batch of %s could not begin; it is tried again at the next round", folder)
         finally:
             lock.release()
-            self._pack_open.discard(str(folder))
+            self._pack_open.discard(name)
+            if not begun:
+                # Another agent has the run, or its lock could not be taken: the next round packs it (``_repack``). Left
+                # in ``_packing_now`` it would show "packing", with no worker, until CRATOR starts again.
+                with self._lock:
+                    self._packing_now.discard(name)
+                    self._packing.pop(name, None)
+                    self._packing_words.pop(name, None)
 
     def _repack(self, folder: Path) -> None:
         """Go on with a packing that failed (Try again) or that the agent's stop cut short: what is packed whole and
