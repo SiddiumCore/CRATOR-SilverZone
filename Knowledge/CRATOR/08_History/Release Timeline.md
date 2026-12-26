@@ -443,5 +443,14 @@ tags: [crator, history/releases]
   **Published on 23 December 2026, 09:05 IST** with `Publish-CRATOR.ps1 -Unattended`, as the owner had allowed for this release: tag
   `v2.8.0` on `63f3643`, marked Latest; the signature verified, the signed copy started and its pages loaded before the upload; all
   six files on GitHub equal the local ones by SHA-256 (ZIP `d7bbc5f1...a45268`, Setup `1617c26a...da1a8e`).
-
+- **26 December 2026: 2.8.1 compiled and checked: the packing of very large batches.** Why: the office PC's batch of 2,81,180 sheets went back to
+  0 again and again ([[Knowledge/CRATOR/06_Challenges/Packing Stalled at 0 on a Very Large Batch|challenge note]], [[Knowledge/CRATOR/05_Decisions/ADR-074 - Packing Goes On, Little Memory, Says Why It Stops|ADR-074]]). `launch` `aa3200b` = `wp-pk` (ten commits) and the version. What is
+  read, asked and sent is unchanged. The owner allowed signing and publishing this release if everything passes.
+  Full suite on `aa3200b`: 13,317 tests, 10 failures, none new: 8 redirect tests that only meet the test setup's dead proxy (84 of 84 without it), the known
+  timing test of the reader's growth (fails on 2.8.0 too), and one that met "Check now" in the moment a batch finishes (proven the same in 2.8.0, harmless).
+  Build `2.8.1-aa3200b-20261226T162843Z`, unsigned, 12 min with the compiler cache; 1,908 files, 648,944,838 bytes; Defender: no threats (definitions 1.467.184.0).
+  Pre-signing check: 47 pass, 0 fail, 11 not run: the paid AI steps. No real AI step was run for this release (the owner had not allowed one):
+  `gemini_batch.py` is unchanged since 2.8.0 and the requests are byte for byte 2.8.0's.
+  The built packer: killed at 11,160 of 21,808, it went on from 11,177; all 21,808 requests equal 2.8.0's, none twice; 0.93 GB at most.
+  Signing and publishing follow.
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

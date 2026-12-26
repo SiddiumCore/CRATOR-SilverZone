@@ -185,7 +185,19 @@ move's record, the earlier batches of the scans folder, `CRATOR.log`. How to rea
 Windows, restart the PC or close CRATOR while it packs: the packing then starts again from 0 (the reading is kept and
 nothing is paid twice, but the hours of packing are lost). Leaving the remote desktop by closing its window is fine.
 
-## Next steps
+## Fixed in 2.8.1
+
+- **Root cause:** the packing kept nothing between starts and held everything in memory, so a crash, an error or Try again each cost
+  the whole day; once the scans were taken away, every sheet read the lists of all other batches (6.2 s with 6 of them) before it
+  failed. What ended it at 19:09 is not proven (its log was written over); memory is likely.
+- **Fix:** [[Knowledge/CRATOR/05_Decisions/ADR-074 - Packing Goes On, Little Memory, Says Why It Stops|ADR-074]]. Its first packing of this batch starts from the first sheet: 2.8.0 kept no record.
+- **Rule for the office:** the scans, or the links to them, stay where they are until Results says AI's answers are in.
+
+- **Left for the next round:** the screens do not show "Looking through the batch" or "Waiting for the scans" while it packs; "Check now"
+  in the very moment a batch finishes leaves a hidden "checking" flag on (the same in 2.8.0: files written, nothing sent twice, no
+  screen shows it): clear it when a batch leaves the list; the timing test of the reader's growth.
+
+## Next steps (written before the fix)
 
 1. Read the office PC's report; write the cause here.
 2. Review `wp-pk` (now also: a packing cut short continues from what is packed; no silent packing again; progress for
