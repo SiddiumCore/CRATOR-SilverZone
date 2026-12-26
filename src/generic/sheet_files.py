@@ -27,6 +27,7 @@ import threading
 import time
 from array import array
 from bisect import bisect_left
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
@@ -642,6 +643,11 @@ class Locations:
         else:
             there = _stat_pair(original)
             if there is not None:
+                if there == given:
+                    # At its place with the very fingerprint the caller's record row gives: both answers below are this
+                    # one, whatever other batches' moves say, so none is asked (ADR-074: with more than CACHED_BATCHES
+                    # of them, asking read whole plans again for every sheet).
+                    return original, as_read()
                 if not self._left_elsewhere(text):
                     return original, actual(there)  # where the run read it, as it is now (as before any move)
                 if own(original, there):
@@ -650,6 +656,7 @@ class Locations:
             return None  # nothing to recognise it by: never some other file
         elsewhere = self._elsewhere(text, rel, recorded())
         return (elsewhere, as_read()) if elsewhere is not None else None
+
     def _elsewhere(self, text: str, rel: str, recorded: Tuple[int, int]) -> Optional[Path]:
         """The scan, moved out of its scans folder by another batch's move (a batch that read the same scans): the
         places those moves put it, then the same place below each folder they used; only a file with this sheet's
@@ -753,6 +760,13 @@ class Locations:
 _CACHE: Dict[str, Locations] = {}
 _CACHE_LOCK = threading.Lock()
 CACHED_BATCHES = 4
+_keeping = 0  # how many ``every_batch_kept`` are open (under _CACHE_LOCK)
+
+
+def _let_go() -> None:
+    """Only the ``CACHED_BATCHES`` most recent are kept, unless ``every_batch_kept`` is open (under _CACHE_LOCK)."""
+    while not _keeping and len(_CACHE) > CACHED_BATCHES:
+        _CACHE.pop(next(iter(_CACHE)))
 
 
 def locations(output_dir: PathLike) -> Locations:
@@ -764,9 +778,26 @@ def locations(output_dir: PathLike) -> Locations:
         if found is None:
             found = Locations(output_dir)
         _CACHE[key] = found
-        while len(_CACHE) > CACHED_BATCHES:
-            _CACHE.pop(next(iter(_CACHE)))
+        _let_go()
         return found
+
+
+@contextmanager
+def every_batch_kept():
+    """While work on every sheet of a batch lasts (``with``, or as a decorator), no batch's ``Locations`` is let go
+    (ADR-074). A scan that is gone, changed or moved by another batch asks every batch that moved scans out of the same
+    folder: with more of them than ``CACHED_BATCHES``, each question read a whole plan again (100,000 lines, about half a
+    second), for every sheet, in every thread. Kept, each plan is read once, about 30 MB a lakh of sheets until the work
+    ends; then only the ``CACHED_BATCHES`` most recent stay, as always in the agent."""
+    global _keeping
+    with _CACHE_LOCK:
+        _keeping += 1
+    try:
+        yield
+    finally:
+        with _CACHE_LOCK:
+            _keeping -= 1
+            _let_go()
 
 
 def current_path(output_dir: PathLike, sheet: Any) -> Path:
