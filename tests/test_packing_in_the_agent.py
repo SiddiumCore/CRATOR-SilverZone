@@ -387,7 +387,9 @@ def test_what_the_packing_does_before_the_first_sheet_is_its_message(tmp_path, w
         run = _start(client, out)
         packing = _wait(lambda: [b for b in [_batch(client, run)] if b["packed"] and b["packed"]["total"]])[0]
         assert packing["state"] == "packing" and packing["message"] == "Packing the sheets for Google" and packing["packed"]["total"] == 22
-    with batch_lock.hold(_folder(out), ai_batch.PACK_AT):  # another packing of the batch is still ending
+    assert not any(psutil.pid_exists(pid) for pid in _workers(worker))
+    # (Windows lets the locks of a process that was ended go a moment after the process is gone.)
+    with batch_lock.hold(_folder(out), ai_batch.PACK_AT, wait=10):  # another packing of the batch is still ending
         with agent() as client:
             _wait(lambda: _batch(client, run)["message"] == "Waiting for an earlier packing of this batch to end")
             assert _batch(client, run)["packed"]["total"] == 0  # no "0 of ..." while nothing is packed
