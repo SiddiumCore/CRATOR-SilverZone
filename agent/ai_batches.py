@@ -393,7 +393,10 @@ class RunLock:
                 handle = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 with os.fdopen(handle, "w", encoding="utf-8") as stream:
                     stream.write(f"{os.getpid()} {time.time():.0f}")
-                self.held = self._hold()
+                try:
+                    self.held = self._hold()
+                except OSError:  # another program has the new file open just now: its age alone speaks for it, as before
+                    self.held = True
                 return self.held
             except FileExistsError:
                 if self._left_behind():

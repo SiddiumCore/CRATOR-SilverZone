@@ -236,8 +236,9 @@ PACK_AT = 0x7FFFFFB0
 
 
 # Before the first sheet is packed the scans of this many sheets, spread through the batch, are looked for, and again after
-# this many sheets in a row had no scan. When most of them are not where they should be, the packing stops and says where
-# it looked (``ScansMissing``); a batch of fewer than ``SCANS_FEW`` is packed without the look, as before.
+# this many sheets in a row had no scan (then twice as many, and so on). When most of them are not where they should be,
+# the packing stops and says where it looked (``ScansMissing``); a batch of fewer than ``SCANS_FEW`` is packed without
+# the look, as before.
 SCANS_LOOKED_AT = 200
 SCANS_FEW = 20
 
@@ -463,7 +464,7 @@ def _prepare_batch(output_dir: Path, template_path: Path, document: Dict[str, An
     entries: Dict[str, Dict[str, Any]] = manifest["sheets"]
     failed = {requests.kind: 0 for requests in work}
     reasons: Dict[str, int] = {}  # why sheets were not packed: the first of each kind and the counts, in pack.log
-    gone = 0  # sheets in a row whose scan is not available
+    gone, look_at = 0, SCANS_LOOKED_AT  # sheets in a row whose scan is not available; the row at which all are looked at
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-pack") as executor:
             wanted: Dict[str, Tuple[str, Optional[str]]] = {}
@@ -512,10 +513,11 @@ def _prepare_batch(output_dir: Path, template_path: Path, document: Dict[str, An
                         if reasons[reason] == 1:
                             emit(f"CRATOR_PACKING notPacked={key} reason={reason}")
                         gone = gone + 1 if reason == SCAN_NOT_AVAILABLE[:200] else 0
-                        if gone and gone % SCANS_LOOKED_AT == 0:  # a drive that went away, or one folder of many
+                        if gone == look_at:  # a drive that went away, or one folder of many: then a longer row next time
                             _scans_there(where, scans)
+                            look_at *= 2
                     else:
-                        gone = 0
+                        gone, look_at = 0, SCANS_LOOKED_AT
                         entry["part"] = packed.add(key, made_from, line, requests.kind)
                     entries[key] = entry
                     number = int(entry["i"])

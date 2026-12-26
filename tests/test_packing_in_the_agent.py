@@ -232,6 +232,22 @@ def test_the_lock_of_a_batch_is_let_go_by_a_holder_that_was_ended_and_only_by_on
     old.release()
 
 
+def test_a_new_lock_another_program_has_open_is_still_taken(tmp_path, monkeypatch):
+    """A virus scanner on the file just made: the lock is held as in 2.8.0 (by the file and its age), never an error."""
+    from agent.ai_batches import RunLock
+
+    def refused(self):
+        raise PermissionError("in use")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(RunLock, "_hold", refused, raising=False)
+        lock = RunLock(tmp_path)
+        assert lock.acquire()
+    assert not RunLock(tmp_path).acquire()
+    lock.release()
+    assert not lock.path.exists()
+
+
 def test_many_threads_take_the_lock_one_at_a_time(tmp_path):
     from agent.ai_batches import RunLock
 
@@ -369,9 +385,8 @@ def test_what_the_packing_does_before_the_first_sheet_is_its_message(tmp_path, w
     (worker / "slow").touch()
     with agent() as client:
         run = _start(client, out)
-        _wait(lambda: len(_built(worker)) >= 3)
-        packing = _batch(client, run)
-        assert packing["message"] == "Packing the sheets for Google" and packing["packed"]["total"] == 22
+        packing = _wait(lambda: [b for b in [_batch(client, run)] if b["packed"] and b["packed"]["total"]])[0]
+        assert packing["state"] == "packing" and packing["message"] == "Packing the sheets for Google" and packing["packed"]["total"] == 22
     with batch_lock.hold(_folder(out), ai_batch.PACK_AT):  # another packing of the batch is still ending
         with agent() as client:
             _wait(lambda: _batch(client, run)["message"] == "Waiting for an earlier packing of this batch to end")
