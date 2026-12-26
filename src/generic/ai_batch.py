@@ -243,8 +243,89 @@ SCANS_LOOKED_AT = 200
 SCANS_FEW = 20
 
 
+# What Windows says of a file whose drive or network folder is not there at the moment (never of a file that is not there:
+# 2 and 3): not ready, no such computer or share, the connection was lost, timed out or refused, no network, no sign-in.
+OUT_OF_REACH = {21, 51, 53, 54, 55, 58, 59, 64, 65, 67, 71, 121, 1167, 1203, 1219, 1222, 1225, 1231, 1232, 1233, 1236, 1256, 1311, 1326}
+# How long a packing waits for such a drive before it stops with words, looking again after each pause (the last repeated).
+REACH_FOR = 60.0
+REACH_PAUSES = (1.0, 3.0, 10.0)
+
+
 class ScansMissing(RuntimeError):
-    """Most scans of the batch are not where they should be: a folder was moved or renamed, a drive is not connected."""
+    """The scans of the batch are not where they should be (a folder was moved or renamed), or cannot be reached (a drive
+    or a network folder is not connected)."""
+
+
+class _Scans:
+    """The batch's scans where they are now (``Locations``), for the packing, which tells two things apart: a scan that is
+    not there (None: its sheet is left out, as before) and one that cannot be reached at the moment, on a network folder
+    or a drive that is away. The second is waited for (``REACH_FOR``) and then ends the packing with words
+    (``ScansMissing``): its sheets are never left out, and what is packed is kept (ADR-074). Links are followed: the scan
+    is the file a link leads to."""
+
+    def __init__(self, where: Any, tell: Callable[[str], None]) -> None:
+        self.where, self.tell = where, tell
+
+    def place(self, sheet: Dict[str, Any]) -> Path:
+        """Where the sheet's scan should be."""
+        moved = self.where.moved_to(sheet) if self.where.moved_away(sheet["path"]) else None
+        return moved or Path(str(sheet["path"]))
+
+    def out_of_reach(self, sheet: Dict[str, Any]) -> Optional[str]:
+        """What Windows says when the scan's place cannot be reached; "" when a file is there after all; None when it is
+        simply not there."""
+        try:
+            os.stat(self.place(sheet))
+            return ""
+        except (OSError, ValueError) as error:
+            if getattr(error, "winerror", None) in OUT_OF_REACH:
+                return str(getattr(error, "strerror", "") or error)
+        return None
+
+    def find(self, sheet: Dict[str, Any]) -> Optional[Tuple[Path, str]]:
+        until, pauses, again, waited = time.monotonic() + REACH_FOR, list(REACH_PAUSES), True, False
+        while True:
+            found = self.where.find(sheet)
+            if found is not None:
+                if waited:
+                    self.tell("")  # not waiting any more
+                return found
+            said = self.out_of_reach(sheet)
+            if said is None or (said == "" and not again):
+                return None
+            if said == "":  # a file is there: back since the look, or another file at the place (then not this sheet's)
+                again = False
+                continue
+            folder = self.place(sheet).parent
+            if time.monotonic() >= until:
+                raise ScansMissing(f"The scans in {folder} cannot be reached ({said.rstrip('.')}). Connect that drive or network folder, "
+                                   "then click Try again: what is packed already is kept.")
+            self.tell(f"Waiting for the scans in {folder}: {said}")
+            waited = True
+            time.sleep(pauses.pop(0) if len(pauses) > 1 else pauses[0])
+
+    def path(self, sheet: Dict[str, Any]) -> Path:
+        found = self.find(sheet)
+        return found[0] if found is not None else self.where.path(sheet)
+
+    def picture(self, sheet: Dict[str, Any], scan: Path, flags: int) -> Any:
+        """The scan's picture (``cv2.imread``'s, the same pixels), None when it cannot be opened. The file is read whole
+        first: from one cut short, by a connection lost half way, OpenCV makes a page that is grey from there on, without
+        an error, and that would be sent and paid for."""
+        import cv2
+        import numpy as np
+
+        for _attempt in range(3):
+            try:
+                data = Path(scan).read_bytes()
+            except OSError:
+                found = self.find(sheet)  # moved between the look and the open, or out of reach: waited for, or the end
+                if found is None:
+                    return None
+                scan = found[0]
+                continue
+            return cv2.imdecode(np.frombuffer(data, np.uint8), flags) if data else None
+        return None
 
 
 def _scans_there(where: Any, sheets: Sequence[Dict[str, Any]]) -> None:
@@ -258,7 +339,7 @@ def _scans_there(where: Any, sheets: Sequence[Dict[str, Any]]) -> None:
     missing = [sheet for sheet in sample if where.find(sheet) is None]
     if len(missing) * 2 <= len(sample):
         return
-    folders = [str(((where.moved_to(sheet) if where.moved_away(sheet["path"]) else None) or Path(str(sheet["path"]))).parent) for sheet in missing]
+    folders = [str(where.place(sheet).parent) for sheet in missing]
     try:
         folder = os.path.commonpath(folders)
     except ValueError:  # on more than one drive
@@ -451,7 +532,7 @@ def _prepare_batch(output_dir: Path, template_path: Path, document: Dict[str, An
         part_sheets = max(1, int(os.environ.get("CRATOR_AI_BATCH_PART_SHEETS") or PART_SHEETS))
     except ValueError:
         part_sheets = PART_SHEETS
-    where = locations(output_dir.parent)  # the scans where they are now (Processed_files after a move; ADR-057)
+    where = _Scans(locations(output_dir.parent), tell)  # the scans where they are now (Processed_files after a move; ADR-057)
     scans = list({int(sheet["i"]): sheet for sheet in [item[0] for item in selected] + checks}.values())  # each sheet once
     tell("Looking for the scans before packing")
     _scans_there(where, scans)  # before anything packed earlier is looked at: it stays for the next try
@@ -553,8 +634,8 @@ def _entry(sheet: Dict[str, Any], where: Any, **more: Any) -> Tuple[Dict[str, An
 
 def _unexpected(error: Exception) -> str:
     """The words of an error that was not foreseen, for the sheet's entry. Out of memory ends the packing instead: every
-    sheet after it would be left out, and Try again goes on from what is packed."""
-    if _out_of_memory(error):
+    sheet after it would be left out, and Try again goes on from what is packed; so do scans out of reach (``_Scans``)."""
+    if _out_of_memory(error) or isinstance(error, ScansMissing):
         raise error
     return f"Unexpected failure while packing the sheet ({type(error).__name__})"
 
@@ -618,9 +699,7 @@ class _BoxRequests:
             if saved is not None and saved[0] == entry["fingerprint"]:
                 import cv2
 
-                image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
-                if image is None:
-                    image = cv2.imread(str(self.where.path(sheet)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
+                image = self.where.picture(sheet, scan, cv2.IMREAD_GRAYSCALE)
                 if image is None:
                     raise HandwritingError("Image could not be opened")
                 crops = self.aligner.zone_crops(image, saved[1], sheet_zones)
@@ -678,7 +757,7 @@ class _WindowRequests:
             entry["error"] = "The straightening of this scan is not recorded: the local check's Correction stays"
             return key, entry, None, ""
         try:
-            image = cv2.imread(str(scan), cv2.IMREAD_COLOR)
+            image = self.where.picture(sheet, scan, cv2.IMREAD_COLOR)
             if image is None:
                 raise HandwritingError("Image could not be opened")
             return key, entry, _request_line(key, ai_correction.request(ai_correction.window_picture(image, saved[1], self.window))), made_from
